@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SwiftUI `Animatable` views and modifiers written by an app: when their `animatableData` changes in an animated
+  update, their body is evaluated on every frame with the data in between.
+
 - SwiftUI animatable shapes: a shape's `animatableData` animates (an app's own shapes, `RoundedRectangle`'s corner
   size, `trim(from:to:)`, which now trims: `Path.trimmedPath(from:to:)`).
 

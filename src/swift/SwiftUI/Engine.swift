@@ -50,6 +50,10 @@ private func _mwResolveNodes<V: View>(_ view: V, _ c: _MWContext) -> [_MWNode] {
     if V.Body.self == Never.self { _mwUnsupported(V.self); return [] }
     var v = view
     _mwBindProperties(&v, c)
+    if let a = v as? any Animatable, !(v is any Shape) {   // (a shape animates in its node)
+        func open<A: Animatable>(_ a: A) -> V { _mwAnimated(a, c) as! V }
+        v = open(a)
+    }
     return _mwResolve(v.body, c.child("b"))
 }
 /// a primitive view scion does not draw yet: said once per type on stderr
@@ -130,6 +134,10 @@ extension ModifiedContent: _MWResolvable where Content: View, Modifier: ViewModi
         // a ViewModifier written by the app: its body(content:) stands for the content
         var m = modifier
         _mwBindProperties(&m, c)
+        if let a = m as? any Animatable {
+            func open<A: Animatable>(_ a: A) -> Modifier { _mwAnimated(a, c) as! Modifier }
+            m = open(a)
+        }
         let mc = c.child("m")
         mc.modifierContent.append({ cc in inner(cc) })
         return _mwResolve(m.body(content: _ViewModifier_Content<Modifier>()), mc)

@@ -66,7 +66,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   plain views, gathered into one bar above the window's content), `PhaseAnimator`, keyframes (`KeyframeAnimator`,
   `KeyframeTimeline`, linear, cubic, spring and move keyframes), `Spring`, `UnitCurve`, the `Transition` protocol (the
   built-in transitions and an app's own, animated between their phases) and `CustomAnimation`; animatable shapes (an app's own
-  `animatableData`, `trim(from:to:)`, `RoundedRectangle`'s corners). Scion answers availability checks as macOS 14.6.
+  `animatableData`, `trim(from:to:)`, `RoundedRectangle`'s corners) and an app's `Animatable` views and modifiers. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).
 
