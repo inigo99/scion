@@ -2056,6 +2056,12 @@ NS_SWIFT_NAME(FileWrapper)
 - (BOOL)writeToURL:(NSURL *)u options:(NSFileWrapperWritingOptions)o originalContentsURL:(nullable NSURL *)orig error:(NSError **)e;
 @property (nullable, readonly, copy) NSData *serializedRepresentation;
 @end
+/* UniformTypeIdentifiers' type object, which Swift's UTType bridges to (Scion keeps it in Foundation) */
+NS_SWIFT_NAME(_UTTypeReference)
+@interface UTType : NSObject <NSCopying>
+- (instancetype)initWithIdentifier:(NSString *)identifier;
+@property (readonly, copy) NSString *identifier;
+@end
 /* drag and drop data (ponytail: it keeps the object or the file's URL; nothing loads it back yet) */
 @interface NSItemProvider : NSObject <NSCopying>
 - (instancetype)init; - (instancetype)initWithObject:(id)object; - (nullable instancetype)initWithContentsOfURL:(NSURL *)u;

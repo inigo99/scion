@@ -89,7 +89,7 @@ linking against Scion's libraries.
 src/build_swift.sh             # libswiftCore -> out/swift/<arch>, bin/lib
 src/build_swift_overlays.sh    # Darwin, ObjectiveC, Dispatch, CoreFoundation, CoreGraphics, Foundation overlays
 src/build_swift_concurrency.sh # _Concurrency
-src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, SwiftUI (uses Symbols and UniformTypeIdentifiers) and Charts
+src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, SwiftUI (uses Symbols and UniformTypeIdentifiers), Charts and CryptoKit
 ```
 
 Intermediate files go to `out/swift-build`.
