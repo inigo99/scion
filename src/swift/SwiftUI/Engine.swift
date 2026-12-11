@@ -552,7 +552,7 @@ final class _MWHostView: NSView {
         let c = _MWContext(host: self, env: environment, path: "")
         let nodes = r(c)
         let old = root
-        root = nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes)
+        root = _mwWithToolbar(nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes), c)
         for (k, v) in embedded where !usedEmbedded.contains(k) { v.removeFromSuperview(); embedded[k] = nil }
         let anim = updateAnimation
         updateAnimation = nil
