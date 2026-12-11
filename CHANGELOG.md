@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `SCION_THREAD_DUMP` on Linux (arm64 guests): where each guest thread is, every few seconds. The Swift workflow's
+  report of the real SwiftUI apps uses it, to show where Whisky waits.
+
 - SwiftUI for real apps (Whisky), second part: `Table` and `TableColumn` (with a selection and sort comparators),
   `TextField(value:format:)`, `ContentTransition.symbolEffect`; in Foundation, `SortComparator`, `KeyPathComparator`,
   `String.StandardComparator`, format and parse styles (`FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`),
