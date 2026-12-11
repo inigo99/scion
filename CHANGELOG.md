@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Swift Charts: a new framework, `Charts`, with Apple's names: `Chart`, `LineMark` and `PointMark` over numbers, dates
+  or categories, series, `foregroundStyle`, `symbol`, `symbolSize`, `lineStyle`, the app's own axis marks (`AxisMarks`,
+  `AxisGridLine`, `AxisTick`, `AxisValueLabel`) and `chartXScale`/`chartYScale` domains: what PureMac uses.
+
 - Whisky 2.3.5 (a SwiftUI app for macOS 14, arm64) opens its main window: a test case, run by the Swift workflow.
 
 - `NSFileManager.homeDirectoryForCurrentUser` and `homeDirectoryForUser:` (Whisky's settings read it at launch).

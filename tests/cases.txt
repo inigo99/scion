@@ -61,6 +61,7 @@ SwiftUI custom layouts {arch}      | LAYOUT OK            | 0   | - | swift_layo
 SwiftUI toolbars {arch}            | TOOLBAR OK           | 0   | - | swift_toolbar_{arch}
 SwiftUI forms {arch}               | FORMS OK             | 0   | - | swift_forms_{arch}
 SwiftUI tables, formats {arch}     | TABLES OK            | 0   | - | swift_tables_{arch}
+Swift Charts {arch}                | CHARTS OK            | 0   | - | swift_charts_{arch}
 SwiftUI phases, keyframes {arch}   | KEYFRAMES OK         | 0   | - | swift_keyframes_{arch}
 SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_transitions_{arch}
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
