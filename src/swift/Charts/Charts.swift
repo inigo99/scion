@@ -59,7 +59,7 @@ enum _MWPlot: Hashable {
 public struct PlottableValue<Value: Plottable> {
     let label: String, value: Value
     public static func value(_ label: LocalizedStringKey, _ value: Value) -> PlottableValue<Value> { PlottableValue(label: "\(label)", value: value) }
-    public static func value<S: StringProtocol>(_ label: S, _ value: Value) -> PlottableValue<Value> { PlottableValue(label: String(label), value: value) }
+    @_disfavoredOverload public static func value<S: StringProtocol>(_ label: S, _ value: Value) -> PlottableValue<Value> { PlottableValue(label: String(label), value: value) }
     public static func value(_ label: Text, _ value: Value) -> PlottableValue<Value> { PlottableValue(label: "", value: value) }
 }
 

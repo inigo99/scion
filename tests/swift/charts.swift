@@ -13,20 +13,20 @@ struct Sample: Identifiable {
     let disk: String
 }
 let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-let samples = (0..<6).flatMap { i in
-    [Sample(id: i, day: start.addingTimeInterval(Double(i) * 86400), gigabytes: Double(10 + i * 2), disk: "Main"),
-     Sample(id: 100 + i, day: start.addingTimeInterval(Double(i) * 86400), gigabytes: Double(30 - i), disk: "Backup")]
+let samples: [Sample] = (0..<6).flatMap { (i: Int) -> [Sample] in
+    let day = start.addingTimeInterval(Double(i) * 86400)
+    return [Sample(id: i, day: day, gigabytes: Double(10 + i * 2), disk: "Main"), Sample(id: 100 + i, day: day, gigabytes: Double(30 - i), disk: "Backup")]
 }
 struct Category: Identifiable { let id: String; let count: Int }
 
 struct Root: View {
     var body: some View {
         VStack(spacing: 10) {
-            Chart(samples) { s in
+            Chart(samples) { (s: Sample) in
                 LineMark(x: .value("Day", s.day), y: .value("Size", s.gigabytes), series: .value("Disk", s.disk))
                     .foregroundStyle(s.disk == "Main" ? Color.blue : Color.green)
                     .lineStyle(StrokeStyle(lineWidth: 2))
-                    .symbol(.diamond)
+                    .symbol(BasicChartSymbolShape.diamond)
                     .symbolSize(40)
             }
             .chartYScale(domain: 0...40)
