@@ -40,8 +40,7 @@ extension Never: TableColumnContent {
     public typealias TableColumnBody = Never
     public var tableColumnBody: Never { fatalError() }
 }
-extension Never: TableRowContent {
-    public typealias TableRowValue = Never
+extension Never: TableRowContent {   // (TableRowValue: above)
     public typealias TableRowBody = Never
     public var tableRowBody: Never { fatalError() }
 }
