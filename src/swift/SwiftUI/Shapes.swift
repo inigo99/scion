@@ -351,7 +351,8 @@ extension Path {
         final class Box { var lines: [[CGPoint]] = []; var start = CGPoint.zero }
         let box = Box()
         CGPathApply(cgPath, Unmanaged.passUnretained(box).toOpaque()) { info, e in
-            let b = Unmanaged<Box>.fromOpaque(info!).takeUnretainedValue(), el = e.pointee
+            guard let info = info, let e = e else { return }
+            let b = Unmanaged<Box>.fromOpaque(info).takeUnretainedValue(), el = e.pointee
             let last = b.lines.last?.last ?? b.start
             switch el.type {
             case kCGPathElementMoveToPoint: b.start = el.points[0]; b.lines.append([el.points[0]])
