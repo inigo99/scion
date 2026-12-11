@@ -102,7 +102,7 @@ jobs:
       - name: Build the overlays and the concurrency library
         if: steps.base.outputs.cache-hit != 'true'
         run: |
-          src/build_swift_overlays.sh && src/build_swift_concurrency.sh || { for l in out/swift-build/*.log out/swift-build/*/*.log; do [ -f "$l" ] && { echo "== $l"; grep -n -A12 "Stack dump\|While \|error:" "$l" | head -120; tail -n 15 "$l"; }; done; exit 1; }
+          src/build_swift_overlays.sh && src/build_swift_concurrency.sh && FOUNDATION_ONLY=1 src/build_swift_overlays.sh || { for l in out/swift-build/*.log out/swift-build/*/*.log; do [ -f "$l" ] && { echo "== $l"; grep -n -A12 "Stack dump\|While \|error:" "$l" | head -120; tail -n 15 "$l"; }; done; exit 1; }
       - name: Save the Swift runtime, overlays and concurrency library
         if: steps.base.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

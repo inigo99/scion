@@ -62,6 +62,7 @@ jobs:
           src/build_swift.sh
           src/build_swift_overlays.sh
           src/build_swift_concurrency.sh
+          FOUNDATION_ONLY=1 src/build_swift_overlays.sh
           src/build_swiftui.sh
           mkdir -p swift-lib && ls bin/lib | grep -vxFf /tmp/core.txt | sed 's|^|bin/lib/|' | xargs cp -t swift-lib
       - uses: actions/upload-artifact@v7
