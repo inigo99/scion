@@ -82,9 +82,10 @@ func _primitive(_ name: String) -> Never { fatalError("\(name) has no body") }
         case falseContent(FalseContent)
     }
     @usableFromInline internal let storage: Storage
-    @usableFromInline internal init(storage: Storage) { self.storage = storage }
+    init(_mwStorage storage: Storage) { self.storage = storage }   // (Apple's init(storage:) is in each conformance)
 }
 extension _ConditionalContent: View where TrueContent: View, FalseContent: View {
+    @usableFromInline internal init(storage: Storage) { self.storage = storage }
     public typealias Body = Never
     public var body: Never { _primitive("_ConditionalContent") }
 }

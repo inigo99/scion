@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- SwiftUI for real apps (Whisky), first part: `GroupBox`, `Section(isExpanded:)`, `List` with a set of selected rows,
+  text field styles and formatters, `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, `Namespace`,
+  `onChange(of:initial:)`, `StrokeShapeView`, optional `AppStorage` values; `WindowGroup`, `ProgressView(value:)`,
+  `foregroundStyle`, `tint` and `CommandsBuilder` now match Apple's ABI.
+
 - Two real SwiftUI window apps, Whisky 2.3.5 and PureMac 3.4.0, in `tests/apps/fetch.sh`; the Swift workflow runs
   them and reports what they print and the imports Scion lacks for them.
 
