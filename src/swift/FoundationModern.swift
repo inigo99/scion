@@ -1,6 +1,6 @@
 // FoundationModern.swift: Foundation's Swift APIs of macOS 12-14 that real apps use (Whisky 2.3.5), with Apple's names:
 // sort comparators, format and parse styles, Date.ISO8601FormatStyle, URL.DirectoryHint and the file path APIs,
-// String.LocalizationValue, URLRequest, and the throwing FileHandle, FileManager and async URLSession methods.
+// String.LocalizationValue, URLRequest, and the throwing FileHandle and FileManager methods.
 // ponytail: formats are not localized (no ICU): numbers print as Swift prints them, dates in ISO 8601.
 
 // MARK: - sorting
@@ -374,22 +374,8 @@ extension FileManager {
         return originalItemURL
     }
 }
-extension URLSession {
-    public func data(from url: URL, delegate: URLSessionTaskDelegate? = nil) async throws -> (Data, URLResponse) {
-        try await withCheckedThrowingContinuation { k in
-            dataTask(with: url) { d, r, e in
-                if let e = e { k.resume(throwing: e) } else { k.resume(returning: (d ?? Data(), r ?? URLResponse(url: url, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))) }
-            }.resume()
-        }
-    }
-    public func data(for request: URLRequest, delegate: URLSessionTaskDelegate? = nil) async throws -> (Data, URLResponse) {
-        try await withCheckedThrowingContinuation { k in
-            dataTask(with: request._bridgeToObjectiveC()) { d, r, e in
-                if let e = e { k.resume(throwing: e) } else { k.resume(returning: (d ?? Data(), r ?? URLResponse(url: request.url!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))) }
-            }.resume()
-        }
-    }
-}
+// ponytail: no async URLSession.data(from:) / data(for:) yet: the overlays are built before _Concurrency (an app's call
+// to them stops it, as any missing function does)
 
 // MARK: - key-value observing with key paths (Publishers+KeyValueObserving.swift of the 5.4 overlay builds on it)
 // ponytail: no NSKeyValueObservingCustomization (keyPathsAffectingValue, automaticallyNotifiesObservers by key path)
