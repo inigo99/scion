@@ -44,6 +44,7 @@ file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{a
 CoreText, rich text {arch}         | CORETEXT OK          | 0   | - | coretext_{arch}
 Auto Layout {arch}                 | AUTOLAYOUT OK        | 0   | - | autolayout_{arch}
 Auto Layout (VFL) {arch}           | AUTOLAYOUT OK        | 0   | - | autolayout2_{arch}
+Window teardown {arch}             | WINDOW TEARDOWN OK   | 0   | - | window_teardown_{arch}
 NSTableView {arch}                 | TABLES OK            | 0   | - | table_views_{arch}
 NSStatusItem: icon and click {arch} | visible windows "popover inside"; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=3 SCION_TEST_GUI=6 | status_item_{arch}
 GameController + CoreHaptics {arch} | GAMEPAD OK          | 0   | - | gamepad_{arch}
@@ -56,6 +57,7 @@ Combine {arch}                     | COMBINE OK           | 0   | - | swift_comb
 SwiftUI {arch}                     | SWIFTUI OK           | 0   | - | swift_swiftui_{arch}
 SwiftUI navigation, grids {arch}   | NAVIGATION OK        | 0   | - | swift_navigation_{arch}
 SwiftUI animations {arch}          | ANIMATION OK         | 0   | - | swift_animation_{arch}
+SwiftUI custom layouts {arch}      | LAYOUT OK            | 0   | - | swift_layout_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
 plist, Bundle, UserDefaults {arch} | PLIST OK             | 0   | SCION_ARCH={arch} | Sample.app

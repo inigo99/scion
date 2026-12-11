@@ -58,7 +58,7 @@ for t in foundation foundation2 exceptions regex invocations urlsession task; do
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
-for t in appkit dialogs drawing autolayout coretext; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
+for t in appkit dialogs drawing autolayout coretext window_teardown; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
 # a font file for the CoreText test to register (any TrueType/OpenType font fontconfig knows; skipped without one)
 f=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null) && case $f in *.ttf|*.otf) cp "$f" $O/font.ttf;; esac
 for t in gamepad keyboard; do prog $t gamepad/$t.m "$OBJC -fobjc-arc" "$FW"; done
@@ -92,7 +92,7 @@ finish
 if [ -n "$SWIFT_TC" ] && [ -d out/swift ]; then
   for a in x86_64 arm64; do
     for t in language combine system foundation; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift; done
-    for t in concurrency swiftui navigation animation; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift -parse-as-library; done   # @main
+    for t in concurrency swiftui navigation animation layout; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift -parse-as-library; done   # @main
     sh $T/swift/swiftc.sh $a $W/Sample_$a $T/swift/plist.swift
   done
   mkdir -p $O/Sample.app/Contents/MacOS   # a universal binary: the runner picks the architecture with SCION_ARCH

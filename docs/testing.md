@@ -17,8 +17,10 @@ tests/fuzz/run.sh 60  # fuzz the readers of files that come with an app, 60 s ea
 in the order of the list, and runs `scion install` / `scion uninstall` last, one after the other.
 
 Both runners read the same list, [`tests/cases.txt`](../tests/cases.txt): one test per line with its name, the output it
-must contain, optional environment variables, and the program with its arguments. `{arch}` runs a line for x86_64 and
-for arm64. A test whose program is missing is reported as skipped, so the optional parts below never fail the run.
+must contain, the exit code it must end with, optional environment variables, and the program with its arguments.
+`{arch}` runs a line for x86_64 and for arm64. A test whose program is missing is reported as skipped, so the optional
+parts below never fail the run. A test that runs longer than `SCION_TEST_TIMEOUT` seconds (180 by default) fails, and
+the full output of every failed test is kept in `out/tests/failed-logs`.
 
 ## What the suite covers
 
@@ -29,7 +31,7 @@ for arm64. A test whose program is missing is reported as skipped, so the option
 | Objective-C and Foundation | `objc/runtime.m` (no Foundation), `objc/exceptions.m`, `objc/foundation.m`, `objc/foundation2.m`, `objc/regex.m` (cases checked against Python's `re`), `objc/invocations.m` |
 | Metal | `metal/compute.m`, `triangle.m`, `cube.m`, `texture.m` (Apple-compiled sample shaders from Indium's test folder), `ng.m` (modern AIR made by `metal/air/mkmetallib.py`), `msl.m` (MSL compiled at run time), `window.m` (`CAMetalLayer`), `metalfx.m` |
 | AppKit and input | `appkit/appkit.m`, `dialogs.m`, `drawing.m`, `autolayout.m`, `objc/autolayout.m`, `objc/table_views.m`, `objc/status_item.m`, `gamepad/gamepad.m`, `gamepad/keyboard.m`, `audio/audio.c` |
-| Swift | `swift/*.swift`: the language, Concurrency, Combine, SwiftUI (`swiftui.swift`; `navigation.swift`: navigation, grids; `animation.swift`: animations and transitions on a stopped clock), the Darwin/Dispatch/Foundation overlays, property lists and bundles (`Sample.app`). `swift/abi.sh` checks that SwiftUI exports Apple's mangled names for the APIs listed in `swift/swiftui-abi.txt`. |
+| Swift | `swift/*.swift`: the language, Concurrency, Combine, SwiftUI (`swiftui.swift`; `navigation.swift`: navigation, grids; `animation.swift`: animations and transitions on a stopped clock; `layout.swift`: an app's own layouts), the Darwin/Dispatch/Foundation overlays, property lists and bundles (`Sample.app`). `swift/abi.sh` checks that SwiftUI exports Apple's mangled names for the APIs listed in `swift/swiftui-abi.txt`. |
 | Desktop integration | `scion install` / `scion uninstall` of a small app bundle (Start menu on Windows, freedesktop.org on Linux) |
 | Real programs | class-dump (built from source), and the third-party apps below |
 
