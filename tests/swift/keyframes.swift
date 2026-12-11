@@ -110,7 +110,7 @@ enum Test {
         t = at(21.5)
         ok(near(x(t, "K"), k0 + 50), "keyframes: halfway down (\(x(t, "K") - k0))")
         t = at(25)
-        ok(near(x(t, "K"), k0) && near(y(t, "K"), ky0 + 4, 1), "keyframes: they stay on the end value")
+        ok(near(x(t, "K"), k0) && near(y(t, "K"), ky0 + 4, 1), "keyframes: they stay on the end value (\(x(t, "K") - k0), \(y(t, "K") - ky0))")
 
         // KeyframeTimeline, Spring, UnitCurve
         struct V { var a: Double = 0; var b: Double = 0 }
