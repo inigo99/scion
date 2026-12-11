@@ -63,7 +63,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   curves, springs, delays and repeats; frames, opacity, rotation and scale move between states) and transitions
   (opacity, move, slide, scale, offset, push, asymmetric, combined), an app's own layouts (`Layout`, `layoutValue`,
   `HStackLayout`, `VStackLayout`, `ZStackLayout`, `AnyLayout`) and toolbars (`ToolbarItem`, `ToolbarItemGroup` and
-  plain views, gathered into one bar above the window's content). Scion answers availability checks as macOS 14.6.
+  plain views, gathered into one bar above the window's content), `PhaseAnimator`, keyframes (`KeyframeAnimator`,
+  `KeyframeTimeline`, linear, cubic, spring and move keyframes), `Spring` and `UnitCurve`. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).
 

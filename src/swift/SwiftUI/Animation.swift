@@ -21,6 +21,7 @@ struct _MWTiming: Hashable {
     var repeats = 1                 // 0: forever
     var autoreverses = false
     var name: String
+    var unit: UnitCurve? = nil      // timingCurve(_: UnitCurve, duration:): the curve instead of p
 
     static func bezier(_ name: String, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, _ d: Double) -> _MWTiming {
         _MWTiming(isSpring: false, duration: max(0, d), p: [x1, y1, x2, y2], name: name)
@@ -61,6 +62,7 @@ struct _MWTiming: Hashable {
             }
             return 1 + d
         }
+        if let u = unit { return u.value(at: f) }
         let x1 = p[0], y1 = p[1], x2 = p[2], y2 = p[3]
         if x1 == y1 && x2 == y2 { return f }   // linear
         // the bezier's parameter u where x(u) = f (bisection; x grows with u), then y(u)
@@ -103,6 +105,16 @@ extension Animation {
     public static var easeOut: Animation { easeOut(duration: 0.35) }
     public static func linear(duration: TimeInterval) -> Animation { Animation(.bezier("linear", 0, 0, 1, 1, duration)) }
     public static var linear: Animation { linear(duration: 0.35) }
+    public static func timingCurve(_ curve: UnitCurve, duration: TimeInterval) -> Animation {
+        var t = _MWTiming.bezier("timingCurve", 0, 0, 1, 1, duration); t.unit = curve
+        return Animation(t)
+    }
+    public static func spring(_ spring: Spring, blendDuration: TimeInterval = 0.0) -> Animation {
+        Animation(.spring("spring", omega: spring.omega, zeta: spring.zeta))
+    }
+    public static func interpolatingSpring(_ spring: Spring, initialVelocity: Double = 0.0) -> Animation {
+        Animation(.spring("interpolatingSpring", omega: spring.omega, zeta: spring.zeta, v0: initialVelocity))
+    }
     public static func timingCurve(_ p1x: Double, _ p1y: Double, _ p2x: Double, _ p2y: Double, duration: TimeInterval = 0.35) -> Animation {
         Animation(.bezier("timingCurve", p1x, p1y, p2x, p2y, duration))
     }
@@ -460,6 +472,8 @@ final class _MWAnimator {
     let ghosts: [(node: _MWNode, fx: [_MWFx])]
     /// where the nodes of the current tree end up (after each layout)
     var targets: [ObjectIdentifier: _MWAnimValues] = [:]
+    /// the paths of the views that changed on every frame when it began: it leaves their nodes alone till its end
+    var skip: [String] = []
 
     /// an animation from the tree `old` (as it shows now) to `new` (laid out)
     init(_ timing: _MWTiming, old: _MWNode, new: _MWNode) {
@@ -494,12 +508,12 @@ final class _MWAnimator {
         }
     }
     /// puts the nodes of `root` where they are at `now`; false once the animation is over (everything at its place)
-    func apply(_ root: _MWNode, now: Double) -> Bool {
+    func apply(_ root: _MWNode, now: Double, skip: [String] = []) -> Bool {
         let (v, done) = timing.progress(now - start)
         let p = CGFloat(done ? 1 : v)
         root.all { n in
             guard let to = targets[ObjectIdentifier(n)] else { return }
-            if let id = n.id, let f = from[id] { _MWAnimValues.mix(f, to, p).apply(n) } else { to.apply(n) }
+            if let id = n.id, let f = from[id], !(self.skip + skip).contains(where: { id.hasPrefix($0) }) { _MWAnimValues.mix(f, to, p).apply(n) } else { to.apply(n) }
             if let id = n.id, let fx = inserted[id] { n.fx = done ? nil : _MWFxState(fx, 1 - p, n.frame) }
         }
         for g in ghosts { g.node.fx = _MWFxState(g.fx, done ? 1 : p, g.node.frame) }
