@@ -75,7 +75,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`) and tables
   (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
-  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; Swift Charts (`Chart`, line and point marks over
+  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
+  interpolated `String(localized:)`, `Locale.Language` and CryptoKit's `SHA256` (no async `URLSession` yet); Swift Charts (`Chart`, line and point marks over
   numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
   rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
   `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; gradients are painted with their first color, and

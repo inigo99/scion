@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Foundation for PureMac: `Date.FormatStyle` (`.dateTime` with `year()`, `month()`, `day()`, `hour()`, `minute()`,
+  `second()`; `formatted(date:time:)`, `formatted()`), percent formats with a precision, `BinaryInteger.formatted()`,
+  `Locale.Language`, localized strings with interpolations (`"\(count) files"` looks up `"%lld files"`), and
+  `CGContext.draw(_:in:byTiling:)`. `UTType` bridges to Objective-C. CryptoKit, a new framework: `SHA256`.
+  Templates give two-digit minutes and seconds after an hour (`"jm"` -> `h:mm a`).
+
 - SwiftUI for desktop apps (PureMac): `HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`, `Gradient` and
   `LinearGradient` (painted with its first color for now), `FileDocument` with `fileExporter` (a save panel), a progress
   view with a label, `Text(_:format:)`, `task(id:)`, `alert(item:)`, `confirmationDialog`, `AccessibilityFocusState`,
