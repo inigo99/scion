@@ -2056,6 +2056,11 @@ NS_SWIFT_NAME(FileWrapper)
 - (BOOL)writeToURL:(NSURL *)u options:(NSFileWrapperWritingOptions)o originalContentsURL:(nullable NSURL *)orig error:(NSError **)e;
 @property (nullable, readonly, copy) NSData *serializedRepresentation;
 @end
+/* drag and drop data (ponytail: it keeps the object or the file's URL; nothing loads it back yet) */
+@interface NSItemProvider : NSObject <NSCopying>
+- (instancetype)init; - (instancetype)initWithObject:(id)object; - (nullable instancetype)initWithContentsOfURL:(NSURL *)u;
+@property (nullable, copy) NSString *suggestedName; @property (readonly, copy) NSArray<NSString *> *registeredTypeIdentifiers;
+@end
 @interface NSFileManager (MWDisplayName) - (NSString *)displayNameAtPath:(NSString *)p; @end
 typedef NS_OPTIONS(NSUInteger, NSKeyValueObservingOptions) { NSKeyValueObservingOptionNew = 1, NSKeyValueObservingOptionOld = 2,
     NSKeyValueObservingOptionInitial = 4, NSKeyValueObservingOptionPrior = 8 };

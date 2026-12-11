@@ -254,6 +254,7 @@ static std::string locate(const std::string &name, Image *loader) {
         {"CoreFoundation", "Foundation"}, {"QuartzCore", "Metal"}, {"MetalFX", "Metal"}, {"Cocoa", "AppKit"}, {"CoreGraphics", "AppKit"}, {"CoreText", "AppKit"}, {"ApplicationServices", "AppKit"},
         {"CoreVideo", "AppKit"}, {"MetalKit", "AppKit"}, {"CoreHaptics", "GameController"}, {"AudioUnit", "AudioToolbox"}, {"CoreAudio", "AudioToolbox"}, {"CoreServices", "Foundation"}, {"EventKit", "Foundation"}, {"ScriptingBridge", "Foundation"}, {"libSystem.B", "libSystem.B"},
         {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"},
+        {"libswiftUniformTypeIdentifiers", "UniformTypeIdentifiers"},   /* the Swift overlay ships inside scion's framework */
     };
     if (!name.rfind("@rpath/", 0)) {
         std::vector<std::string> rp = loader->rpaths;

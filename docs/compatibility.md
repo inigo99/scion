@@ -77,7 +77,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
   `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; Swift Charts (`Chart`, line and point marks over
   numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
-  rule or sector marks yet). Focus,
+  rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
+  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; gradients are painted with their first color, and
+  split views cannot be resized yet). Focus, accessibility focus, move and exit commands, `openWindow`,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).

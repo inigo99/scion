@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- SwiftUI for desktop apps (PureMac): `HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`, `Gradient` and
+  `LinearGradient` (painted with its first color for now), `FileDocument` with `fileExporter` (a save panel), a progress
+  view with a label, `Text(_:format:)`, `task(id:)`, `alert(item:)`, `confirmationDialog`, `AccessibilityFocusState`,
+  the inset table and unified toolbar styles, text selection, move and exit commands, `onDrag`, `openWindow`,
+  `controlActiveState` and more environment values. `offset`, `aspectRatio`, `ignoresSafeArea`, `coordinateSpace`,
+  `listRowBackground` and `onPreferenceChange` are now inlinable with Apple's modifier types, as apps expect. Apps that
+  link `libswiftUniformTypeIdentifiers.dylib` get Scion's `UniformTypeIdentifiers`; Foundation has `NSItemProvider`.
+
 - Swift Charts: a new framework, `Charts`, with Apple's names: `Chart`, `LineMark` and `PointMark` over numbers, dates
   or categories, series, `foregroundStyle`, `symbol`, `symbolSize`, `lineStyle`, the app's own axis marks (`AxisMarks`,
   `AxisGridLine`, `AxisTick`, `AxisValueLabel`) and `chartXScale`/`chartYScale` domains: what PureMac uses.
