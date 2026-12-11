@@ -39,6 +39,10 @@ extension CGFloat: VectorArithmetic {
     public static func - (a: AnimatablePair, b: AnimatablePair) -> AnimatablePair { AnimatablePair(a.first - b.first, a.second - b.second) }
     public mutating func scale(by rhs: Double) { first.scale(by: rhs); second.scale(by: rhs) }
     public var magnitudeSquared: Double { first.magnitudeSquared + second.magnitudeSquared }
+    @usableFromInline internal subscript() -> (First, Second) {
+        get { (first, second) }
+        set { (first, second) = newValue }
+    }
 }
 
 public protocol Animatable {
@@ -51,6 +55,29 @@ extension Animatable {
 }
 extension Animatable where Self: VectorArithmetic {
     public var animatableData: Self { get { self } set { self = newValue } }
+}
+extension Double: Animatable { public typealias AnimatableData = Double }
+extension CGFloat: Animatable { public typealias AnimatableData = CGFloat }
+extension CGPoint: Animatable {
+    public typealias AnimatableData = AnimatablePair<CGFloat, CGFloat>
+    public var animatableData: CGPoint.AnimatableData {
+        @inlinable get { return .init(x, y) }
+        @inlinable set { (x, y) = newValue[] }
+    }
+}
+extension CGSize: Animatable {
+    public typealias AnimatableData = AnimatablePair<CGFloat, CGFloat>
+    public var animatableData: CGSize.AnimatableData {
+        @inlinable get { return .init(width, height) }
+        @inlinable set { (width, height) = newValue[] }
+    }
+}
+extension CGRect: Animatable {
+    public typealias AnimatableData = AnimatablePair<CGPoint.AnimatableData, CGSize.AnimatableData>
+    public var animatableData: CGRect.AnimatableData {
+        @inlinable get { return .init(origin.animatableData, size.animatableData) }
+        @inlinable set { (origin.animatableData, size.animatableData) = newValue[] }
+    }
 }
 extension Animatable where Self.AnimatableData == EmptyAnimatableData {
     public var animatableData: EmptyAnimatableData { get { EmptyAnimatableData() } set {} }

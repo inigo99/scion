@@ -530,6 +530,16 @@ final class _MWHostView: NSView {
     var updateAnimation: Animation?
     private(set) var animator: _MWAnimator?
     private var timer: Timer?
+    /// while an update resolves, and until the next: when a view changes next (PhaseAnimator)
+    private(set) var wakeAt: Double?
+    /// a view changes on every frame (a running KeyframeAnimator)
+    var wantsFrames = false
+    /// the paths of the views that change on every frame: an animation leaves their nodes alone
+    var continuous: [String] = []
+    func wake(at t: Double) { wakeAt = min(wakeAt ?? t, t) }
+    private func ensureTimer() {
+        if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() } }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -549,6 +559,7 @@ final class _MWHostView: NSView {
         guard let r = resolveRoot else { return }
         usedEmbedded = []
         updateAnimation = pendingAnimation; pendingAnimation = nil
+        wakeAt = nil; wantsFrames = false; continuous = []
         let c = _MWContext(host: self, env: environment, path: "")
         let nodes = r(c)
         let old = root
@@ -558,10 +569,8 @@ final class _MWHostView: NSView {
         updateAnimation = nil
         if let a = anim, let old = old, let new = root {   // from what shows now to the new tree
             animator = _MWAnimator(a.timing, old: old, new: new)
-            if timer == nil {
-                timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
-            }
         }
+        if animator != nil || wakeAt != nil || wantsFrames { ensureTimer() }
         layoutNodes()
         needsDisplay = true
         let ideal = idealSize
@@ -598,14 +607,16 @@ final class _MWHostView: NSView {
     /// moves the nodes to where the animation has them now; at its end drops it
     private func applyAnimation() -> Bool {
         guard let a = animator, let root = root else { return false }
-        if a.apply(root, now: _mwNow()) { return true }
+        if a.apply(root, now: _mwNow(), skip: continuous) { return true }
         animator = nil
-        timer?.invalidate(); timer = nil
         needsDisplay = true
         return false
     }
     private func tick() {
-        if !applyAnimation() { timer?.invalidate(); timer = nil }
+        let animating = applyAnimation()
+        let due = wakeAt.map { _mwNow() >= $0 } ?? false
+        if wantsFrames || due { wakeAt = nil; setNeedsUpdate() }   // (the update asks again if it needs to)
+        else if !animating && wakeAt == nil { timer?.invalidate(); timer = nil }
         needsDisplay = true
     }
     override var intrinsicContentSize: NSSize { idealSize }

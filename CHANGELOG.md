@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- SwiftUI's macOS 14 animations: `PhaseAnimator` / `phaseAnimator` (repeating or run by a trigger), keyframes
+  (`KeyframeAnimator` / `keyframeAnimator`, `KeyframeTimeline`, `KeyframeTrack` with linear, cubic, spring and move
+  keyframes), `Spring`, `UnitCurve` and the animations built on them; `Double`, `CGFloat`, `CGPoint`, `CGSize` and
+  `CGRect` are `Animatable`.
+
 - SwiftUI toolbars: `.toolbar` with `ToolbarItem`, `ToolbarItemGroup`, `if`/`else` and plain views; the items of
   all a window's toolbars go in one bar above its content (navigation items leading, principal and status ones in
   the middle, the rest trailing).
