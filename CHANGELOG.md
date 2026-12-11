@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- SwiftUI's `Transition` protocol: `.transition(some Transition)` with the built-in transitions (opacity, move,
+  offset, push, scale, slide, blurReplace, asymmetric, combined) and an app's own; a view that comes or goes is
+  animated between its body at the identity phase and at willAppear / didDisappear. `CustomAnimation` drives an
+  animation's progress.
+
 - SwiftUI's macOS 14 animations: `PhaseAnimator` / `phaseAnimator` (repeating or run by a trigger), keyframes
   (`KeyframeAnimator` / `keyframeAnimator`, `KeyframeTimeline`, `KeyframeTrack` with linear, cubic, spring and move
   keyframes), `Spring`, `UnitCurve` and the animations built on them; `Double`, `CGFloat`, `CGPoint`, `CGSize` and
