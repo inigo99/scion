@@ -742,6 +742,8 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 @end
 APPKIT_EXTERN NSApplication *NSApp;
 int NSApplicationMain(int argc, const char *argv[]);
+APPKIT_EXTERN void NSUpdateDynamicServices(void);
+@interface NSApplication (MWServices) @property (nullable, assign) id servicesProvider; @end
 void NSBeep(void);
 @interface NSSound : NSObject <NSCopying>
 @property(nullable, readonly, copy) NSString *name; - (BOOL)setName:(nullable NSString *)n; @property float volume; @property BOOL loops; @property(nullable, assign) id delegate;

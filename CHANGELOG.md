@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- What PureMac calls at launch: `NSApplication.servicesProvider`, `NSUpdateDynamicServices`,
+  `attributesOfFileSystemForPath:` (`NSFileSystemSize`, `NSFileSystemFreeSize`...), the iCloud download states,
+  `rewinddir`, `proc_listallpids` and `proc_pidpath` (this process only), and `vm_kernel_page_size`.
+  `host_statistics`, `proc_pidinfo` and `getattrlist` fail cleanly instead of being missing.
+
 - Foundation for PureMac: `Date.FormatStyle` (`.dateTime` with `year()`, `month()`, `day()`, `hour()`, `minute()`,
   `second()`; `formatted(date:time:)`, `formatted()`), percent formats with a precision, `BinaryInteger.formatted()`,
   `Locale.Language`, localized strings with interpolations (`"\(count) files"` looks up `"%lld files"`), and

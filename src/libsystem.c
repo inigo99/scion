@@ -149,6 +149,9 @@ struct ddirent *readdir(DIR *d) {
 struct ddirent *readdir_i64(DIR *d) __asm__("_readdir$INODE64");
 struct ddirent *readdir_i64(DIR *d) { return readdir(d); }
 int dirfd(DIR *d) { return (int)((intptr_t)d - 1); }
+void rewinddir(DIR *d) { lseek((int)((intptr_t)d - 1), 0, 0); }
+void rewinddir_i64(DIR *d) __asm__("_rewinddir$INODE64");
+void rewinddir_i64(DIR *d) { rewinddir(d); }
 DIR *opendir(const char *p) { int fd = open(p, D_O_DIRECTORY); return fd < 0 ? 0 : fdopendir(fd); }
 DIR *opendir_i(const char *p) __asm__("_opendir$INODE64");
 DIR *opendir_i(const char *p) { return opendir(p); }
@@ -455,10 +458,13 @@ int sendfile(int fd, int s, off_t o, off_t *len, void *h, int f) { return fail(D
 enum { KERN_SUCCESS, KERN_INVALID_ADDRESS, KERN_PROTECTION_FAILURE, KERN_NO_SPACE, KERN_INVALID_ARGUMENT, KERN_FAILURE };
 uint32_t mach_task_self_ = 0x203;
 #if defined(__arm64__)
-uintptr_t vm_page_size = 16384, vm_page_mask = 16383; int vm_page_shift = 14; /* what arm64 macOS reports */
+uintptr_t vm_page_size = 16384, vm_page_mask = 16383, vm_kernel_page_size = 16384; int vm_page_shift = 14; /* what arm64 macOS reports */
 #else
-uintptr_t vm_page_size = 4096, vm_page_mask = 4095; int vm_page_shift = 12;
+uintptr_t vm_page_size = 4096, vm_page_mask = 4095, vm_kernel_page_size = 4096; int vm_page_shift = 12;
 #endif
+/* ponytail: no host-wide VM or load statistics; callers see the call fail */
+int host_statistics(uint32_t host, int flavor, void *info, uint32_t *count) { return KERN_FAILURE; }
+int host_statistics64(uint32_t host, int flavor, void *info, uint32_t *count) { return KERN_FAILURE; }
 uint32_t mach_thread_self(void) { return self()->port; }
 int pthread_main_np(void) { return self()->port == 0x1000; } /* the first thread registered: the main one */
 uint32_t mach_host_self(void) { return 0x303; }
@@ -705,6 +711,19 @@ int renameatx_np(int fa, const char *a, int fb, const char *b, unsigned fl) {
     return p && q ? renamex_np(p, q, fl) : -1;
 }
 int proc_pid_rusage(int pid, int flavor, void *buf) { return fail(D_ENOSYS); } /* ponytail: no per-process CPU accounting */
+/* libproc: only this process is visible (ponytail: no listing of the host's processes) */
+int proc_listallpids(void *buf, int size) {
+    if (buf && size >= 4) *(int *)buf = getpid();
+    return 1;
+}
+int proc_pidpath(int pid, void *buf, uint32_t size) {
+    if (pid != getpid()) return fail(D_ESRCH);
+    uint32_t n = size;
+    if (_NSGetExecutablePath(buf, &n)) return fail(D_ENOMEM);
+    return (int)strlen(buf);
+}
+int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buf, int size) { return fail(D_ESRCH); }
+int getattrlist(const char *path, void *attrs, void *buf, size_t size, unsigned opts) { return fail(45 /* ENOTSUP */); }
 void *copyfile_state_alloc(void) { return 0; }
 int copyfile_state_free(void *s) { return 0; }
 int copyfile_state_get(void *s, uint32_t f, void *d) { return -1; }
