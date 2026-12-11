@@ -17,9 +17,10 @@ Checked by the test suite (`tests/cases.txt`), on Windows and under Wine, for bo
 | [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window |
 | [Itsycal](https://www.mowglii.com/itsycal/) 0.15.15 | AppKit, menu bar | status icon, its calendar popover, images from `Assets.car` |
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
+| [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 
-Being worked on: [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 and [PureMac](https://github.com/momenbasel/PureMac)
-3.4.0, SwiftUI window apps (the Swift workflow reports what Scion still lacks for them).
+Being worked on: [PureMac](https://github.com/momenbasel/PureMac) 3.4.0, a SwiftUI window app that uses Charts (the
+Swift workflow reports what Scion still lacks for it).
 
 If you get another app running, please add it here (and, if it can be fetched from an official release, to
 `tests/apps/fetch.sh` and `tests/cases.txt`).
