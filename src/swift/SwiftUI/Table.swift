@@ -35,11 +35,13 @@ extension TableRowContent {
     public static func _containsOutlineSymbol(inputs: _TableRowInputs) -> Bool { false }
 }
 extension Never: TableColumnContent {
+    public typealias TableRowValue = Never
     public typealias TableColumnSortComparator = Never
     public typealias TableColumnBody = Never
     public var tableColumnBody: Never { fatalError() }
 }
 extension Never: TableRowContent {
+    public typealias TableRowValue = Never
     public typealias TableRowBody = Never
     public var tableRowBody: Never { fatalError() }
 }
