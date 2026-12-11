@@ -138,6 +138,23 @@ jobs:
           tests/run.sh Swift
           tests/run.sh Combine
 
+      # Real SwiftUI apps (tests/apps/fetch.sh) on the native host: what they print and the imports Scion lacks for them.
+      # A report, not a test yet.
+      - name: Real SwiftUI apps (report)
+        continue-on-error: true
+        run: |
+          set +e
+          tests/apps/fetch.sh >/dev/null
+          [ -n "$DISPLAY" ] || { pgrep -f "Xvfb :88" >/dev/null || (Xvfb :88 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &); sleep 2; export DISPLAY=:88; }
+          for app in Whisky PureMac; do for arch in x86_64 arm64; do
+            echo "::group::$app ($arch)"
+            SCION_ARCH=$arch SCION_TRACE=1 SCION_TEST_GUI=20 timeout 180 bin/scion "out/tests/apps/$app.app" > out/app.txt 2>&1; echo "exit $?"
+            grep -v '^\[scion\]' out/app.txt | tail -n 30
+            grep 'unimplemented import' out/app.txt | sed 's/.*import: //' | sort -u > out/missing.txt
+            echo "$(wc -l < out/missing.txt) unimplemented imports:"; cat out/missing.txt
+            echo "::endgroup::"
+          done; done
+
       - name: Keep the Swift libraries and test programs
         if: always()
         run: |
