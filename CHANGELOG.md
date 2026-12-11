@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Foundation's async `URLSession.data(for:delegate:)` and `data(from:delegate:)`: the Foundation overlay is built once
+  more after `_Concurrency` (`FOUNDATION_ONLY=1 src/build_swift_overlays.sh`), with `src/swift/FoundationAsync.swift`.
+  PureMac's update check uses it; PureMac now has no missing imports.
+
 - UserNotifications: `UNUserNotificationCenter` (always authorized), notification content, sounds, time-interval
   triggers and requests; a notification is delivered when its trigger fires and written to the log (no system toast
   yet). `NSHapticFeedbackManager`, which does nothing. Apps that link UserNotifications.framework get them from
