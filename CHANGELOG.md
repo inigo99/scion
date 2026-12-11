@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SwiftUI toolbars: `.toolbar` with `ToolbarItem`, `ToolbarItemGroup`, `if`/`else` and plain views; the items of
+  all a window's toolbars go in one bar above its content (navigation items leading, principal and status ones in
+  the middle, the rest trailing).
+
 - SwiftUI custom layouts: the `Layout` protocol (`sizeThatFits`, `placeSubviews`, caches, `LayoutSubview`s with
   their size, priority, spacing and `layoutValue(key:value:)`), `HStackLayout`, `VStackLayout`, `ZStackLayout` and
   `AnyLayout`, applied to views as `MyLayout { ... }`.
