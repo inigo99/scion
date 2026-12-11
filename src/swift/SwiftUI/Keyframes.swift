@@ -137,7 +137,7 @@ extension Spring {
 // MARK: - UnitCurve
 
 public struct UnitCurve {
-    indirect enum Kind: Hashable {
+    indirect enum Kind: Hashable, Sendable {
         case bezier(Double, Double, Double, Double)
         case linear, circularIn, circularOut, circularInOut
         case inverse(Kind)

@@ -454,6 +454,11 @@ struct _MWAnimValues {
         return r
     }
 }
+/// nodes drawn from animatable data of their own (shapes): mixed with the node of the same view in the old tree
+protocol _MWShapeMixing: AnyObject {
+    func mix(_ old: _MWNode, _ p: CGFloat)
+    var dataDescription: String { get }
+}
 /// nodes with values of their own that animate
 protocol _MWAnimatableNode: AnyObject {
     var animValues: [CGFloat] { get set }
@@ -470,6 +475,8 @@ final class _MWAnimator {
     var from: [String: _MWAnimValues]
     /// views that appear (by id) with their insertion effects
     let inserted: [String: [_MWFx]]
+    /// the old tree's shape nodes, by view: animated shapes go from their data to the new one's
+    private var fromShapes: [String: _MWNode] = [:]
     /// views that appear with a Transition: their phases, resolved at the first layout
     private var appearing: [(id: String, phases: _MWPhaseResolver)]
     /// views that went away, drawn on top while their removal effects take them out
@@ -486,7 +493,11 @@ final class _MWAnimator {
         self.timing = timing
         start = _mwNow()
         var from: [String: _MWAnimValues] = [:]
-        old.all { n in if let id = n.id, from[id] == nil { from[id] = _MWAnimValues(n) } }
+        var fromShapes: [String: _MWNode] = [:]
+        old.all { n in
+            if let id = n.id, from[id] == nil { from[id] = _MWAnimValues(n) }
+            if let id = n.id, n is _MWShapeMixing, fromShapes[id] == nil { fromShapes[id] = n }
+        }
         var ids = Set<String>()
         new.all { n in if let id = n.id { ids.insert(id) } }
         var ghosts: [(node: _MWNode, fx: [_MWFx])] = []
@@ -513,6 +524,7 @@ final class _MWAnimator {
         }
         came(new)
         self.from = from; self.ghosts = ghosts; self.inserted = inserted; self.appearing = appearing; self.leaving = leaving
+        self.fromShapes = fromShapes
     }
     /// after a layout of `root`: its nodes' places are where they go
     func capture(_ root: _MWNode) {
@@ -541,7 +553,10 @@ final class _MWAnimator {
         let p = CGFloat(done ? 1 : v)
         root.all { n in
             guard let to = targets[ObjectIdentifier(n)] else { return }
-            if let id = n.id, let f = from[id], !(self.skip + skip).contains(where: { id.hasPrefix($0) }) { _MWAnimValues.mix(f, to, p).apply(n) } else { to.apply(n) }
+            if let id = n.id, let f = from[id], !(self.skip + skip).contains(where: { id.hasPrefix($0) }) {
+                _MWAnimValues.mix(f, to, p).apply(n)
+                if let m = n as? _MWShapeMixing, let o = fromShapes[id] { m.mix(o, p) }
+            } else { to.apply(n) }
             if let id = n.id, let fx = inserted[id] { n.fx = done ? nil : _MWFxState(fx, 1 - p, n.frame) }
         }
         for g in ghosts {
