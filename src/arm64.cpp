@@ -508,15 +508,18 @@ void arm64_init(const std::string &main_path) {
 
 int arm64_thread_ctl(struct gthread *t, int op, int flavor, void *state);
 /* SCION_THREAD_DUMP / SCION_SAMPLE: registers of a guest thread (stopped for the copy), whether it is blocked in a
- * host call, and its counters */
+ * host call, and its counters. False when the thread does not stop within a second (it is in host code outside a
+ * host call, or not running guest code at all) */
 bool arm64_thread_peek(struct gthread *t, struct darm_state *st, bool *hostcall, uint64_t *callbacks, uint64_t *code_reads) {
     ArmEnv *e = (ArmEnv *)t->host;
     if (!e || !e->jit) return false;
-    arm64_thread_ctl(t, D_THREAD_SUSPEND, 0, nullptr);
-    if (!e->parked) e->take_snapshot();
+    if (e->suspend_count++ == 0) e->jit->HaltExecution(Dynarmic::HaltReason::UserDefined3);
+    for (int i = 0; i < 100 && !e->parked && !e->in_hostcall; i++) e->park_ev.wait(10);
+    bool ok = e->parked || e->in_hostcall;
+    if (!ok) e->take_snapshot();   /* (read while it runs: the registers of the last block it left, roughly) */
     *st = e->snap; *hostcall = e->in_hostcall && !e->parked; *callbacks = e->callbacks; *code_reads = e->code_reads;
     arm64_thread_ctl(t, D_THREAD_RESUME, 0, nullptr);
-    return true;
+    return ok;
 }
 int arm64_thread_ctl(struct gthread *t, int op, int flavor, void *state) {
     ArmEnv *e = (ArmEnv *)t->host;

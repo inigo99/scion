@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `SCION_THREAD_DUMP` on Linux (arm64 guests): where each guest thread is, every few seconds (a thread that does not
+  stop shows where it last was). `SCION_TRACE` lists the weak imports bound to NULL too. The Swift workflow's report
+  of the real SwiftUI apps uses both: Whisky waited because it called `WindowGroup(id:title:lazyContent:)` (macOS 14.5,
+  weakly imported), which SwiftUI now has.
+
 - SwiftUI for real apps (Whisky), second part: `Table` and `TableColumn` (with a selection and sort comparators),
   `TextField(value:format:)`, `ContentTransition.symbolEffect`; in Foundation, `SortComparator`, `KeyPathComparator`,
   `String.StandardComparator`, format and parse styles (`FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`),

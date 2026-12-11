@@ -69,6 +69,10 @@ public struct WindowGroup<Content>: Scene, _MWScene where Content: View {
     public init(_ titleKey: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content) { self.init(title: Text(titleKey)._mwPlain, content()) }
     @_disfavoredOverload public init<S>(_ title: S, id: String, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(title: String(title), content()) }
     init(title: String, _ c: Content) { self.title = title; content = { c } }
+    /// (macOS 14.5: what apps compiled against it call when the OS is new enough; the content is built per window)
+    @usableFromInline internal init(id: String? = nil, title: Text? = nil, @ViewBuilder lazyContent: @escaping () -> Content) {
+        self.title = title?._mwPlain ?? ""; content = lazyContent
+    }
     public typealias Body = Never
     public var body: Never { _primitive("WindowGroup") }
     func _mwCollect(_ l: _MWSceneList) { let c = content; l.windows.append((title, 0, { AnyView(c()) })) }
