@@ -140,8 +140,8 @@ jobs:
           tests/run.sh Swift
           tests/run.sh Combine
 
-      # Real SwiftUI apps (tests/apps/fetch.sh) on the native host: what they print and the imports Scion lacks for them.
-      # A report, not a test yet.
+      # Real SwiftUI apps (tests/apps/fetch.sh) on the native host: what they print and the imports Scion still lacks for
+      # them (PureMac opens its window, but some of its features are missing). A report, not a test.
       - name: Real SwiftUI apps (report)
         continue-on-error: true
         run: |
@@ -164,6 +164,7 @@ jobs:
         run: |
           export SCION="$PWD/bin/scion"
           tests/run.sh Whisky
+          tests/run.sh PureMac
 
       - name: Keep the Swift libraries and test programs
         if: always()
