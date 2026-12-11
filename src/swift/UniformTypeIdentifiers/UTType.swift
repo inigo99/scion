@@ -90,7 +90,7 @@ public struct UTType: Hashable, Sendable, Codable, CustomStringConvertible, Cust
 }
 /// UTType crosses to Objective-C as the type object of the same identifier (NSSavePanel's allowedContentTypes...)
 extension UTType: _ObjectiveCBridgeable {
-    public func _bridgeToObjectiveC() -> _UTTypeReference { _UTTypeReference(identifier: identifier) }
+    public func _bridgeToObjectiveC() -> _UTTypeReference { _UTTypeReference._make(identifier: identifier) }
     public static func _forceBridgeFromObjectiveC(_ source: _UTTypeReference, result: inout UTType?) { result = UTType(source.identifier) ?? UTType(id: source.identifier) }
     public static func _conditionallyBridgeFromObjectiveC(_ source: _UTTypeReference, result: inout UTType?) -> Bool {
         _forceBridgeFromObjectiveC(source, result: &result); return true

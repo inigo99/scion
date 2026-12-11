@@ -29,7 +29,8 @@ for n in ${ONLY:-Combine Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit
   # scion's ObjC frameworks: their module maps autolink -lAppKit, -lFoundation (scion names them AppKit.dylib, ...)
   case $n in
     SwiftUI) deps="$MW/bin/lib/AppKit.dylib $MW/bin/lib/Foundation.dylib $MW/bin/lib/Symbols.dylib $MW/bin/lib/UniformTypeIdentifiers.dylib" ;;
-    UniformTypeIdentifiers|CryptoKit) deps="$MW/bin/lib/Foundation.dylib" ;;
+    UniformTypeIdentifiers) deps="$MW/bin/lib/Foundation.dylib $MW/bin/lib/AppKit.dylib" ;;   # AppKit.dylib has the UTType class
+    CryptoKit) deps="$MW/bin/lib/Foundation.dylib" ;;
     Charts) deps="$MW/bin/lib/SwiftUI.dylib $MW/bin/lib/AppKit.dylib $MW/bin/lib/Foundation.dylib" ;;
     *) deps="" ;;
   esac

@@ -1647,18 +1647,6 @@ NSRange NSUnionRange(NSRange a, NSRange b) {
     return NSMakeRange(s, e - s);
 }
 
-/* ======================================================================= UTType (the type object Swift's UTType bridges to) */
-@implementation UTType { NSString *_id; }
-+ (instancetype)typeWithIdentifier:(NSString *)i { return i ? [[[self alloc] initWithIdentifier:i] autorelease] : nil; }
-- (instancetype)initWithIdentifier:(NSString *)i { if ((self = [super init])) _id = [i copy]; return self; }
-- (void)dealloc { [_id release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [self retain]; }
-- (NSString *)identifier { return _id; }
-- (NSString *)description { return _id; }
-- (BOOL)isEqual:(id)o { return [o isKindOfClass:[UTType class]] && [_id isEqualToString:[o identifier]]; }
-- (NSUInteger)hash { return [_id hash]; }
-@end
-
 /* ======================================================================= NSItemProvider (drag and drop data) */
 @implementation NSItemProvider { id _object; NSString *_name; }
 - (instancetype)initWithObject:(id)o { if ((self = [super init])) _object = [o retain]; return self; }
