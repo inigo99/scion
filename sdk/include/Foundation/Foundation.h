@@ -1934,6 +1934,7 @@ NS_SWIFT_NAME(URLSessionDownloadTask) @interface NSURLSessionDownloadTask : NSUR
 @optional
 - (void)URLSession:(NSURLSession *)s didBecomeInvalidWithError:(nullable NSError *)e;
 @end
+NS_SWIFT_NAME(URLSessionTaskDelegate)
 @protocol NSURLSessionTaskDelegate <NSURLSessionDelegate>
 @optional
 - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(nullable NSError *)e;
