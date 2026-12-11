@@ -185,6 +185,12 @@ extension ForEach: View where Content: View {
         self.data = data; self.content = content; idGenerator = { $0[keyPath: id] }
     }
 }
+extension ForEach {
+    /// for Scion's Charts, whose ForEach of chart content is this ForEach
+    @_spi(Scion) public init(_mwData data: Data, id: @escaping (Data.Element) -> ID, content: @escaping (Data.Element) -> Content) {
+        self.data = data; self.content = content; idGenerator = id
+    }
+}
 extension ForEach where ID == Data.Element.ID, Content: View, Data.Element: Identifiable {
     public init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) {
         self.data = data; self.content = content; idGenerator = { $0.id }

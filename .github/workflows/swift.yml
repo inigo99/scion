@@ -117,10 +117,10 @@ jobs:
 
       - name: Build SwiftUI
         run: |
-          ONLY="Symbols UniformTypeIdentifiers SwiftUI" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
+          ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
 
       - name: Check SwiftUI's symbols against Apple's (tests/swift/swiftui-abi.txt)
-        run: tests/swift/abi.sh
+        run: tests/swift/abi.sh && tests/swift/abi.sh bin/lib/Charts.dylib tests/swift/charts-abi.txt
 
       - name: Build the tests
         run: tests/build.sh
@@ -162,7 +162,7 @@ jobs:
         if: always()
         run: |
           mkdir -p swift-out/lib swift-out/tests
-          cp bin/lib/SwiftUI.dylib bin/lib/Combine.dylib bin/lib/Symbols.dylib bin/lib/UniformTypeIdentifiers.dylib swift-out/lib/ 2>/dev/null || true
+          cp bin/lib/SwiftUI.dylib bin/lib/Combine.dylib bin/lib/Symbols.dylib bin/lib/UniformTypeIdentifiers.dylib bin/lib/Charts.dylib swift-out/lib/ 2>/dev/null || true
           cp out/tests/swift_* swift-out/tests/ 2>/dev/null || true
           tar cf swift-out.tar swift-out
       - uses: actions/upload-artifact@v7

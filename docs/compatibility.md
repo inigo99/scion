@@ -74,7 +74,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`) and tables
   (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
-  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`. Focus,
+  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; Swift Charts (`Chart`, line and point marks over
+  numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
+  rule or sector marks yet). Focus,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).
