@@ -880,7 +880,8 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "scion: thread dump %u (%u s)\n", round, every * round);
                 for (size_t i = 0; i < ts.size(); i++) {
                     struct darm_state st; bool hc = false; uint64_t cb = 0, code = 0;
-                    if (!ts[i] || !arm64_thread_peek(ts[i], &st, &hc, &cb, &code)) continue;
+                    if (!ts[i]) continue;
+                    if (!arm64_thread_peek(ts[i], &st, &hc, &cb, &code)) { fprintf(stderr, " thread %zu: does not stop (in host code)\n", i); continue; }
                     fprintf(stderr, " thread %zu%s: x0 %llx x1 %llx x2 %llx\n", i, hc ? " (waiting in the host)" : "",
                             (unsigned long long)st.x[0], (unsigned long long)st.x[1], (unsigned long long)st.x[2]);
                     print_guest_addr("lr", st.lr);
