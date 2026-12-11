@@ -576,6 +576,42 @@ extension _MWHostView {
     }
 }
 
+// MARK: - Animatable views and modifiers
+
+/// an app's Animatable view or modifier as an animation has it: when its animatableData changes in an animated
+/// update, its body is evaluated on every frame with the data in between (the host updates on every frame meanwhile)
+func _mwAnimated<T: Animatable>(_ value: T, _ c: _MWContext) -> T {
+    if T.AnimatableData.self == EmptyAnimatableData.self { return value }
+    let k = c.path + "#animatable", now = _mwNow(), target = value.animatableData
+    var st = c.host.store[k] as? _MWAnimatableRun<T.AnimatableData> ?? _MWAnimatableRun(shown: target, from: target, to: target)
+    if st.to != target {
+        if let anim = c.host.updateAnimation { st.from = st.shown; st.start = now; st.timing = anim.timing } else { st.start = nil }
+        st.to = target
+    }
+    if let s = st.start, let tm = st.timing {
+        let (p, done) = tm.progress(now - s)
+        if done { st.shown = st.to; st.start = nil } else {
+            var d = st.to - st.from
+            d.scale(by: p)
+            st.shown = st.from + d
+            c.host.wantsFrames = true
+        }
+        c.host.continuous.append(c.path)   // (its nodes follow it: no other animation moves them)
+    } else {
+        st.shown = st.to
+    }
+    c.host.store[k] = st
+    var v = value
+    v.animatableData = st.shown
+    return v
+}
+/// where an Animatable value's data is, and the run it is on
+struct _MWAnimatableRun<D> {
+    var shown: D, from: D, to: D
+    var start: Double? = nil
+    var timing: _MWTiming? = nil
+}
+
 // MARK: - test hooks (tests/swift/animation.swift)
 
 /// stops the animations' clock at `t` seconds (nil: the real clock again)

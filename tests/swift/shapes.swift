@@ -9,6 +9,20 @@ final class Model: ObservableObject {
     static let shared = Model()
     @Published var bars = 2.0
     @Published var corner: CGFloat = 4
+    @Published var count = 0.0
+    @Published var shift: CGFloat = 0
+}
+/// an Animatable view: its body shows the value an animation has it at
+struct Counter: View, Animatable {
+    var value: Double
+    var animatableData: Double { get { value } set { value = newValue } }
+    var body: some View { Text("Count \(Int(value.rounded()))") }
+}
+/// an Animatable modifier
+struct Shift: ViewModifier, Animatable {
+    var x: CGFloat
+    var animatableData: CGFloat { get { x } set { x = newValue } }
+    func body(content: Content) -> some View { content.offset(x: x) }
 }
 /// `count` bars side by side, as wide as the rectangle allows
 struct Bars: Shape {
@@ -29,6 +43,8 @@ struct Root: View {
             Bars(count: model.bars).fill(Color.blue).frame(width: 100, height: 20)
             RoundedRectangle(cornerRadius: model.corner).stroke(Color.red).frame(width: 60, height: 30)
             Circle().trim(from: 0, to: 0.5).stroke(Color.green, lineWidth: 2).frame(width: 30, height: 30)
+            Counter(value: model.count)
+            Text("Shifted").modifier(Shift(x: model.shift))
         }
         .padding()
         .frame(width: 300, height: 200)
@@ -76,6 +92,25 @@ enum Test {
         ts.animatableData.second = AnimatablePair(0.2, 0.4)
         ok(ts.startFraction == 0.2 && ts.endFraction == 0.4, "trim's animatable data")
         ok(t.contains("Circle"), "a trimmed circle is drawn")
+
+        // Animatable views and modifiers: their bodies with the data in between
+        func x(_ tree: String, _ text: String) -> Int {
+            guard let l = tree.split(separator: "\n").first(where: { $0.hasSuffix("\"\(text)\"") }) else { return -999 }
+            return Int(l.split(separator: " ").filter { !$0.isEmpty }[1].split(separator: ",").first ?? "") ?? -999
+        }
+        let x0 = x(t, "Shifted")
+        _mwTestAnimationTime(base + 10)
+        withAnimation(.linear(duration: 1)) { m.count = 10; m.shift = 40 }
+        pause()
+        _mwTestAnimationTime(base + 10.5)
+        pause()
+        t = _mwTestDump(v)
+        ok(t.contains("\"Count 5\""), "an Animatable view halfway (\(t.split(separator: "\n").filter { $0.contains("Count") }))")
+        ok(abs(x(t, "Shifted") - (x0 + 20)) <= 1, "an Animatable modifier halfway (\(x(t, "Shifted") - x0))")
+        _mwTestAnimationTime(base + 11.1)
+        pause()
+        t = _mwTestDump(v)
+        ok(t.contains("\"Count 10\"") && x(t, "Shifted") == x0 + 40, "Animatable views at the end")
 
         print(failures.isEmpty ? "SHAPES OK" : "SHAPES: \(failures.count) FAILURES: \(failures.joined(separator: "; "))")
         fflush(stdout)
