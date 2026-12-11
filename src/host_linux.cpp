@@ -858,6 +858,7 @@ int main(int argc, char **argv) {
     *(uint64_t *)g_libsys->syms["_scion_tsd_off"] = 0;   /* %gs:0 = TSD slot 0 = the struct gthread itself */
     for (size_t k = 0; k < g_images.size(); k++) prepare_image(g_images[k]);
     if (!g_missing.empty()) for (auto &m : g_missing) TRACE("unimplemented import: %s\n", m.c_str());
+    for (auto &m : g_missing_weak) TRACE("unimplemented weak import (NULL): %s\n", m.c_str());
     if (!main->entry) die("no entry point");
 
     Startup s; s.main = main;

@@ -20,6 +20,7 @@ typedef uint32_t DWORD;
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include "hostcalls.h"
 
 #define SYSV __attribute__((sysv_abi))
@@ -115,6 +116,7 @@ extern struct dsigaction g_sig[64];
 struct gthread *cur_gthread();
 extern uint64_t g_missing_stub;
 extern std::vector<std::string> g_missing;
+extern std::set<std::string> g_missing_weak;
 
 /* ---- arm64 guests (arm64.cpp) ---- */
 extern uint32_t *g_arm_thunks;
