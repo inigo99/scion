@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- PureMac 3.4.0 (SwiftUI, Charts, CryptoKit; x86_64 and arm64) opens its main window: two test cases, run by the
+  Swift workflow.
+
 - What PureMac calls at launch: `NSApplication.servicesProvider`, `NSUpdateDynamicServices`,
   `attributesOfFileSystemForPath:` (`NSFileSystemSize`, `NSFileSystemFreeSize`...), the iCloud download states,
   `rewinddir`, `proc_listallpids` and `proc_pidpath` (this process only), and `vm_kernel_page_size`.
