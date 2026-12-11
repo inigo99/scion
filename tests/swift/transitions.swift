@@ -25,7 +25,7 @@ struct Steps: CustomAnimation {
     }
 }
 
-struct Content: View {
+struct Root: View {
     @ObservedObject var model = Model.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -117,6 +117,6 @@ enum Test {
 @main
 struct TestApp: App {
     var body: some Scene {
-        WindowGroup("Transitions test") { Content() }
+        WindowGroup("Transitions test") { Root() }
     }
 }
