@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Two real SwiftUI window apps, Whisky 2.3.5 and PureMac 3.4.0, in `tests/apps/fetch.sh`; the Swift workflow runs
+  them and reports what they print and the imports Scion lacks for them.
+
 - SwiftUI `Animatable` views and modifiers written by an app: when their `animatableData` changes in an animated
   update, their body is evaluated on every frame with the data in between.
 
