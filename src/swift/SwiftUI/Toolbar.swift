@@ -45,7 +45,7 @@ public struct ToolbarItem<ID, Content>: ToolbarContent where Content: View {
     let placement: ToolbarItemPlacement
     let content: Content
     public typealias Body = Never
-    public var body: Never { _primitive("ToolbarItem") }
+    public var body: Never { return _primitive("ToolbarItem") }
 }
 extension ToolbarItem where ID == () {
     public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
@@ -71,7 +71,7 @@ public struct ToolbarItemGroup<Content>: ToolbarContent where Content: View {
         self.placement = placement; self.content = content()
     }
     public typealias Body = Never
-    public var body: Never { _primitive("ToolbarItemGroup") }
+    public var body: Never { return _primitive("ToolbarItemGroup") }
 }
 extension ToolbarItemGroup {
     public init<C, L>(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> C, @ViewBuilder label: () -> L)
@@ -88,20 +88,20 @@ public struct LabeledToolbarItemGroupContent<Content, Label>: View where Content
 @usableFromInline internal struct TupleToolbarContent<T>: ToolbarContent, CustomizableToolbarContent {
     @usableFromInline internal var value: T
     @usableFromInline internal init(_ value: T) { self.value = value }
-    @usableFromInline internal var body: Never { _primitive("TupleToolbarContent") }
+    @usableFromInline internal var body: Never { return _primitive("TupleToolbarContent") }
     @usableFromInline internal typealias Body = Never
 }
 extension Group: ToolbarContent where Content: ToolbarContent {
     public init(@ToolbarContentBuilder content: () -> Content) { self.content = content() }
-    public var body: Never { _primitive("Group") }
+    public var body: Never { return _primitive("Group") }
 }
 extension Group: CustomizableToolbarContent where Content: CustomizableToolbarContent {}
 extension _ConditionalContent: ToolbarContent where TrueContent: ToolbarContent, FalseContent: ToolbarContent {
-    public var body: Never { _primitive("_ConditionalContent") }
+    public var body: Never { return _primitive("_ConditionalContent") }
 }
 extension _ConditionalContent: CustomizableToolbarContent where TrueContent: CustomizableToolbarContent, FalseContent: CustomizableToolbarContent {}
 extension Optional: ToolbarContent where Wrapped: ToolbarContent {
-    public var body: Never { _primitive("Optional") }
+    public var body: Never { return _primitive("Optional") }
 }
 extension Optional: CustomizableToolbarContent where Wrapped: CustomizableToolbarContent {}
 
@@ -278,7 +278,7 @@ struct _MWToolbarModifier: ViewModifier, _MWModifier {
 struct _MWNodesView: View, _MWResolvable {
     let nodes: [_MWNode]
     typealias Body = Never
-    var body: Never { _primitive("_MWNodesView") }
+    var body: Never { return _primitive("_MWNodesView") }
     func _mwNodes(_ c: _MWContext) -> [_MWNode] { nodes }
 }
 
