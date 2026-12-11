@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SwiftUI custom layouts: the `Layout` protocol (`sizeThatFits`, `placeSubviews`, caches, `LayoutSubview`s with
+  their size, priority, spacing and `layoutValue(key:value:)`), `HStackLayout`, `VStackLayout`, `ZStackLayout` and
+  `AnyLayout`, applied to views as `MyLayout { ... }`.
+
 - SwiftUI animations: `withAnimation` (and its completion), `Transaction`, `withTransaction`, `transaction(_:)`,
   `animation(_:value:)`, `Binding.animation(_:)`; linear, eased and bezier curves, springs (`spring`, `smooth`,
   `snappy`, `bouncy`, `interpolatingSpring`), delay, speed and repeats. Frames, opacity, `rotationEffect` and
