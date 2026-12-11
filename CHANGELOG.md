@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SwiftUI animatable shapes: a shape's `animatableData` animates (an app's own shapes, `RoundedRectangle`'s corner
+  size, `trim(from:to:)`, which now trims: `Path.trimmedPath(from:to:)`).
+
 - SwiftUI's `Transition` protocol: `.transition(some Transition)` with the built-in transitions (opacity, move,
   offset, push, scale, slide, blurReplace, asymmetric, combined) and an app's own; a view that comes or goes is
   animated between its body at the identity phase and at willAppear / didDisappear. `CustomAnimation` drives an

@@ -659,6 +659,7 @@ func _mwDump(_ n: _MWNode, _ depth: Int = 0) -> String {
     if let a = n as? _MWAlphaNode { s += " alpha=" + f(CGFloat(a.alpha)) }
     if let t = n as? _MWTransformNode { s += " rot=" + f(t.angle * 180 / .pi) + " scale=" + f(t.sx) }
     if let x = n.fx { s += " fx=" + f(x.alpha) + "," + f(x.dx) + "," + f(x.dy) + "," + f(x.sx) }
+    if let m = n as? _MWShapeMixing { s += " shape=" + m.dataDescription }
     if let t = n as? _MWTextNode { s += " \"\(t.string.string)\"" }
     s += "\n"
     for c in n.children { s += _mwDump(c, depth + 1) }
