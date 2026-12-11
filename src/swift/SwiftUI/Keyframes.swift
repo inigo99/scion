@@ -12,7 +12,8 @@ import AppKit
 
 public struct Spring: Hashable, Sendable {
     /// the period of the undamped motion (seconds), the damping ratio and the mass
-    let response: Double, zeta: Double
+    public let response: Double
+    let zeta: Double
     public let mass: Double
     init(response: Double, zeta: Double, mass: Double = 1) {
         self.response = max(response, 0.0001); self.zeta = max(zeta, 0); self.mass = max(mass, 0.0001)
