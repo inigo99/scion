@@ -348,31 +348,8 @@ struct _MWOffsetShape<S: Shape>: Shape {
 extension Path {
     /// the polylines of the subpaths (curves in 16 steps)
     func _mwPolylines() -> [[CGPoint]] {
-        final class Box { var lines: [[CGPoint]] = []; var start = CGPoint.zero }
-        let box = Box()
-        CGPathApply(cgPath, Unmanaged.passUnretained(box).toOpaque()) { info, e in
-            guard let info = info, let e = e else { return }
-            let b = Unmanaged<Box>.fromOpaque(info).takeUnretainedValue(), el = e.pointee
-            let last = b.lines.last?.last ?? b.start
-            switch el.type {
-            case kCGPathElementMoveToPoint: b.start = el.points[0]; b.lines.append([el.points[0]])
-            case kCGPathElementAddLineToPoint: if b.lines.isEmpty { b.lines.append([last]) }; b.lines[b.lines.count - 1].append(el.points[0])
-            case kCGPathElementAddQuadCurveToPoint, kCGPathElementAddCurveToPoint:
-                if b.lines.isEmpty { b.lines.append([last]) }
-                let quad = el.type == kCGPathElementAddQuadCurveToPoint
-                let c1 = el.points[0], c2 = quad ? el.points[0] : el.points[1], end = quad ? el.points[1] : el.points[2]
-                for i in 1...16 {
-                    let t = CGFloat(i) / 16, u = 1 - t
-                    let p = quad
-                        ? CGPoint(x: u * u * last.x + 2 * u * t * c1.x + t * t * end.x, y: u * u * last.y + 2 * u * t * c1.y + t * t * end.y)
-                        : CGPoint(x: u * u * u * last.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * end.x,
-                                  y: u * u * u * last.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * end.y)
-                    b.lines[b.lines.count - 1].append(p)
-                }
-            default:   // close
-                if !b.lines.isEmpty { b.lines[b.lines.count - 1].append(b.start) }
-            }
-        }
+        let box = _MWPolylines()
+        CGPathApply(cgPath, Unmanaged.passUnretained(box).toOpaque()) { info, e in _MWPolylines.add(info, e) }
         return box.lines
     }
     public func trimmedPath(from: CGFloat, to: CGFloat) -> Path {
@@ -397,6 +374,47 @@ extension Path {
             }
         }
         return out
+    }
+}
+/// the polylines a path's elements make (CGPathApply)
+final class _MWPolylines {
+    var lines: [[CGPoint]] = []
+    var start = CGPoint.zero
+    static func bezier(_ a: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+        let u: CGFloat = 1 - t
+        let w0: CGFloat = u * u * u, w1: CGFloat = 3 * u * u * t, w2: CGFloat = 3 * u * t * t, w3: CGFloat = t * t * t
+        let x: CGFloat = w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x
+        let y: CGFloat = w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y
+        return CGPoint(x: x, y: y)
+    }
+    static func add(_ info: UnsafeMutableRawPointer?, _ e: UnsafePointer<CGPathElement>?) {
+        guard let info = info, let e = e else { return }
+        let b = Unmanaged<_MWPolylines>.fromOpaque(info).takeUnretainedValue()
+        let el = e.pointee
+        let last: CGPoint = b.lines.last?.last ?? b.start
+        if el.type == kCGPathElementMoveToPoint {
+            b.start = el.points[0]
+            b.lines.append([el.points[0]])
+            return
+        }
+        if el.type == kCGPathElementCloseSubpath {
+            if !b.lines.isEmpty { b.lines[b.lines.count - 1].append(b.start) }
+            return
+        }
+        if b.lines.isEmpty { b.lines.append([last]) }
+        if el.type == kCGPathElementAddLineToPoint {
+            b.lines[b.lines.count - 1].append(el.points[0])
+            return
+        }
+        // a quadratic curve is the cubic with both control points 2/3 of the way to its control point
+        let quad = el.type == kCGPathElementAddQuadCurveToPoint
+        let end: CGPoint = quad ? el.points[1] : el.points[2]
+        var c1: CGPoint = el.points[0], c2: CGPoint = quad ? el.points[0] : el.points[1]
+        if quad {
+            c1 = CGPoint(x: last.x + 2 / 3 * (el.points[0].x - last.x), y: last.y + 2 / 3 * (el.points[0].y - last.y))
+            c2 = CGPoint(x: end.x + 2 / 3 * (el.points[0].x - end.x), y: end.y + 2 / 3 * (el.points[0].y - end.y))
+        }
+        for i in 1...16 { b.lines[b.lines.count - 1].append(bezier(last, c1, c2, end, CGFloat(i) / 16)) }
     }
 }
 @frozen public struct Circle: Shape {
