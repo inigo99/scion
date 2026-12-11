@@ -6,8 +6,9 @@ import _Concurrency
 extension URLSession {
     public func data(for request: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, URLResponse) {
         try await withCheckedThrowingContinuation { c in
-            dataTask(with: request) { d, r, e in
-                if let r = r { c.resume(returning: (d ?? Data(), r)) } else { c.resume(throwing: e ?? URLError(.unknown)) }
+            // (inside the overlay the Objective-C method takes the NSURLRequest itself: no bridging here)
+            dataTask(with: request._bridgeToObjectiveC()) { d, r, e in
+                if let r = r { c.resume(returning: (d ?? Data(), r)) } else { c.resume(throwing: (e as Error?) ?? URLError(.unknown)) }
             }.resume()
         }
     }
