@@ -71,7 +71,10 @@ If you get another app running, please add it here (and, if it can be fetched fr
   built-in transitions and an app's own, animated between their phases) and `CustomAnimation`; animatable shapes (an app's own
   `animatableData`, `trim(from:to:)`, `RoundedRectangle`'s corners) and an app's `Animatable` views and modifiers;
   form pieces (`GroupBox`, collapsible sections, lists with a set of selected rows, text field styles and formatters,
-  `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`). Focus,
+  `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`) and tables
+  (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
+  comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
+  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`. Focus,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).

@@ -3,6 +3,7 @@
 // matched geometry, safe area insets, the new onChange, and modifiers that only change behavior Scion does not have.
 import Foundation
 import AppKit
+import Symbols
 
 // MARK: - focus
 
@@ -155,6 +156,18 @@ extension TextField where Label == Text {
         self.init(title, value: value, formatter: formatter, onEditingChanged: onEditingChanged, onCommit: {})
     }
 }
+extension TextField where Label == Text {
+    /// the value shown in the format style, and parsed back by it as it is typed
+    public init<F>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, format: F, prompt: Text? = nil) where F: ParseableFormatStyle, F.FormatOutput == String {
+        self.init(text: _mwFormatted(value, format), label: Text(titleKey), prompt: prompt?._mwPlain ?? Text(titleKey)._mwPlain, onCommit: {}, secure: false)
+    }
+    @_disfavoredOverload public init<S, F>(_ title: S, value: Binding<F.FormatInput>, format: F, prompt: Text? = nil) where S: StringProtocol, F: ParseableFormatStyle, F.FormatOutput == String {
+        self.init(text: _mwFormatted(value, format), label: Text(title), prompt: prompt?._mwPlain ?? String(title), onCommit: {}, secure: false)
+    }
+}
+func _mwFormatted<F: ParseableFormatStyle>(_ value: Binding<F.FormatInput>, _ format: F) -> Binding<String> where F.FormatOutput == String {
+    Binding(get: { format.format(value.wrappedValue) }, set: { s in if let v = try? format.parseStrategy.parse(s) { value.wrappedValue = v } })
+}
 func _mwFormatted<V>(_ value: Binding<V>, _ formatter: Formatter) -> Binding<String> {
     Binding(get: { formatter.string(for: value.wrappedValue) ?? "" }, set: { s in
         var o: AnyObject?
@@ -238,6 +251,10 @@ public struct ContentTransition: Equatable, Sendable {
     public static let interpolate = ContentTransition(kind: 2)
     public static func numericText(countsDown: Bool = false) -> ContentTransition { ContentTransition(kind: 3) }
     public static func numericText(value: Double) -> ContentTransition { ContentTransition(kind: 3) }
+    public static func symbolEffect<T>(_ effect: T, options: SymbolEffectOptions = .default) -> ContentTransition where T: ContentTransitionSymbolEffect, T: SymbolEffect {
+        ContentTransition(kind: 4)
+    }
+    public static var symbolEffect: ContentTransition { ContentTransition(kind: 4) }
 }
 private struct _MWContentTransitionKey: EnvironmentKey { static var defaultValue: ContentTransition { .identity } }
 private struct _MWTintKey: EnvironmentKey { static var defaultValue: Color? { nil } }
