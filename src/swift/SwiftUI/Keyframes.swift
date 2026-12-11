@@ -588,6 +588,7 @@ extension KeyframeAnimator: _MWResolvable {
             } else if t >= d {
                 // over: it stays on the end value, the start of the next run
                 shown = tl.value(time: d); st.value = shown; st.start = nil
+                c.host.continuous.append(c.path)   // (its last step is not an animation's either)
             } else {
                 shown = tl.value(time: t)
                 c.host.wantsFrames = true; c.host.continuous.append(c.path)
