@@ -516,10 +516,8 @@ bool arm64_thread_peek(struct gthread *t, struct darm_state *st, bool *hostcall,
     if (e->suspend_count++ == 0) e->jit->HaltExecution(Dynarmic::HaltReason::UserDefined3);
     for (int i = 0; i < 100 && !e->parked && !e->in_hostcall; i++) e->park_ev.wait(10);
     bool ok = e->parked || e->in_hostcall;
-    if (ok) {
-        if (!e->parked) e->take_snapshot();
-        *st = e->snap; *hostcall = e->in_hostcall && !e->parked; *callbacks = e->callbacks; *code_reads = e->code_reads;
-    }
+    if (!ok) e->take_snapshot();   /* (read while it runs: the registers of the last block it left, roughly) */
+    *st = e->snap; *hostcall = e->in_hostcall && !e->parked; *callbacks = e->callbacks; *code_reads = e->code_reads;
     arm64_thread_ctl(t, D_THREAD_RESUME, 0, nullptr);
     return ok;
 }

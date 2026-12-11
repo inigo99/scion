@@ -881,9 +881,10 @@ int main(int argc, char **argv) {
                 for (size_t i = 0; i < ts.size(); i++) {
                     struct darm_state st; bool hc = false; uint64_t cb = 0, code = 0;
                     if (!ts[i]) continue;
-                    if (!arm64_thread_peek(ts[i], &st, &hc, &cb, &code)) { fprintf(stderr, " thread %zu: does not stop (in host code)\n", i); continue; }
-                    fprintf(stderr, " thread %zu%s: x0 %llx x1 %llx x2 %llx\n", i, hc ? " (waiting in the host)" : "",
-                            (unsigned long long)st.x[0], (unsigned long long)st.x[1], (unsigned long long)st.x[2]);
+                    bool stopped = arm64_thread_peek(ts[i], &st, &hc, &cb, &code);
+                    fprintf(stderr, " thread %zu%s: x0 %llx x1 %llx x2 %llx, %llu slow accesses, %llu instructions compiled\n", i,
+                            !stopped ? " (does not stop: in host code; registers as it last left translated code)" : hc ? " (waiting in the host)" : "",
+                            (unsigned long long)st.x[0], (unsigned long long)st.x[1], (unsigned long long)st.x[2], (unsigned long long)cb, (unsigned long long)code);
                     print_guest_addr("lr", st.lr);
                     guest_backtrace(st.pc, st.fp);
                 }
