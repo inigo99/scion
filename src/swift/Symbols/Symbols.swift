@@ -1,10 +1,11 @@
 // Symbols (macOS 14): SF Symbol effects, the types SwiftUI's symbolEffect and contentTransition take.
 // ponytail: Scion draws no symbol effects; the types are here so apps and SwiftUI compile and bind to them.
+// (as in Apple's, the kinds of effect do not refine SymbolEffect: APIs ask for both, and their mangled names say so)
 public protocol SymbolEffect: Hashable, Sendable {}
-public protocol ContentTransitionSymbolEffect: SymbolEffect {}
-public protocol DiscreteSymbolEffect: SymbolEffect {}
-public protocol IndefiniteSymbolEffect: SymbolEffect {}
-public protocol TransitionSymbolEffect: SymbolEffect {}
+public protocol ContentTransitionSymbolEffect {}
+public protocol DiscreteSymbolEffect {}
+public protocol IndefiniteSymbolEffect {}
+public protocol TransitionSymbolEffect {}
 
 public struct SymbolEffectOptions: Hashable, Sendable {
     let repeatCount: Int?, speedFactor: Double
@@ -16,7 +17,7 @@ public struct SymbolEffectOptions: Hashable, Sendable {
     public func `repeat`(_ count: Int) -> SymbolEffectOptions { SymbolEffectOptions(repeatCount: count, speedFactor: speedFactor) }
     public func speed(_ speed: Double) -> SymbolEffectOptions { SymbolEffectOptions(repeatCount: repeatCount, speedFactor: speed) }
 }
-public struct ReplaceSymbolEffect: ContentTransitionSymbolEffect, Sendable {
+public struct ReplaceSymbolEffect: SymbolEffect, ContentTransitionSymbolEffect, Sendable {
     let style: Int
     public init() { style = 0 }
     public var downUp: ReplaceSymbolEffect { ReplaceSymbolEffect(style: 1) }
