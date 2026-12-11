@@ -16,6 +16,9 @@ static NSString *str(NSData *d) { return [[NSString alloc] initWithData:d encodi
 
 int main(void) {
     @autoreleasepool {
+        /* the home folder as a URL */
+        NSURL *home = [[NSFileManager defaultManager] homeDirectoryForCurrentUser];
+        CHECK(home.isFileURL && [home.path isEqualToString:NSHomeDirectory()] && [home.absoluteString hasSuffix:@"/"]);
         /* JSON: reading */
         NSData *d = [@"{\"name\":\"Ana\",\"age\":30,\"pi\":3.25,\"ok\":true,\"none\":null,\"list\":[1,\"two\",[3]],\"esc\":\"a\\\"b\\\\c\\u00f1\\ud83d\\ude00\\/\"}" dataUsingEncoding:NSUTF8StringEncoding];
         NSError *e = nil;
