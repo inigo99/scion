@@ -569,6 +569,7 @@ final class _MWHostView: NSView {
         updateAnimation = nil
         if let a = anim, let old = old, let new = root {   // from what shows now to the new tree
             animator = _MWAnimator(a.timing, old: old, new: new)
+            animator?.skip = continuous
         }
         if animator != nil || wakeAt != nil || wantsFrames { ensureTimer() }
         layoutNodes()

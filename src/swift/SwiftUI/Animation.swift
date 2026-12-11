@@ -472,6 +472,8 @@ final class _MWAnimator {
     let ghosts: [(node: _MWNode, fx: [_MWFx])]
     /// where the nodes of the current tree end up (after each layout)
     var targets: [ObjectIdentifier: _MWAnimValues] = [:]
+    /// the paths of the views that changed on every frame when it began: it leaves their nodes alone till its end
+    var skip: [String] = []
 
     /// an animation from the tree `old` (as it shows now) to `new` (laid out)
     init(_ timing: _MWTiming, old: _MWNode, new: _MWNode) {
@@ -511,7 +513,7 @@ final class _MWAnimator {
         let p = CGFloat(done ? 1 : v)
         root.all { n in
             guard let to = targets[ObjectIdentifier(n)] else { return }
-            if let id = n.id, let f = from[id], !skip.contains(where: { id.hasPrefix($0) }) { _MWAnimValues.mix(f, to, p).apply(n) } else { to.apply(n) }
+            if let id = n.id, let f = from[id], !(self.skip + skip).contains(where: { id.hasPrefix($0) }) { _MWAnimValues.mix(f, to, p).apply(n) } else { to.apply(n) }
             if let id = n.id, let fx = inserted[id] { n.fx = done ? nil : _MWFxState(fx, 1 - p, n.frame) }
         }
         for g in ghosts { g.node.fx = _MWFxState(g.fx, done ? 1 : p, g.node.frame) }
