@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- UserNotifications: `UNUserNotificationCenter` (always authorized), notification content, sounds, time-interval
+  triggers and requests; a notification is delivered when its trigger fires and written to the log (no system toast
+  yet). `NSHapticFeedbackManager`, which does nothing. Apps that link UserNotifications.framework get them from
+  AppKit.dylib.
+
 - ImageIO reads images: `CGImageSourceCreateWithURL`/`WithData`, `CGImageSourceCopyPropertiesAtIndex` (pixel width and
   height), `CGImageSourceCreateImageAtIndex` and `CGImageSourceCreateThumbnailAtIndex` (scaled to
   `kCGImageSourceThumbnailMaxPixelSize`); `CGImageDestinationCreateWithData` and the JPEG quality option. Apps that link
