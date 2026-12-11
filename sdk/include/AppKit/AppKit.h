@@ -743,6 +743,15 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 APPKIT_EXTERN NSApplication *NSApp;
 int NSApplicationMain(int argc, const char *argv[]);
 APPKIT_EXTERN void NSUpdateDynamicServices(void);
+/* trackpad feedback (there is none to give: performing a pattern does nothing) */
+typedef NS_ENUM(NSInteger, NSHapticFeedbackPattern) { NSHapticFeedbackPatternGeneric = 0, NSHapticFeedbackPatternAlignment, NSHapticFeedbackPatternLevelChange };
+typedef NS_ENUM(NSUInteger, NSHapticFeedbackPerformanceTime) { NSHapticFeedbackPerformanceTimeDefault = 0, NSHapticFeedbackPerformanceTimeNow, NSHapticFeedbackPerformanceTimeDrawCompleted };
+@protocol NSHapticFeedbackPerformer <NSObject>
+- (void)performFeedbackPattern:(NSHapticFeedbackPattern)pattern performanceTime:(NSHapticFeedbackPerformanceTime)performanceTime;
+@end
+@interface NSHapticFeedbackManager : NSObject
++ (id<NSHapticFeedbackPerformer>)defaultPerformer;
+@end
 @interface NSApplication (MWServices) @property (nullable, assign) id servicesProvider; @end
 void NSBeep(void);
 @interface NSSound : NSObject <NSCopying>
