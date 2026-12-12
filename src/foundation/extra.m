@@ -175,6 +175,10 @@ static BOOL scan_signed(NSScanner *s, long long *v) {
 
 /* ================================================================ NSFileHandle (blocking; a readability handler is
  * called from a thread that reads ahead; ponytail: no notifications) */
+NSString *const NSFileHandleDataAvailableNotification = @"NSFileHandleDataAvailableNotification";
+NSString *const NSFileHandleReadCompletionNotification = @"NSFileHandleReadCompletionNotification";
+NSString *const NSFileHandleReadToEndOfFileCompletionNotification = @"NSFileHandleReadToEndOfFileCompletionNotification";
+NSString *const NSFileHandleNotificationDataItem = @"NSFileHandleNotificationDataItem";
 @implementation NSFileHandle { int _fd; BOOL _close, _eof, _watching; NSMutableData *_pending; id _rh; }
 static NSFileHandle *std_handle(int fd) { static NSFileHandle *h[3]; if (!h[fd]) h[fd] = [[NSFileHandle alloc] initWithFileDescriptor:fd closeOnDealloc:NO]; return h[fd]; }
 + (NSFileHandle *)fileHandleWithStandardInput { return std_handle(0); }
@@ -214,6 +218,40 @@ static NSFileHandle *std_handle(int fd) { static NSFileHandle *h[3]; if (!h[fd])
     }
     free(buf);
 }
+/* the notifying reads: a thread of their own reads, the notification is posted on the main thread. With a
+   readability handler watching, that handler already gets the data: waiting for it adds nothing */
+typedef struct dqueue *mw_dq; extern struct dqueue _dispatch_main_q;
+void dispatch_async(mw_dq, void (^)(void)); mw_dq dispatch_get_global_queue(long, unsigned long);
+- (void)_mwBackground:(int)kind modes:(NSArray *)m {   /* 0: data available, 1: read, 2: read to the end */
+    @synchronized(self) { if (kind == 0 && _watching) return; }
+    [self retain];
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        NSData *d = nil;
+        if (kind == 2) d = [[self readDataToEndOfFile] retain];
+        else {
+            BOOL have; @synchronized(self) { have = [_pending length] || _eof; }
+            if (!have) {   /* waits for data, kept for -availableData */
+                char buf[65536]; long r = read(_fd, buf, sizeof buf);
+                @synchronized(self) {
+                    if (r > 0) { if (!_pending) _pending = [[NSMutableData alloc] init]; [_pending appendBytes:buf length:(NSUInteger)r]; }
+                    else _eof = YES;
+                }
+            }
+            if (kind == 1) d = [[self availableData] retain];
+        }
+        NSString *name = kind == 2 ? NSFileHandleReadToEndOfFileCompletionNotification : kind == 1 ? NSFileHandleReadCompletionNotification : NSFileHandleDataAvailableNotification;
+        dispatch_async(&_dispatch_main_q, ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:name object:self userInfo:d ? @{NSFileHandleNotificationDataItem: d} : nil];
+            [d release]; [self release];
+        });
+    });
+}
+- (void)waitForDataInBackgroundAndNotify { [self _mwBackground:0 modes:nil]; }
+- (void)waitForDataInBackgroundAndNotifyForModes:(NSArray *)m { [self _mwBackground:0 modes:m]; }
+- (void)readInBackgroundAndNotify { [self _mwBackground:1 modes:nil]; }
+- (void)readInBackgroundAndNotifyForModes:(NSArray *)m { [self _mwBackground:1 modes:m]; }
+- (void)readToEndOfFileInBackgroundAndNotify { [self _mwBackground:2 modes:nil]; }
+- (void)readToEndOfFileInBackgroundAndNotifyForModes:(NSArray *)m { [self _mwBackground:2 modes:m]; }
 - (void)writeData:(NSData *)d {
     const char *b = [d bytes]; NSUInteger n = [d length];
     while (n) { long w = write(_fd, b, n); if (w <= 0) mw_raise("NSFileHandleOperationException", "writeData: failed"); b += w; n -= (NSUInteger)w; }
