@@ -39,6 +39,16 @@ int main(void) {
         CHECK(proc_pidpath(getpid(), path, sizeof path) > 0 && strstr(path, "foundation2"));
         NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"rewind"];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+        {   /* NSFileHandle's throwing forms */
+            NSString *f = [dir stringByAppendingPathComponent:@"handle"];
+            [[NSFileManager defaultManager] createFileAtPath:f contents:nil attributes:nil];
+            NSFileHandle *h = [NSFileHandle fileHandleForUpdatingAtPath:f];
+            NSError *e = nil; unsigned long long off = 9;
+            CHECK([h writeData:[@"hello" dataUsingEncoding:NSUTF8StringEncoding] error:&e] && [h getOffset:&off error:&e] && off == 5);
+            CHECK([h seekToOffset:1 error:&e] && [[h readDataUpToLength:3 error:&e] isEqualToData:[@"ell" dataUsingEncoding:NSUTF8StringEncoding]]);
+            CHECK([h truncateAtOffset:2 error:&e] && [h seekToOffset:0 error:&e] && [[h readDataToEndOfFileAndReturnError:&e] length] == 2);
+            CHECK([h closeAndReturnError:&e] && !e);
+        }
         [@"x" writeToFile:[dir stringByAppendingPathComponent:@"a"] atomically:NO encoding:NSUTF8StringEncoding error:NULL];
         DIR *dp = opendir(dir.fileSystemRepresentation); int first = 0, again = 0;
         while (readdir(dp)) first++;

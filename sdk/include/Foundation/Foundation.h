@@ -2127,6 +2127,19 @@ NS_SWIFT_NAME(FileManager.DirectoryEnumerator)
 @interface NSTask (MWLaunched) + (NSTask *)launchedTaskWithLaunchPath:(NSString *)p arguments:(NSArray<NSString *> *)a;
 + (nullable NSTask *)launchedTaskWithExecutableURL:(NSURL *)u arguments:(NSArray<NSString *> *)a error:(NSError **)e terminationHandler:(void (^ _Nullable)(NSTask *))h; @end
 @interface NSFileHandle (MWHandlers) @property (nullable, copy) void (^readabilityHandler)(NSFileHandle *); @property (nullable, copy) void (^writeabilityHandler)(NSFileHandle *); @end
+@interface NSFileHandle (MWThrowing)
++ (nullable instancetype)fileHandleForUpdatingAtPath:(NSString *)path;
+- (BOOL)closeAndReturnError:(NSError **)error;
+- (nullable NSData *)readDataToEndOfFileAndReturnError:(NSError **)error;
+- (nullable NSData *)readDataUpToLength:(NSUInteger)length error:(NSError **)error;
+- (BOOL)writeData:(NSData *)data error:(NSError **)error;
+- (BOOL)getOffset:(unsigned long long *)offset error:(NSError **)error;
+- (BOOL)seekToEndReturningOffset:(nullable unsigned long long *)offset error:(NSError **)error;
+- (BOOL)seekToOffset:(unsigned long long)offset error:(NSError **)error;
+- (BOOL)truncateAtOffset:(unsigned long long)offset error:(NSError **)error;
+- (BOOL)synchronizeAndReturnError:(NSError **)error;
+- (void)truncateFileAtOffset:(unsigned long long)offset;
+@end
 @interface NSFileHandle (NSFileHandleAsynchronousAccess)
 - (void)waitForDataInBackgroundAndNotify;
 - (void)waitForDataInBackgroundAndNotifyForModes:(nullable NSArray *)modes;

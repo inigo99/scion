@@ -617,6 +617,15 @@ void NSBeep(void) { }
 - (void)openApplicationAtURL:(NSURL *)url configuration:(NSWorkspaceOpenConfiguration *)c completionHandler:(void (^)(NSRunningApplication *, NSError *))h {
     if (h) h(nil, [NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil]);
 }
+- (NSRunningApplication *)openURL:(NSURL *)url options:(NSUInteger)o configuration:(NSDictionary *)c error:(NSError **)e {
+    if ([self openURL:url]) return nil;   /* opened by the host: no application of ours to hand back */
+    if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil];
+    return nil;
+}
+- (BOOL)unmountAndEjectDeviceAtURL:(NSURL *)url error:(NSError **)e {   /* no removable volumes are managed here */
+    if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil];
+    return NO;
+}
 - (NSRunningApplication *)launchApplicationAtURL:(NSURL *)url options:(NSUInteger)o configuration:(NSDictionary *)c error:(NSError **)e {
     if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:4 userInfo:nil];
     return nil;

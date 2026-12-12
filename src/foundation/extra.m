@@ -185,6 +185,7 @@ static NSFileHandle *std_handle(int fd) { static NSFileHandle *h[3]; if (!h[fd])
 + (NSFileHandle *)fileHandleWithStandardOutput { return std_handle(1); }
 + (NSFileHandle *)fileHandleWithStandardError { return std_handle(2); }
 + (instancetype)fileHandleForReadingAtPath:(NSString *)p { int fd = open([p fileSystemRepresentation], 0); return fd < 0 ? nil : [[[self alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease]; }
++ (instancetype)fileHandleForUpdatingAtPath:(NSString *)p { int fd = open([p fileSystemRepresentation], 2); return fd < 0 ? nil : [[[self alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease]; }
 + (instancetype)fileHandleForWritingAtPath:(NSString *)p { int fd = open([p fileSystemRepresentation], 1); return fd < 0 ? nil : [[[self alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease]; }
 - (instancetype)initWithFileDescriptor:(int)fd closeOnDealloc:(BOOL)c { _fd = fd; _close = c; return self; }
 - (instancetype)initWithFileDescriptor:(int)fd { return [self initWithFileDescriptor:fd closeOnDealloc:NO]; }
@@ -272,6 +273,23 @@ void dispatch_async(mw_dq, void (^)(void)); mw_dq dispatch_get_global_queue(long
 - (unsigned long long)offsetInFile { return (unsigned long long)lseek(_fd, 0, 1); }
 - (void)synchronizeFile { fsync(_fd); }
 - (void)closeFile { if (_fd >= 0) close(_fd); _fd = -1; }
+- (void)truncateFileAtOffset:(unsigned long long)o { ftruncate(_fd, (long)o); lseek(_fd, (long)o, 0); }
+/* the throwing forms (macOS 10.15; Swift's close(), readToEnd(), write(contentsOf:)...): errors from errno */
+int ftruncate(int, long);
+static BOOL fh_ok(BOOL ok, NSError **e) { if (!ok && e) *e = mw_posix_error(errno, nil); return ok; }
+- (BOOL)closeAndReturnError:(NSError **)e { BOOL ok = _fd < 0 || close(_fd) == 0; _fd = -1; return fh_ok(ok, e); }
+- (NSData *)readDataToEndOfFileAndReturnError:(NSError **)e { errno = 0; NSData *d = [self readDataToEndOfFile]; return fh_ok(errno == 0 || [d length], e) ? d : nil; }
+- (NSData *)readDataUpToLength:(NSUInteger)n error:(NSError **)e { errno = 0; NSData *d = [self readDataOfLength:n]; return fh_ok(errno == 0 || [d length], e) ? d : nil; }
+- (BOOL)writeData:(NSData *)d error:(NSError **)e {
+    const char *b = [d bytes]; NSUInteger n = [d length];
+    while (n) { long w = write(_fd, b, n); if (w <= 0) return fh_ok(NO, e); b += w; n -= (NSUInteger)w; }
+    return YES;
+}
+- (BOOL)getOffset:(unsigned long long *)o error:(NSError **)e { long r = lseek(_fd, 0, 1); if (r >= 0 && o) *o = (unsigned long long)r; return fh_ok(r >= 0, e); }
+- (BOOL)seekToEndReturningOffset:(unsigned long long *)o error:(NSError **)e { long r = lseek(_fd, 0, 2); if (r >= 0 && o) *o = (unsigned long long)r; return fh_ok(r >= 0, e); }
+- (BOOL)seekToOffset:(unsigned long long)o error:(NSError **)e { return fh_ok(lseek(_fd, (long)o, 0) >= 0, e); }
+- (BOOL)truncateAtOffset:(unsigned long long)o error:(NSError **)e { return fh_ok(ftruncate(_fd, (long)o) == 0 && lseek(_fd, (long)o, 0) >= 0, e); }
+- (BOOL)synchronizeAndReturnError:(NSError **)e { return fh_ok(fsync(_fd) == 0, e); }
 @end
 
 
