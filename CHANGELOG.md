@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- eul 1.6.2 (a SwiftUI system monitor in the menu bar) shows its icon on x86_64 and arm64: two test cases, run by the
+  Swift workflow. What it needed:
+  - Main storyboards: `NSMainStoryboardFile` loads the storyboard's main menu nib, which holds the app delegate.
+  - IOKit: an empty I/O Registry and real power sources, from the host's battery (`/sys/class/power_supply` on Linux,
+    `GetSystemPowerStatus` on Windows).
+  - libSystem: `getloadavg`, `host_info`, processor sets, `pid_for_task`, `sysctlnametomib`.
+  - Small frameworks: CoreBluetooth (unsupported), IOBluetooth (no paired devices), SpriteKit's
+    `SKKeyframeSequence`, Intents' base classes, WidgetKit's `WidgetCenter` and timeline types.
+  - SwiftUI: `GestureState`, `position`, `zIndex`, `rotation3DEffect`, `focusable`, `minimumScaleFactor`, and blur,
+    brightness and shadow effects that draw nothing.
+  - Combine: `CombineLatest3`. Foundation: `willChangeValue(for:)` / `didChangeValue(for:)`.
+  - `NSFileHandle`: background reads and the throwing methods. `NSMenu`: `appearance` and `size`.
+  - A status item's window counts as visible.
+- Fixes found on the way:
+  - `NSNotificationCenter.removeObserver` released objects while holding its lock (a deinit that removes its own
+    observers deadlocked).
+  - Weak references to Swift objects were loaded through the root's reference count and freed them a release early.
+  - Windows released when closed were released once too often under ARC.
+  - `free()` now stops at a double free, with a backtrace.
+  - On the Linux host, guest reads of host memory that its malloc had opened since faulted.
+  - `SMCopyAllJobDictionaries` returns an empty array.
+
 - The native Linux host builds and runs on ARM (aarch64) machines: dynarmic's arm64 backend runs arm64 programs and
   the arm64 half of universal ones (`HOST_ONLY=1 src/build.sh`, with the guest libraries of any build). CI runs the
   arm64 tests on GitHub's ARM runners (37 cases; windowed AppKit and Metal are skipped there). dynarmic's arm64
