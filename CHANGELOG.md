@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The native Linux host builds and runs on ARM (aarch64) machines: dynarmic's arm64 backend runs arm64 programs and
+  the arm64 half of universal ones (`HOST_ONLY=1 src/build.sh`, with the guest libraries of any build). CI runs the
+  arm64 tests on GitHub's ARM runners. Not there yet: Metal, the JIT code cache on disk, Intel-only programs.
+
 - Real memory and CPU figures: `host_statistics(64)` (`HOST_VM_INFO64`, `HOST_VM_INFO`, `HOST_CPU_LOAD_INFO`,
   `HOST_LOAD_INFO`), `host_processor_info`, `task_info` (`MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, thread times),
   `proc_pidinfo(PROC_PIDTASKINFO)` for this process, `getrusage` and `sysctl` `hw.memsize` (so

@@ -49,6 +49,16 @@ src/build.sh                   # -> bin/scion.exe, bin/scionw.exe, bin/lib/*.dyl
 This compiles the host with MinGW-w64 (static, no runtime DLLs to ship) and each guest library twice, for
 `x86_64-apple-macos11` and `arm64-apple-macos11`, then links them into universal dylibs with `ld64.lld`.
 
+**On an ARM (aarch64) Linux machine** only the host is built: the guest libraries are the same Mach-O files on any
+host, so take `bin/lib` from an x86_64 build (or a release). There dynarmic uses its arm64 backend, and the host runs
+arm64 programs only (an Intel-only program needs an x86_64 machine):
+
+```sh
+DYNARMIC_ONLY=1 scripts/fetch-deps.sh
+scripts/build-dynarmic.sh --linux
+HOST_ONLY=1 src/build.sh        # -> bin/scion for this machine
+```
+
 ## 4. Metal host (optional)
 
 ```sh

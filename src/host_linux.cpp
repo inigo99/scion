@@ -1,4 +1,4 @@
-/* host_linux.cpp — scion host for Linux x86_64, without Wine (#10). The Windows host is host.cpp; both implement the
+/* host_linux.cpp — scion host for Linux (x86_64, and aarch64 for arm64 programs only), without Wine. The Windows host is host.cpp; both implement the
  * host-call table of hostcalls.h, and dyld.cpp (Mach-O loading) is shared.
  * Work in progress: x86_64 and arm64 (dynarmic, arm64.cpp) command-line programs. Not yet: windows, input and audio
  * (ui), Metal, `scion install`.
@@ -15,7 +15,9 @@
 #include <sys/uio.h>
 #include <sys/eventfd.h>
 #include <linux/futex.h>
+#ifdef __x86_64__
 #include <asm/prctl.h>
+#endif
 #include <signal.h>
 #include <ucontext.h>
 #include <pthread.h>
@@ -447,7 +449,9 @@ static struct gthread *enter_gthread(struct gthread *t) {
     ht(t)->pt = pthread_self();
     pthread_attr_t a; void *lo; size_t sz;
     if (!pthread_getattr_np(pthread_self(), &a)) { pthread_attr_getstack(&a, &lo, &sz); pthread_attr_destroy(&a); t->stack_top = (uint64_t)lo + sz; t->stack_size = sz; }
+#ifdef __x86_64__
     if (syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)t)) die("arch_prctl(ARCH_SET_GS) failed");
+#endif
     stack_t ss = {mmap(nullptr, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0), 0, 65536};
     sigaltstack(&ss, nullptr);   /* host handlers run here, so a guest stack overflow is still reported */
     return t;
@@ -525,6 +529,7 @@ static const char *signame(int s) {
                  case D_SIGFPE: return "Floating point exception: 8"; case D_SIGTRAP: return "Trace/BPT trap: 5"; case D_SIGABRT: return "Abort trap: 6"; }
     return "fatal signal";
 }
+#ifdef __x86_64__
 /* The host handler never runs guest code: it rewrites the interrupted context so that, when the kernel returns to
  * it, sigtramp_x86 runs on the guest (or guest alternate) stack, calls the guest handler and then HC_sigreturn,
  * which restores the (possibly edited) context itself. */
@@ -615,8 +620,6 @@ static void on_fault(int sig, siginfo_t *si, void *ucv) {
 /* Asynchronous signals to another guest thread (Go's SIGURG preemption): pending bits in its HostThread and a host
  * signal; it is delivered only while the thread runs guest code and is not in a handler already, otherwise it waits
  * and a pump thread pokes the thread again every millisecond while any is pending (and sleeps otherwise). */
-static std::atomic<bool> g_pump_on;
-static std::mutex g_pump_mu; static std::condition_variable g_pump_cv; static uint64_t g_pump_seq;
 static void on_guest_signal(int, siginfo_t *, void *ucv) {
     struct gthread *t = tl_self; if (!t) return;
     ucontext_t *uc = (ucontext_t *)ucv;
@@ -628,6 +631,18 @@ static void on_guest_signal(int, siginfo_t *, void *ucv) {
         return;
     }
 }
+#else
+/* an ARM host has arm64 guests only: their faults and signals go through the JIT (arm64.cpp) */
+HC hc_sigreturn(A, A, A, A, A, A) { die("sigreturn without an x86_64 guest"); return 0; }
+static void host_crash(int sig, siginfo_t *si, ucontext_t *uc) {
+    fprintf(stderr, "[scion] signal %d in the host, address %p, pc %llx\n", sig, si->si_addr, (unsigned long long)uc->uc_mcontext.pc);
+    signal(sig, SIG_DFL);
+}
+static void on_fault(int sig, siginfo_t *si, void *ucv) { host_crash(sig, si, (ucontext_t *)ucv); }
+static void on_guest_signal(int, siginfo_t *, void *) {}
+#endif
+static std::atomic<bool> g_pump_on;
+static std::mutex g_pump_mu; static std::condition_variable g_pump_cv; static uint64_t g_pump_seq;
 static void *signal_pump(void *) {
     for (uint64_t seen = 0;;) {
         { std::unique_lock<std::mutex> l(g_pump_mu); g_pump_cv.wait(l, [&] { return g_pump_seq != seen; }); seen = g_pump_seq; }
@@ -673,6 +688,9 @@ HC hc_thread_ctl(A port, A op, A flavor, A state, A, A) {
         if (h->suspend.load() > 0 && h->suspend.fetch_sub(1) == 1) futex(&h->suspend, FUTEX_WAKE, INT_MAX);
         return 0;
     }
+#ifndef __x86_64__
+    return -4;
+#else
     if (flavor != D_x86_THREAD_STATE64) return -4;
     if (!h->parked.load() || !h->uc) return -1;
     greg_t *g = h->uc->uc_mcontext.gregs; uint64_t *r = (uint64_t *)state;
@@ -682,6 +700,7 @@ HC hc_thread_ctl(A port, A op, A flavor, A state, A, A) {
     for (int i = 0; i < 17; i++) g[map[i]] = (greg_t)r[i];
     g[REG_EFL] = (greg_t)r[17];
     return 0;
+#endif
 }
 
 /* ======================================================================= not yet on Linux */
@@ -782,8 +801,10 @@ uint64_t call_guest(uint64_t fn, const uint64_t *a, int n) {
     for (int i = 0; i < n && i < 6; i++) r[i] = a[i];
     return ((SYSV uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))fn)(r[0], r[1], r[2], r[3], r[4], r[5]);
 }
+#ifdef __x86_64__
 extern "C" void __attribute__((noreturn)) jump_unixthread(uint64_t sp, uint64_t pc);
 asm(".globl jump_unixthread\njump_unixthread:\n mov %rdi, %rsp\n xor %eax, %eax\n xor %ebx, %ebx\n xor %ebp, %ebp\n jmp *%rsi\n");
+#endif
 
 struct Startup { Image *main; std::vector<std::string> argv, envp, apple; };
 static void *guest_main(void *p) {
@@ -806,6 +827,7 @@ static void *guest_main(void *p) {
         init_all(&im, args4);
         hc_exit((A)run_arm64(im.entry, args4, 4, t->stack_top, t), 0, 0, 0, 0, 0);
     }
+#ifdef __x86_64__
     init_all(&im, args4);
     if (im.unixthread) {
         uint64_t *sp = (uint64_t *)alloca(frame.size() * 8 + 64);
@@ -815,6 +837,7 @@ static void *guest_main(void *p) {
     }
     int rc = ((SYSV int (*)(int, char **, char **, char **))im.entry)((int)s.argv.size(), argv, envp, apple);
     hc_exit(rc, 0, 0, 0, 0, 0);
+#endif
     return nullptr;
 }
 static std::string exe_dir() {
@@ -829,7 +852,10 @@ int main(int argc, char **argv) {
                         "       scion install <App.app>      menu entry, icon and file types (freedesktop.org)\n"
                         "       scion uninstall <App.app | bundle id>\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary.\n"
-                        "   Linux host (#10): command-line programs for now.\n");
+#ifdef __aarch64__
+                        "   This ARM machine runs arm64 (Apple Silicon) programs and the arm64 half of universal ones.\n"
+#endif
+                        );
         return 2;
     }
     if (int rc; mw_subcommand_linux(argc, argv, &rc)) return rc;

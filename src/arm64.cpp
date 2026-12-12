@@ -13,6 +13,22 @@
 #include <dynarmic/interface/exclusive_monitor.h>
 
 /* ======================================================================= arm64 guest (dynarmic) */
+/* a 16-byte compare-and-swap: lo/hi hold what is expected and get what was there when it differs */
+static inline bool cas128(uint64_t a, uint64_t &lo, uint64_t &hi, uint64_t nlo, uint64_t nhi) {
+#ifdef __x86_64__
+    bool ok;
+    asm volatile("lock cmpxchg16b %1" : "=@ccz"(ok), "+m"(*(volatile unsigned __int128 *)a), "+a"(lo), "+d"(hi) : "b"(nlo), "c"(nhi) : "memory");
+    return ok;
+#else   /* ARMv8.0 has no CASP: an exclusive pair */
+    uint64_t olo, ohi; uint32_t tmp, ok;
+    asm volatile("1: ldaxp %0, %1, [%4]\n cmp %0, %5\n ccmp %1, %6, #0, eq\n b.ne 2f\n"
+                 " stlxp %w2, %7, %8, [%4]\n cbnz %w2, 1b\n mov %w3, #1\n b 3f\n"
+                 "2: clrex\n mov %w3, #0\n3:"
+                 : "=&r"(olo), "=&r"(ohi), "=&r"(tmp), "=&r"(ok) : "r"(a), "r"(lo), "r"(hi), "r"(nlo), "r"(nhi) : "cc", "memory");
+    if (!ok) { lo = olo; hi = ohi; }
+    return ok;
+#endif
+}
 uint32_t *g_arm_thunks;
 static Dynarmic::ExclusiveMonitor *g_monitor;
 /* translated code shared by the threads' JITs (a block one thread has compiled is copied by the others) and kept on
@@ -28,7 +44,12 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n) {
     for (size_t i = 0; i < n; i++) { h ^= ((const unsigned char *)p)[i]; h *= 1099511628211ull; }
     return h;
 }
+/* the cache keeps x86_64 code (dynarmic's x64 backend relocates it): an ARM host translates afresh every run */
+#if defined(__x86_64__) || defined(_WIN32)
+#define CODE_CACHE 1
+#endif
 static void code_cache_open(const std::string &main_path) {
+#ifdef CODE_CACHE
     if (g_code_cache_mode && !strcmp(g_code_cache_mode, "nodisk")) return;
     std::string dir;
     uint64_t key = 1469598103934665603ull;
@@ -65,6 +86,7 @@ static void code_cache_open(const std::string &main_path) {
     g_code_cache_file = dir + sep + name;
     g_code_cache_key = key;
     Dynarmic::A64::LoadCodeCache(*g_code_cache, g_code_cache_file, g_code_cache_key);
+#endif
 }
 static std::atomic<size_t> g_cpu_ids{0};
 static const size_t MAX_CPUS = 256;
@@ -185,9 +207,8 @@ struct ArmEnv final : Dynarmic::A64::UserCallbacks {
     bool MemoryWriteExclusive128(uint64_t a, Dynarmic::A64::Vector v, Dynarmic::A64::Vector e) override {
         a = arm64_translate(a);
         if (!valid(a, 16, true)) { fault(a, true); return false; }
-        uint64_t lo = e[0], hi = e[1]; bool ok;
-        asm volatile("lock cmpxchg16b %1" : "=@ccz"(ok), "+m"(*(volatile unsigned __int128 *)a), "+a"(lo), "+d"(hi) : "b"(v[0]), "c"(v[1]) : "memory");
-        return ok;
+        uint64_t lo = e[0], hi = e[1];
+        return cas128(a, lo, hi, v[0], v[1]);
     }
     void InterpreterFallback(uint64_t pc, size_t) override {
         uint32_t insn = rd<uint32_t>(pc);
@@ -276,7 +297,7 @@ struct ArmEnv final : Dynarmic::A64::UserCallbacks {
                 setreg(rs, exp & 0xFFFFFFFF); setreg(rs + 1, exp >> 32);
             } else {
                 uint64_t lo = reg(rs), hi = reg(rs + 1);
-                asm volatile("lock cmpxchg16b %0" : "+m"(*(volatile unsigned __int128 *)a), "+a"(lo), "+d"(hi) : "b"(reg(rt)), "c"(reg(rt + 1)) : "memory");
+                cas128(a, lo, hi, reg(rt), reg(rt + 1));
                 setreg(rs, lo); setreg(rs + 1, hi);
             }
             return true;
@@ -501,7 +522,9 @@ uint64_t run_arm64(uint64_t pc, const uint64_t *args, int nargs, uint64_t sp, st
 void arm64_init(const std::string &main_path) {
     g_monitor = new Dynarmic::ExclusiveMonitor(MAX_CPUS);
     g_code_cache_mode = getenv("SCION_JIT_CACHE");
+#ifdef CODE_CACHE
     if (!g_code_cache_mode || strcmp(g_code_cache_mode, "0")) { g_code_cache = Dynarmic::A64::MakeCodeCache(); code_cache_open(main_path); }
+#endif
     g_arm_thunks = (uint32_t *)image_alloc(0, 4096);
     for (uint32_t i = 0; i <= HC_COUNT + 1; i++) { g_arm_thunks[2 * i] = 0xD4000001u | (i << 5); g_arm_thunks[2 * i + 1] = 0xD65F03C0u; }
 }
@@ -545,6 +568,7 @@ int arm64_thread_ctl(struct gthread *t, int op, int flavor, void *state) {
 }
 
 void arm64_exit() {
+#ifdef CODE_CACHE
     if (!g_code_cache) return;
     if (g_code_cache_mode && strcmp(g_code_cache_mode, "nodisk"))
         fprintf(stderr, "[scion] JIT code cache: %s\n", Dynarmic::A64::CodeCacheStats(*g_code_cache).c_str());
@@ -566,4 +590,5 @@ void arm64_exit() {
         uintmax_t n = fs::file_size(f.second, ec);
         if (fs::remove(f.second, ec)) total -= n;
     }
+#endif
 }
