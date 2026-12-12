@@ -635,7 +635,17 @@ static void on_guest_signal(int, siginfo_t *, void *ucv) {
 /* an ARM host has arm64 guests only: their faults and signals go through the JIT (arm64.cpp) */
 HC hc_sigreturn(A, A, A, A, A, A) { die("sigreturn without an x86_64 guest"); return 0; }
 static void host_crash(int sig, siginfo_t *si, ucontext_t *uc) {
-    fprintf(stderr, "[scion] signal %d in the host, address %p, pc %llx\n", sig, si->si_addr, (unsigned long long)uc->uc_mcontext.pc);
+    uint64_t pc = uc->uc_mcontext.pc, a = (uint64_t)si->si_addr;
+    fprintf(stderr, "[scion] signal %d (code %d) in the host, address %p, pc %llx, instruction %08x\n", sig, si->si_code, si->si_addr,
+            (unsigned long long)pc, readable(pc, 4) ? *(uint32_t *)pc : 0);
+    if (FILE *f = fopen("/proc/self/maps", "r")) {   /* what the address and the pc are in */
+        char l[512];
+        while (fgets(l, sizeof l, f)) {
+            unsigned long long lo, hi;
+            if (sscanf(l, "%llx-%llx", &lo, &hi) == 2 && ((a >= lo && a < hi) || (pc >= lo && pc < hi))) fprintf(stderr, "[scion]   %s", l);
+        }
+        fclose(f);
+    }
     signal(sig, SIG_DFL);
 }
 static void on_fault(int sig, siginfo_t *si, void *ucv) { host_crash(sig, si, (ucontext_t *)ucv); }
