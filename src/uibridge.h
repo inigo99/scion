@@ -33,7 +33,8 @@ enum {
     UI_POPUP_MENU,       /* window id, x, y (client pixels), const MwMenuItem *items, count -> chosen item id, 0 = none */
     UI_TEST,             /* tests: what (1 next file dialog answer: paths or "" = cancel, 2 next popup answer: item id,
                             3 read back window b's pixels into MwImage *c -> 1, 4 click status item b with button c -> 1 if it
-                            exists, 5 status item b's icon into MwImage *c -> 1), value */
+                            exists, 5 status item b's icon into MwImage *c -> 1, 6 the last UI_NOTIFY as "title\nbody" into
+                            char *b, capacity c -> 1 if there was one), value */
     UI_RAW_NEXT,         /* MwRaw *out, timeout_ns: raw keyboard/mouse input (GCKeyboard, GCMouse) while the app is in front */
     UI_RAW_INJECT,       /* const MwRaw*: a synthetic raw event (tests) */
     UI_TEXT,             /* MwText*: measures the text (mask == 0) or renders it into mask (w * h coverage bytes) -> 1 ok */
@@ -44,6 +45,8 @@ enum {
                             an icon in the notification area (NSStatusItem); clicks come back as UI_EV_STATUS */
     UI_FONT_ADD,         /* const char *path (a TrueType/OpenType file or collection), char *names out, cap -> faces added (their
                             PostScript names, one per line, in names), -1: not a font file */
+    UI_NOTIFY,           /* const char *title, const char *body, const char *app: a notification from the system (Windows: a balloon,
+                            a toast on 10/11, from the app's notification-area icon; Linux: notify-send) -> 1 */
     UI_OP_COUNT
 };
 
