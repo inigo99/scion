@@ -1,12 +1,13 @@
 #!/bin/sh
 # Packages bin/ as a release, with one top-level folder (as the CI expects):
 #   scripts/package.sh 0.1.0           -> out/scion-0.1.0-windows-x64.zip
-#   scripts/package.sh 0.1.0 --linux   -> out/scion-0.1.0-linux-x86_64.tar.xz (the native Linux host)
+#   scripts/package.sh 0.1.0 --linux   -> out/scion-0.1.0-linux-<arch>.tar.xz (the native Linux host of this machine:
+#                                         x86_64 or aarch64)
 # The host binaries are stripped in the package (bin/ keeps its symbols for debugging and profiling).
 set -e
 cd "$(dirname "$0")/.."
 V=${1:?usage: scripts/package.sh VERSION [--linux]}
-if [ "$2" = --linux ]; then N=scion-$V-linux-x86_64; FILES="scion scion-metal.so scion-msl.so"
+if [ "$2" = --linux ]; then N=scion-$V-linux-$(uname -m); FILES="scion scion-metal.so scion-msl.so"
 else N=scion-$V-windows-x64; FILES="scion.exe scionw.exe scion-metal.dll scion-msl.dll"; fi
 S=out/package/$N
 for f in $FILES lib/libSystem.B.dylib lib/libswiftCore.dylib; do

@@ -74,8 +74,9 @@ Silicon, and the whole test suite passes on the Linux host; real apps such as Wh
 Not there yet on Linux: a menu bar (menus exist, nothing shows them) and status items in the desktop's tray.
 
 On ARM (aarch64) Linux machines, such as a Raspberry Pi or an ARM laptop, Scion runs the arm64 (Apple Silicon)
-programs and the arm64 half of universal ones; there is no download for it yet, so build the host as
-[docs/building.md](docs/building.md) explains. Metal works there too.
+programs and the arm64 half of universal ones, Metal included: download `scion-<version>-linux-aarch64.tar.xz` from
+[Releases](../../releases) (from the release after 0.2.0 on), or build the host as [docs/building.md](docs/building.md)
+explains.
 
 ## How it works
 

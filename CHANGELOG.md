@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Releases add `scion-<version>-linux-aarch64.tar.xz`: the ARM Linux host and its Metal libraries, built on an ARM
+  runner, with the same guest libraries.
+
 - Metal on ARM (aarch64) Linux: `scion-metal.so` and `scion-msl.so` build there unchanged, and CI's `linux-arm64` job
   now runs every arm64 test (Metal, the windowed AppKit tests, audio, input) on its ARM runner: 49 cases.
 

@@ -1,6 +1,7 @@
 # Publishes a release when a tag v* is pushed: builds the core (Windows and the native Linux host), adds the Metal DLLs
 # and the Swift libraries from the latest successful heavy.yml run (or, failing that, from the previous release), builds
-# the Linux Metal libraries, packages and uploads the Windows zip and the Linux tarball.
+# the Linux Metal libraries, packages and uploads the Windows zip and the Linux tarball. A second job, on an ARM runner,
+# builds the aarch64 host and its Metal libraries, packages them with the same guest libraries and adds that tarball.
 name: Release
 on:
   push:
@@ -69,3 +70,56 @@ jobs:
           notes=$(awk -v v="$v" '/^## /{p = index($0 " ", "## " v " ") == 1; next} p' CHANGELOG.md)
           gh release create "$GITHUB_REF_NAME" "out/scion-$v-windows-x64.zip" "out/scion-$v-linux-x86_64.tar.xz" \
             --title "Scion $v" --notes "${notes:-See CHANGELOG.md.}"
+      # the guest libraries (Mach-O, the same on any host) for the ARM tarball
+      - run: tar cf lib.tar bin/lib
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scion-lib
+          path: lib.tar
+
+  linux-arm64:
+    needs: release
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake ninja-build libboost-dev libsdl2-dev libfreetype-dev libfontconfig-dev libpng-dev \
+            libjpeg-turbo8-dev libcurl4-openssl-dev libx11-dev llvm-20-dev libvulkan-dev libzstd-dev
+      - name: Cache dynarmic (arm64 backend)
+        uses: actions/cache@v6
+        with:
+          path: deps/dynarmic
+          key: dynarmic-arm64-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/dynarmic-*', 'patches/xbyak-*') }}
+      - name: Cache the patched Clang for Linux (aarch64)
+        uses: actions/cache@v6
+        with:
+          path: |
+            deps/llvm20/clang/include
+            deps/llvm20/build-linux/include
+            deps/llvm20/build-linux/lib/libclang*.a
+          key: clang-linux-arm64-${{ hashFiles('patches/clang-msl.patch', 'scripts/build-clang-linux.sh') }}
+      - name: Build bin/scion, scion-metal.so and scion-msl.so for aarch64
+        run: |
+          if [ ! -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ]; then
+            rm -rf deps/dynarmic
+            DYNARMIC_ONLY=1 scripts/fetch-deps.sh
+            scripts/build-dynarmic.sh --linux
+          fi
+          HOST_ONLY=1 src/build.sh
+          [ -f deps/llvm20/build-linux/lib/libclangCodeGen.a ] || { scripts/fetch-deps.sh --metal && scripts/build-clang-linux.sh; }
+          [ -d deps/indium/.git ] || scripts/fetch-deps.sh
+          src/build_metal.sh --linux
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-lib
+      - name: Package and add to the release
+        run: |
+          tar xf lib.tar
+          v=${GITHUB_REF_NAME#v}
+          scripts/package.sh "$v" --linux
+          gh release upload "$GITHUB_REF_NAME" "out/scion-$v-linux-aarch64.tar.xz"
