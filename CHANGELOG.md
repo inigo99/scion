@@ -4,7 +4,10 @@
 
 - The native Linux host builds and runs on ARM (aarch64) machines: dynarmic's arm64 backend runs arm64 programs and
   the arm64 half of universal ones (`HOST_ONLY=1 src/build.sh`, with the guest libraries of any build). CI runs the
-  arm64 tests on GitHub's ARM runners. Not there yet: Metal, the JIT code cache on disk, Intel-only programs.
+  arm64 tests on GitHub's ARM runners (37 cases; windowed AppKit and Metal are skipped there). dynarmic's arm64
+  backend, patched (`patches/dynarmic-arm64-unimplemented.patch`): 64-bit vector min and max, the `Interpret`
+  terminal (Scion runs the ARMv8.1 atomics and pointer-authentication instructions itself) and assertions that name
+  the operation they stop on. Not there yet: Metal, the JIT code cache on disk, Intel-only programs.
 
 - Real memory and CPU figures: `host_statistics(64)` (`HOST_VM_INFO64`, `HOST_VM_INFO`, `HOST_CPU_LOAD_INFO`,
   `HOST_LOAD_INFO`), `host_processor_info`, `task_info` (`MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, thread times),

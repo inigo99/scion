@@ -14,6 +14,10 @@ SCION=$PWD/bin/scion tests/run.sh   # the native Linux host, no Wine (see the sk
 tests/fuzz/run.sh 60  # fuzz the readers of files that come with an app, 60 s each (see below)
 ```
 
+On an ARM (aarch64) Linux machine, `SCION=$PWD/bin/scion tests/run.sh` runs the arm64 cases with the host built
+there (see [building.md](building.md)); CI's `linux-arm64` job does that on GitHub's ARM runners, skipping x86_64,
+Metal and the windowed AppKit tests (37 cases pass).
+
 `tests/build.sh` and `tests/run.sh` work in parallel, `JOBS` at a time (the number of CPUs by default); `run.sh` reports
 in the order of the list, and runs `scion install` / `scion uninstall` last, one after the other.
 
