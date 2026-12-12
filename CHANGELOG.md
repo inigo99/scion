@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `NSSound` plays WAV files (PCM 8/16/24/32-bit and float, any rate and channel count) through the host's audio
+  output: `initWithContentsOfFile:`/`URL:`/`initWithData:`, `soundNamed:` (the app's resources), `play`, `stop`,
+  `pause`, `resume`, `loops`, `volume`, `duration`, `isPlaying` and the delegate's `sound:didFinishPlaying:`. Closes #7.
 - `NSWorkspace` opens URLs and documents with the host's default program and shows files in its file manager
   (`openURL:`, `openFile:`, `selectFile:inFileViewerRootedAtPath:`, `activateFileViewerSelectingURLs:`): Windows'
   shell (`ShellExecuteW`, Explorer `/select`) and `xdg-open` on Linux. New host call `UI_OPEN`. Closes #6.
