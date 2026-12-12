@@ -87,6 +87,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   split views cannot be resized yet), `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
   `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Focus, accessibility focus, move and exit commands, `openWindow`,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
+- **Location:** CoreLocation (`CLLocationManager`: authorization, one-shot and continuous updates, the distance filter;
+  `CLLocation`), with the host's location: GeoClue on Linux, or `SCION_LOCATION` (see [environment.md](environment.md)).
+  Not there yet: Windows' location service, geocoding (`CLGeocoder` finds nothing), heading, regions and visits.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue), `NSSound` with WAV files (no AIFF, MP3 or AAC
   yet, nor the system's named sounds).

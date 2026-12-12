@@ -57,6 +57,7 @@ prog threads cpp/threads.cpp "$CXX" "$L/libc++.1.dylib"
 prog runtime objc/runtime.m "$OBJC -fobjc-arc" "$L/libobjc.A.dylib"
 for t in foundation foundation2 exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
+prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
 for t in appkit dialogs drawing autolayout coretext window_teardown; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done

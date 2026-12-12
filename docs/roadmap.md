@@ -28,7 +28,8 @@ These are the areas where work has the most effect. Each is self-contained enoug
 
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
 - A menu bar, status items in the tray (StatusNotifierItem), HiDPI, a Flatpak or AppImage.
-- ARM machines: Metal (scion-metal.so for aarch64), a release tarball, then Android (an APK around the same host).
+- ARM machines: Metal (scion-metal.so for aarch64), a release tarball, then Android (an APK around the same host; its location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
+- CoreLocation on Windows (the WinRT `Geolocator`), geocoding, heading.
 
 **Run more apps**
 - Networking: WebSockets and a URL cache in `URLSession`; `Network.framework`; GCD sources on Windows pipes. Sockets,

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- CoreLocation: `CLLocationManager` (authorization, `requestLocation`, continuous updates with the distance filter,
+  delegate callbacks on the main queue) and `CLLocation` (distances, archiving), with the host's location: GeoClue on
+  Linux (through libgio when it is installed), or `SCION_LOCATION="lat,lon[,accuracy[,altitude]]"` on any host (`off`:
+  denied). `CLGeocoder` answers "no result". Tests: `CoreLocation` and `CoreLocation denied`.
+
 - eul 1.6.2 (a SwiftUI system monitor in the menu bar) shows its icon on x86_64 and arm64: two test cases, run by the
   Swift workflow. What it needed:
   - Main storyboards: `NSMainStoryboardFile` loads the storyboard's main menu nib, which holds the app delegate.
