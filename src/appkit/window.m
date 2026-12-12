@@ -331,7 +331,9 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [_contentView _mwDetachLayers]; /* Metal stops presenting before the host window goes */
     ui(UI_WINDOW_SET, _wid, UI_W_CLOSE, 0, 0, 0);
     [g_windows removeObjectIdenticalTo:self];
-    if (_releasedWhenClosed) [self autorelease];
+    /* ponytail: "released when closed" gives up no reference of its creator's: code built with ARC releases its own,
+       and both would free the window twice (once more for each object, a notification say, still holding it). Code
+       that relies on it leaks the window instead */
     [self release];
     BOOL any = NO;
     for (NSWindow *w in g_windows) if (w.isVisible) any = YES;

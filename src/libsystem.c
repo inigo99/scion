@@ -716,8 +716,9 @@ void free(void *p) {
     if (!p) return;
     struct mhdr *h = (struct mhdr *)p - 1;
     if (h->cls == NCLS) { munmap(h, h->size + sizeof *h); return; }
+    if (h->cls & 0x100) __builtin_trap();   /* freed twice: stop here (with a backtrace), not later in malloc */
     H(lock, &malloc_lock, 0);
-    *(void **)h = freelist[h->cls]; freelist[h->cls] = h;
+    *(void **)h = freelist[h->cls]; freelist[h->cls] = h; h->cls |= 0x100;
     H(lock, &malloc_lock, 1);
 }
 void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }

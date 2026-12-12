@@ -288,14 +288,14 @@ void CFRunLoopObserverInvalidate(void *obs) { ((_MWRunLoopObserver *)obs)->_vali
 /* removed observers (their blocks and what those hold) are released after the lock: their deallocs may remove
    observers themselves (a Swift deinit often does). Not the observing objects: one may be in its own dealloc here */
 - (void)removeObserver:(id)obs name:(NSString *)n object:(id)obj {
-    NSMutableArray *gone = [[NSMutableArray alloc] init];
+    NSMutableArray *gone = nil;
     pthread_mutex_lock(&_m);
     for (NSInteger i = (NSInteger)[_obs count] - 1; i >= 0; i--) {
         __NSObserver *o = [_obs objectAtIndex:(NSUInteger)i];
         id w = objc_loadWeakRetained(&o->_weak);
         BOOL match = (o == obs || w == obs) && (!n || [n isEqual:o->_name]) && (!obj || obj == o->_object);
         [w release];
-        if (match) { [gone addObject:o]; [_obs removeObjectAtIndex:(NSUInteger)i]; }
+        if (match) { if (!gone) gone = [[NSMutableArray alloc] init]; [gone addObject:o]; [_obs removeObjectAtIndex:(NSUInteger)i]; }
     }
     pthread_mutex_unlock(&_m);
     [gone release];
