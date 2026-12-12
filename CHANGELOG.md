@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Notifications appear on the desktop: a delivered `UNNotificationRequest` is shown by the host (Windows: a balloon,
+  a toast on Windows 10/11, from an icon of the app's in the notification area; Linux: `notify-send`, when libnotify is
+  installed), with the app's name. New host call `UI_NOTIFY`.
+
 - Foundation's async `URLSession.data(for:delegate:)` and `data(from:delegate:)`: the Foundation overlay is built once
   more after `_Concurrency` (`FOUNDATION_ONLY=1 src/build_swift_overlays.sh`), with `src/swift/FoundationAsync.swift`.
   PureMac's update check uses it; PureMac now has no missing imports.
