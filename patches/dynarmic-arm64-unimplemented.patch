@@ -370,7 +370,7 @@ index 95b8b51e..3a2af869 100644
  
  }  // namespace Dynarmic::Backend::Arm64
 diff --git a/src/dynarmic/backend/arm64/emit_arm64_vector.cpp b/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
-index e14effca..f45943c7 100644
+index e14effca..b5fd410c 100644
 --- a/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
 +++ b/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
 @@ -638,7 +638,7 @@ void EmitIR<IR::Opcode::VectorEqual128>(oaknut::CodeGenerator& code, EmitContext
@@ -382,7 +382,71 @@ index e14effca..f45943c7 100644
  }
  
  template<>
-@@ -867,7 +867,7 @@ void EmitIR<IR::Opcode::VectorMaxS64>(oaknut::CodeGenerator& code, EmitContext&
+@@ -864,10 +864,11 @@ void EmitIR<IR::Opcode::VectorMaxS32>(oaknut::CodeGenerator& code, EmitContext&
+ 
+ template<>
+ void EmitIR<IR::Opcode::VectorMaxS64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+-    (void)code;
+-    (void)ctx;
+-    (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    /* no 64-bit lanes for SMAX/UMAX/SMIN/UMIN: compare, then select (the result is a fresh register) */
++    EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
++        code.CMGT(Qresult->D2(), Qa->D2(), Qb->D2());
++        code.BSL(Qresult->B16(), Qa->B16(), Qb->B16());
++    });
+ }
+ 
+ template<>
+@@ -887,10 +888,11 @@ void EmitIR<IR::Opcode::VectorMaxU32>(oaknut::CodeGenerator& code, EmitContext&
+ 
+ template<>
+ void EmitIR<IR::Opcode::VectorMaxU64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+-    (void)code;
+-    (void)ctx;
+-    (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    /* no 64-bit lanes for SMAX/UMAX/SMIN/UMIN: compare, then select (the result is a fresh register) */
++    EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
++        code.CMHI(Qresult->D2(), Qa->D2(), Qb->D2());
++        code.BSL(Qresult->B16(), Qa->B16(), Qb->B16());
++    });
+ }
+ 
+ template<>
+@@ -910,10 +912,11 @@ void EmitIR<IR::Opcode::VectorMinS32>(oaknut::CodeGenerator& code, EmitContext&
+ 
+ template<>
+ void EmitIR<IR::Opcode::VectorMinS64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+-    (void)code;
+-    (void)ctx;
+-    (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    /* no 64-bit lanes for SMAX/UMAX/SMIN/UMIN: compare, then select (the result is a fresh register) */
++    EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
++        code.CMGT(Qresult->D2(), Qa->D2(), Qb->D2());
++        code.BSL(Qresult->B16(), Qb->B16(), Qa->B16());
++    });
+ }
+ 
+ template<>
+@@ -933,10 +936,11 @@ void EmitIR<IR::Opcode::VectorMinU32>(oaknut::CodeGenerator& code, EmitContext&
+ 
+ template<>
+ void EmitIR<IR::Opcode::VectorMinU64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+-    (void)code;
+-    (void)ctx;
+-    (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    /* no 64-bit lanes for SMAX/UMAX/SMIN/UMIN: compare, then select (the result is a fresh register) */
++    EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
++        code.CMHI(Qresult->D2(), Qa->D2(), Qb->D2());
++        code.BSL(Qresult->B16(), Qb->B16(), Qa->B16());
++    });
+ }
+ 
+ template<>
+@@ -1383,7 +1387,7 @@ void EmitIR<IR::Opcode::VectorSignExtend64>(oaknut::CodeGenerator& code, EmitCon
      (void)code;
      (void)ctx;
      (void)inst;
@@ -391,7 +455,7 @@ index e14effca..f45943c7 100644
  }
  
  template<>
-@@ -890,7 +890,7 @@ void EmitIR<IR::Opcode::VectorMaxU64>(oaknut::CodeGenerator& code, EmitContext&
+@@ -1406,7 +1410,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply16>(oaknut::CodeGenerator& code, Emi
      (void)code;
      (void)ctx;
      (void)inst;
@@ -400,7 +464,7 @@ index e14effca..f45943c7 100644
  }
  
  template<>
-@@ -913,7 +913,7 @@ void EmitIR<IR::Opcode::VectorMinS64>(oaknut::CodeGenerator& code, EmitContext&
+@@ -1414,7 +1418,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply32>(oaknut::CodeGenerator& code, Emi
      (void)code;
      (void)ctx;
      (void)inst;
@@ -409,7 +473,7 @@ index e14effca..f45943c7 100644
  }
  
  template<>
-@@ -936,7 +936,7 @@ void EmitIR<IR::Opcode::VectorMinU64>(oaknut::CodeGenerator& code, EmitContext&
+@@ -1778,7 +1782,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply16>(oaknut::CodeGenerator& code, E
      (void)code;
      (void)ctx;
      (void)inst;
@@ -418,43 +482,7 @@ index e14effca..f45943c7 100644
  }
  
  template<>
-@@ -1383,7 +1383,7 @@ void EmitIR<IR::Opcode::VectorSignExtend64>(oaknut::CodeGenerator& code, EmitCon
-     (void)code;
-     (void)ctx;
-     (void)inst;
--    ASSERT_FALSE("Unimplemented");
-+    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
- }
- 
- template<>
-@@ -1406,7 +1406,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply16>(oaknut::CodeGenerator& code, Emi
-     (void)code;
-     (void)ctx;
-     (void)inst;
--    ASSERT_FALSE("Unimplemented");
-+    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
- }
- 
- template<>
-@@ -1414,7 +1414,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply32>(oaknut::CodeGenerator& code, Emi
-     (void)code;
-     (void)ctx;
-     (void)inst;
--    ASSERT_FALSE("Unimplemented");
-+    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
- }
- 
- template<>
-@@ -1778,7 +1778,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply16>(oaknut::CodeGenerator& code, E
-     (void)code;
-     (void)ctx;
-     (void)inst;
--    ASSERT_FALSE("Unimplemented");
-+    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
- }
- 
- template<>
-@@ -1786,7 +1786,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply32>(oaknut::CodeGenerator& code, E
+@@ -1786,7 +1790,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply32>(oaknut::CodeGenerator& code, E
      (void)code;
      (void)ctx;
      (void)inst;
