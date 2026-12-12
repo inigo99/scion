@@ -16,7 +16,8 @@ if [ "$1" = --android ]; then
   mkdir -p "$D/build-android/boost-inc"; ln -sfn /usr/include/boost "$D/build-android/boost-inc/boost"
   cmake -S "$D" -B "$D/build-android" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$2/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release -DDYNARMIC_FRONTENDS=A64 \
-    -DDYNARMIC_TESTS=OFF -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON -DBoost_INCLUDE_DIR="$D/build-android/boost-inc" >/dev/null
+    -DDYNARMIC_TESTS=OFF -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON -DBoost_INCLUDE_DIR="$D/build-android/boost-inc" \
+    -DCMAKE_CXX_FLAGS="-include cstdlib -include cstring" >/dev/null   # (the bundled fmt relies on headers newer libc++ no longer pulls in)
   cmake --build "$D/build-android" --parallel
   echo "OK -> $D/build-android"; exit 0
 fi
