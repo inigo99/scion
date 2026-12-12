@@ -22,11 +22,12 @@ if [ -n "$HOST_ONLY" ]; then
     $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt
   echo "OK -> ${OUT:-../bin}/scion ($(uname -m))"; exit 0
 fi
-# ANDROID=<NDK>: bin/scion-android, the Linux host built for Android (arm64-v8a, API 29), static and headless for now:
-# command-line programs from a shell (adb shell, Termux), no windows or URL loading. Static, it runs on any ARM Linux
+# ANDROID=<NDK>: bin/scion-android, the Linux host built for Android (arm64-v8a), static and headless for now:
+# command-line programs from a shell (adb shell, Termux), no windows or URL loading. Static, it carries its own bionic
+# (built against API 34 for posix_spawn's chdir and closefrom, it needs no newer Android) and runs on any ARM Linux
 # too (CI tests it there). dynarmic from scripts/build-dynarmic.sh --android.
 if [ -n "$ANDROID" ]; then
-  CXX=$ANDROID/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++
+  CXX=$ANDROID/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang++
   A=$D/build-android
   DI="-I$D/src -I$D/externals/mcl/include -I$D/externals/fmt/include"
   T=$(mktemp -d); trap 'rm -rf $T' EXIT
@@ -35,7 +36,7 @@ if [ -n "$ANDROID" ]; then
   done
   wait
   mkdir -p ${OUT:-../bin}
-  $CXX -static -static-libstdc++ $T/and_*.o -o ${OUT:-../bin}/scion-android $A/src/dynarmic/libdynarmic.a $(find $A/externals -name '*.a')
+  $CXX -static -static-libstdc++ $T/and_*.o -o ${OUT:-../bin}/scion-android $A/src/dynarmic/libdynarmic.a $(find $A/externals -name '*.a') -ldl
   echo "OK -> ${OUT:-../bin}/scion-android"; exit 0
 fi
 mkdir -p ../out
