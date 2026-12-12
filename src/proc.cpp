@@ -392,7 +392,7 @@ static A proc_stats(dstats *s) {
 
 /* ---------------------------------------------------------------- PROC_LOCATION */
 static int64_t now_ms() { return (int64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
 /* GeoClue 2 on the system bus, through libgio when it is installed (dlopen: no build dependency). A client is made
  * once and started; its Location property names the latest fix */
 static int64_t geoclue(dlocation *l, int timeout_ms) {
@@ -463,9 +463,9 @@ static int64_t proc_location(dlocation *l, int timeout_ms) {
         l->lat = v[0]; l->lon = v[1]; l->hacc = v[2]; l->alt = v[3]; l->vacc = n >= 4 ? 10 : -1;
         return 0;
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     (void)timeout_ms;
-    return -D_EACCES;   /* ponytail: Windows' location service (WinRT Geolocator) is not used yet: SCION_LOCATION only */
+    return -D_EACCES;   /* ponytail: Windows' location service (WinRT Geolocator) and Android's (from the app) are not used yet */
 #else
     return geoclue(l, timeout_ms);
 #endif

@@ -151,6 +151,54 @@ jobs:
           SCION_SKIP: x86_64|Metal|MSL|AppKit|2D drawing
         run: SCION="$PWD/bin/scion" tests/run.sh
 
+  # Android, first step: bin/scion-android, the Linux host built with the NDK (static, headless: command-line programs
+  # from a shell). The NDK has x86_64 tools only, so it is built here and tested on an ARM runner below.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libboost-dev file
+      - name: Cache dynarmic (Android)
+        uses: actions/cache@v6
+        with:
+          path: deps/dynarmic
+          key: dynarmic-android-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/dynarmic-*', 'patches/xbyak-*') }}
+      - name: Build dynarmic and bin/scion-android
+        run: |
+          NDK=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}; echo "NDK: $NDK"
+          if [ ! -f deps/dynarmic/build-android/src/dynarmic/libdynarmic.a ]; then
+            rm -rf deps/dynarmic
+            DYNARMIC_ONLY=1 scripts/fetch-deps.sh
+            scripts/build-dynarmic.sh --android "$NDK"
+          fi
+          cd src && ANDROID="$NDK" sh build.sh && file ../bin/scion-android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scion-android
+          path: bin/scion-android
+          retention-days: 7
+
+  android-test:
+    needs: [build, android]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-build
+      - run: tar xf build.tar
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-android
+          path: bin
+      - name: Run the arm64 command-line tests with the Android host
+        env:
+          SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall
+        run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
+
   # The same tests on real Windows. GitHub's runners have no Vulkan driver, so the tests that need Metal are skipped
   # (the AppKit and drawing tests include an MTKView). Experimental until it has been green for a while.
   windows:
