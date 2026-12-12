@@ -265,6 +265,8 @@ static void offscreen(void) {
         NSAppearance *aqua = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
         m.appearance = aqua;
         CHECK(m.appearance == aqua && m.effectiveAppearance == aqua, "NSMenu keeps its appearance");
+        [m addItemWithTitle:@"One" action:nil keyEquivalent:@""]; [m addItem:[NSMenuItem separatorItem]]; [m addItemWithTitle:@"Two" action:nil keyEquivalent:@""];
+        CHECK(m.size.height > 44 && m.size.width >= 100, "NSMenu size (%g x %g)", m.size.width, m.size.height);
     }
     // NSBezierPath
     NSBezierPath *o = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(0, 0, 10, 10)];
