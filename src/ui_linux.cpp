@@ -207,6 +207,21 @@ static std::mutex g_test_mu;
 static std::string g_test_dialog; static bool g_test_dialog_set;
 static int g_test_popup = -1;
 static std::string g_test_notify;   /* the last notification, "title\nbody" (UI_TEST 6) */
+static std::string g_test_open;     /* the last UI_OPEN, "how target" (UI_TEST 7) */
+static bool g_test_open_dry;        /* tests: UI_OPEN only records */
+/* a program run in the background, its output discarded; false when it cannot start */
+static bool run_detached(std::vector<std::string> args) {
+    std::vector<char *> argv;
+    for (auto &s : args) argv.push_back((char *)s.c_str());
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0); posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    bool ok = posix_spawnp(&pid, argv[0], &fa, nullptr, argv.data(), environ) == 0;
+    posix_spawn_file_actions_destroy(&fa);
+    if (ok) std::thread([pid] { waitpid(pid, nullptr, 0); }).detach();
+    return ok;
+}
 static std::vector<MwMenuItem> g_menu; static std::vector<std::string> g_menu_strings;   /* kept, not shown yet */
 
 /* ======================================================================= UI thread */
@@ -893,19 +908,23 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_NOTIFY: {   /* notify-send (libnotify), when installed; nothing otherwise */
         std::string t = a ? (const char *)a : "", m = b ? (const char *)b : "", n = c ? (const char *)c : "";
         { std::lock_guard<std::mutex> l(g_test_mu); g_test_notify = t + "\n" + m; }
-        std::thread([t, m, n] {
-            const char *argv[] = {"notify-send", "--app-name", n.c_str(), t.c_str(), m.c_str(), nullptr};
-            posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa);
-            posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0); posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
-            pid_t pid;
-            if (posix_spawnp(&pid, "notify-send", &fa, nullptr, (char *const *)argv, environ) == 0) waitpid(pid, nullptr, 0);
-            posix_spawn_file_actions_destroy(&fa);
-        }).detach();
+        run_detached({"notify-send", "--app-name", n, t, m});
         return 1;
+    }
+    case UI_OPEN: {   /* xdg-open; showing a file opens its folder (ponytail: the FileManager1 D-Bus call would select it) */
+        std::string t = a ? (const char *)a : "";
+        {
+            std::lock_guard<std::mutex> l(g_test_mu);
+            g_test_open = std::to_string((int)b) + " " + t;
+            if (g_test_open_dry) return 1;
+        }
+        if (b == 1) { size_t s = t.find_last_of('/'); t = s == std::string::npos ? "." : s ? t.substr(0, s) : "/"; }
+        return run_detached({"xdg-open", t}) ? 1 : 0;
     }
     case UI_TEST: {
         if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);
         std::lock_guard<std::mutex> l(g_test_mu);
+        if (a == 7) { if (!b) { g_test_open_dry = true; return 1; } if (g_test_open.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_open.c_str()); return 1; }
         if (a == 6) { if (g_test_notify.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_notify.c_str()); return 1; }
         if (a == 1) { g_test_dialog = b ? (const char *)b : ""; g_test_dialog_set = true; }
         else if (a == 2) g_test_popup = (int)b;

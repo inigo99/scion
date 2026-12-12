@@ -523,6 +523,15 @@ static A notify(const char *title, const char *body, const char *app) {
     wcsncpy(nd.szInfo, wide(body && *body ? body : " ").c_str(), 255);
     return Shell_NotifyIconW(NIM_MODIFY, &nd) ? 1 : 0;
 }
+/* a URL or a document opened with its default program, or a file shown selected in Explorer */
+static A open_target(const char *target, int how) {
+    std::string t = target ? target : "";
+    bool url = t.find("://") != std::string::npos || t.rfind("mailto:", 0) == 0;
+    std::wstring w = url ? wide(t.c_str()) : darwin_to_win(t.c_str(), -1);
+    HINSTANCE r = how == 1 ? ShellExecuteW(nullptr, nullptr, L"explorer.exe", (L"/select,\"" + w + L"\"").c_str(), nullptr, SW_SHOWNORMAL)
+                           : ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return (INT_PTR)r > 32 ? 1 : 0;
+}
 static A status_item(int id, int op, const MwImage *img, const char *tip) {
     tray_window();
     NOTIFYICONDATAW nd{}; nd.cbSize = sizeof nd; nd.hWnd = g_traywnd; nd.uID = (UINT)id;
@@ -661,6 +670,8 @@ static std::mutex g_test_mu;
 static std::string g_test_dialog; static bool g_test_dialog_set; /* UI_TEST: the next answers, without showing anything */
 static int g_test_popup = -1;
 static std::string g_test_notify;   /* the last notification, "title\nbody" (UI_TEST 6) */
+static std::string g_test_open;     /* the last UI_OPEN, "how target" (UI_TEST 7) */
+static bool g_test_open_dry;        /* tests: UI_OPEN only records */
 static char *dup_str(const std::string &s) { char *p = (char *)malloc(s.size() + 1); memcpy(p, s.c_str(), s.size() + 1); return p; }
 static std::string item_path(IShellItem *it) {
     std::string r;
@@ -767,6 +778,7 @@ static A ui_thread_op(Req *q) {
     case UI_POPUP_MENU: return popup_menu(win_by_id((uint32_t)q->a), (int)q->b, (int)q->c, (const MwMenuItem *)q->d, (int)q->e);
     case UI_STATUS_ITEM: return status_item((int)q->a, (int)q->b, (const MwImage *)q->c, (const char *)q->d);
     case UI_NOTIFY: return notify((const char *)q->a, (const char *)q->b, (const char *)q->c);
+    case UI_OPEN: return open_target((const char *)q->a, (int)q->b);
     case UI_TEST: {
         auto it = g_trays.find((int)q->b);
         if (it == g_trays.end()) return 0;
@@ -1291,9 +1303,14 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         { std::lock_guard<std::mutex> l(g_test_mu); g_test_notify = std::string(a ? (const char *)a : "") + "\n" + (b ? (const char *)b : ""); }
         return on_ui(UI_NOTIFY, a, b, c);
     }
+    case UI_OPEN: {
+        { std::lock_guard<std::mutex> l(g_test_mu); g_test_open = std::to_string((int)b) + " " + (a ? (const char *)a : ""); if (g_test_open_dry) return 1; }
+        return on_ui(UI_OPEN, a, b);
+    }
     case UI_TEST: {
         if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);   /* status items live on the UI thread */
         std::lock_guard<std::mutex> l(g_test_mu);
+        if (a == 7) { if (!b) { g_test_open_dry = true; return 1; } if (g_test_open.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_open.c_str()); return 1; }
         if (a == 6) { if (g_test_notify.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_notify.c_str()); return 1; }
         if (a == 1) { g_test_dialog = b ? (const char *)b : ""; g_test_dialog_set = true; }
         else if (a == 2) g_test_popup = (int)b;
