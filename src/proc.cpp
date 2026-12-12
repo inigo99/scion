@@ -310,7 +310,16 @@ static A proc_spawn(dspawn *s) {
     }
     /* POSIX_SPAWN_CLOEXEC_DEFAULT: what the actions do not name stays here (ponytail: anything up to the highest
      * descriptor they name is inherited) */
+#ifdef __ANDROID__
+    if (s->close_others)   /* bionic has no addclosefrom: close each descriptor open now above the highest named */
+        if (DIR *d = opendir("/proc/self/fd")) {
+            int self_fd = dirfd(d);
+            while (dirent *e = readdir(d)) { int fd = atoi(e->d_name); if (fd > top && fd != self_fd) posix_spawn_file_actions_addclose(&fa, fd); }
+            closedir(d);
+        }
+#else
     if (s->close_others) posix_spawn_file_actions_addclosefrom_np(&fa, top + 1);
+#endif
     /* the child starts with no blocked signals and default handling of those scion ignores (SIGPIPE) */
     posix_spawnattr_t at; posix_spawnattr_init(&at);
     sigset_t none, def; sigemptyset(&none); sigemptyset(&def); sigaddset(&def, SIGPIPE);
