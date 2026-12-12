@@ -97,6 +97,7 @@ scion version                      | scion 0.           | 0   | - | version
 scion library --list              | Hello (dev.scion.hello) | 0 | - | library --list
 library window (Linux host)        | LIBRARY WINDOW OK 1 app | 0 | SCION_LIBRARY_SHOT=library-window.bmp | library
 scion uninstall                    | uninstalled          | 0   | - | uninstall dev.scion.hello
+scion uninstall rejects traversal  | invalid CFBundleIdentifier | 1 | - | uninstall ../../Target
 # third-party apps (optional: tests/apps/fetch.sh)
 esbuild x64 --version              | 0.28.2               | 0   | - | apps/esbuild_x64 --version
 esbuild arm64 --version            | 0.28.2               | 0   | - | apps/esbuild_arm64 --version

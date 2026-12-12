@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Security: `scion install` and `scion uninstall` no longer trust the app. A `CFBundleIdentifier` outside `[A-Za-z0-9._-]` (or with `..`) is
+  refused; `CFBundleExecutable` and `CFBundleIconFile` must resolve inside the bundle; names and paths cannot inject lines into the
+  `.desktop` entry; values in the MIME XML are escaped; and the Linux helpers (`update-mime-database` and the like) run without a
+  shell, so a quote in `XDG_DATA_HOME` can no longer run a command. Windows got the same checks. Found by samuelrubiodev's audit.
 - Metal: the translation of a `.metallib` from AIR to SPIR-V is kept on disk (`~/.cache/scion/air2spv`, `%LOCALAPPDATA%\scion\air2spv`), so an app that
   loads the same shaders at every launch translates them once. A translation is read back only for the same bytes and the same
   translator (a hash of its sources goes into the key); a damaged file is translated again. `SCION_AIR_NOCACHE=1` turns it off,
