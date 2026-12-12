@@ -544,7 +544,7 @@ const char *dyld_image_path_containing_address(const void *addr);
 const char *class_getImageName(Class c);
 void *dlopen(const char *, int);
 static NSMutableDictionary *bundles_by_path; /* every bundle made, so a path gives back the same object */
-@implementation NSBundle { NSString *_path; NSDictionary *_info; NSMutableDictionary *_tables; NSArray *_lproj; BOOL _loaded; }
+@implementation NSBundle { NSString *_path; NSDictionary *_info; NSMutableDictionary *_tables; BOOL _loaded; }
 static NSString *bundle_root_of_executable(NSString *exe) {
     /* .../X.app/Contents/MacOS/X -> .../X.app; .../Y.framework/Versions/A/Y -> .../Y.framework/Versions/A */
     NSString *dir = [exe stringByDeletingLastPathComponent];
@@ -579,7 +579,7 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     }
     return self;
 }
-- (void)dealloc { [_path release]; [_info release]; [_tables release]; [_lproj release]; [super dealloc]; }
+- (void)dealloc { [_path release]; [_info release]; [_tables release]; [super dealloc]; }
 + (NSBundle *)bundleWithIdentifier:(NSString *)ident {
     if ([[[self mainBundle] bundleIdentifier] isEqualToString:ident]) return [self mainBundle];
     @synchronized(self) { for (NSBundle *b in [bundles_by_path allValues]) if ([[b bundleIdentifier] isEqualToString:ident]) return b; }
@@ -661,12 +661,10 @@ static NSString *bundle_root_of_executable(NSString *exe) {
 + (NSArray *)preferredLocalizationsFromArray:(NSArray *)have { return [self preferredLocalizationsFromArray:have forPreferences:nil]; }
 - (NSArray *)preferredLocalizations { return [NSBundle preferredLocalizationsFromArray:[self localizations]]; }
 - (NSString *)developmentLocalization { NSString *d = [self infoDictionary][@"CFBundleDevelopmentRegion"]; return d ? d : @"en"; }
-- (NSArray *)_lprojs { /* search order for localized resources: listed once, as every resource lookup asks */
-    @synchronized(self) { if (_lproj) return [[_lproj retain] autorelease]; }
+- (NSArray *)_lprojs { /* search order for localized resources */
     NSMutableArray *a = [NSMutableArray array];
     for (NSString *l in [self preferredLocalizations]) [a addObject:[l stringByAppendingPathExtension:@"lproj"]];
     for (NSString *l in @[@"Base", [self developmentLocalization], @"en", @"English"]) { NSString *f = [l stringByAppendingPathExtension:@"lproj"]; if (![a containsObject:f]) [a addObject:f]; }
-    @synchronized(self) { if (!_lproj) _lproj = [a copy]; }
     return a;
 }
 - (NSString *)pathForResource:(NSString *)n ofType:(NSString *)t inDirectory:(NSString *)sub forLocalization:(NSString *)loc {
