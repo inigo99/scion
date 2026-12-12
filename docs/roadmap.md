@@ -29,7 +29,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
 - A menu bar, status items in the tray (StatusNotifierItem), HiDPI, a Flatpak or AppImage.
 - Android (on hold): an APK around the command-line host (SDL2 for windows, the phone's location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
-- CoreLocation on Windows (the WinRT `Geolocator`), geocoding, heading.
+- CoreLocation: geocoding, heading.
 
 **Run more apps**
 - Networking: WebSockets and a URL cache in `URLSession`; `Network.framework`; GCD sources on Windows pipes. Sockets,

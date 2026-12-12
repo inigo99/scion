@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- CoreLocation on Windows: the location comes from Windows' location service (the WinRT `Geolocator`), when the
+  privacy settings let desktop apps use it. New test: `CoreLocation host service` (whatever the host answers, it must
+  be consistent).
+
 - Releases add `scion-<version>-linux-aarch64.tar.xz`: the ARM Linux host and its Metal libraries, built on an ARM
   runner, with the same guest libraries.
 
