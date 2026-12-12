@@ -859,6 +859,14 @@ static std::string exe_dir() {
 }
 bool mw_subcommand_linux(int argc, char **argv, int *rc);   /* install_linux.cpp */
 
+#ifdef __ANDROID__
+#include <malloc.h>
+// Android tags heap pointers in their top byte (0xb4...). The kernel ignores it, but guest code
+// gets these pointers too and dynarmic's memory lookups do not, so turn tagging off before the
+// first C++ static allocates anything.
+__attribute__((constructor(101))) static void untagged_heap() { mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE); }
+#endif
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n"

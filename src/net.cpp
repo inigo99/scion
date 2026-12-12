@@ -369,6 +369,12 @@ static A resolve(A node, A service, A hintsp, A outp, A max) {
         h.ai_socktype = dh->socktype; h.ai_protocol = dh->protocol;
     }
     int r = getaddrinfo(GP<const char>(node), GP<const char>(service), dh ? &h : nullptr, &res);
+#ifdef __ANDROID__
+    // Bionic reads /system/etc/hosts and asks netd, so outside Android (an ARM Linux box) even
+    // "localhost" fails; it is always the loopback address (RFC 6761).
+    if (r && node && !strcasecmp(GP<const char>(node), "localhost"))
+        r = getaddrinfo(h.ai_family == AF_INET6 ? "::1" : "127.0.0.1", GP<const char>(service), dh ? &h : nullptr, &res);
+#endif
     if (r) return -(1000 + eai_out(r));
     dnetai *out = GP<dnetai>(outp);
     A n = 0;
