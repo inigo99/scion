@@ -81,7 +81,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   split views cannot be resized yet). Focus, accessibility focus, move and exit commands, `openWindow`,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
-  (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue).
+  (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue), `NSSound` with WAV files (no AIFF, MP3 or AAC
+  yet, nor the system's named sounds).
 
 ## Not there yet
 

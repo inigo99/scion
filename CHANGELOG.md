@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `NSSound` plays WAV files (PCM 8/16/24/32-bit and float, any rate and channel count) through the host's audio
+  output: `initWithContentsOfFile:`/`URL:`/`initWithData:`, `soundNamed:` (the app's resources), `play`, `stop`,
+  `pause`, `resume`, `loops`, `volume`, `duration`, `isPlaying` and the delegate's `sound:didFinishPlaying:`. Closes #7.
+
 - Notifications appear on the desktop: a delivered `UNNotificationRequest` is shown by the host (Windows: a balloon,
   a toast on Windows 10/11, from an icon of the app's in the notification area; Linux: `notify-send`, when libnotify is
   installed), with the app's name. New host call `UI_NOTIFY`.
