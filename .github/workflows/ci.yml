@@ -116,6 +116,41 @@ jobs:
           fi
           tests/run.sh
 
+  # The native Linux host on an ARM (aarch64) machine: it builds bin/scion for itself and runs the arm64 tests with the
+  # guest libraries and test programs of the build job (Mach-O files, the same on any host). No Metal yet (scion-metal.so
+  # is built for x86_64 only), so the tests that need it are skipped.
+  linux-arm64:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake ninja-build libboost-dev xvfb libsdl2-dev libfreetype-dev libfontconfig-dev \
+            libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev libx11-dev
+      - name: Cache dynarmic (arm64 backend)
+        uses: actions/cache@v6
+        with:
+          path: deps/dynarmic
+          key: dynarmic-arm64-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/dynarmic-*', 'patches/xbyak-*') }}
+      - name: Build dynarmic and bin/scion for aarch64
+        run: |
+          if [ ! -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ]; then
+            rm -rf deps/dynarmic
+            DYNARMIC_ONLY=1 scripts/fetch-deps.sh
+            scripts/build-dynarmic.sh --linux
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-build
+      - run: tar xf build.tar && rm bin/scion && HOST_ONLY=1 src/build.sh && file bin/scion
+      - name: Run the arm64 tests on the ARM host
+        env:
+          SCION_SKIP: x86_64|Metal|MSL|AppKit|2D drawing
+        run: SCION="$PWD/bin/scion" tests/run.sh
+
   # The same tests on real Windows. GitHub's runners have no Vulkan driver, so the tests that need Metal are skipped
   # (the AppKit and drawing tests include an MTKView). Experimental until it has been green for a while.
   windows:

@@ -5,6 +5,7 @@
 #   scripts/fetch-deps.sh --metal    also LLVM/clang 20 and the Vulkan headers (scion-metal.dll, scion-msl.dll)
 #   scripts/fetch-deps.sh --swift    also the Swift 6.1.3 and 5.4.3 sources (the Swift runtime and overlays)
 #   scripts/fetch-deps.sh --all      both
+#   DYNARMIC_ONLY=1 scripts/fetch-deps.sh   dynarmic alone (an ARM Linux machine building only bin/scion)
 #
 # Nothing here is redistributed by Scion: every dependency is fetched from its upstream repository.
 set -e
@@ -24,11 +25,12 @@ clone() { # dir url commit-or-tag [extra git clone args]
 # dynarmic: the ARM64 JIT (0BSD)
 if clone dynarmic https://github.com/azahar-emu/dynarmic.git a46601580d5512d324104f985b5f0209dc980ddc; then
   git -C "$DEPS/dynarmic" submodule --quiet update --init --depth 1 externals/fmt externals/mcl externals/robin-map \
-    externals/xbyak externals/zycore externals/zydis
+    externals/xbyak externals/zycore externals/zydis externals/oaknut   # oaknut: the arm64 backend (ARM Linux hosts)
   git -C "$DEPS/dynarmic" apply "$P/dynarmic-gse-precise.patch" "$P/dynarmic-fp16-fcmp.patch" "$P/dynarmic-compile-speed.patch" \
-    "$P/dynarmic-code-cache.patch"
+    "$P/dynarmic-code-cache.patch" "$P/dynarmic-arm64-unimplemented.patch"
   git -C "$DEPS/dynarmic/externals/xbyak" apply "$P/xbyak-mingw-headers.patch" "$P/xbyak-reloc-hook.patch"
 fi
+[ -z "$DYNARMIC_ONLY" ] || exit 0   # DYNARMIC_ONLY=1: dynarmic alone (an ARM machine building just bin/scion)
 
 # LLVM runtimes for the guest (libc++, libc++abi, libunwind; Apache-2.0 WITH LLVM-exception)
 if clone llvm-runtimes https://github.com/llvm/llvm-project.git llvmorg-18.1.8 --depth 1 --branch llvmorg-18.1.8 \

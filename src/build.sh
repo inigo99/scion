@@ -8,6 +8,20 @@ set -e
 cd "$(dirname "$0")"
 DEPS=${DEPS:-../deps}
 D=${DYNARMIC:-$DEPS/dynarmic}; B=$D/build-win; L=$D/build-linux
+# HOST_ONLY=1: just bin/scion, the native Linux host, for this machine's architecture. An ARM (aarch64) machine builds
+# only this: the guest libraries are the same Mach-O files whatever the host, so it takes them from an x86_64 build.
+if [ -n "$HOST_ONLY" ]; then
+  DI="-I$D/src -I$D/externals/mcl/include -I$D/externals/fmt/include"
+  T=$(mktemp -d); trap 'rm -rf $T' EXIT
+  for f in host_linux ui_linux install_linux dyld arm64 net http proc; do
+    g++ -std=c++20 -O2 -Wall -Wno-unused-parameter $DI $(pkg-config --cflags sdl2 freetype2 fontconfig libpng libcurl) -c $f.cpp -o $T/lin_$f.o &
+  done
+  wait
+  mkdir -p ${OUT:-../bin}
+  g++ $T/lin_*.o -o ${OUT:-../bin}/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
+    $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt
+  echo "OK -> ${OUT:-../bin}/scion ($(uname -m))"; exit 0
+fi
 mkdir -p ../out
 OUT=${OUT:-../bin}; mkdir -p $OUT/lib
 T=$(mktemp -d); trap 'rm -rf $T' EXIT

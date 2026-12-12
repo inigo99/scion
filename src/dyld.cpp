@@ -300,7 +300,13 @@ Image *load_all(const std::string &main_path) {
     std::vector<uint8_t> probe;
     /* SCION_ARCH=arm64 (or x86_64) picks that slice of a universal program instead of the native x86_64 one */
     const char *arch = getenv("SCION_ARCH");
+#ifdef __aarch64__   /* an ARM host runs arm64 programs only (through dynarmic): the arm64 slice by default */
+    Image *main = map_image(main_path, arch && !strcmp(arch, "x86_64") ? CPU_X86_64 : CPU_ARM64);
+    if (!main) die((main_path + ": " + g_load_err + " (an ARM machine runs Apple Silicon programs, not Intel-only ones)").c_str());
+    if (!main->arm) die("x86_64 programs need an x86_64 machine: this one runs arm64 (Apple Silicon) programs");
+#else
     Image *main = map_image(main_path, arch && !strcmp(arch, "arm64") ? CPU_ARM64 : arch && !strcmp(arch, "x86_64") ? CPU_X86_64 : 0);
+#endif
     if (!main) die((main_path + ": " + g_load_err).c_str());
     g_main = main;
     uint32_t cpu = main->arm ? CPU_ARM64 : CPU_X86_64;
