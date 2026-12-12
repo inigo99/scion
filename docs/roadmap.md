@@ -19,7 +19,7 @@ furthest.
 | Concurrency and SwiftUI | Swift Concurrency; Scion's own Combine and SwiftUI with the ABI of Apple's, enough for Reminders MenuBar. |
 | Open source | Renamed Scion, MIT-licensed, English documentation, a reproducible build and test suite. |
 | CI and releases | Every pull request is built and tested on Wine, the Linux host and Windows, with the file readers fuzzed; `v*` tags publish releases. |
-| Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. |
+| Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs (no Metal yet). |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 
 ## Next
@@ -28,6 +28,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
 - A menu bar, status items in the tray (StatusNotifierItem), HiDPI, a Flatpak or AppImage.
+- ARM machines: Metal (scion-metal.so for aarch64), a release tarball, then Android (an APK around the same host).
 
 **Run more apps**
 - Networking: WebSockets and a URL cache in `URLSession`; `Network.framework`; GCD sources on Windows pipes. Sockets,

@@ -75,6 +75,10 @@ y de Apple Silicon, y toda la batería de pruebas pasa en el host de Linux; apps
 ventanas. Falta todavía en Linux: la barra de menús (los menús existen, pero nada los muestra) y los iconos en la
 bandeja del escritorio.
 
+En máquinas Linux ARM (aarch64), como una Raspberry Pi o un portátil ARM, Scion ejecuta los programas arm64 (Apple
+Silicon) y la mitad arm64 de los universales; todavía no hay descarga para ellas, así que compila el host como explica
+[docs/building.md](docs/building.md). Metal todavía no funciona ahí.
+
 ## Cómo funciona
 
 ```

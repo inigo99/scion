@@ -11,7 +11,11 @@
 #include <unistd.h>
 typedef uint32_t DWORD;
 #define _stricmp strcasecmp
+#ifdef __x86_64__
 #define HCABI __attribute__((ms_abi))
+#else
+#define HCABI   /* an ARM Linux host: only arm64 guests, whose host calls the JIT makes as ordinary C++ calls */
+#endif
 #endif
 #include <stdio.h>
 #include <stdint.h>
@@ -23,7 +27,11 @@ typedef uint32_t DWORD;
 #include <set>
 #include "hostcalls.h"
 
+#ifdef __x86_64__
 #define SYSV __attribute__((sysv_abi))
+#else
+#define SYSV
+#endif
 extern bool g_trace;
 #define TRACE(...) do { if (g_trace) fprintf(stderr, "[scion] " __VA_ARGS__); } while (0)
 void die(const char *m);
