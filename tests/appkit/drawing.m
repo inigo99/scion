@@ -260,6 +260,12 @@ static void offscreen(void) {
         spline = [[seq sampleAtTime:1.5] doubleValue];
         CHECK(fabs(mid - 5) < 1e-9 && fabs(spline - 15) < 1e-9 && [[seq sampleAtTime:9] intValue] == 20, "SKKeyframeSequence (%g %g)", mid, spline);
     }
+    {
+        NSMenu *m = [[NSMenu alloc] initWithTitle:@"m"];
+        NSAppearance *aqua = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+        m.appearance = aqua;
+        CHECK(m.appearance == aqua && m.effectiveAppearance == aqua, "NSMenu keeps its appearance");
+    }
     // NSBezierPath
     NSBezierPath *o = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(0, 0, 10, 10)];
     CHECK([o containsPoint:NSMakePoint(5, 5)] && ![o containsPoint:NSMakePoint(0.5, 0.5)], "NSBezierPath containsPoint");

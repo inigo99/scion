@@ -64,6 +64,10 @@ void mw_menu_mark_dirty(void) { g_dirty = YES; }
 /* ======================================================================= NSMenu */
 @interface NSMenu () { NSMutableArray *_items; NSMenu *_sup; } @end
 @implementation NSMenu
+/* NSAppearanceCustomization: kept, and followed by nothing (menus are drawn by the host) */
+- (NSAppearance *)appearance { return objc_getAssociatedObject(self, "mw_appearance"); }
+- (void)setAppearance:(NSAppearance *)a { objc_setAssociatedObject(self, "mw_appearance", a, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+- (NSAppearance *)effectiveAppearance { return self.appearance ?: self.supermenu ? self.supermenu.effectiveAppearance : [NSApp effectiveAppearance]; }
 + (void)setMenuBarVisible:(BOOL)f { }
 + (BOOL)menuBarVisible { return YES; }
 + (void)popUpContextMenu:(NSMenu *)m withEvent:(NSEvent *)e forView:(NSView *)v { mw_popup(m, v.window ? v.window : e.window, e.locationInWindow); }
