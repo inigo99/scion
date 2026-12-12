@@ -59,6 +59,17 @@ scripts/build-dynarmic.sh --linux
 HOST_ONLY=1 src/build.sh        # -> bin/scion for this machine
 ```
 
+**For Android (arm64)** the same host builds with the Android NDK, on an x86_64 Linux machine, into one static
+executable that runs command-line arm64 programs (no windows, HTTP or Metal yet; it also runs on any ARM Linux):
+
+```sh
+DYNARMIC_ONLY=1 scripts/fetch-deps.sh
+scripts/build-dynarmic.sh --android "$ANDROID_NDK_HOME"     # -> deps/dynarmic/build-android
+cd src && ANDROID="$ANDROID_NDK_HOME" sh build.sh          # -> bin/scion-android
+```
+
+Copy it with `bin/lib` to the device (for example to `/data/local/tmp` with `adb push`) and run it from `adb shell`.
+
 ## 4. Metal host (optional)
 
 ```sh

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Android: the host builds with the Android NDK (`ANDROID=<ndk> src/build.sh` → `bin/scion-android`, one static
+  arm64 executable) and runs command-line arm64 programs; CI builds it and runs the arm64 command-line tests with it on
+  an ARM runner. Bionic's tagged heap pointers are turned off (the guest gets those pointers), and `localhost` always
+  resolves.
+
 - CoreLocation: `CLLocationManager` (authorization, `requestLocation`, continuous updates with the distance filter,
   delegate callbacks on the main queue) and `CLLocation` (distances, archiving), with the host's location: GeoClue on
   Linux (through libgio when it is installed), or `SCION_LOCATION="lat,lon[,accuracy[,altitude]]"` on any host (`off`:

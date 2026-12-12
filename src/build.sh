@@ -24,8 +24,7 @@ if [ -n "$HOST_ONLY" ]; then
 fi
 # ANDROID=<NDK>: bin/scion-android, the Linux host built for Android (arm64-v8a), static and headless for now:
 # command-line programs from a shell (adb shell, Termux), no windows or URL loading. Static, it carries its own bionic
-# (built against API 34 for posix_spawn's chdir and closefrom, it needs no newer Android) and runs on any ARM Linux
-# too (CI tests it there). dynarmic from scripts/build-dynarmic.sh --android.
+# (API 34's, for posix_spawn's chdir), so it also runs on ARM Linux (CI tests it there). dynarmic from scripts/build-dynarmic.sh --android.
 if [ -n "$ANDROID" ]; then
   CXX=$ANDROID/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang++
   A=$D/build-android
