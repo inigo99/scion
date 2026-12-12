@@ -15,8 +15,8 @@ tests/fuzz/run.sh 60  # fuzz the readers of files that come with an app, 60 s ea
 ```
 
 On an ARM (aarch64) Linux machine, `SCION=$PWD/bin/scion tests/run.sh` runs the arm64 cases with the host built
-there (see [building.md](building.md)); CI's `linux-arm64` job does that on GitHub's ARM runners, skipping x86_64,
-Metal and the windowed AppKit tests (37 cases pass). The `android-test` job runs the command-line arm64 cases the
+there (see [building.md](building.md)); CI's `linux-arm64` job does that on GitHub's ARM runners, skipping only x86_64,
+with Metal built there too (49 cases pass). The `android-test` job runs the command-line arm64 cases the
 same way with `bin/scion-android`, the Android build of the host (`SCION=$PWD/bin/scion-android tests/run.sh`).
 
 `tests/build.sh` and `tests/run.sh` work in parallel, `JOBS` at a time (the number of CPUs by default); `run.sh` reports

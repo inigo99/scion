@@ -89,6 +89,8 @@ scripts/build-clang-linux.sh    # the patched Clang libraries -> deps/llvm20/bui
 src/build_metal.sh --linux      # -> bin/scion-metal.so, bin/scion-msl.so
 ```
 
+The same commands build them on an ARM (aarch64) Linux machine, for its host.
+
 ## 5. Swift (optional)
 
 The Swift runtime is built from Apple's open-source Swift 6.1.3 with Swift's own compiler, targeting macOS 14 and

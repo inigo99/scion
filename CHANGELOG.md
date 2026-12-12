@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Metal on ARM (aarch64) Linux: `scion-metal.so` and `scion-msl.so` build there unchanged, and CI's `linux-arm64` job
+  now runs every arm64 test (Metal, the windowed AppKit tests, audio, input) on its ARM runner: 49 cases.
+
 - Android: the host builds with the Android NDK (`ANDROID=<ndk> src/build.sh` → `bin/scion-android`, one static
   arm64 executable) and runs command-line arm64 programs; CI builds it and runs the arm64 command-line tests with it on
   an ARM runner. Bionic's tagged heap pointers are turned off (the guest gets those pointers), and `localhost` always

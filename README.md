@@ -75,7 +75,7 @@ Not there yet on Linux: a menu bar (menus exist, nothing shows them) and status 
 
 On ARM (aarch64) Linux machines, such as a Raspberry Pi or an ARM laptop, Scion runs the arm64 (Apple Silicon)
 programs and the arm64 half of universal ones; there is no download for it yet, so build the host as
-[docs/building.md](docs/building.md) explains. Metal does not work there yet.
+[docs/building.md](docs/building.md) explains. Metal works there too.
 
 ## How it works
 
