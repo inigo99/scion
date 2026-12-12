@@ -10,6 +10,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 #else
 #include <stdio.h>
 #include <sys/resource.h>
@@ -231,6 +232,12 @@ static A proc_stats(dstats *s) {
     PROCESS_MEMORY_COUNTERS_EX pm{}; pm.cb = sizeof pm;
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm, sizeof pm)) {
         s->self_resident = pm.WorkingSetSize; s->self_resident_peak = pm.PeakWorkingSetSize; s->self_virtual = pm.PrivateUsage;
+    }
+    if (HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); h != INVALID_HANDLE_VALUE) {   /* this process's threads */
+        THREADENTRY32 te; te.dwSize = sizeof te;
+        for (BOOL ok = Thread32First(h, &te); ok; ok = Thread32Next(h, &te))
+            if (te.th32OwnerProcessID == GetCurrentProcessId()) s->self_threads++;
+        CloseHandle(h);
     }
     SYSTEM_POWER_STATUS ps; s->bat_percent = s->bat_minutes = -1;
     if (GetSystemPowerStatus(&ps)) {
