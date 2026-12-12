@@ -864,7 +864,14 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc);   /* install_linux.cpp
 // Android tags heap pointers in their top byte (0xb4...). The kernel ignores it, but guest code
 // gets these pointers too and dynarmic's memory lookups do not, so turn tagging off before the
 // first C++ static allocates anything.
-__attribute__((constructor(101))) static void untagged_heap() { mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE); }
+// Bionic logs the change to stderr, which would land in the program's own output, so mute it meanwhile.
+__attribute__((constructor(101))) static void untagged_heap() {
+    int err = dup(2), null = open("/dev/null", O_WRONLY);
+    if (null >= 0) dup2(null, 2);
+    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE);
+    if (err >= 0) { dup2(err, 2); close(err); }
+    if (null >= 0) close(null);
+}
 #endif
 
 int main(int argc, char **argv) {
