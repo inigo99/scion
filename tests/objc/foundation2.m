@@ -17,6 +17,8 @@ static int fails;
 - (void)notice:(NSNotification *)n { self.hits++; self.last = n.userInfo[@"k"]; }
 - (void)tic:(NSTimer *)t { self.hits++; }
 @end
+@interface SelfRemover : NSObject @end   /* removes itself as an observer when it goes, as Swift deinits do */
+@implementation SelfRemover - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; } @end
 @interface MyOp : NSOperation @property int *counter; @end
 @implementation MyOp - (void)main { (*self.counter)++; } @end
 
@@ -138,6 +140,13 @@ int main(void) {
         CHECK(a.hits == 2 && blocks == 2);
         @autoreleasepool { Listener *temp = [Listener new]; [nc addObserver:temp selector:@selector(notice:) name:@"Event" object:nil]; }
         [nc postNotificationName:@"Event" object:nil];   /* the observer is gone: must not crash (weak reference) */
+        CHECK(YES);
+        id tok2;
+        @autoreleasepool {
+            SelfRemover *held = [SelfRemover new];
+            tok2 = [nc addObserverForName:@"Event" object:nil queue:nil usingBlock:^(NSNotification *note) { (void)held; }];
+        }
+        [nc removeObserver:tok2];   /* frees the block, whose object removes itself: no deadlock on the center's lock */
         CHECK(YES);
 
         /* NSOperationQueue */
