@@ -1,0 +1,568 @@
+diff --git a/src/dynarmic/backend/arm64/a32_interface.cpp b/src/dynarmic/backend/arm64/a32_interface.cpp
+index 6b38c410..19b92f72 100644
+--- a/src/dynarmic/backend/arm64/a32_interface.cpp
++++ b/src/dynarmic/backend/arm64/a32_interface.cpp
+@@ -123,7 +123,7 @@ struct Jit::Impl final {
+     }
+ 
+     void DumpDisassembly() const {
+-        ASSERT_FALSE("Unimplemented");
++        ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+     }
+ 
+ private:
+diff --git a/src/dynarmic/backend/arm64/a64_interface.cpp b/src/dynarmic/backend/arm64/a64_interface.cpp
+index 7d771678..3ee1461e 100644
+--- a/src/dynarmic/backend/arm64/a64_interface.cpp
++++ b/src/dynarmic/backend/arm64/a64_interface.cpp
+@@ -153,7 +153,7 @@ struct Jit::Impl final {
+     }
+ 
+     std::vector<std::string> Disassemble() const {
+-        ASSERT_FALSE("Unimplemented");
++        ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+     }
+ 
+ private:
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_cryptography.cpp b/src/dynarmic/backend/arm64/emit_arm64_cryptography.cpp
+index b0a3cb48..9c3e6942 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_cryptography.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_cryptography.cpp
+@@ -117,7 +117,7 @@ void EmitIR<IR::Opcode::SM4AccessSubstitutionBox>(oaknut::CodeGenerator& code, E
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_floating_point.cpp b/src/dynarmic/backend/arm64/emit_arm64_floating_point.cpp
+index 22ec0ec2..e3b2034a 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_floating_point.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_floating_point.cpp
+@@ -123,7 +123,7 @@ static void EmitToFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst*
+                 code.FCVTAS(Rto, Vfrom);
+                 break;
+             case FP::RoundingMode::ToOdd:
+-                ASSERT_FALSE("Unimplemented");
++                ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+                 break;
+             default:
+                 ASSERT_FALSE("Invalid RoundingMode");
+@@ -147,7 +147,7 @@ static void EmitToFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst*
+                 code.FCVTAU(Rto, Vfrom);
+                 break;
+             case FP::RoundingMode::ToOdd:
+-                ASSERT_FALSE("Unimplemented");
++                ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+                 break;
+             default:
+                 ASSERT_FALSE("Invalid RoundingMode");
+@@ -188,7 +188,7 @@ void EmitIR<IR::Opcode::FPAbs16>(oaknut::CodeGenerator& code, EmitContext& ctx,
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -315,7 +315,7 @@ void EmitIR<IR::Opcode::FPMulAdd16>(oaknut::CodeGenerator& code, EmitContext& ct
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -333,7 +333,7 @@ void EmitIR<IR::Opcode::FPMulSub16>(oaknut::CodeGenerator& code, EmitContext& ct
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -361,7 +361,7 @@ void EmitIR<IR::Opcode::FPNeg16>(oaknut::CodeGenerator& code, EmitContext& ctx,
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -379,7 +379,7 @@ void EmitIR<IR::Opcode::FPRecipEstimate16>(oaknut::CodeGenerator& code, EmitCont
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -397,7 +397,7 @@ void EmitIR<IR::Opcode::FPRecipExponent16>(oaknut::CodeGenerator& code, EmitCont
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -415,7 +415,7 @@ void EmitIR<IR::Opcode::FPRecipStepFused16>(oaknut::CodeGenerator& code, EmitCon
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -433,7 +433,7 @@ void EmitIR<IR::Opcode::FPRoundInt16>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -515,7 +515,7 @@ void EmitIR<IR::Opcode::FPRSqrtEstimate16>(oaknut::CodeGenerator& code, EmitCont
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -533,7 +533,7 @@ void EmitIR<IR::Opcode::FPRSqrtStepFused16>(oaknut::CodeGenerator& code, EmitCon
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -647,7 +647,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedS16>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -655,7 +655,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedS32>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -663,7 +663,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedS64>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -671,7 +671,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedU16>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -679,7 +679,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedU32>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -687,7 +687,7 @@ void EmitIR<IR::Opcode::FPHalfToFixedU64>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_saturation.cpp b/src/dynarmic/backend/arm64/emit_arm64_saturation.cpp
+index 95b8b51e..3a2af869 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_saturation.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_saturation.cpp
+@@ -131,7 +131,7 @@ void EmitIR<IR::Opcode::SignedSaturatedAdd8>(oaknut::CodeGenerator& code, EmitCo
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -139,7 +139,7 @@ void EmitIR<IR::Opcode::SignedSaturatedAdd16>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -147,7 +147,7 @@ void EmitIR<IR::Opcode::SignedSaturatedAdd32>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -155,7 +155,7 @@ void EmitIR<IR::Opcode::SignedSaturatedAdd64>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -163,7 +163,7 @@ void EmitIR<IR::Opcode::SignedSaturatedDoublingMultiplyReturnHigh16>(oaknut::Cod
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -171,7 +171,7 @@ void EmitIR<IR::Opcode::SignedSaturatedDoublingMultiplyReturnHigh32>(oaknut::Cod
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -179,7 +179,7 @@ void EmitIR<IR::Opcode::SignedSaturatedSub8>(oaknut::CodeGenerator& code, EmitCo
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -187,7 +187,7 @@ void EmitIR<IR::Opcode::SignedSaturatedSub16>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -195,7 +195,7 @@ void EmitIR<IR::Opcode::SignedSaturatedSub32>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -203,7 +203,7 @@ void EmitIR<IR::Opcode::SignedSaturatedSub64>(oaknut::CodeGenerator& code, EmitC
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -211,7 +211,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedAdd8>(oaknut::CodeGenerator& code, Emit
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -219,7 +219,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedAdd16>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -227,7 +227,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedAdd32>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -235,7 +235,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedAdd64>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -243,7 +243,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedSub8>(oaknut::CodeGenerator& code, Emit
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -251,7 +251,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedSub16>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -259,7 +259,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedSub32>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -267,7 +267,7 @@ void EmitIR<IR::Opcode::UnsignedSaturatedSub64>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ }  // namespace Dynarmic::Backend::Arm64
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_vector.cpp b/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
+index e14effca..f45943c7 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_vector.cpp
+@@ -638,7 +638,7 @@ void EmitIR<IR::Opcode::VectorEqual128>(oaknut::CodeGenerator& code, EmitContext
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -867,7 +867,7 @@ void EmitIR<IR::Opcode::VectorMaxS64>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -890,7 +890,7 @@ void EmitIR<IR::Opcode::VectorMaxU64>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -913,7 +913,7 @@ void EmitIR<IR::Opcode::VectorMinS64>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -936,7 +936,7 @@ void EmitIR<IR::Opcode::VectorMinU64>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -1383,7 +1383,7 @@ void EmitIR<IR::Opcode::VectorSignExtend64>(oaknut::CodeGenerator& code, EmitCon
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -1406,7 +1406,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply16>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -1414,7 +1414,7 @@ void EmitIR<IR::Opcode::VectorSignedMultiply32>(oaknut::CodeGenerator& code, Emi
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -1778,7 +1778,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply16>(oaknut::CodeGenerator& code, E
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -1786,7 +1786,7 @@ void EmitIR<IR::Opcode::VectorUnsignedMultiply32>(oaknut::CodeGenerator& code, E
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_vector_floating_point.cpp b/src/dynarmic/backend/arm64/emit_arm64_vector_floating_point.cpp
+index e0a53bf9..56a0f605 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_vector_floating_point.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_vector_floating_point.cpp
+@@ -224,7 +224,7 @@ void EmitToFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst)
+                     code.FCVTAS(Vto, Vfrom);
+                     break;
+                 case FP::RoundingMode::ToOdd:
+-                    ASSERT_FALSE("Unimplemented");
++                    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+                     break;
+                 default:
+                     ASSERT_FALSE("Invalid RoundingMode");
+@@ -248,7 +248,7 @@ void EmitToFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst)
+                     code.FCVTAU(Vto, Vfrom);
+                     break;
+                 case FP::RoundingMode::ToOdd:
+-                    ASSERT_FALSE("Unimplemented");
++                    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+                     break;
+                 default:
+                     ASSERT_FALSE("Invalid RoundingMode");
+@@ -337,7 +337,7 @@ void EmitIR<IR::Opcode::FPVectorEqual16>(oaknut::CodeGenerator& code, EmitContex
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -462,7 +462,7 @@ void EmitIR<IR::Opcode::FPVectorMulAdd16>(oaknut::CodeGenerator& code, EmitConte
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -490,7 +490,7 @@ void EmitIR<IR::Opcode::FPVectorNeg16>(oaknut::CodeGenerator& code, EmitContext&
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -535,7 +535,7 @@ void EmitIR<IR::Opcode::FPVectorRecipEstimate16>(oaknut::CodeGenerator& code, Em
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -553,7 +553,7 @@ void EmitIR<IR::Opcode::FPVectorRecipStepFused16>(oaknut::CodeGenerator& code, E
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -684,7 +684,7 @@ void EmitIR<IR::Opcode::FPVectorRSqrtEstimate16>(oaknut::CodeGenerator& code, Em
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -702,7 +702,7 @@ void EmitIR<IR::Opcode::FPVectorRSqrtStepFused16>(oaknut::CodeGenerator& code, E
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -757,7 +757,7 @@ void EmitIR<IR::Opcode::FPVectorToSignedFixed16>(oaknut::CodeGenerator& code, Em
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>
+@@ -775,7 +775,7 @@ void EmitIR<IR::Opcode::FPVectorToUnsignedFixed16>(oaknut::CodeGenerator& code,
+     (void)code;
+     (void)ctx;
+     (void)inst;
+-    ASSERT_FALSE("Unimplemented");
++    ASSERT_FALSE("Unimplemented: {}", __PRETTY_FUNCTION__);
+ }
+ 
+ template<>

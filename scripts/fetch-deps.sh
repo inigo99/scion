@@ -27,7 +27,7 @@ if clone dynarmic https://github.com/azahar-emu/dynarmic.git a46601580d5512d3241
   git -C "$DEPS/dynarmic" submodule --quiet update --init --depth 1 externals/fmt externals/mcl externals/robin-map \
     externals/xbyak externals/zycore externals/zydis externals/oaknut   # oaknut: the arm64 backend (ARM Linux hosts)
   git -C "$DEPS/dynarmic" apply "$P/dynarmic-gse-precise.patch" "$P/dynarmic-fp16-fcmp.patch" "$P/dynarmic-compile-speed.patch" \
-    "$P/dynarmic-code-cache.patch"
+    "$P/dynarmic-code-cache.patch" "$P/dynarmic-arm64-unimplemented.patch"
   git -C "$DEPS/dynarmic/externals/xbyak" apply "$P/xbyak-mingw-headers.patch" "$P/xbyak-reloc-hook.patch"
 fi
 [ -z "$DYNARMIC_ONLY" ] || exit 0   # DYNARMIC_ONLY=1: dynarmic alone (an ARM machine building just bin/scion)
