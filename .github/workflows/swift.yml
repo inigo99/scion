@@ -117,11 +117,11 @@ jobs:
 
       - name: Build SwiftUI
         run: |
-          ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
+          ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
 
       - name: Check SwiftUI's symbols against Apple's (tests/swift/swiftui-abi.txt)
         run: |
-          tests/swift/abi.sh && tests/swift/abi.sh bin/lib/Charts.dylib tests/swift/charts-abi.txt && tests/swift/abi.sh bin/lib/CryptoKit.dylib tests/swift/cryptokit-abi.txt
+          tests/swift/abi.sh && tests/swift/abi.sh bin/lib/Charts.dylib tests/swift/charts-abi.txt && tests/swift/abi.sh bin/lib/CryptoKit.dylib tests/swift/cryptokit-abi.txt && tests/swift/abi.sh bin/lib/WidgetKit.dylib tests/swift/widgetkit-abi.txt
           tests/swift/abi.sh bin/lib/libswiftFoundation.dylib tests/swift/foundation-abi.txt && tests/swift/abi.sh bin/lib/UniformTypeIdentifiers.dylib tests/swift/uti-abi.txt
 
       - name: Build the tests

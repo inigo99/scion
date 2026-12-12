@@ -1,6 +1,6 @@
 /* kits.m — small pieces of frameworks with no hardware behind them here: CoreBluetooth (the central manager reports
  * Bluetooth as unsupported), IOBluetooth (no paired devices) and SpriteKit's SKKeyframeSequence (interpolation of
- * numbers, used on its own for charts). */
+ * numbers, used on its own for charts) and Intents' base classes. */
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 
@@ -158,4 +158,24 @@
     double u2 = u * u, u3 = u2 * u;
     return @((2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * ma + (-2 * u3 + 3 * u2) * b + (u3 - u2) * mb);
 }
+@end
+
+/* ======================================================================= Intents */
+/* the base classes of the intents Xcode generates for widget configurations; nothing here runs them */
+@interface INIntent : NSObject <NSCopying, NSSecureCoding> @end
+@implementation INIntent
++ (BOOL)supportsSecureCoding { return YES; }
+- (instancetype)initWithCoder:(NSCoder *)c { return [self init]; }
+- (void)encodeWithCoder:(NSCoder *)c { }
+- (id)copyWithZone:(NSZone *)z { return [[[self class] alloc] init]; }
+- (NSString *)identifier { return nil; }
+- (NSString *)intentDescription { return nil; }
+@end
+@interface INIntentResponse : NSObject <NSCopying, NSSecureCoding> @end
+@implementation INIntentResponse
++ (BOOL)supportsSecureCoding { return YES; }
+- (instancetype)initWithCoder:(NSCoder *)c { return [self init]; }
+- (void)encodeWithCoder:(NSCoder *)c { }
+- (id)copyWithZone:(NSZone *)z { return [[[self class] alloc] init]; }
+- (id)userActivity { return nil; }
 @end
