@@ -62,7 +62,7 @@ for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
-for t in appkit dialogs menubar drawing autolayout coretext window_teardown; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
+for t in appkit dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
 # a font file for the CoreText test to register (any TrueType/OpenType font fontconfig knows; skipped without one)
 f=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null) && case $f in *.ttf|*.otf) cp "$f" $O/font.ttf;; esac
 for t in gamepad keyboard; do prog $t gamepad/$t.m "$OBJC -fobjc-arc" "$FW"; done

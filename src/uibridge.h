@@ -38,7 +38,8 @@ enum {
                             there was one; with b NULL, later UI_OPENs only record (tests); Linux, whose menus Scion draws: 8 where
                             menu item b shows, int32_t c[4] = x, y, w, h screen pixels -> 1 (bar titles always; items while their
                             menu is open; a context menu's items as 1 << 20 + id), 9 real pointer input through XTest: move to
-                            b, c and click button d (1 left, 3 right; 0: move only) -> 1, 0 without XTest), value */
+                            b, c and click button d (1 left, 3 right; 0: move only) -> 1, 0 without XTest; 11 screen b's scale becomes c dpi
+                            (0: its own again): its windows change scale as if moved to such a screen), value */
     UI_RAW_NEXT,         /* MwRaw *out, timeout_ns: raw keyboard/mouse input (GCKeyboard, GCMouse) while the app is in front */
     UI_RAW_INJECT,       /* const MwRaw*: a synthetic raw event (tests) */
     UI_TEXT,             /* MwText*: measures the text (mask == 0) or renders it into mask (w * h coverage bytes) -> 1 ok */

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Linux: a scale per screen. `SCION_SCALE` takes `name=scale` entries (`DP-1=2,HDMI-1=1`: RandR's names, SDL's or the
+  index) besides a scale for all; a window moved to a screen of another scale keeps its size in points, and the app
+  gets `NSWindowDidChangeBackingPropertiesNotification`, as on Windows. The menu bar and menus follow their window's
+  screen.
 - Linux: an AppImage, `scion-<version>-<arch>.AppImage` for x86_64 and aarch64 (`scripts/appimage.sh`), with the
   libraries Scion loads from the system, so it runs without installing them. `scion install` from it makes menu entries
   that start the AppImage.

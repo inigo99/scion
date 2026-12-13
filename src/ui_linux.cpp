@@ -4,8 +4,9 @@
  * becomes MwEvents in a queue the guest drains.
  * Scion draws the menu bar and menus itself (see "menus" below).
  * Status items are StatusNotifierItems on D-Bus (see "the tray").
- * HiDPI: one scale for every screen, from SCION_SCALE, GDK_SCALE or Xft.dpi (g_dpi; 96 = 1x).
- * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images, a scale per screen. */
+ * HiDPI: a scale per screen (screen_dpi; 96 = 1x), from SCION_SCALE, GDK_SCALE or Xft.dpi. A window takes the scale of
+ * the screen it is on, and when that changes it keeps its size in points (UI_EV_DPI), as on Windows.
+ * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images. */
 #include "scion.h"
 #include "uibridge.h"
 #include "fontnames.h"
@@ -34,17 +35,60 @@
 #include <mutex>
 #include <thread>
 
-/* the screens' scale, as dots per inch (96 = 1x): SCION_SCALE (e.g. 2 or 1.5), else GDK_SCALE (GNOME's), else the X
- * server's Xft.dpi resource (what KDE and Xfce set), else 96 */
+/* the screens' scale, as dots per inch (96 = 1x). SCION_SCALE is a list: a number is every screen's scale ("2", "1.5"),
+ * name=scale one screen's, by its RandR name ("DP-1=2,HDMI-1=1"), SDL's name for it or its index ("0=2"). Without a
+ * number there, GDK_SCALE (GNOME's), else the X server's Xft.dpi resource (what KDE and Xfce set), else 96 */
 static int g_dpi = 96;
+static std::vector<std::pair<std::string, int>> g_dpi_named;
+static std::map<int, int> g_dpi_test;   /* UI_TEST 11 (UI thread) */
+static int to_dpi(double sc) { return sc >= 1 && sc <= 4 ? (int)(96 * sc + 0.5) : 0; }
 static void dpi_init(Display *d) {
     double sc = 0;
-    if (const char *e = getenv("SCION_SCALE")) sc = atof(e);
-    else if (const char *e2 = getenv("GDK_SCALE")) sc = atof(e2);
-    else if (const char *r = d ? XResourceManagerString(d) : nullptr) { if (const char *x = strstr(r, "Xft.dpi:")) sc = atof(x + 8) / 96; }
-    if (sc >= 1 && sc <= 4) g_dpi = (int)(96 * sc + 0.5);
+    if (const char *e = getenv("SCION_SCALE")) {
+        std::string s = e;
+        for (size_t a = 0, b; a <= s.size(); a = b + 1) {
+            b = s.find(',', a); if (b == std::string::npos) b = s.size();
+            std::string t = s.substr(a, b - a);
+            size_t eq = t.rfind('=');
+            if (eq == std::string::npos) sc = atof(t.c_str());
+            else if (int v = to_dpi(atof(t.c_str() + eq + 1))) g_dpi_named.push_back({t.substr(0, eq), v});
+        }
+    }
+    if (!sc) {
+        if (const char *e2 = getenv("GDK_SCALE")) sc = atof(e2);
+        else if (const char *r = d ? XResourceManagerString(d) : nullptr) { if (const char *x = strstr(r, "Xft.dpi:")) sc = atof(x + 8) / 96; }
+    }
+    if (int v = to_dpi(sc)) g_dpi = v;
 }
-static int px(int v) { return v * g_dpi / 96; }   /* 1x pixels -> the screen's */
+static Display *menu_dpy();
+static std::string randr_name(const SDL_Rect &r) {   /* the RandR monitor at r ("DP-1"), "" without one (or libXrandr) */
+    struct Mon { Atom name; int primary, automatic, noutput, x, y, width, height, mwidth, mheight; unsigned long *outputs; };
+    static void *lib = dlopen("libXrandr.so.2", RTLD_NOW | RTLD_LOCAL);
+    auto get = lib ? (Mon *(*)(Display *, Window, int, int *))dlsym(lib, "XRRGetMonitors") : nullptr;
+    auto done = lib ? (void (*)(Mon *))dlsym(lib, "XRRFreeMonitors") : nullptr;
+    Display *d = menu_dpy();
+    if (!get || !done || !d) return "";
+    int n = 0; Mon *m = get(d, DefaultRootWindow(d), 1, &n);
+    std::string s;
+    for (int i = 0; i < n; i++) if (m[i].x == r.x && m[i].y == r.y && m[i].width == r.w && m[i].height == r.h)
+        if (char *a = XGetAtomName(d, m[i].name)) { s = a; XFree(a); }
+    if (m) done(m);
+    return s;
+}
+static int screen_dpi(int i) {   /* UI thread */
+    auto t = g_dpi_test.find(i);
+    if (t != g_dpi_test.end()) return t->second;
+    SDL_Rect r;
+    if (g_dpi_named.empty() || i < 0 || SDL_GetDisplayBounds(i, &r)) return g_dpi;
+    const char *sdl = SDL_GetDisplayName(i);
+    std::string names[] = {std::to_string(i), sdl ? sdl : "", randr_name(r)};
+    for (auto &[n, v] : g_dpi_named) for (auto &m : names) if (!m.empty() && n == m) return v;
+    return g_dpi;
+}
+/* 1x pixels -> the screen's: the scale of the window being drawn or laid out (PxScale, UI thread) */
+static int g_px_dpi = 96;
+static int px(int v) { return v * g_px_dpi / 96; }
+struct PxScale { int old; explicit PxScale(int dpi) : old(g_px_dpi) { g_px_dpi = dpi; } ~PxScale() { g_px_dpi = old; } };
 static uint64_t now_ns() { return (uint64_t)hc_clock(1, 0, 0, 0, 0, 0); }
 static char *dup_str(const std::string &s) { char *p = (char *)malloc(s.size() + 1); memcpy(p, s.c_str(), s.size() + 1); return p; }
 
@@ -151,6 +195,7 @@ struct Win {
     int clicks = 0; uint64_t last_click = 0; int click_btn = -1, clickx = 0, clicky = 0;
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0;   /* UI_PRESENT */
     int mb = 0;                      /* the menu bar's height: the client area is the content plus the bar, above it */
+    int dpi = 96;                    /* its screen's scale (UI thread) */
     unsigned long content = 0;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
     int minw = 0, minh = 0, maxw = 0, maxh = 0;   /* content size limits */
     std::vector<int> bar_top, bar_x, bar_w; int bar_hot = -1, bar_open = -1;   /* the bar's titles (UI thread) */
@@ -265,6 +310,7 @@ static int want_mb(Win *w);
 static void set_mb(Win *w, bool resize);
 static void apply_limits(Win *w);
 static void place_content(Win *w);
+static void check_dpi(Win *w);
 static A menu_set(const MwMenuItem *items, A n);
 static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n);
 static void tray_update(int id);
@@ -295,8 +341,9 @@ static void handle(const SDL_Event &e) {
         switch (e.window.event) {
         case SDL_WINDOWEVENT_CLOSE: push(ev(w, UI_EV_CLOSE_REQUEST)); break;   /* the guest decides (windowShouldClose:) */
         case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); break; }
-        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = (uint32_t)g_dpi; push(m); place_content(w); redraw(w); break; }
-        case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); break;
+        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = (uint32_t)w->dpi; push(m); place_content(w); redraw(w); break; }
+        case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); check_dpi(w); break;
+        case SDL_WINDOWEVENT_DISPLAY_CHANGED: check_dpi(w); break;
         case SDL_WINDOWEVENT_MINIMIZED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 1; push(m); break; }
         case SDL_WINDOWEVENT_RESTORED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 0; push(m); break; }
         case SDL_WINDOWEVENT_ENTER: w->inside = true; push(ev(w, UI_EV_MOUSE_ENTER)); break;
@@ -487,8 +534,11 @@ static A ui_thread_op(Req *q) {
     case UI_WINDOW_CREATE: {
         const MwWindowDesc *d = (const MwWindowDesc *)q->a;
         Uint32 fl = SDL_WINDOW_HIDDEN | (d->style & UI_STYLE_RESIZABLE ? SDL_WINDOW_RESIZABLE : 0) | (d->style & UI_STYLE_TITLED ? 0 : SDL_WINDOW_BORDERLESS);
-        Win *w = new Win; w->style = d->style; w->mb = want_mb(w);
+        Win *w = new Win; w->style = d->style;
         bool center = d->x < -30000 || d->y < -30000;
+        SDL_Rect want{center ? 0 : d->x, center ? 0 : d->y, std::max(1, d->w), std::max(1, d->h)};
+        w->dpi = screen_dpi(center ? 0 : std::max(0, SDL_GetRectDisplayIndex(&want)));
+        w->mb = want_mb(w);
         int x = center ? (int)SDL_WINDOWPOS_CENTERED : d->x, y = center ? (int)SDL_WINDOWPOS_CENTERED : d->y - w->mb;
         SDL_Window *sw = SDL_CreateWindow(d->title ? d->title : "", x, y, d->w > 0 ? d->w : 1, (d->h > 0 ? d->h : 1) + w->mb, fl);
         if (!sw) { TRACE("SDL_CreateWindow: %s\n", SDL_GetError()); delete w; return 0; }
@@ -555,7 +605,7 @@ static A ui_thread_op(Req *q) {
         o->fx = o->x - l; o->fy = o->y - t; o->fw = o->w + l + r; o->fh = o->h + t + b;
         o->y += w->mb; o->h -= w->mb;   /* the content is below the menu bar */
         Uint32 f = SDL_GetWindowFlags(w->sw);
-        o->dpi = (uint32_t)g_dpi; o->key = (f & SDL_WINDOW_INPUT_FOCUS) != 0; o->visible = (f & SDL_WINDOW_SHOWN) && !(f & SDL_WINDOW_HIDDEN);
+        o->dpi = (uint32_t)w->dpi; o->key = (f & SDL_WINDOW_INPUT_FOCUS) != 0; o->visible = (f & SDL_WINDOW_SHOWN) && !(f & SDL_WINDOW_HIDDEN);
         o->minimized = (f & SDL_WINDOW_MINIMIZED) != 0; o->zoomed = (f & SDL_WINDOW_MAXIMIZED) != 0; o->fullscreen = w->fullscreen;
         return 0;
     }
@@ -565,7 +615,7 @@ static A ui_thread_op(Req *q) {
         MwScreen *s = (MwScreen *)q->b; memset(s, 0, sizeof *s);
         SDL_Rect r, u; SDL_GetDisplayBounds((int)q->a, &r); if (SDL_GetDisplayUsableBounds((int)q->a, &u)) u = r;
         s->x = r.x; s->y = r.y; s->w = r.w; s->h = r.h; s->vx = u.x; s->vy = u.y; s->vw = u.w; s->vh = u.h;
-        s->dpi = (uint32_t)g_dpi; s->primary = q->a == 0;
+        s->dpi = (uint32_t)screen_dpi((int)q->a); s->primary = q->a == 0;
         SDL_DisplayMode m; s->refresh_mhz = !SDL_GetCurrentDisplayMode((int)q->a, &m) && m.refresh_rate > 1 ? (uint32_t)m.refresh_rate * 1000 : 60000;
         const char *nm = SDL_GetDisplayName((int)q->a); snprintf(s->name, sizeof s->name, "%s", nm ? nm : "screen");
         return n;
@@ -613,7 +663,13 @@ static A ui_thread_op(Req *q) {
         tray_update(id);
         return 1;
     }
-    case UI_TEST: {   /* 4: click status item b with button c, 5: its icon into MwImage *c */
+    case UI_TEST: {   /* 4: click status item b with button c, 5: its icon into MwImage *c; 11: screen b's scale is c */
+        if (q->a == 11) {
+            if (q->c) g_dpi_test[(int)q->b] = (int)q->c; else g_dpi_test.erase((int)q->b);
+            std::vector<Win *> ws; { std::lock_guard<std::mutex> l(g_wmu); ws = g_wins; }
+            for (Win *w : ws) check_dpi(w);
+            return 1;
+        }
         std::lock_guard<std::mutex> l(g_tray_mu);
         auto it = g_trays.find((int)q->b);
         if (it == g_trays.end()) return 0;
@@ -903,6 +959,7 @@ static std::vector<int> menu_children(const std::vector<MItem> &it, int parent) 
     return r;
 }
 static void bar_layout(Win *w) {   /* the titles' x and width, in client pixels */
+    PxScale sc(w->dpi);
     w->bar_top = menu_children(g_mbar, -1); w->bar_x.clear(); w->bar_w.clear();
     int x = px(6);
     for (size_t k = 0; k < w->bar_top.size(); k++) {
@@ -911,6 +968,7 @@ static void bar_layout(Win *w) {   /* the titles' x and width, in client pixels 
     }
 }
 static void draw_bar(Win *w, SDL_Surface *s) {   /* UI thread */
+    PxScale sc(w->dpi);
     bar_layout(w);
     Canvas c(s->w, w->mb, M_BAR);
     c.fill(0, w->mb - 1, c.w, 1, M_LINE);
@@ -1002,6 +1060,8 @@ static void pop_close(Pop &p, const std::vector<MItem> &it) {
 static int run_menu(Win *w, std::vector<MItem> &it, int bar, int x, int y) {
     Display *d = menu_dpy();
     if (!d) return 0;
+    SDL_Point at{x, y};
+    PxScale pxs(w ? w->dpi : screen_dpi(std::max(0, SDL_GetPointDisplayIndex(&at))));
     int sc = DefaultScreen(d), wx = 0, wy = 0;
     if (w && w->sw) SDL_GetWindowPosition(w->sw, &wx, &wy);
     g_geom_base = bar >= 0 ? 0 : 1 << 20;
@@ -1098,6 +1158,7 @@ static int run_menu(Win *w, std::vector<MItem> &it, int bar, int x, int y) {
 
 /* ---------------------------------------------------------------- windows with a bar, the hostcall's menu ops */
 static int want_mb(Win *w) {
+    PxScale sc(w->dpi);
     return !g_mbar.empty() && (w->style & UI_STYLE_TITLED) && !(w->style & UI_STYLE_NOMENU) && !w->fullscreen ? MB_H : 0;
 }
 static void apply_limits(Win *w) {
@@ -1113,6 +1174,21 @@ static void set_mb(Win *w, bool resize) {
     w->mb = want;
     if (resize) { apply_limits(w); SDL_SetWindowSize(w->sw, cw, ch + d); SDL_SetWindowPosition(w->sw, x, y - d); }
     place_content(w);
+    redraw(w);
+}
+/* the scale of the window's screen changed (it moved to another, or the screen's changed): it keeps its size in points */
+static void check_dpi(Win *w) {
+    if (!w->sw) return;
+    int dpi = screen_dpi(std::max(0, SDL_GetWindowDisplayIndex(w->sw))), old = w->dpi;
+    if (dpi == old) return;
+    int cw, ch; SDL_GetWindowSize(w->sw, &cw, &ch); ch -= w->mb;
+    w->dpi = dpi;
+    for (int *v : {&w->minw, &w->minh, &w->maxw, &w->maxh}) *v = *v * dpi / old;
+    w->mb = want_mb(w);
+    apply_limits(w);
+    SDL_SetWindowSize(w->sw, cw * dpi / old, ch * dpi / old + w->mb);
+    place_content(w);
+    MwEvent e = ev(w, UI_EV_DPI); e.a = (uint32_t)dpi; push(e);
     redraw(w);
 }
 static void place_content(Win *w) {   /* the Metal layer's child window: the whole content, under the bar */
@@ -1557,7 +1633,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         return run_detached({"xdg-open", t}) ? 1 : 0;
     }
     case UI_TEST: {
-        if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);
+        if (a == 4 || a == 5 || a == 11) return on_ui(UI_TEST, a, b, c);
         if (a == 8) { std::lock_guard<std::mutex> l(g_geom_mu); auto it = g_geom.find((int)b); if (it == g_geom.end()) return 0;
                       int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
         if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
