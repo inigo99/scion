@@ -231,6 +231,15 @@ jobs:
         env:
           SCION_SKIP: Metal|MSL|AppKit|2D drawing
         run: powershell -ExecutionPolicy Bypass -File tests\run.ps1
+      - name: "Diagnosis: the Go signals test 150 times"
+        shell: pwsh
+        run: |
+          $fails = 0
+          for ($i = 1; $i -le 150; $i++) {
+            $out = & bin\scion.exe out\tests\signals_x86_64 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { $fails++; Write-Host "=== run $i exit $LASTEXITCODE"; Write-Host $out }
+          }
+          Write-Host "failures: $fails / 150"
 
   # The readers of files that come with an app (Mach-O, Info.plist, .icns, LZFSE), with libFuzzer, ASan and UBSan
   fuzz:
