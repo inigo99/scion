@@ -76,6 +76,8 @@ void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
 void mw_solve_layout(NSView *root);                     /* layout.m: Auto Layout for the subtree */
 void mw_cache_display(NSView *v, NSRect r, NSBitmapImageRep *rep);
 NSMenuItem *mw_popup_choose(NSMenu *m, NSWindow *w, NSPoint p); /* menu.m: the chosen item (its action not performed) */
+NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible items, depth first ([item, level] rows), and
+                                                           as MwMenuItems with ids 1.. (calloc'd: free them) */
 
 @interface NSBitmapImageRep (MWInternal)
 - (instancetype)_mwInitWidth:(size_t)w height:(size_t)h;   /* RGBA premultiplied, zeroed */

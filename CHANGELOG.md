@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Linux: status items' menus go to the desktop's tray as D-Bus menus (`com.canonical.dbusmenu`), drawn in the desktop's
+  own style; the menu's delegate updates it as it opens (`menuNeedsUpdate:`, `menuWillOpen:`), and the chosen item runs
+  its action. Hosts that cannot (Windows, no tray) open them as before.
 - Linux: an AppImage, `scion-<version>-<arch>.AppImage` for x86_64 and aarch64 (`scripts/appimage.sh`), with the
   libraries Scion loads from the system, so it runs without installing them. `scion install` from it makes menu entries
   that start the AppImage.

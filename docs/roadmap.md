@@ -27,8 +27,8 @@ furthest.
 These are the areas where work has the most effect. Each is self-contained enough for one contributor to own.
 
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
-- A D-Bus menu for status items (their menus open as Scion's own today), a scale per screen (one for all today), a
-  Flatpak. The menu bar, menus, the tray, HiDPI and an AppImage are there.
+- A scale per screen (one for all today), a Flatpak. The menu bar, menus, the tray (with D-Bus menus), HiDPI and an
+  AppImage are there.
 - Android (on hold): an APK around the command-line host (SDL2 for windows, the phone's location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
 - CoreLocation: geocoding, heading.
 
