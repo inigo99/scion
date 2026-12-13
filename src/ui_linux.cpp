@@ -2,20 +2,26 @@
  * uibridge.h), the counterpart of ui.cpp. SDL2 does windows, input, controllers, audio and the clipboard; FreeType and
  * fontconfig the text; libpng and libjpeg the images. Windows live on one host UI thread, as on Windows: their input
  * becomes MwEvents in a queue the guest drains.
- * ponytail, not yet: the menu bar (menus are kept, nothing shows them), status items in a real tray (they exist for
- * the guest and the tests), per-pixel transparent windows, BMP/TIFF/GIF images, HiDPI (everything is 96 dpi). */
+ * Scion draws the menu bar and menus itself (see "menus" below).
+ * ponytail, not yet: status items in a real tray (they exist for the guest and the tests), per-pixel transparent
+ * windows, BMP/TIFF/GIF images, HiDPI (everything is 96 dpi). */
 #include "scion.h"
 #include "uibridge.h"
 #include "fontnames.h"
 #include "metal/mtlbridge.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_syswm.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <fontconfig/fontconfig.h>
 #include <png.h>
 #include <jpeglib.h>
+#include <dlfcn.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -132,6 +138,10 @@ struct Win {
     int lastx = INT32_MIN, lasty = INT32_MIN, buttons = 0;
     int clicks = 0; uint64_t last_click = 0; int click_btn = -1, clickx = 0, clicky = 0;
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0;   /* UI_PRESENT */
+    int mb = 0;                      /* the menu bar's height: the client area is the content plus the bar, above it */
+    bool metal = false;              /* a Metal layer draws into the window: no menu bar */
+    int minw = 0, minh = 0, maxw = 0, maxh = 0;   /* content size limits */
+    std::vector<int> bar_top, bar_x, bar_w; int bar_hot = -1, bar_open = -1;   /* the bar's titles (UI thread) */
 };
 static std::mutex g_wmu;
 static std::vector<Win *> g_wins;
@@ -172,14 +182,19 @@ static void key(Win *w, uint8_t mac, uint32_t base, bool down, bool repeat) {
     key_chars(mac, base, e.modifiers, e.chars, e.chars_nomod);
     push(e);
 }
-static void redraw(Win *w) {   /* UI thread: the presented pixels into the window */
+static void draw_bar(Win *w, SDL_Surface *s);
+static void redraw(Win *w) {   /* UI thread: the presented pixels into the window, under the menu bar */
     if (!w || !w->sw) return;
     std::lock_guard<std::mutex> l(w->pmu);
-    if (!w->pw || !w->ph || w->px.empty()) return;
+    if ((!w->pw || !w->ph || w->px.empty()) && !w->mb) return;   /* nothing of ours (a Metal window: Vulkan's) */
     SDL_Surface *s = SDL_GetWindowSurface(w->sw);
     if (!s) return;
-    SDL_Surface *src = SDL_CreateRGBSurfaceWithFormatFrom(w->px.data(), w->pw, w->ph, 32, w->pw * 4, SDL_PIXELFORMAT_ARGB8888);
-    if (src) { SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE); SDL_BlitSurface(src, nullptr, s, nullptr); SDL_FreeSurface(src); }
+    if (w->pw && w->ph && !w->px.empty())
+        if (SDL_Surface *src = SDL_CreateRGBSurfaceWithFormatFrom(w->px.data(), w->pw, w->ph, 32, w->pw * 4, SDL_PIXELFORMAT_ARGB8888)) {
+            SDL_Rect at{0, w->mb, w->pw, w->ph};
+            SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE); SDL_BlitSurface(src, nullptr, s, &at); SDL_FreeSurface(src);
+        }
+    if (w->mb) draw_bar(w, s);
     SDL_UpdateWindowSurface(w->sw);
 }
 
@@ -222,7 +237,6 @@ static bool run_detached(std::vector<std::string> args) {
     if (ok) std::thread([pid] { waitpid(pid, nullptr, 0); }).detach();
     return ok;
 }
-static std::vector<MwMenuItem> g_menu; static std::vector<std::string> g_menu_strings;   /* kept, not shown yet */
 
 /* ======================================================================= UI thread */
 struct Req { int op; A a, b, c, d, e; A r; bool done; };
@@ -232,6 +246,14 @@ static std::mutex g_reqmu;
 static std::condition_variable g_reqcv;
 static std::deque<Req *> g_reqs;
 static A ui_thread_op(Req *q);
+static int bar_hit(Win *w, int x);
+static void bar_click(Win *w, int t);
+static int want_mb(Win *w);
+static void set_mb(Win *w, bool resize);
+static void apply_limits(Win *w);
+static A menu_set(const MwMenuItem *items, A n);
+static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n);
+enum { UI_PRIV_METAL = 1000 };   /* ui_native_window: the window gets a Metal layer */
 static void drain_reqs() {
     for (;;) {
         Req *q = nullptr;
@@ -257,12 +279,12 @@ static void handle(const SDL_Event &e) {
         switch (e.window.event) {
         case SDL_WINDOWEVENT_CLOSE: push(ev(w, UI_EV_CLOSE_REQUEST)); break;   /* the guest decides (windowShouldClose:) */
         case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); break; }
-        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2; m.a = 96; push(m); redraw(w); break; }
+        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = 96; push(m); redraw(w); break; }
         case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); break;
         case SDL_WINDOWEVENT_MINIMIZED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 1; push(m); break; }
         case SDL_WINDOWEVENT_RESTORED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 0; push(m); break; }
         case SDL_WINDOWEVENT_ENTER: w->inside = true; push(ev(w, UI_EV_MOUSE_ENTER)); break;
-        case SDL_WINDOWEVENT_LEAVE: w->inside = false; w->lastx = INT32_MIN; push(ev(w, UI_EV_MOUSE_EXIT)); break;
+        case SDL_WINDOWEVENT_LEAVE: w->inside = false; w->lastx = INT32_MIN; push(ev(w, UI_EV_MOUSE_EXIT)); if (w->bar_hot >= 0) { w->bar_hot = -1; redraw(w); } break;
         case SDL_WINDOWEVENT_EXPOSED: redraw(w); break;
         }
         break;
@@ -278,21 +300,29 @@ static void handle(const SDL_Event &e) {
     case SDL_MOUSEMOTION: {
         if (g_raw_on) { MwRaw r{}; r.type = UI_RAW_MOVE; r.dx = (float)e.motion.xrel; r.dy = (float)e.motion.yrel; raw_push(r); }
         Win *w = win_by_sdl(e.motion.windowID); if (!w) return;
-        mouse(w, UI_EV_MOUSE_MOVE, e.motion.x, e.motion.y, -1, (float)e.motion.xrel, (float)e.motion.yrel, g_relative);
+        int hot = w->mb && !w->buttons && e.motion.y < w->mb ? bar_hit(w, e.motion.x) : -1;   /* over the menu bar */
+        if (hot != w->bar_hot) { w->bar_hot = hot; redraw(w); }
+        if (w->mb && !w->buttons && e.motion.y < w->mb && !g_relative) break;
+        mouse(w, UI_EV_MOUSE_MOVE, e.motion.x, e.motion.y - w->mb, -1, (float)e.motion.xrel, (float)e.motion.yrel, g_relative);
         break;
     }
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
         int b = e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 1 : 2 + (e.button.button > SDL_BUTTON_MIDDLE ? e.button.button - SDL_BUTTON_MIDDLE : 0);
         if (g_raw_on) { MwRaw r{}; r.type = UI_RAW_BUTTON; r.code = (uint32_t)(b < 2 ? b : b == 2 ? 2 : b + 1 - 2); r.down = e.type == SDL_MOUSEBUTTONDOWN; raw_push(r); }
         Win *w = win_by_sdl(e.button.windowID); if (!w) return;
-        mouse(w, e.type == SDL_MOUSEBUTTONDOWN ? UI_EV_MOUSE_DOWN : UI_EV_MOUSE_UP, e.button.x, e.button.y, b);
+        if (w->mb && !w->buttons && e.button.y < w->mb && !g_relative) {   /* the menu bar's: a title opens its menu */
+            int t = e.type == SDL_MOUSEBUTTONDOWN && b == 0 ? bar_hit(w, e.button.x) : -1;
+            if (t >= 0) bar_click(w, t);
+            break;
+        }
+        mouse(w, e.type == SDL_MOUSEBUTTONDOWN ? UI_EV_MOUSE_DOWN : UI_EV_MOUSE_UP, e.button.x, e.button.y - w->mb, b);
         break;
     }
     case SDL_MOUSEWHEEL: {
         if (g_raw_on) { MwRaw r{}; r.type = UI_RAW_SCROLL; r.dx = e.wheel.preciseX; r.dy = e.wheel.preciseY; raw_push(r); }
         Win *w = win_by_sdl(e.wheel.windowID); if (!w) return;
         MwEvent m = ev(w, UI_EV_SCROLL);
-        SDL_GetMouseState(&m.x, &m.y);
+        SDL_GetMouseState(&m.x, &m.y); m.y -= w->mb;
         m.dx = -e.wheel.preciseX; m.dy = e.wheel.preciseY;
         push(m);
         break;
@@ -318,6 +348,8 @@ static void ui_start() {
             /* window surfaces on X11 itself: a GL-backed one would re-create the X window, under a Metal layer's swapchain */
             SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
             SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+            /* no XGrabPointer on a press (X's own implicit grab keeps drags in the window): an open menu grabs the pointer */
+            SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
             SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
             if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS)) fprintf(stderr, "scion: SDL: %s\n", SDL_GetError());
             /* Async X11 errors (e.g. BadWindow on X_SendEvent during rapid window teardown) must not invoke Xlib's
@@ -438,10 +470,12 @@ static A ui_thread_op(Req *q) {
     case UI_WINDOW_CREATE: {
         const MwWindowDesc *d = (const MwWindowDesc *)q->a;
         Uint32 fl = SDL_WINDOW_HIDDEN | (d->style & UI_STYLE_RESIZABLE ? SDL_WINDOW_RESIZABLE : 0) | (d->style & UI_STYLE_TITLED ? 0 : SDL_WINDOW_BORDERLESS);
-        int x = d->x < -30000 || d->y < -30000 ? (int)SDL_WINDOWPOS_CENTERED : d->x, y = d->x < -30000 || d->y < -30000 ? (int)SDL_WINDOWPOS_CENTERED : d->y;
-        SDL_Window *sw = SDL_CreateWindow(d->title ? d->title : "", x, y, d->w > 0 ? d->w : 1, d->h > 0 ? d->h : 1, fl);
-        if (!sw) { TRACE("SDL_CreateWindow: %s\n", SDL_GetError()); return 0; }
-        Win *w = new Win; w->sw = sw; w->style = d->style;
+        Win *w = new Win; w->style = d->style; w->mb = want_mb(w);
+        bool center = d->x < -30000 || d->y < -30000;
+        int x = center ? (int)SDL_WINDOWPOS_CENTERED : d->x, y = center ? (int)SDL_WINDOWPOS_CENTERED : d->y - w->mb;
+        SDL_Window *sw = SDL_CreateWindow(d->title ? d->title : "", x, y, d->w > 0 ? d->w : 1, (d->h > 0 ? d->h : 1) + w->mb, fl);
+        if (!sw) { TRACE("SDL_CreateWindow: %s\n", SDL_GetError()); delete w; return 0; }
+        w->sw = sw;
         { std::lock_guard<std::mutex> l(g_wmu); g_wins.push_back(w); w->id = (uint32_t)g_wins.size(); }
         if (d->visible) SDL_ShowWindow(sw);
         /* the window must exist on the X server before another connection (Vulkan's) names it */
@@ -455,7 +489,7 @@ static A ui_thread_op(Req *q) {
         if (!w || !w->sw) return -1;
         switch (q->b) {
         case UI_W_TITLE: SDL_SetWindowTitle(w->sw, q->c ? (const char *)q->c : ""); return 0;
-        case UI_W_FRAME: SDL_SetWindowPosition(w->sw, (int)q->c, (int)q->d); SDL_SetWindowSize(w->sw, (int)(q->e & 0xFFFFFFFF), (int)(q->e >> 32)); return 0;
+        case UI_W_FRAME: SDL_SetWindowPosition(w->sw, (int)q->c, (int)q->d - w->mb); SDL_SetWindowSize(w->sw, (int)(q->e & 0xFFFFFFFF), (int)(q->e >> 32) + w->mb); return 0;
         case UI_W_SHOW:
             if (!q->c) SDL_HideWindow(w->sw);
             else { SDL_ShowWindow(w->sw); if (q->c == 2) SDL_RaiseWindow(w->sw); redraw(w); }
@@ -475,17 +509,19 @@ static A ui_thread_op(Req *q) {
         case UI_W_FULLSCREEN:
             if ((q->c != 0) != w->fullscreen) {
                 w->fullscreen = q->c != 0;
+                set_mb(w, false);   /* none in full screen; back when the window size (which had it) comes back */
                 SDL_SetWindowFullscreen(w->sw, w->fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
                 MwEvent e = ev(w, UI_EV_FULLSCREEN); e.a = w->fullscreen; push(e);
             }
             return 0;
-        case UI_W_MIN_SIZE: SDL_SetWindowMinimumSize(w->sw, (int)q->c, (int)q->d); return 0;
-        case UI_W_MAX_SIZE: SDL_SetWindowMaximumSize(w->sw, q->c ? (int)q->c : 16384, q->d ? (int)q->d : 16384); return 0;
+        case UI_W_MIN_SIZE: w->minw = (int)q->c; w->minh = (int)q->d; apply_limits(w); return 0;
+        case UI_W_MAX_SIZE: w->maxw = (int)q->c; w->maxh = (int)q->d; apply_limits(w); return 0;
         case UI_W_ASPECT: return 0;   /* ponytail: SDL2 has no aspect constraint */
         case UI_W_STYLE:
             w->style = (uint32_t)q->c;
             SDL_SetWindowBordered(w->sw, w->style & UI_STYLE_TITLED ? SDL_TRUE : SDL_FALSE);
             SDL_SetWindowResizable(w->sw, w->style & UI_STYLE_RESIZABLE ? SDL_TRUE : SDL_FALSE);
+            set_mb(w, true);
             return 0;
         case UI_W_CURSOR_HIDDEN: w->cursor_hidden = q->c != 0; return 0;
         case UI_W_TRANSPARENT: return 0;   /* ponytail: opaque */
@@ -500,6 +536,7 @@ static A ui_thread_op(Req *q) {
         SDL_GetWindowPosition(w->sw, &o->x, &o->y); SDL_GetWindowSize(w->sw, &o->w, &o->h);
         int t = 0, l = 0, b = 0, r = 0; SDL_GetWindowBordersSize(w->sw, &t, &l, &b, &r);
         o->fx = o->x - l; o->fy = o->y - t; o->fw = o->w + l + r; o->fh = o->h + t + b;
+        o->y += w->mb; o->h -= w->mb;   /* the content is below the menu bar */
         Uint32 f = SDL_GetWindowFlags(w->sw);
         o->dpi = 96; o->key = (f & SDL_WINDOW_INPUT_FOCUS) != 0; o->visible = (f & SDL_WINDOW_SHOWN) && !(f & SDL_WINDOW_HIDDEN);
         o->minimized = (f & SDL_WINDOW_MINIMIZED) != 0; o->zoomed = (f & SDL_WINDOW_MAXIMIZED) != 0; o->fullscreen = w->fullscreen;
@@ -516,11 +553,8 @@ static A ui_thread_op(Req *q) {
         const char *nm = SDL_GetDisplayName((int)q->a); snprintf(s->name, sizeof s->name, "%s", nm ? nm : "screen");
         return n;
     }
-    case UI_MENU: {   /* kept for a menu bar to come */
-        const MwMenuItem *it = (const MwMenuItem *)q->a;
-        g_menu.assign(it, it + q->b); g_menu_strings.clear();
-        return 0;
-    }
+    case UI_MENU: return menu_set((const MwMenuItem *)q->a, q->b);
+    case UI_PRIV_METAL: { Win *w = win_by_id((uint32_t)q->a); if (w && !w->metal) { w->metal = true; set_mb(w, true); } return 0; }
     case UI_CURSOR:
         if (q->a == 0) { SDL_ShowCursor(SDL_DISABLE); return 0; }
         if (q->a == 1) { SDL_ShowCursor(SDL_ENABLE); return 0; }
@@ -531,7 +565,7 @@ static A ui_thread_op(Req *q) {
                          return (b & SDL_BUTTON_LMASK ? 1 : 0) | (b & SDL_BUTTON_RMASK ? 2 : 0) | (b & SDL_BUTTON_MMASK ? 4 : 0); }
     case UI_INJECT: { Win *w = win_by_id((uint32_t)q->a); return w && w->sw ? inject(w, (unsigned)q->b, (uint64_t)q->c, (uint64_t)q->d) : -1; }
     case UI_FILE_DIALOG: return file_dialog((const MwFileDialog *)q->a);
-    case UI_POPUP_MENU: { std::lock_guard<std::mutex> l(g_test_mu); A r = g_test_popup >= 0 ? g_test_popup : 0; g_test_popup = -1; return r; }   /* ponytail: no menu UI yet */
+    case UI_POPUP_MENU: return popup_menu(win_by_id((uint32_t)q->a), (int)q->b, (int)q->c, (const MwMenuItem *)q->d, q->e);
     case UI_STATUS_ITEM: {
         int id = (int)q->a;
         if (!q->b) return g_trays.erase(id) ? 1 : 0;
@@ -746,6 +780,338 @@ static A text_op(MwText *t) {
     return 1;
 }
 
+/* ======================================================================= menus, drawn by Scion
+ * The main menu is a bar at the top of every titled window, as on Windows: the window is MB_H taller than its content
+ * and the guest never sees the bar (events, sizes and frames are shifted by Win::mb). Windows with a Metal layer have
+ * none (ponytail: Vulkan presents to the whole X window; a child window for the content would make room for it).
+ * Menus open in override-redirect X windows on a connection of their own, in a modal loop on the UI thread with the
+ * pointer and keyboard grabbed, as TrackPopupMenu does on Windows. Key equivalents are the guest's (menu.m). */
+enum { MB_H = 24, ROW_H = 22, SEP_H = 9, MENU_PX = 13 };
+struct MItem { int id, level; uint32_t flags, mods; std::string title, key; };
+static std::vector<MItem> g_mbar;   /* the main menu, UI thread */
+static std::mutex g_mstate_mu; static std::condition_variable g_mstate_cv;
+static std::vector<std::pair<int, uint32_t>> g_mstate; static bool g_mstate_new;   /* UI_MENU_STATE answers */
+static std::mutex g_geom_mu; static std::map<int, SDL_Rect> g_geom;   /* tests: where each item shows (screen pixels) */
+static int g_geom_base;   /* added to the ids of an open context menu's items (UI_TEST 8), not to the bar's */
+
+static std::vector<MItem> menu_items(const MwMenuItem *it, A n) {
+    std::vector<MItem> v;
+    for (A i = 0; i < n; i++) v.push_back({it[i].id, it[i].level < 0 ? 0 : it[i].level, it[i].flags, it[i].key_modifiers, it[i].title ? it[i].title : "", it[i].key ? it[i].key : ""});
+    return v;
+}
+static std::string key_label(const MItem &m) {   /* as on Windows: Command shortcuts answer to Ctrl */
+    if (m.key.empty()) return "";
+    std::string s;
+    if (m.mods & UI_MOD_COMMAND) s += "Ctrl+";
+    if (m.mods & UI_MOD_CONTROL) s += "Super+";
+    if (m.mods & UI_MOD_OPTION) s += "Alt+";
+    if (m.mods & UI_MOD_SHIFT) s += "Shift+";
+    const unsigned char *p = (const unsigned char *)m.key.c_str();
+    uint32_t c = next_cp(p);
+    static const struct { uint32_t c; const char *n; } named[] = {{'\r', "Enter"}, {'\t', "Tab"}, {' ', "Space"}, {0x1B, "Esc"}, {8, "Backspace"},
+        {0x7F, "Backspace"}, {0xF728, "Delete"}, {0xF700, "Up"}, {0xF701, "Down"}, {0xF702, "Left"}, {0xF703, "Right"}, {0xF729, "Home"},
+        {0xF72B, "End"}, {0xF72C, "PgUp"}, {0xF72D, "PgDn"}};
+    for (auto &k : named) if (k.c == c) return s + k.n;
+    if (c >= 0xF704 && c <= 0xF726) return s + "F" + std::to_string(c - 0xF703);
+    if (c >= 'a' && c <= 'z') c -= 32;
+    char u[8]; put_utf8(c, u);
+    return s + u;
+}
+
+/* drawing: premultiplied BGRA (0xAARRGGBB), text through FreeType */
+struct Canvas {
+    int w, h; std::vector<uint32_t> px;
+    Canvas(int w_, int h_, uint32_t c) : w(w_), h(h_), px((size_t)w_ * h_, c) {}
+    void fill(int x, int y, int fw, int fh, uint32_t c) {
+        for (int j = std::max(0, y); j < std::min(h, y + fh); j++) for (int i = std::max(0, x); i < std::min(w, x + fw); i++) px[(size_t)j * w + i] = c;
+    }
+    void blend(int x, int y, uint32_t c, int a) {
+        if (x < 0 || y < 0 || x >= w || y >= h || !a) return;
+        uint32_t &d = px[(size_t)y * w + x], r = 0xFF000000;
+        for (int s = 0; s < 24; s += 8) r |= (uint32_t)((((c >> s) & 0xFF) * a + ((d >> s) & 0xFF) * (255 - a)) / 255) << s;
+        d = r;
+    }
+};
+/* draws s left-aligned at x, centered in the band top..top+bh (c may be null: measures); returns the width */
+static int menu_text(Canvas *c, int x, int top, int bh, const std::string &s, uint32_t color, bool bold) {
+    std::lock_guard<std::mutex> l(g_tmu);
+    FT_Face f = text_face("", MENU_PX, bold ? 700 : 400, false, false);
+    if (!f) return (int)s.size() * 7;
+    int asc = (int)(f->size->metrics.ascender >> 6), desc = (int)(-f->size->metrics.descender >> 6), base = top + (bh + asc - desc) / 2;
+    long pen = (long)x << 6;
+    for (const unsigned char *p = (const unsigned char *)s.c_str(); *p;) {
+        if (FT_Load_Char(f, next_cp(p), c ? FT_LOAD_RENDER : FT_LOAD_DEFAULT)) continue;
+        if (c) {
+            FT_Bitmap &b = f->glyph->bitmap;
+            int x0 = (int)(pen >> 6) + f->glyph->bitmap_left, y0 = base - f->glyph->bitmap_top;
+            for (unsigned r = 0; r < b.rows; r++) for (unsigned k = 0; k < b.width; k++) c->blend(x0 + (int)k, y0 + (int)r, color, b.buffer[r * b.pitch + k]);
+        }
+        pen += f->glyph->advance.x;
+    }
+    return (int)((pen + 63) >> 6) - x;
+}
+enum : uint32_t { M_BG = 0xFFF5F5F5, M_BAR = 0xFFEDEDED, M_LINE = 0xFFC8C8C8, M_SEL = 0xFF3D7BD6, M_TEXT = 0xFF1E1E1E, M_DIS = 0xFF9A9A9A, M_WHITE = 0xFFFFFFFF };
+
+/* ---------------------------------------------------------------- the bar */
+static std::vector<int> menu_children(const std::vector<MItem> &it, int parent) {   /* parent -1: the level-0 rows */
+    std::vector<int> r;
+    int level = parent < 0 ? 0 : it[parent].level + 1;
+    for (int i = parent + 1; i < (int)it.size() && (parent < 0 || it[i].level > it[parent].level); i++) if (it[i].level == level) r.push_back(i);
+    return r;
+}
+static void bar_layout(Win *w) {   /* the titles' x and width, in client pixels */
+    w->bar_top = menu_children(g_mbar, -1); w->bar_x.clear(); w->bar_w.clear();
+    int x = 6;
+    for (size_t k = 0; k < w->bar_top.size(); k++) {
+        int tw = menu_text(nullptr, 0, 0, 0, g_mbar[w->bar_top[k]].title, 0, k == 0) + 18;
+        w->bar_x.push_back(x); w->bar_w.push_back(tw); x += tw;
+    }
+}
+static void draw_bar(Win *w, SDL_Surface *s) {   /* UI thread */
+    bar_layout(w);
+    Canvas c(s->w, w->mb, M_BAR);
+    c.fill(0, w->mb - 1, c.w, 1, M_LINE);
+    int wx = 0, wy = 0; SDL_GetWindowPosition(w->sw, &wx, &wy);
+    std::lock_guard<std::mutex> l(g_geom_mu);
+    for (size_t k = 0; k < w->bar_top.size(); k++) {
+        bool open = (int)k == w->bar_open, hot = (int)k == w->bar_hot;
+        if (open || hot) c.fill(w->bar_x[k], 2, w->bar_w[k], w->mb - 4, open ? M_SEL : M_LINE);
+        menu_text(&c, w->bar_x[k] + 9, 0, w->mb, g_mbar[w->bar_top[k]].title, open ? M_WHITE : M_TEXT, k == 0);
+        g_geom[g_mbar[w->bar_top[k]].id] = SDL_Rect{wx + w->bar_x[k], wy, w->bar_w[k], w->mb};
+    }
+    SDL_Surface *src = SDL_CreateRGBSurfaceWithFormatFrom(c.px.data(), c.w, c.h, 32, c.w * 4, SDL_PIXELFORMAT_ARGB8888);
+    if (src) { SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE); SDL_BlitSurface(src, nullptr, s, nullptr); SDL_FreeSurface(src); }
+}
+static int bar_hit(Win *w, int x) {
+    for (size_t k = 0; k < w->bar_x.size(); k++) if (x >= w->bar_x[k] && x < w->bar_x[k] + w->bar_w[k]) return (int)k;
+    return -1;
+}
+/* the guest validates the items before a menu opens (validateMenuItem:): ask and wait a little, as on Windows */
+static void ask_state(Win *w) {
+    { std::lock_guard<std::mutex> l(g_mstate_mu); g_mstate_new = false; }
+    push(ev(w, UI_EV_MENU_OPEN));
+    std::unique_lock<std::mutex> l(g_mstate_mu);
+    if (!g_mstate_cv.wait_for(l, std::chrono::milliseconds(150), [] { return g_mstate_new; })) return;
+    for (auto &[id, fl] : g_mstate) for (MItem &m : g_mbar) if (m.id == id) m.flags = (m.flags & ~(UI_MI_DISABLED | UI_MI_CHECKED)) | (fl & (UI_MI_DISABLED | UI_MI_CHECKED));
+}
+
+/* ---------------------------------------------------------------- open menus */
+static Display *menu_dpy() { static Display *d = XOpenDisplay(nullptr); return d; }
+struct Pop { Window xw = 0; int x = 0, y = 0, w = 0, h = 0, hot = -1; std::vector<int> rows, ry; };
+static bool selectable(const MItem &m) { return !(m.flags & (UI_MI_SEPARATOR | UI_MI_DISABLED)); }
+static int row_h(const MItem &m) { return m.flags & UI_MI_SEPARATOR ? SEP_H : ROW_H; }
+static void pop_layout(Pop &p, const std::vector<MItem> &it) {
+    int tw = 0, kw = 0, y = 4;
+    p.ry.clear();
+    for (int r : p.rows) {
+        p.ry.push_back(y); y += row_h(it[r]);
+        if (it[r].flags & UI_MI_SEPARATOR) continue;
+        tw = std::max(tw, menu_text(nullptr, 0, 0, 0, it[r].title, 0, false));
+        kw = std::max(kw, menu_text(nullptr, 0, 0, 0, key_label(it[r]), 0, false));
+    }
+    p.w = std::max(160, 26 + tw + (kw ? 32 + kw : 0) + 26); p.h = y + 4;
+}
+static void pop_paint(Pop &p, const std::vector<MItem> &it) {
+    Canvas c(p.w, p.h, M_LINE);
+    c.fill(1, 1, p.w - 2, p.h - 2, M_BG);
+    for (size_t i = 0; i < p.rows.size(); i++) {
+        const MItem &m = it[p.rows[i]]; int y = p.ry[i];
+        if (m.flags & UI_MI_SEPARATOR) { c.fill(8, y + SEP_H / 2, p.w - 16, 1, M_LINE); continue; }
+        bool hot = (int)i == p.hot && selectable(m);
+        uint32_t col = m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_TEXT;
+        if (hot) c.fill(4, y, p.w - 8, ROW_H, M_SEL);
+        if (m.flags & UI_MI_CHECKED)   /* a check mark: two strokes */
+            for (int k = 0; k < 9; k++) { int cx = 9 + k, cy = k < 3 ? y + 11 + k : y + 13 - (k - 3); c.fill(cx, cy, 1, 2, col); }
+        menu_text(&c, 26, y, ROW_H, m.title, col, false);
+        std::string kl = key_label(m);
+        if (!kl.empty()) menu_text(&c, p.w - 14 - menu_text(nullptr, 0, 0, 0, kl, 0, false), y, ROW_H, kl, m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_DIS, false);
+        if (m.flags & UI_MI_SUBMENU) for (int k = 0; k < 5; k++) c.fill(p.w - 14 + k, y + 6 + k, 1, 10 - 2 * k, col);
+    }
+    Display *d = menu_dpy(); int sc = DefaultScreen(d);
+    if (XImage *im = XCreateImage(d, DefaultVisual(d, sc), (unsigned)DefaultDepth(d, sc), ZPixmap, 0, (char *)c.px.data(), (unsigned)c.w, (unsigned)c.h, 32, c.w * 4)) {
+        XPutImage(d, p.xw, DefaultGC(d, sc), im, 0, 0, 0, 0, (unsigned)c.w, (unsigned)c.h);
+        im->data = nullptr; XDestroyImage(im);
+    }
+    std::lock_guard<std::mutex> l(g_geom_mu);
+    for (size_t i = 0; i < p.rows.size(); i++) g_geom[g_geom_base + it[p.rows[i]].id] = SDL_Rect{p.x, p.y + p.ry[i], p.w, row_h(it[p.rows[i]])};
+}
+/* a menu's window at x, y (screen pixels; moved to stay on the screen; alt_x: where it goes when it does not fit on
+ * the right, for submenus) */
+static void pop_open(Pop &p, const std::vector<MItem> &it, int x, int y, int alt_x) {
+    Display *d = menu_dpy(); int sc = DefaultScreen(d), sw = DisplayWidth(d, sc), sh = DisplayHeight(d, sc);
+    pop_layout(p, it);
+    p.x = x + p.w > sw ? std::max(0, alt_x >= 0 ? alt_x - p.w : sw - p.w) : x;
+    p.y = y + p.h > sh ? std::max(0, sh - p.h) : y;
+    XSetWindowAttributes a{}; a.override_redirect = True; a.event_mask = ExposureMask; a.save_under = True;
+    p.xw = XCreateWindow(d, RootWindow(d, sc), p.x, p.y, (unsigned)p.w, (unsigned)p.h, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect | CWEventMask | CWSaveUnder, &a);
+    Atom type = XInternAtom(d, "_NET_WM_WINDOW_TYPE", False), popup = XInternAtom(d, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+    XChangeProperty(d, p.xw, type, XA_ATOM, 32, PropModeReplace, (unsigned char *)&popup, 1);
+    XMapRaised(d, p.xw);
+}
+static void pop_close(Pop &p, const std::vector<MItem> &it) {
+    if (p.xw) XDestroyWindow(menu_dpy(), p.xw);
+    p.xw = 0;
+    std::lock_guard<std::mutex> l(g_geom_mu);
+    for (int r : p.rows) g_geom.erase(g_geom_base + it[r].id);
+}
+/* The modal loop of an open menu: its first rows are `top`'s children (-1: the level-0 rows), at x, y (screen pixels).
+ * In a window's bar (w with bar >= 0: the title's index) the pointer can slide to the other titles. -> the chosen id, 0 */
+static int run_menu(Win *w, std::vector<MItem> &it, int bar, int x, int y) {
+    Display *d = menu_dpy();
+    if (!d) return 0;
+    int sc = DefaultScreen(d), wx = 0, wy = 0;
+    if (w && w->sw) SDL_GetWindowPosition(w->sw, &wx, &wy);
+    g_geom_base = bar >= 0 ? 0 : 1 << 20;
+    std::vector<Pop> pops(1);
+    auto open_top = [&](int t) {   /* bar mode: the menu of title t */
+        while (!pops.empty()) { pop_close(pops.back(), it); pops.pop_back(); }
+        pops.emplace_back();
+        pops[0].rows = menu_children(it, w->bar_top[(size_t)t]);
+        pop_open(pops[0], it, wx + w->bar_x[(size_t)t], wy + w->mb, -1);
+        w->bar_open = bar = t; w->bar_hot = -1; redraw(w);
+    };
+    if (bar >= 0) open_top(bar);
+    else { pops[0].rows = menu_children(it, -1); pop_open(pops[0], it, x, y, -1); }
+    /* the pointer and keyboard go to an invisible window of ours while the menu is open */
+    XSetWindowAttributes a{}; a.override_redirect = True;
+    Window grab = XCreateWindow(d, RootWindow(d, sc), -10, -10, 1, 1, 0, 0, InputOnly, CopyFromParent, CWOverrideRedirect, &a);
+    XMapWindow(d, grab); XSync(d, False);
+    bool grabbed = false;
+    uint64_t t0 = now_ns();
+    auto pop_at = [&](int rx, int ry) { for (int k = (int)pops.size() - 1; k >= 0; k--) if (rx >= pops[k].x && rx < pops[k].x + pops[k].w && ry >= pops[k].y && ry < pops[k].y + pops[k].h) return k; return -1; };
+    auto row_at = [&](Pop &p, int ry) { for (size_t i = 0; i < p.rows.size(); i++) if (ry - p.y >= p.ry[i] && ry - p.y < p.ry[i] + row_h(it[p.rows[i]])) return (int)i; return -1; };
+    auto title_at = [&](int rx, int ry) { return bar >= 0 && ry >= wy && ry < wy + w->mb ? bar_hit(w, rx - wx) : -1; };
+    auto set_hot = [&](int k, int r) {   /* row r of menu k is under the pointer (or chosen by keys) */
+        if (r >= 0 && (it[pops[k].rows[r]].flags & UI_MI_SEPARATOR)) r = -1;
+        bool same = pops[k].hot == r;
+        while ((int)pops.size() > k + 1 && !(same && r >= 0)) { pop_close(pops.back(), it); pops.pop_back(); }
+        if (same) return;
+        pops[k].hot = r; pop_paint(pops[k], it);
+        if (r >= 0 && (it[pops[k].rows[r]].flags & UI_MI_SUBMENU) && selectable(it[pops[k].rows[r]])) {
+            Pop c; c.rows = menu_children(it, pops[k].rows[r]);
+            if (c.rows.empty()) return;
+            pop_open(c, it, pops[k].x + pops[k].w - 3, pops[k].y + pops[k].ry[r] - 4, pops[k].x + 3);
+            pops.push_back(c);
+        }
+    };
+    auto step = [&](int k, int dir) {   /* the next selectable row of menu k */
+        Pop &p = pops[(size_t)k]; int n = (int)p.rows.size(), r = p.hot;
+        for (int i = 0; i < n; i++) { r = r < 0 ? (dir > 0 ? 0 : n - 1) : (r + dir + n) % n; if (selectable(it[p.rows[r]])) { set_hot(k, r); return; } }
+    };
+    int chosen = -1;
+    while (chosen < 0) {
+        if (!grabbed) {   /* the button that opened the menu may still hold the pointer for the window's own client */
+            grabbed = XGrabPointer(d, grab, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, None, None, CurrentTime) == GrabSuccess;
+            if (grabbed) XGrabKeyboard(d, grab, False, GrabModeAsync, GrabModeAsync, CurrentTime);
+            else if (now_ns() - t0 > 5000000000ull) chosen = 0;
+        }
+        if (!XPending(d)) { struct pollfd pf{ConnectionNumber(d), POLLIN, 0}; poll(&pf, 1, grabbed ? 100 : 10); continue; }
+        XEvent e; XNextEvent(d, &e);
+        switch (e.type) {
+        case Expose: for (Pop &p : pops) if (p.xw == e.xexpose.window && !e.xexpose.count) pop_paint(p, it); break;
+        case MotionNotify: {
+            int rx = e.xmotion.x_root, ry = e.xmotion.y_root, k = pop_at(rx, ry), t;
+            if (k >= 0) set_hot(k, row_at(pops[k], ry));
+            else if ((t = title_at(rx, ry)) >= 0 && t != bar) open_top(t);
+            else if (pops.size() == 1 && pops[0].hot >= 0) set_hot(0, -1);
+            break;
+        }
+        case ButtonPress: {
+            int rx = e.xbutton.x_root, ry = e.xbutton.y_root, t = title_at(rx, ry);
+            if (pop_at(rx, ry) >= 0) break;
+            if (t >= 0 && t != bar) open_top(t);
+            else chosen = 0;   /* a click outside (or on the open title) closes the menu */
+            break;
+        }
+        case ButtonRelease: {
+            int k = pop_at(e.xbutton.x_root, e.xbutton.y_root), r = k >= 0 ? row_at(pops[k], e.xbutton.y_root) : -1;
+            if (r >= 0 && selectable(it[pops[k].rows[r]]) && !(it[pops[k].rows[r]].flags & UI_MI_SUBMENU)) chosen = it[pops[k].rows[r]].id;
+            break;
+        }
+        case KeyPress: {   /* the keys work in the deepest menu with a highlighted row (a submenu shows before it is entered) */
+            KeySym k = XLookupKeysym(&e.xkey, 0);
+            int n = (int)pops.size(), act = n > 1 && pops.back().hot < 0 ? n - 2 : n - 1, tops = bar >= 0 ? (int)w->bar_top.size() : 0;
+            Pop &p = pops[(size_t)act];
+            if (k == XK_Escape) { if (n > 1) { pop_close(pops.back(), it); pops.pop_back(); } else chosen = 0; }
+            else if (k == XK_Up || k == XK_Down) step(act, k == XK_Down ? 1 : -1);
+            else if (k == XK_Right) { if (act < n - 1) step(n - 1, 1); else if (bar >= 0) open_top((bar + 1) % tops); }
+            else if (k == XK_Left) {
+                if (act > 0) { while ((int)pops.size() > act) { pop_close(pops.back(), it); pops.pop_back(); } }
+                else if (bar >= 0) open_top((bar + tops - 1) % tops);
+            }
+            else if ((k == XK_Return || k == XK_KP_Enter || k == XK_space) && p.hot >= 0 && selectable(it[p.rows[p.hot]])) {
+                if (it[p.rows[p.hot]].flags & UI_MI_SUBMENU) step(n - 1, 1); else chosen = it[p.rows[p.hot]].id;
+            }
+            break;
+        }
+        }
+    }
+    if (grabbed) { XUngrabKeyboard(d, CurrentTime); XUngrabPointer(d, CurrentTime); }
+    while (!pops.empty()) { pop_close(pops.back(), it); pops.pop_back(); }
+    XDestroyWindow(d, grab); XSync(d, False);
+    if (w && bar >= 0) { w->bar_open = -1; redraw(w); }
+    return chosen;
+}
+
+/* ---------------------------------------------------------------- windows with a bar, the hostcall's menu ops */
+static int want_mb(Win *w) {
+    return !g_mbar.empty() && (w->style & UI_STYLE_TITLED) && !(w->style & UI_STYLE_NOMENU) && !w->fullscreen && !w->metal ? MB_H : 0;
+}
+static void apply_limits(Win *w) {
+    SDL_SetWindowMinimumSize(w->sw, w->minw, w->minh + (w->minh ? w->mb : 0));
+    SDL_SetWindowMaximumSize(w->sw, w->maxw ? w->maxw : 16384, w->maxh ? w->maxh + w->mb : 16384);
+}
+/* the bar comes or goes; resize: the window grows or shrinks by it, the content staying where it is */
+static void set_mb(Win *w, bool resize) {
+    int want = want_mb(w), d = want - w->mb;
+    if (!d || !w->sw) { w->mb = want; return; }
+    int x, y, cw, ch;
+    SDL_GetWindowPosition(w->sw, &x, &y); SDL_GetWindowSize(w->sw, &cw, &ch);
+    w->mb = want;
+    if (resize) { apply_limits(w); SDL_SetWindowSize(w->sw, cw, ch + d); SDL_SetWindowPosition(w->sw, x, y - d); }
+    redraw(w);
+}
+static A menu_set(const MwMenuItem *items, A n) {   /* UI_MENU: the bar of every window */
+    g_mbar = menu_items(items, n);
+    { std::lock_guard<std::mutex> l(g_geom_mu); g_geom.clear(); }
+    std::vector<Win *> ws; { std::lock_guard<std::mutex> l(g_wmu); ws = g_wins; }
+    for (Win *w : ws) if (w->sw) { w->bar_hot = w->bar_open = -1; if (want_mb(w) != w->mb) set_mb(w, true); else redraw(w); }
+    return 0;
+}
+static void bar_click(Win *w, int t) {
+    ask_state(w);
+    int id = run_menu(w, g_mbar, t, 0, 0);
+    if (id > 0) { MwEvent e = ev(w, UI_EV_MENU); e.a = (uint32_t)id; push(e); }
+}
+/* UI_POPUP_MENU: at x, y in w's content (no window, or a hidden one, e.g. a status item's: at the pointer) */
+static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n) {
+    {
+        std::lock_guard<std::mutex> l(g_test_mu);
+        if (g_test_popup >= 0) { A r = g_test_popup; g_test_popup = -1; return r; }
+    }
+    std::vector<MItem> it = menu_items(items, n);
+    if (w && w->sw && (SDL_GetWindowFlags(w->sw) & SDL_WINDOW_SHOWN)) { int wx, wy; SDL_GetWindowPosition(w->sw, &wx, &wy); x += wx; y += wy + w->mb; }
+    else if (Display *d = menu_dpy()) {
+        Window r, c; int cx, cy; unsigned m;
+        XQueryPointer(d, DefaultRootWindow(d), &r, &c, &x, &y, &cx, &cy, &m);
+    }
+    return run_menu(nullptr, it, -1, x, y);
+}
+/* tests: the pointer moves to x, y (screen pixels) and, with a button (1 left, 2 middle, 3 right), clicks there:
+ * real X input, through the XTest extension -> 1, 0 without it */
+static A fake_pointer(int x, int y, int button) {
+    static void *xt = dlopen("libXtst.so.6", RTLD_NOW);
+    static auto motion = xt ? (int (*)(Display *, int, int, int, unsigned long))dlsym(xt, "XTestFakeMotionEvent") : nullptr;
+    static auto press = xt ? (int (*)(Display *, unsigned, Bool, unsigned long))dlsym(xt, "XTestFakeButtonEvent") : nullptr;
+    static Display *d = XOpenDisplay(nullptr);
+    static std::mutex mu;
+    std::lock_guard<std::mutex> l(mu);
+    if (!motion || !press || !d) return 0;
+    motion(d, -1, x, y, 0); XSync(d, False);
+    if (button > 0) { press(d, (unsigned)button, True, 0); XSync(d, False); press(d, (unsigned)button, False, 0); XSync(d, False); }
+    return 1;
+}
+
 /* ======================================================================= images: PNG (libpng), JPEG (libjpeg) */
 static void to_premul_bgra(uint8_t *p, size_t n) {   /* straight RGBA -> premultiplied BGRA */
     for (size_t i = 0; i < n; i++, p += 4) { uint8_t r = p[0], g = p[1], b = p[2], a = p[3]; p[0] = (uint8_t)(b * a / 255); p[1] = (uint8_t)(g * a / 255); p[2] = (uint8_t)(r * a / 255); }
@@ -827,6 +1193,7 @@ bool ui_native_window(uint64_t sdl_window, uint32_t w, uint32_t h, const char *t
         MwWindowDesc d{-32001, -32001, (int32_t)(w ? w : 640), (int32_t)(h ? h : 480), UI_STYLE_TITLED | UI_STYLE_CLOSABLE | UI_STYLE_RESIZABLE | UI_STYLE_NOMENU, 1, title};
         win = win_by_id((uint32_t)on_ui(UI_WINDOW_CREATE, (A)&d));
     } else { std::lock_guard<std::mutex> l(g_wmu); for (Win *x : g_wins) if (x->sw == (SDL_Window *)sdl_window) win = x; }
+    if (win) on_ui(UI_PRIV_METAL, win->id);
     SDL_Window *s = win ? win->sw : nullptr;
     if (!s) return false;
     SDL_SysWMinfo i; SDL_VERSION(&i.version);
@@ -847,7 +1214,12 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */
-    case UI_MENU_STATE: return 0;
+    case UI_MENU_STATE: {
+        const MwMenuItem *it = (const MwMenuItem *)a;
+        { std::lock_guard<std::mutex> l(g_mstate_mu); g_mstate.clear(); for (A i = 0; i < b; i++) g_mstate.push_back({it[i].id, it[i].flags}); g_mstate_new = true; }
+        g_mstate_cv.notify_all();
+        return 0;
+    }
     case UI_PAD:
         if (a < 0 || a > 3) return 0;
         if (g_virtual_on[a]) { *(MwPad *)b = g_virtual[a]; return 1; }
@@ -923,6 +1295,9 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     }
     case UI_TEST: {
         if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);
+        if (a == 8) { std::lock_guard<std::mutex> l(g_geom_mu); auto it = g_geom.find((int)b); if (it == g_geom.end()) return 0;
+                      int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
+        if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
         std::lock_guard<std::mutex> l(g_test_mu);
         if (a == 7) { if (!b) { g_test_open_dry = true; return 1; } if (g_test_open.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_open.c_str()); return 1; }
         if (a == 6) { if (g_test_notify.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_notify.c_str()); return 1; }

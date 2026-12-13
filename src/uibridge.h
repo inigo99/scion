@@ -35,7 +35,10 @@ enum {
                             3 read back window b's pixels into MwImage *c -> 1, 4 click status item b with button c -> 1 if it
                             exists, 5 status item b's icon into MwImage *c -> 1, 6 the last UI_NOTIFY as "title\nbody" into
                             char *b, capacity c -> 1 if there was one, 7 the last UI_OPEN as "how target" into char *b, capacity c -> 1 if
-                            there was one; with b NULL, later UI_OPENs only record (tests)), value */
+                            there was one; with b NULL, later UI_OPENs only record (tests); Linux, whose menus Scion draws: 8 where
+                            menu item b shows, int32_t c[4] = x, y, w, h screen pixels -> 1 (bar titles always; items while their
+                            menu is open; a context menu's items as 1 << 20 + id), 9 real pointer input through XTest: move to
+                            b, c and click button d (1 left, 3 right; 0: move only) -> 1, 0 without XTest), value */
     UI_RAW_NEXT,         /* MwRaw *out, timeout_ns: raw keyboard/mouse input (GCKeyboard, GCMouse) while the app is in front */
     UI_RAW_INJECT,       /* const MwRaw*: a synthetic raw event (tests) */
     UI_TEXT,             /* MwText*: measures the text (mask == 0) or renders it into mask (w * h coverage bytes) -> 1 ok */

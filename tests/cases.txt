@@ -44,6 +44,7 @@ MetalFX {arch}                     | METALFX OK           | 0   | - | metalfx_{a
 # AppKit, input, audio
 AppKit {arch}                      | APPKIT OK            | 0   | - | appkit_{arch}
 file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{arch}
+menu bar, menus (Linux) {arch}     | MENUBAR OK           | 0   | - | menubar_{arch}
 2D drawing and controls {arch}     | DRAWING OK           | 0   | - | drawing_{arch}
 CoreText, rich text {arch}         | CORETEXT OK          | 0   | - | coretext_{arch}
 Auto Layout {arch}                 | AUTOLAYOUT OK        | 0   | - | autolayout_{arch}

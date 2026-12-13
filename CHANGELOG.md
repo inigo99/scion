@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Linux: the menu bar. Scion draws it at the top of each titled window (the window grows by it; the app's content and
+  coordinates do not change) and opens its menus, submenus and context menus in windows of their own, with the pointer
+  and the keyboard (arrows, Return, Escape). Items are validated before a menu opens, as on Windows. Windows with a
+  Metal layer have no bar yet. New test: `menu bar` (real pointer input through XTest).
+
 - Faster: mutexes, condition variables and `malloc`'s lock are taken with atomics in the guest, with no host call
   unless a thread has to sleep or be woken; arm64 code runs the ARMv8.1 LSE atomics (CAS, LDADD, SWP...) and LDAPR in
   the JIT instead of leaving it for each one (`patches/dynarmic-lse.patch`), with exclusives done as an inline host

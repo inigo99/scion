@@ -54,6 +54,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `NSTextView` with styled text, selection and clicking), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),
   CoreGraphics drawing, `MTKView`, `CVDisplayLink`; a main storyboard's menu and app delegate (not its windows yet).
+  The menu bar is a native one on Windows; on Linux Scion draws it at the top of each window, with its menus, submenus
+  and context menus (pointer and keys; not yet in windows with a Metal layer).
   CoreBluetooth and IOBluetooth answer that there is no Bluetooth; WidgetKit's reloads do nothing.
 - **Text:** attributed strings with runs of attributes (`NSAttributedString`, `CFAttributedString`), drawn and measured
   with their fonts, colors, underlines, backgrounds and paragraph styles (alignment, indents, spacing, line heights,
