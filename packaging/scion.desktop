@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Scion
+Comment=Run macOS apps (scion App.app, or scion install App.app for a menu entry)
+Exec=scion %F
+Icon=scion
+Terminal=true
+Categories=System;Emulator;

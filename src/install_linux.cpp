@@ -65,7 +65,11 @@ static std::string data_home() {
 }
 static std::string safe_id(std::string s) { for (char &c : s) if (!isalnum((unsigned char)c) && c != '.' && c != '-' && c != '_') c = '_'; return s; }
 static std::string desktop_path(const std::string &id) { return data_home() + "/applications/scion-" + safe_id(id) + ".desktop"; }
-static std::string exe_path() { char b[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1); return n > 0 ? std::string(b, (size_t)n) : "scion"; }
+/* the program menu entries start: inside an AppImage, the AppImage itself (its mount goes away when it ends) */
+static std::string exe_path() {
+    if (const char *ai = getenv("APPIMAGE")) return ai;
+    char b[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1); return n > 0 ? std::string(b, (size_t)n) : "scion";
+}
 /* a value in a .desktop Exec line: quoted, with ", `, $ and \ escaped */
 static std::string exec_arg(const std::string &s) {
     std::string r = "\"";
