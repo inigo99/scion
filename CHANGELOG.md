@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Linux: an AppImage, `scion-<version>-<arch>.AppImage` for x86_64 and aarch64 (`scripts/appimage.sh`), with the
+  libraries Scion loads from the system, so it runs without installing them. `scion install` from it makes menu entries
+  that start the AppImage.
 - Linux: HiDPI. The screens' scale comes from `SCION_SCALE`, `GDK_SCALE` or the X server's `Xft.dpi`; apps get it as
   their backing scale factor (windows, text and images at the screen's resolution), and the menu bar and menus scale
   with it.

@@ -75,6 +75,17 @@ jobs:
       - name: Build the tests
         run: tests/build.sh
 
+      # the AppImage (the native host and its libraries, scripts/appimage.sh), checked on a test program
+      - name: AppImage
+        run: |
+          scripts/appimage.sh ci
+          APPIMAGE_EXTRACT_AND_RUN=1 out/scion-ci-x86_64.AppImage out/tests/hello_x86_64 | grep -q "fib(49) = 7778742049"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scion-appimage-x86_64
+          path: out/scion-ci-x86_64.AppImage
+          retention-days: 7
+
       # artifacts do not keep file modes: the archive does
       - name: Pack the build and the tests
         run: tar cf build.tar bin out/tests
@@ -161,6 +172,10 @@ jobs:
           [ -f deps/llvm20/build-linux/lib/libclangCodeGen.a ] || { scripts/fetch-deps.sh --metal && scripts/build-clang-linux.sh; }
           [ -d deps/indium/.git ] || scripts/fetch-deps.sh
           src/build_metal.sh --linux && file bin/scion-metal.so bin/scion-msl.so
+      - name: AppImage (aarch64)
+        run: |
+          scripts/appimage.sh ci
+          APPIMAGE_EXTRACT_AND_RUN=1 out/scion-ci-aarch64.AppImage out/tests/hello_arm64 | grep -q "fib(49) = 7778742049"
       - name: Run the arm64 tests on the ARM host
         env:
           SCION_SKIP: x86_64

@@ -139,3 +139,7 @@ itself. `scripts/package.sh 0.1.0` builds `out/scion-0.1.0-windows-x64.zip` from
 `scripts/package.sh 0.1.0 --linux` builds `out/scion-0.1.0-linux-<arch>.tar.xz` for the machine it runs on, x86_64 or
 aarch64 (`scion`, `scion-metal.so`, `scion-msl.so` and the same `lib/`). A release tag builds all three: the aarch64
 tarball on an ARM runner, with the guest libraries of the x86_64 build.
+`scripts/appimage.sh 0.1.0` packages the same files as `out/scion-0.1.0-<arch>.AppImage`, with the libraries they load
+from the system (not glibc or the Vulkan driver). It uses linuxdeploy 1-alpha-20251107-1 (`LINUXDEPLOY=path`, or it
+downloads that release to `out/` and checks its SHA-256). CI builds both AppImages and runs a test program with each;
+releases add them.

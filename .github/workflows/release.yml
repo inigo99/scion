@@ -1,7 +1,7 @@
 # Publishes a release when a tag v* is pushed: builds the core (Windows and the native Linux host), adds the Metal DLLs
 # and the Swift libraries from the latest successful heavy.yml run (or, failing that, from the previous release), builds
-# the Linux Metal libraries, packages and uploads the Windows zip and the Linux tarball. A second job, on an ARM runner,
-# builds the aarch64 host and its Metal libraries, packages them with the same guest libraries and adds that tarball.
+# the Linux Metal libraries, packages and uploads the Windows zip, the Linux tarball and the AppImage. A second job, on an ARM runner,
+# builds the aarch64 host and its Metal libraries, packages them with the same guest libraries and adds that tarball and its AppImage.
 name: Release
 on:
   push:
@@ -67,9 +67,10 @@ jobs:
           v=${GITHUB_REF_NAME#v}
           scripts/package.sh "$v"
           scripts/package.sh "$v" --linux
+          scripts/appimage.sh "$v"
           notes=$(awk -v v="$v" '/^## /{p = index($0 " ", "## " v " ") == 1; next} p' CHANGELOG.md)
           gh release create "$GITHUB_REF_NAME" "out/scion-$v-windows-x64.zip" "out/scion-$v-linux-x86_64.tar.xz" \
-            --title "Scion $v" --notes "${notes:-See CHANGELOG.md.}"
+            "out/scion-$v-x86_64.AppImage" --title "Scion $v" --notes "${notes:-See CHANGELOG.md.}"
       # the guest libraries (Mach-O, the same on any host) for the ARM tarball
       - run: tar cf lib.tar bin/lib
       - uses: actions/upload-artifact@v7
@@ -122,4 +123,5 @@ jobs:
           tar xf lib.tar
           v=${GITHUB_REF_NAME#v}
           scripts/package.sh "$v" --linux
-          gh release upload "$GITHUB_REF_NAME" "out/scion-$v-linux-aarch64.tar.xz"
+          scripts/appimage.sh "$v"
+          gh release upload "$GITHUB_REF_NAME" "out/scion-$v-linux-aarch64.tar.xz" "out/scion-$v-aarch64.AppImage"

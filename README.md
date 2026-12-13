@@ -70,12 +70,16 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 
 zenity gives apps their open and save dialogs, libnotify-bin their notifications, and xdg-utils opens the links and
 documents they hand to the desktop. Command-line programs, AppKit and SwiftUI apps and Metal run, Intel and Apple
-Silicon, and the whole test suite passes on the Linux host; real apps such as Whisky and PureMac open their windows.
-Not there yet on Linux: a menu bar (menus exist, nothing shows them) and status items in the desktop's tray.
+Silicon, and the whole test suite passes on the Linux host; real apps such as Whisky and PureMac open their windows,
+with their menu bar, status items in the desktop's tray and HiDPI.
+
+Or take `scion-<version>-x86_64.AppImage` (from the release after 0.2.0 on): one file that carries SDL2, FreeType, LLVM
+and the rest, so only glibc and the Vulkan driver come from the system. `chmod +x` it and run it as `scion`
+(`./scion-<version>-x86_64.AppImage "Some App.app"`); `install` makes menu entries that start the AppImage.
 
 On ARM (aarch64) Linux machines, such as a Raspberry Pi or an ARM laptop, Scion runs the arm64 (Apple Silicon)
-programs and the arm64 half of universal ones, Metal included: download `scion-<version>-linux-aarch64.tar.xz` from
-[Releases](../../releases) (from the release after 0.2.0 on), or build the host as [docs/building.md](docs/building.md)
+programs and the arm64 half of universal ones, Metal included: download `scion-<version>-linux-aarch64.tar.xz` or
+`scion-<version>-aarch64.AppImage` from [Releases](../../releases) (from the release after 0.2.0 on), or build the host as [docs/building.md](docs/building.md)
 explains.
 
 ## How it works
