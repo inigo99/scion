@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Linux: status items show in the tray. Each is a StatusNotifierItem on the session bus (libgio, loaded when needed),
+  registered with the desktop's StatusNotifierWatcher; a click (Activate) or a right click (ContextMenu) reaches the
+  app as on Windows, and its menu opens as a context menu of Scion's. New test: `NSStatusItem in the tray` (through
+  D-Bus; `tests/run.sh` starts a session bus when there is none).
+
 - Linux: the menu bar. Scion draws it at the top of each titled window (the window grows by it; the app's content and
   coordinates do not change) and opens its menus, submenus and context menus in windows of their own, with the pointer
   and the keyboard (arrows, Return, Escape). Items are validated before a menu opens, as on Windows. Windows with a
