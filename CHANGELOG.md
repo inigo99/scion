@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: windows with a Metal layer (`MTKView`, `CAMetalLayer`) have the menu bar too: the layer draws into a child X
+  window under it.
 - ARM Linux host: arm64 code reaches all 48 bits of the host's addresses directly (fastmem), as Vulkan's mapped buffers
   live above 2^47 there; before, each access to them went through the JIT's slow path and its check of the memory map
   (a rare crash in the Metal modern AIR test on the ARM runner).
