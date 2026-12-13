@@ -58,7 +58,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   and context menus (pointer and keys), Metal windows included. HiDPI: per screen, on Windows from the system and on
   Linux from `SCION_SCALE` (X11 has no scale per screen of its own; else `GDK_SCALE` or `Xft.dpi` for all). Status items show in the notification
   area on Windows and in the tray on Linux desktops that have one (KDE, GNOME with the AppIndicator extension, XFCE...),
-  as StatusNotifierItems on D-Bus.
+  as StatusNotifierItems on D-Bus; their menus go to the desktop as D-Bus menus (`com.canonical.dbusmenu`), drawn in
+  its style and brought up to date (`menuNeedsUpdate:`) when they open.
   CoreBluetooth and IOBluetooth answer that there is no Bluetooth; WidgetKit's reloads do nothing.
 - **Text:** attributed strings with runs of attributes (`NSAttributedString`, `CFAttributedString`), drawn and measured
   with their fonts, colors, underlines, backgrounds and paragraph styles (alignment, indents, spacing, line heights,
