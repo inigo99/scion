@@ -53,6 +53,7 @@ Auto Layout (VFL) {arch}           | AUTOLAYOUT OK        | 0   | - | autolayout
 Window teardown {arch}             | WINDOW TEARDOWN OK   | 0   | - | window_teardown_{arch}
 NSTableView {arch}                 | TABLES OK            | 0   | - | table_views_{arch}
 NSStatusItem: icon and click {arch} | visible windows "popover inside"; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=3 SCION_TEST_GUI=6 | status_item_{arch}
+NSStatusItem in the tray {arch}     | TRAY OK              | 0   | - | status_item_{arch} tray
 GameController + CoreHaptics {arch} | GAMEPAD OK          | 0   | - | gamepad_{arch}
 GCKeyboard / GCMouse {arch}        | KEYBOARD OK          | 0   | - | keyboard_{arch}
 AudioToolbox {arch}                | AUDIO OK             | 0   | - | audio_{arch}

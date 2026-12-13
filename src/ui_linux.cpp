@@ -3,8 +3,8 @@
  * fontconfig the text; libpng and libjpeg the images. Windows live on one host UI thread, as on Windows: their input
  * becomes MwEvents in a queue the guest drains.
  * Scion draws the menu bar and menus itself (see "menus" below).
- * ponytail, not yet: status items in a real tray (they exist for the guest and the tests), per-pixel transparent
- * windows, BMP/TIFF/GIF images, HiDPI (everything is 96 dpi). */
+ * Status items are StatusNotifierItems on D-Bus (see "the tray").
+ * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images, HiDPI (everything is 96 dpi). */
 #include "scion.h"
 #include "uibridge.h"
 #include "fontnames.h"
@@ -217,7 +217,8 @@ static uint16_t g_rumble_seen[4][2];
 
 /* ======================================================================= status items, tests */
 struct Tray { std::vector<uint32_t> px; uint32_t w = 0, h = 0; std::string tip; };
-static std::map<int, Tray> g_trays;   /* UI thread */
+static std::map<int, Tray> g_trays;   /* g_tray_mu */
+static std::mutex g_tray_mu;
 static std::mutex g_test_mu;
 static std::string g_test_dialog; static bool g_test_dialog_set;
 static int g_test_popup = -1;
@@ -253,6 +254,8 @@ static void set_mb(Win *w, bool resize);
 static void apply_limits(Win *w);
 static A menu_set(const MwMenuItem *items, A n);
 static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n);
+static void tray_update(int id);
+static A tray_test(int id, int op);
 enum { UI_PRIV_METAL = 1000 };   /* ui_native_window: the window gets a Metal layer */
 static void drain_reqs() {
     for (;;) {
@@ -566,16 +569,23 @@ static A ui_thread_op(Req *q) {
     case UI_INJECT: { Win *w = win_by_id((uint32_t)q->a); return w && w->sw ? inject(w, (unsigned)q->b, (uint64_t)q->c, (uint64_t)q->d) : -1; }
     case UI_FILE_DIALOG: return file_dialog((const MwFileDialog *)q->a);
     case UI_POPUP_MENU: return popup_menu(win_by_id((uint32_t)q->a), (int)q->b, (int)q->c, (const MwMenuItem *)q->d, q->e);
-    case UI_STATUS_ITEM: {
+    case UI_STATUS_ITEM: {   /* kept for the guest and the tests, and shown in the tray */
         int id = (int)q->a;
-        if (!q->b) return g_trays.erase(id) ? 1 : 0;
-        Tray &t = g_trays[id];
-        const MwImage *img = (const MwImage *)q->c;
-        if (img && img->w && img->h) { t.w = img->w; t.h = img->h; t.px.assign((const uint32_t *)img->pixels, (const uint32_t *)img->pixels + (size_t)img->w * img->h); }
-        if (q->d) t.tip = (const char *)q->d;
+        {
+            std::lock_guard<std::mutex> l(g_tray_mu);
+            if (!q->b) { if (!g_trays.erase(id)) return 0; }
+            else {
+                Tray &t = g_trays[id];
+                const MwImage *img = (const MwImage *)q->c;
+                if (img && img->w && img->h) { t.w = img->w; t.h = img->h; t.px.assign((const uint32_t *)img->pixels, (const uint32_t *)img->pixels + (size_t)img->w * img->h); }
+                if (q->d) t.tip = (const char *)q->d;
+            }
+        }
+        tray_update(id);
         return 1;
     }
     case UI_TEST: {   /* 4: click status item b with button c, 5: its icon into MwImage *c */
+        std::lock_guard<std::mutex> l(g_tray_mu);
         auto it = g_trays.find((int)q->b);
         if (it == g_trays.end()) return 0;
         if (q->a == 4) { MwEvent e{}; e.type = UI_EV_STATUS; e.a = (uint32_t)q->b; e.button = (uint32_t)q->c; e.x = 0; e.y = 0; e.dx = 24; e.dy = 24; push(e); }
@@ -1112,6 +1122,216 @@ static A fake_pointer(int x, int y, int button) {
     return 1;
 }
 
+/* ======================================================================= the tray: StatusNotifierItem on D-Bus
+ * Each status item is an org.kde.StatusNotifierItem object on the session bus (KDE, GNOME with the AppIndicator
+ * extension, XFCE, Cinnamon...), registered with the StatusNotifierWatcher by its path, again whenever a watcher
+ * appears. Clicks come back as Activate / ContextMenu calls: UI_EV_STATUS, and the guest shows its menu or popover (the
+ * menu as a context menu of ours; there is no exported D-Bus menu). libgio is loaded when first needed: no tray
+ * without it or without a session bus, and the items still work for the guest and the tests. */
+namespace gio {
+typedef void *(*bus_get_t)(int, void *, void **);
+static void *lib;
+template<class T> using P = T;
+#define GF(name, ...) static P<__VA_ARGS__> name
+GF(bus_get, bus_get_t);
+GF(node_new, void *(*)(const char *, void **));
+GF(node_iface, void *(*)(void *, const char *));
+GF(reg, unsigned (*)(void *, const char *, void *, const void *, void *, void *, void **));
+GF(unreg, int (*)(void *, unsigned));
+GF(emit, int (*)(void *, const char *, const char *, const char *, const char *, void *, void **));
+GF(call, void *(*)(void *, const char *, const char *, const char *, const char *, void *, const void *, int, int, void *, void **));
+GF(call_async, void (*)(void *, const char *, const char *, const char *, const char *, void *, const void *, int, int, void *, void *, void *));
+GF(ret, void (*)(void *, void *));
+GF(vnew, void *(*)(const char *, ...));
+GF(vget, void (*)(void *, const char *, ...));
+GF(vunref, void (*)(void *));
+GF(vstring, void *(*)(const char *));
+GF(vbool, void *(*)(int));
+GF(vint, void *(*)(int32_t));
+GF(vobj, void *(*)(const char *));
+GF(vbytes, void *(*)(const char *, const void *, size_t, size_t));
+GF(vchild, void *(*)(void *, size_t));
+GF(vnchild, size_t (*)(void *));
+GF(vgetint, int32_t (*)(void *));
+GF(bnew, void *(*)(const char *));
+GF(badd, void (*)(void *, void *));
+GF(bend, void *(*)(void *));
+GF(bunref, void (*)(void *));
+GF(ctx_new, void *(*)());
+GF(ctx_push, void (*)(void *));
+GF(loop_new, void *(*)(void *, int));
+GF(loop_run, void (*)(void *));
+GF(invoke, void (*)(void *, int (*)(void *), void *));
+GF(watch, unsigned (*)(void *, const char *, int, void (*)(void *, const char *, const char *, void *), void *, void *, void *));
+GF(unique, const char *(*)(void *));
+#undef GF
+static bool load() {
+    static int ok = -1;
+    if (ok >= 0) return ok;
+    lib = dlopen("libgio-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return (ok = 0);
+    auto f = [](const char *n) { return dlsym(lib, n); };
+    bus_get = (bus_get_t)f("g_bus_get_sync"); node_new = (decltype(node_new))f("g_dbus_node_info_new_for_xml");
+    node_iface = (decltype(node_iface))f("g_dbus_node_info_lookup_interface"); reg = (decltype(reg))f("g_dbus_connection_register_object");
+    unreg = (decltype(unreg))f("g_dbus_connection_unregister_object"); emit = (decltype(emit))f("g_dbus_connection_emit_signal");
+    call = (decltype(call))f("g_dbus_connection_call_sync"); call_async = (decltype(call_async))f("g_dbus_connection_call");
+    ret = (decltype(ret))f("g_dbus_method_invocation_return_value");
+    vnew = (decltype(vnew))f("g_variant_new"); vget = (decltype(vget))f("g_variant_get"); vunref = (decltype(vunref))f("g_variant_unref");
+    vstring = (decltype(vstring))f("g_variant_new_string"); vbool = (decltype(vbool))f("g_variant_new_boolean");
+    vint = (decltype(vint))f("g_variant_new_int32"); vobj = (decltype(vobj))f("g_variant_new_object_path");
+    vbytes = (decltype(vbytes))f("g_variant_new_fixed_array"); vchild = (decltype(vchild))f("g_variant_get_child_value");
+    vnchild = (decltype(vnchild))f("g_variant_n_children"); vgetint = (decltype(vgetint))f("g_variant_get_int32");
+    bnew = (decltype(bnew))f("g_variant_builder_new"); badd = (decltype(badd))f("g_variant_builder_add_value");
+    bend = (decltype(bend))f("g_variant_builder_end"); bunref = (decltype(bunref))f("g_variant_builder_unref");
+    ctx_new = (decltype(ctx_new))f("g_main_context_new"); ctx_push = (decltype(ctx_push))f("g_main_context_push_thread_default");
+    loop_new = (decltype(loop_new))f("g_main_loop_new"); loop_run = (decltype(loop_run))f("g_main_loop_run");
+    invoke = (decltype(invoke))f("g_main_context_invoke"); watch = (decltype(watch))f("g_bus_watch_name_on_connection");
+    unique = (decltype(unique))f("g_dbus_connection_get_unique_name");
+    void *all[] = {(void *)bus_get, (void *)node_new, (void *)node_iface, (void *)reg, (void *)unreg, (void *)emit, (void *)call, (void *)call_async, (void *)ret,
+                   (void *)vnew, (void *)vget, (void *)vunref, (void *)vstring, (void *)vbool, (void *)vint, (void *)vobj, (void *)vbytes, (void *)vchild,
+                   (void *)vnchild, (void *)vgetint, (void *)bnew, (void *)badd, (void *)bend, (void *)bunref, (void *)ctx_new, (void *)ctx_push,
+                   (void *)loop_new, (void *)loop_run, (void *)invoke, (void *)watch, (void *)unique};
+    for (void *p : all) if (!p) return (ok = 0);
+    return (ok = 1);
+}
+}   /* namespace gio */
+
+static const char *SNI = "org.kde.StatusNotifierItem";
+static const char *SNI_XML =
+    "<node><interface name='org.kde.StatusNotifierItem'>"
+    "<property name='Category' type='s' access='read'/><property name='Id' type='s' access='read'/>"
+    "<property name='Title' type='s' access='read'/><property name='Status' type='s' access='read'/>"
+    "<property name='WindowId' type='i' access='read'/><property name='IconName' type='s' access='read'/>"
+    "<property name='IconPixmap' type='a(iiay)' access='read'/><property name='ToolTip' type='(sa(iiay)ss)' access='read'/>"
+    "<property name='ItemIsMenu' type='b' access='read'/><property name='Menu' type='o' access='read'/>"
+    "<method name='Activate'><arg name='x' type='i' direction='in'/><arg name='y' type='i' direction='in'/></method>"
+    "<method name='SecondaryActivate'><arg name='x' type='i' direction='in'/><arg name='y' type='i' direction='in'/></method>"
+    "<method name='ContextMenu'><arg name='x' type='i' direction='in'/><arg name='y' type='i' direction='in'/></method>"
+    "<method name='Scroll'><arg name='delta' type='i' direction='in'/><arg name='orientation' type='s' direction='in'/></method>"
+    "<signal name='NewIcon'/><signal name='NewToolTip'/><signal name='NewTitle'/>"
+    "<signal name='NewStatus'><arg name='status' type='s'/></signal>"
+    "</interface></node>";
+static std::map<int, unsigned> g_tray_reg;    /* GLib thread: registration ids */
+static void *g_bus, *g_gctx, *g_iface;
+static std::string tray_path(int id) { return "/org/scion/StatusItem" + std::to_string(id); }
+
+static void *tray_pixmap(int id) {   /* a(iiay): the icon, straight ARGB in network byte order */
+    using namespace gio;
+    void *b = bnew("a(iiay)");
+    std::lock_guard<std::mutex> l(g_tray_mu);
+    auto it = g_trays.find(id);
+    if (it != g_trays.end() && it->second.w && it->second.h) {
+        const Tray &t = it->second;
+        std::vector<uint8_t> px(t.px.size() * 4);
+        for (size_t i = 0; i < t.px.size(); i++) {
+            uint32_t p = t.px[i], a = p >> 24;
+            auto un = [&](int s) { uint32_t c = p >> s & 0xFF; return (uint8_t)(a ? std::min<uint32_t>(255, c * 255 / a) : 0); };
+            px[i * 4] = (uint8_t)a; px[i * 4 + 1] = un(16); px[i * 4 + 2] = un(8); px[i * 4 + 3] = un(0);
+        }
+        badd(b, vnew("(ii@ay)", (int32_t)t.w, (int32_t)t.h, vbytes("y", px.data(), px.size(), 1)));
+    }
+    void *v = bend(b); bunref(b);
+    return v;
+}
+static std::string tray_tip(int id) { std::lock_guard<std::mutex> l(g_tray_mu); auto it = g_trays.find(id); return it == g_trays.end() ? "" : it->second.tip; }
+static int tray_id(const char *path) { return atoi(path + strlen("/org/scion/StatusItem")); }
+static void tray_click(int id, int x, int y, int button) {
+    if (!x && !y) if (Display *d = menu_dpy()) { Window r, c; int cx, cy; unsigned m; XQueryPointer(d, DefaultRootWindow(d), &r, &c, &x, &y, &cx, &cy, &m); }
+    MwEvent e{}; e.type = UI_EV_STATUS; e.a = (uint32_t)id; e.button = (uint32_t)button;
+    e.x = x - 12; e.y = y - 12; e.dx = 24; e.dy = 24;   /* the icon's rect: around the click */
+    push(e);
+}
+static void sni_method(void *, const char *, const char *path, const char *, const char *method, void *params, void *inv, void *) {
+    using namespace gio;
+    int32_t x = 0, y = 0;
+    if (strcmp(method, "Scroll")) vget(params, "(ii)", &x, &y);
+    if (!strcmp(method, "Activate") || !strcmp(method, "SecondaryActivate")) tray_click(tray_id(path), x, y, 0);
+    else if (!strcmp(method, "ContextMenu")) tray_click(tray_id(path), x, y, 1);
+    ret(inv, nullptr);
+}
+static void *sni_property(void *, const char *, const char *path, const char *, const char *prop, void **, void *) {
+    using namespace gio;
+    int id = tray_id(path);
+    std::string tip = tray_tip(id);
+    if (!strcmp(prop, "Category")) return vstring("ApplicationStatus");
+    if (!strcmp(prop, "Id")) return vstring(("scion-" + std::to_string(getpid()) + "-" + std::to_string(id)).c_str());
+    if (!strcmp(prop, "Title")) return vstring(tip.empty() ? "scion" : tip.c_str());
+    if (!strcmp(prop, "Status")) return vstring("Active");
+    if (!strcmp(prop, "WindowId")) return vint(0);
+    if (!strcmp(prop, "IconName")) return vstring("");
+    if (!strcmp(prop, "IconPixmap")) return tray_pixmap(id);
+    if (!strcmp(prop, "ToolTip")) return vnew("(s@a(iiay)ss)", "", vnew("a(iiay)", nullptr), tip.c_str(), "");
+    if (!strcmp(prop, "ItemIsMenu")) return vbool(0);
+    if (!strcmp(prop, "Menu")) return vobj("/NO_DBUSMENU");
+    return nullptr;
+}
+static const void *sni_vtable[11] = {(void *)sni_method, (void *)sni_property, nullptr};
+static void tray_register_with_watcher(int id) {   /* GLib thread; no answer awaited (there may be no watcher) */
+    using namespace gio;
+    call_async(g_bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+               vnew("(s)", tray_path(id).c_str()), nullptr, 0, 5000, nullptr, nullptr, nullptr);
+}
+static void watcher_appeared(void *, const char *, const char *, void *) {
+    for (auto &[id, r] : g_tray_reg) tray_register_with_watcher(id);
+}
+static int tray_sync(void *p) {   /* GLib thread: export, update or withdraw item id */
+    using namespace gio;
+    int id = (int)(intptr_t)p;
+    bool exists; { std::lock_guard<std::mutex> l(g_tray_mu); exists = g_trays.count(id) != 0; }
+    auto r = g_tray_reg.find(id);
+    if (!exists) { if (r != g_tray_reg.end()) { unreg(g_bus, r->second); g_tray_reg.erase(r); } return 0; }
+    std::string path = tray_path(id);
+    if (r == g_tray_reg.end()) {
+        unsigned reg_id = reg(g_bus, path.c_str(), g_iface, sni_vtable, nullptr, nullptr, nullptr);
+        if (!reg_id) return 0;
+        g_tray_reg[id] = reg_id;
+        tray_register_with_watcher(id);
+    } else {
+        emit(g_bus, nullptr, path.c_str(), SNI, "NewIcon", nullptr, nullptr);
+        emit(g_bus, nullptr, path.c_str(), SNI, "NewToolTip", nullptr, nullptr);
+    }
+    return 0;
+}
+static bool tray_start() {   /* the session bus and a thread running GLib's loop for it */
+    static int ok = -1;
+    if (ok >= 0) return ok;
+    using namespace gio;
+    if (!load() || !(g_bus = bus_get(2 /* G_BUS_TYPE_SESSION */, nullptr, nullptr))) return (ok = 0);
+    void *node = node_new(SNI_XML, nullptr);
+    if (!node || !(g_iface = node_iface(node, SNI))) return (ok = 0);
+    std::mutex m; std::condition_variable cv; bool ready = false;
+    std::thread([&] {
+        void *ctx = ctx_new(); ctx_push(ctx);   /* calls to our objects are dispatched here */
+        void *loop = loop_new(ctx, 0);
+        watch(g_bus, "org.kde.StatusNotifierWatcher", 0, watcher_appeared, nullptr, nullptr, nullptr);
+        { std::lock_guard<std::mutex> l(m); g_gctx = ctx; ready = true; } cv.notify_all();
+        loop_run(loop);
+    }).detach();
+    std::unique_lock<std::mutex> l(m); cv.wait(l, [&] { return ready; });
+    return (ok = 1);
+}
+static void tray_update(int id) { if (tray_start()) gio::invoke(g_gctx, tray_sync, (void *)(intptr_t)id); }
+/* tests (UI_TEST 10): item id through D-Bus, as a tray would see it. op 0: its icon's size (w | h << 16), 1: Activate,
+ * 2: ContextMenu -> -1 when it is not on the bus */
+static A tray_test(int id, int op) {
+    using namespace gio;
+    if (!tray_start()) return -1;
+    std::string path = tray_path(id);
+    const char *me = unique(g_bus);
+    if (op) {
+        void *r = call(g_bus, me, path.c_str(), SNI, op == 1 ? "Activate" : "ContextMenu", vnew("(ii)", 0, 0), nullptr, 0, 5000, nullptr, nullptr);
+        if (!r) return -1;
+        vunref(r); return 1;
+    }
+    void *r = call(g_bus, me, path.c_str(), "org.freedesktop.DBus.Properties", "Get", vnew("(ss)", SNI, "IconPixmap"), nullptr, 0, 5000, nullptr, nullptr);
+    if (!r) return -1;
+    void *v = nullptr; vget(r, "(v)", &v); vunref(r);
+    A out = 0;
+    if (v && vnchild(v)) { void *icon = vchild(v, 0), *w = vchild(icon, 0), *h = vchild(icon, 1); out = vgetint(w) | (A)vgetint(h) << 16; vunref(w); vunref(h); vunref(icon); }
+    if (v) vunref(v);
+    return out;
+}
+
 /* ======================================================================= images: PNG (libpng), JPEG (libjpeg) */
 static void to_premul_bgra(uint8_t *p, size_t n) {   /* straight RGBA -> premultiplied BGRA */
     for (size_t i = 0; i < n; i++, p += 4) { uint8_t r = p[0], g = p[1], b = p[2], a = p[3]; p[0] = (uint8_t)(b * a / 255); p[1] = (uint8_t)(g * a / 255); p[2] = (uint8_t)(r * a / 255); }
@@ -1298,6 +1518,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         if (a == 8) { std::lock_guard<std::mutex> l(g_geom_mu); auto it = g_geom.find((int)b); if (it == g_geom.end()) return 0;
                       int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
         if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
+        if (a == 10) return tray_test((int)b, (int)c);
         std::lock_guard<std::mutex> l(g_test_mu);
         if (a == 7) { if (!b) { g_test_open_dry = true; return 1; } if (g_test_open.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_open.c_str()); return 1; }
         if (a == 6) { if (g_test_notify.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_notify.c_str()); return 1; }

@@ -99,7 +99,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 \
-            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 ${{ matrix.host == 'wine' && 'wine64' || '' }}
+            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 ${{ matrix.host == 'wine' && 'wine64' || '' }}
       - uses: actions/download-artifact@v8
         with:
           name: scion-build
@@ -130,7 +130,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++ cmake ninja-build libboost-dev xvfb libsdl2-dev libfreetype-dev libfontconfig-dev \
             libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev libx11-dev llvm-20-dev libvulkan-dev libzstd-dev mesa-vulkan-drivers \
-            libxtst6
+            libxtst6 dbus libglib2.0-0t64
       - name: Cache dynarmic (arm64 backend)
         uses: actions/cache@v6
         with:

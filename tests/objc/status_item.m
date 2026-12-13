@@ -1,6 +1,12 @@
 /* status_item.m: an NSStatusItem (icon in the notification area) with a title, an image and a menu.
-   SCION_TEST_GUI reports the icons; SCION_TEST_CLICK clicks the first one, whose action opens a borderless window. */
+   SCION_TEST_GUI reports the icons; SCION_TEST_CLICK clicks the first one, whose action opens a borderless window.
+   "status_item tray": on Linux, the item as a tray sees it on the session bus (a StatusNotifierItem): its icon, and a
+   click (Activate) that runs its action -> TRAY OK; hosts with their own notification area (Windows) only say so. */
 #import <AppKit/AppKit.h>
+#include <stdlib.h>
+#include <unistd.h>
+int64_t _scion_ui(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e);
+static int g_tray; static int64_t g_icon;
 @interface Del : NSObject <NSApplicationDelegate> { NSStatusItem *_item; NSWindow *_pop; } @end
 @implementation Del
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -19,6 +25,15 @@
     [_item.button sendActionOn:NSEventMaskLeftMouseDown];
     printf("STATUS: thickness %.0f, button %s\n", [NSStatusBar systemStatusBar].thickness, _item.button ? "yes" : "no");
     fflush(stdout);
+    if (g_tray) dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        usleep(300000);
+        g_icon = _scion_ui(25 /* UI_TEST */, 10, 1 /* the first item */, 0, 0, 0);
+        if (!g_icon) { printf("TRAY OK (the host's own notification area)\n"); exit(0); }
+        if (g_icon < 0) { printf("TRAY FAIL: not on the session bus\n"); exit(1); }
+        if (_scion_ui(25, 10, 1, 1 /* Activate */, 0, 0) != 1) { printf("TRAY FAIL: Activate\n"); exit(1); }
+        sleep(10);
+        printf("TRAY FAIL: Activate did not click\n"); exit(1);
+    });
 }
 - (void)click:(id)s {
     NSRect r = _item.button.window.frame;
@@ -30,12 +45,14 @@
                  && (_item.button.window.occlusionState & NSWindowOcclusionStateVisible);   /* the item's window counts as shown */
     _pop.title = onScreen ? @"popover inside" : @"popover OUTSIDE";   /* SCION_TEST_GUI reports the titles */
     printf("STATUS: click, window %s\n", onScreen ? "on screen" : "OFF screen");
+    if (g_tray) { printf(g_icon & 0xFFFF && g_icon >> 16 ? "TRAY OK (a %dx%d icon)\n" : "TRAY FAIL: no icon (%dx%d)\n", (int)(g_icon & 0xFFFF), (int)(g_icon >> 16)); fflush(stdout); exit(!(g_icon & 0xFFFF)); }
     if (!onScreen) printf("  icon %s, window %s, screen %s\n", [NSStringFromRect(r) UTF8String], [NSStringFromRect(_pop.frame) UTF8String], [NSStringFromRect([NSScreen mainScreen].frame) UTF8String]);
     fflush(stdout);
 }
 @end
 int main(int argc, const char **argv) {
     @autoreleasepool {
+        g_tray = argc > 1 && !strcmp(argv[1], "tray");
         [NSApplication sharedApplication];
         Del *d = [[Del alloc] init];
         NSApp.delegate = d;
