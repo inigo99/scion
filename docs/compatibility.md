@@ -55,7 +55,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),
   CoreGraphics drawing, `MTKView`, `CVDisplayLink`; a main storyboard's menu and app delegate (not its windows yet).
   The menu bar is a native one on Windows; on Linux Scion draws it at the top of each window, with its menus, submenus
-  and context menus (pointer and keys), Metal windows included. Status items show in the notification
+  and context menus (pointer and keys), Metal windows included. HiDPI: per screen on Windows; on Linux one scale for
+  every screen (`SCION_SCALE`, `GDK_SCALE` or `Xft.dpi`). Status items show in the notification
   area on Windows and in the tray on Linux desktops that have one (KDE, GNOME with the AppIndicator extension, XFCE...),
   as StatusNotifierItems on D-Bus.
   CoreBluetooth and IOBluetooth answer that there is no Bluetooth; WidgetKit's reloads do nothing.

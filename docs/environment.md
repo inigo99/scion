@@ -9,6 +9,7 @@ own (`HOME` points to your user profile).
 | Variable | Effect |
 |---|---|
 | `SCION_ARCH=arm64` | Run the arm64 (Apple Silicon) slice of a universal binary instead of x86_64. `x86_64` forces the other one. |
+| `SCION_SCALE=<n>` | Linux: the screens' scale (`2`, `1.5`...) for HiDPI, instead of `GDK_SCALE` or the X server's `Xft.dpi`. |
 | `SCION_AUDIO_NULL=1` | No sound device: audio output goes to a silent sink paced like a real one. |
 | `SCION_LOCATION=<lat>,<lon>[,<accuracy m>[,<altitude m>]]` | The location CoreLocation reports, instead of the host's location service (GeoClue on Linux, the Geolocator on Windows). `off`: no location (apps are denied). |
 | `SCION_JIT_MB=<n>` | Size of each arm64 thread's translated-code cache in MB (dynarmic's default is 128; when it fills, code is translated again). |
