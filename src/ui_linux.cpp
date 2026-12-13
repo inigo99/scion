@@ -4,7 +4,8 @@
  * becomes MwEvents in a queue the guest drains.
  * Scion draws the menu bar and menus itself (see "menus" below).
  * Status items are StatusNotifierItems on D-Bus (see "the tray").
- * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images, HiDPI (everything is 96 dpi). */
+ * HiDPI: one scale for every screen, from SCION_SCALE, GDK_SCALE or Xft.dpi (g_dpi; 96 = 1x).
+ * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images, a scale per screen. */
 #include "scion.h"
 #include "uibridge.h"
 #include "fontnames.h"
@@ -33,6 +34,17 @@
 #include <mutex>
 #include <thread>
 
+/* the screens' scale, as dots per inch (96 = 1x): SCION_SCALE (e.g. 2 or 1.5), else GDK_SCALE (GNOME's), else the X
+ * server's Xft.dpi resource (what KDE and Xfce set), else 96 */
+static int g_dpi = 96;
+static void dpi_init(Display *d) {
+    double sc = 0;
+    if (const char *e = getenv("SCION_SCALE")) sc = atof(e);
+    else if (const char *e2 = getenv("GDK_SCALE")) sc = atof(e2);
+    else if (const char *r = d ? XResourceManagerString(d) : nullptr) { if (const char *x = strstr(r, "Xft.dpi:")) sc = atof(x + 8) / 96; }
+    if (sc >= 1 && sc <= 4) g_dpi = (int)(96 * sc + 0.5);
+}
+static int px(int v) { return v * g_dpi / 96; }   /* 1x pixels -> the screen's */
 static uint64_t now_ns() { return (uint64_t)hc_clock(1, 0, 0, 0, 0, 0); }
 static char *dup_str(const std::string &s) { char *p = (char *)malloc(s.size() + 1); memcpy(p, s.c_str(), s.size() + 1); return p; }
 
@@ -139,7 +151,7 @@ struct Win {
     int clicks = 0; uint64_t last_click = 0; int click_btn = -1, clickx = 0, clicky = 0;
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0;   /* UI_PRESENT */
     int mb = 0;                      /* the menu bar's height: the client area is the content plus the bar, above it */
-    bool metal = false;              /* a Metal layer draws into the window: no menu bar */
+    unsigned long content = 0;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
     int minw = 0, minh = 0, maxw = 0, maxh = 0;   /* content size limits */
     std::vector<int> bar_top, bar_x, bar_w; int bar_hot = -1, bar_open = -1;   /* the bar's titles (UI thread) */
 };
@@ -252,11 +264,12 @@ static void bar_click(Win *w, int t);
 static int want_mb(Win *w);
 static void set_mb(Win *w, bool resize);
 static void apply_limits(Win *w);
+static void place_content(Win *w);
 static A menu_set(const MwMenuItem *items, A n);
 static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n);
 static void tray_update(int id);
 static A tray_test(int id, int op);
-enum { UI_PRIV_METAL = 1000 };   /* ui_native_window: the window gets a Metal layer */
+enum { UI_PRIV_METAL = 1000 };   /* ui_native_window: the window gets a Metal layer -> the X window it draws into */
 static void drain_reqs() {
     for (;;) {
         Req *q = nullptr;
@@ -282,7 +295,7 @@ static void handle(const SDL_Event &e) {
         switch (e.window.event) {
         case SDL_WINDOWEVENT_CLOSE: push(ev(w, UI_EV_CLOSE_REQUEST)); break;   /* the guest decides (windowShouldClose:) */
         case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); break; }
-        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = 96; push(m); redraw(w); break; }
+        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = (uint32_t)g_dpi; push(m); place_content(w); redraw(w); break; }
         case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); break;
         case SDL_WINDOWEVENT_MINIMIZED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 1; push(m); break; }
         case SDL_WINDOWEVENT_RESTORED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 0; push(m); break; }
@@ -369,6 +382,7 @@ static void ui_start() {
                 }
                 return 0;
             });
+            if (Display *d = XOpenDisplay(nullptr)) { dpi_init(d); XCloseDisplay(d); } else dpi_init(nullptr);
             g_req_event = SDL_RegisterEvents(1);
             g_ui_thread = std::this_thread::get_id();
             { std::lock_guard<std::mutex> l(m); ready = true; cv.notify_all(); }
@@ -541,7 +555,7 @@ static A ui_thread_op(Req *q) {
         o->fx = o->x - l; o->fy = o->y - t; o->fw = o->w + l + r; o->fh = o->h + t + b;
         o->y += w->mb; o->h -= w->mb;   /* the content is below the menu bar */
         Uint32 f = SDL_GetWindowFlags(w->sw);
-        o->dpi = 96; o->key = (f & SDL_WINDOW_INPUT_FOCUS) != 0; o->visible = (f & SDL_WINDOW_SHOWN) && !(f & SDL_WINDOW_HIDDEN);
+        o->dpi = (uint32_t)g_dpi; o->key = (f & SDL_WINDOW_INPUT_FOCUS) != 0; o->visible = (f & SDL_WINDOW_SHOWN) && !(f & SDL_WINDOW_HIDDEN);
         o->minimized = (f & SDL_WINDOW_MINIMIZED) != 0; o->zoomed = (f & SDL_WINDOW_MAXIMIZED) != 0; o->fullscreen = w->fullscreen;
         return 0;
     }
@@ -551,13 +565,28 @@ static A ui_thread_op(Req *q) {
         MwScreen *s = (MwScreen *)q->b; memset(s, 0, sizeof *s);
         SDL_Rect r, u; SDL_GetDisplayBounds((int)q->a, &r); if (SDL_GetDisplayUsableBounds((int)q->a, &u)) u = r;
         s->x = r.x; s->y = r.y; s->w = r.w; s->h = r.h; s->vx = u.x; s->vy = u.y; s->vw = u.w; s->vh = u.h;
-        s->dpi = 96; s->primary = q->a == 0;
+        s->dpi = (uint32_t)g_dpi; s->primary = q->a == 0;
         SDL_DisplayMode m; s->refresh_mhz = !SDL_GetCurrentDisplayMode((int)q->a, &m) && m.refresh_rate > 1 ? (uint32_t)m.refresh_rate * 1000 : 60000;
         const char *nm = SDL_GetDisplayName((int)q->a); snprintf(s->name, sizeof s->name, "%s", nm ? nm : "screen");
         return n;
     }
     case UI_MENU: return menu_set((const MwMenuItem *)q->a, q->b);
-    case UI_PRIV_METAL: { Win *w = win_by_id((uint32_t)q->a); if (w && !w->metal) { w->metal = true; set_mb(w, true); } return 0; }
+    case UI_PRIV_METAL: {   /* windows that can have a menu bar get a child window for the layer, under the bar */
+        Win *w = win_by_id((uint32_t)q->a);
+        if (!w || !w->sw) return 0;
+        SDL_SysWMinfo i; SDL_VERSION(&i.version);
+        if (!SDL_GetWindowWMInfo(w->sw, &i) || i.subsystem != SDL_SYSWM_X11) return 0;
+        if (!(w->style & UI_STYLE_TITLED) || (w->style & UI_STYLE_NOMENU)) return (A)i.info.x11.window;
+        if (!w->content) {
+            Display *d = i.info.x11.display;
+            XSetWindowAttributes a{}; a.background_pixmap = None;   /* nothing painted over Vulkan's frames */
+            int cw = 1, ch = 1; SDL_GetWindowSize(w->sw, &cw, &ch);
+            w->content = XCreateWindow(d, i.info.x11.window, 0, w->mb, (unsigned)std::max(1, cw), (unsigned)std::max(1, ch - w->mb), 0, CopyFromParent,
+                                       InputOutput, CopyFromParent, CWBackPixmap, &a);   /* no input of its own: it goes up to SDL's window */
+            XMapWindow(d, w->content); XSync(d, False);
+        }
+        return (A)w->content;
+    }
     case UI_CURSOR:
         if (q->a == 0) { SDL_ShowCursor(SDL_DISABLE); return 0; }
         if (q->a == 1) { SDL_ShowCursor(SDL_ENABLE); return 0; }
@@ -793,10 +822,14 @@ static A text_op(MwText *t) {
 /* ======================================================================= menus, drawn by Scion
  * The main menu is a bar at the top of every titled window, as on Windows: the window is MB_H taller than its content
  * and the guest never sees the bar (events, sizes and frames are shifted by Win::mb). Windows with a Metal layer have
- * none (ponytail: Vulkan presents to the whole X window; a child window for the content would make room for it).
+ * the layer in a child X window under the bar.
  * Menus open in override-redirect X windows on a connection of their own, in a modal loop on the UI thread with the
  * pointer and keyboard grabbed, as TrackPopupMenu does on Windows. Key equivalents are the guest's (menu.m). */
-enum { MB_H = 24, ROW_H = 22, SEP_H = 9, MENU_PX = 13 };
+/* sizes at 1x, scaled to the screen with px() */
+#define MB_H px(24)
+#define ROW_H px(22)
+#define SEP_H px(9)
+#define MENU_PX px(13)
 struct MItem { int id, level; uint32_t flags, mods; std::string title, key; };
 static std::vector<MItem> g_mbar;   /* the main menu, UI thread */
 static std::mutex g_mstate_mu; static std::condition_variable g_mstate_cv;
@@ -871,9 +904,9 @@ static std::vector<int> menu_children(const std::vector<MItem> &it, int parent) 
 }
 static void bar_layout(Win *w) {   /* the titles' x and width, in client pixels */
     w->bar_top = menu_children(g_mbar, -1); w->bar_x.clear(); w->bar_w.clear();
-    int x = 6;
+    int x = px(6);
     for (size_t k = 0; k < w->bar_top.size(); k++) {
-        int tw = menu_text(nullptr, 0, 0, 0, g_mbar[w->bar_top[k]].title, 0, k == 0) + 18;
+        int tw = menu_text(nullptr, 0, 0, 0, g_mbar[w->bar_top[k]].title, 0, k == 0) + px(18);
         w->bar_x.push_back(x); w->bar_w.push_back(tw); x += tw;
     }
 }
@@ -885,8 +918,8 @@ static void draw_bar(Win *w, SDL_Surface *s) {   /* UI thread */
     std::lock_guard<std::mutex> l(g_geom_mu);
     for (size_t k = 0; k < w->bar_top.size(); k++) {
         bool open = (int)k == w->bar_open, hot = (int)k == w->bar_hot;
-        if (open || hot) c.fill(w->bar_x[k], 2, w->bar_w[k], w->mb - 4, open ? M_SEL : M_LINE);
-        menu_text(&c, w->bar_x[k] + 9, 0, w->mb, g_mbar[w->bar_top[k]].title, open ? M_WHITE : M_TEXT, k == 0);
+        if (open || hot) c.fill(w->bar_x[k], px(2), w->bar_w[k], w->mb - px(4), open ? M_SEL : M_LINE);
+        menu_text(&c, w->bar_x[k] + px(9), 0, w->mb, g_mbar[w->bar_top[k]].title, open ? M_WHITE : M_TEXT, k == 0);
         g_geom[g_mbar[w->bar_top[k]].id] = SDL_Rect{wx + w->bar_x[k], wy, w->bar_w[k], w->mb};
     }
     SDL_Surface *src = SDL_CreateRGBSurfaceWithFormatFrom(c.px.data(), c.w, c.h, 32, c.w * 4, SDL_PIXELFORMAT_ARGB8888);
@@ -911,7 +944,7 @@ struct Pop { Window xw = 0; int x = 0, y = 0, w = 0, h = 0, hot = -1; std::vecto
 static bool selectable(const MItem &m) { return !(m.flags & (UI_MI_SEPARATOR | UI_MI_DISABLED)); }
 static int row_h(const MItem &m) { return m.flags & UI_MI_SEPARATOR ? SEP_H : ROW_H; }
 static void pop_layout(Pop &p, const std::vector<MItem> &it) {
-    int tw = 0, kw = 0, y = 4;
+    int tw = 0, kw = 0, y = px(4);
     p.ry.clear();
     for (int r : p.rows) {
         p.ry.push_back(y); y += row_h(it[r]);
@@ -919,23 +952,23 @@ static void pop_layout(Pop &p, const std::vector<MItem> &it) {
         tw = std::max(tw, menu_text(nullptr, 0, 0, 0, it[r].title, 0, false));
         kw = std::max(kw, menu_text(nullptr, 0, 0, 0, key_label(it[r]), 0, false));
     }
-    p.w = std::max(160, 26 + tw + (kw ? 32 + kw : 0) + 26); p.h = y + 4;
+    p.w = std::max(px(160), px(26) + tw + (kw ? px(32) + kw : 0) + px(26)); p.h = y + px(4);
 }
 static void pop_paint(Pop &p, const std::vector<MItem> &it) {
     Canvas c(p.w, p.h, M_LINE);
     c.fill(1, 1, p.w - 2, p.h - 2, M_BG);
     for (size_t i = 0; i < p.rows.size(); i++) {
         const MItem &m = it[p.rows[i]]; int y = p.ry[i];
-        if (m.flags & UI_MI_SEPARATOR) { c.fill(8, y + SEP_H / 2, p.w - 16, 1, M_LINE); continue; }
+        if (m.flags & UI_MI_SEPARATOR) { c.fill(px(8), y + SEP_H / 2, p.w - px(16), px(1), M_LINE); continue; }
         bool hot = (int)i == p.hot && selectable(m);
         uint32_t col = m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_TEXT;
-        if (hot) c.fill(4, y, p.w - 8, ROW_H, M_SEL);
+        if (hot) c.fill(px(4), y, p.w - px(8), ROW_H, M_SEL);
         if (m.flags & UI_MI_CHECKED)   /* a check mark: two strokes */
-            for (int k = 0; k < 9; k++) { int cx = 9 + k, cy = k < 3 ? y + 11 + k : y + 13 - (k - 3); c.fill(cx, cy, 1, 2, col); }
-        menu_text(&c, 26, y, ROW_H, m.title, col, false);
+            for (int k = 0; k < px(9); k++) { int cx = px(9) + k, cy = k < px(3) ? y + px(11) + k : y + px(13) - (k - px(3)); c.fill(cx, cy, 1, px(2), col); }
+        menu_text(&c, px(26), y, ROW_H, m.title, col, false);
         std::string kl = key_label(m);
-        if (!kl.empty()) menu_text(&c, p.w - 14 - menu_text(nullptr, 0, 0, 0, kl, 0, false), y, ROW_H, kl, m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_DIS, false);
-        if (m.flags & UI_MI_SUBMENU) for (int k = 0; k < 5; k++) c.fill(p.w - 14 + k, y + 6 + k, 1, 10 - 2 * k, col);
+        if (!kl.empty()) menu_text(&c, p.w - px(14) - menu_text(nullptr, 0, 0, 0, kl, 0, false), y, ROW_H, kl, m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_DIS, false);
+        if (m.flags & UI_MI_SUBMENU) for (int k = 0; k < px(5); k++) c.fill(p.w - px(14) + k, y + px(6) + k, 1, px(10) - 2 * k, col);
     }
     Display *d = menu_dpy(); int sc = DefaultScreen(d);
     if (XImage *im = XCreateImage(d, DefaultVisual(d, sc), (unsigned)DefaultDepth(d, sc), ZPixmap, 0, (char *)c.px.data(), (unsigned)c.w, (unsigned)c.h, 32, c.w * 4)) {
@@ -1065,7 +1098,7 @@ static int run_menu(Win *w, std::vector<MItem> &it, int bar, int x, int y) {
 
 /* ---------------------------------------------------------------- windows with a bar, the hostcall's menu ops */
 static int want_mb(Win *w) {
-    return !g_mbar.empty() && (w->style & UI_STYLE_TITLED) && !(w->style & UI_STYLE_NOMENU) && !w->fullscreen && !w->metal ? MB_H : 0;
+    return !g_mbar.empty() && (w->style & UI_STYLE_TITLED) && !(w->style & UI_STYLE_NOMENU) && !w->fullscreen ? MB_H : 0;
 }
 static void apply_limits(Win *w) {
     SDL_SetWindowMinimumSize(w->sw, w->minw, w->minh + (w->minh ? w->mb : 0));
@@ -1079,7 +1112,16 @@ static void set_mb(Win *w, bool resize) {
     SDL_GetWindowPosition(w->sw, &x, &y); SDL_GetWindowSize(w->sw, &cw, &ch);
     w->mb = want;
     if (resize) { apply_limits(w); SDL_SetWindowSize(w->sw, cw, ch + d); SDL_SetWindowPosition(w->sw, x, y - d); }
+    place_content(w);
     redraw(w);
+}
+static void place_content(Win *w) {   /* the Metal layer's child window: the whole content, under the bar */
+    if (!w->content || !w->sw) return;
+    SDL_SysWMinfo i; SDL_VERSION(&i.version);
+    if (!SDL_GetWindowWMInfo(w->sw, &i) || i.subsystem != SDL_SYSWM_X11) return;
+    int cw = 1, ch = 1; SDL_GetWindowSize(w->sw, &cw, &ch);
+    XMoveResizeWindow(i.info.x11.display, w->content, 0, w->mb, (unsigned)std::max(1, cw), (unsigned)std::max(1, ch - w->mb));
+    XFlush(i.info.x11.display);
 }
 static A menu_set(const MwMenuItem *items, A n) {   /* UI_MENU: the bar of every window */
     g_mbar = menu_items(items, n);
@@ -1400,7 +1442,11 @@ static A image_encode(const MwImage *img, A type, float quality, uint64_t *size)
 }
 
 /* ======================================================================= Metal layers: the X11 window behind an SDL window */
-static void nw_size(void *ctx, uint32_t *w, uint32_t *h) { int a = 0, b = 0; if (((Win *)ctx)->sw) SDL_GetWindowSizeInPixels(((Win *)ctx)->sw, &a, &b); *w = (uint32_t)a; *h = (uint32_t)b; }
+static void nw_size(void *ctx, uint32_t *w, uint32_t *h) {   /* the content's size: the window's, without the menu bar */
+    Win *win = (Win *)ctx; int a = 0, b = 0;
+    if (win->sw) SDL_GetWindowSizeInPixels(win->sw, &a, &b);
+    *w = (uint32_t)a; *h = (uint32_t)std::max(1, b - win->mb);
+}
 static void nw_set_size(void *ctx, uint32_t w, uint32_t h) {
     Win *win = (Win *)ctx; int x = 0, y = 0;
     if (win->sw) SDL_GetWindowPosition(win->sw, &x, &y);
@@ -1413,15 +1459,12 @@ bool ui_native_window(uint64_t sdl_window, uint32_t w, uint32_t h, const char *t
         MwWindowDesc d{-32001, -32001, (int32_t)(w ? w : 640), (int32_t)(h ? h : 480), UI_STYLE_TITLED | UI_STYLE_CLOSABLE | UI_STYLE_RESIZABLE | UI_STYLE_NOMENU, 1, title};
         win = win_by_id((uint32_t)on_ui(UI_WINDOW_CREATE, (A)&d));
     } else { std::lock_guard<std::mutex> l(g_wmu); for (Win *x : g_wins) if (x->sw == (SDL_Window *)sdl_window) win = x; }
-    if (win) on_ui(UI_PRIV_METAL, win->id);
-    SDL_Window *s = win ? win->sw : nullptr;
-    if (!s) return false;
-    SDL_SysWMinfo i; SDL_VERSION(&i.version);
-    if (!SDL_GetWindowWMInfo(s, &i) || i.subsystem != SDL_SYSWM_X11) { fprintf(stderr, "scion: Metal needs an X11 window\n"); return false; }
+    uint64_t xw = win ? (uint64_t)on_ui(UI_PRIV_METAL, win->id) : 0;
+    if (!xw) { fprintf(stderr, "scion: Metal needs an X11 window\n"); return false; }
     /* Vulkan gets a connection of its own: SDL's belongs to the UI thread */
     static Display *dpy = XOpenDisplay(nullptr);
     if (!dpy) return false;
-    *out = MwNativeWindow{dpy, (uint64_t)i.info.x11.window, nw_size, nullptr, own ? nw_set_size : nullptr, win};
+    *out = MwNativeWindow{dpy, xw, nw_size, nullptr, own ? nw_set_size : nullptr, win};
     return true;
 }
 
