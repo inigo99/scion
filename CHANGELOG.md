@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-13)
+
+**Highlights:** the Linux host grows up (menu bar, tray with D-Bus menus, HiDPI with a scale per screen, AppImages)
+and runs on ARM Linux with Metal; real SwiftUI apps (Whisky, PureMac, eul) open their windows; networking (sockets,
+`URLSession`), child processes, notifications, CoreLocation and ImageIO; arm64 guests start about twice as fast and
+the runtime is faster (`malloc`, locks, `retain`/`release`). Downloads: the Windows zip, Linux tarballs and AppImages
+for x86_64 and aarch64.
 
 - Linux: a scale per screen. `SCION_SCALE` takes `name=scale` entries (`DP-1=2,HDMI-1=1`: RandR's names, SDL's or the
   index) besides a scale for all; a window moved to a screen of another scale keeps its size in points, and the app

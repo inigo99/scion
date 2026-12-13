@@ -73,13 +73,13 @@ documents they hand to the desktop. Command-line programs, AppKit and SwiftUI ap
 Silicon, and the whole test suite passes on the Linux host; real apps such as Whisky and PureMac open their windows,
 with their menu bar, status items in the desktop's tray and HiDPI.
 
-Or take `scion-<version>-x86_64.AppImage` (from the release after 0.2.0 on): one file that carries SDL2, FreeType, LLVM
+Or take `scion-<version>-x86_64.AppImage` (from 0.3.0 on): one file that carries SDL2, FreeType, LLVM
 and the rest, so only glibc and the Vulkan driver come from the system. `chmod +x` it and run it as `scion`
 (`./scion-<version>-x86_64.AppImage "Some App.app"`); `install` makes menu entries that start the AppImage.
 
 On ARM (aarch64) Linux machines, such as a Raspberry Pi or an ARM laptop, Scion runs the arm64 (Apple Silicon)
 programs and the arm64 half of universal ones, Metal included: download `scion-<version>-linux-aarch64.tar.xz` or
-`scion-<version>-aarch64.AppImage` from [Releases](../../releases) (from the release after 0.2.0 on), or build the host as [docs/building.md](docs/building.md)
+`scion-<version>-aarch64.AppImage` from [Releases](../../releases) (from 0.3.0 on), or build the host as [docs/building.md](docs/building.md)
 explains.
 
 ## How it works
