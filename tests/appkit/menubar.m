@@ -74,7 +74,7 @@ int main(void) {
         __block R title;
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
             usleep(800000);
-            if (!where(6, &title)) { native = 1; done = 1; return; }
+            if (where(6, &title) != 1) { native = 1; done = 1; return; }   /* no bar of ours (or no UI at all) */
             R app1; where(1, &app1);
             int cx = app1.x - 6, cy = app1.y + app1.h;   /* the content's top left, under the bar */
             click(cx + 50, cy + 40, 1);
