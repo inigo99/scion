@@ -231,15 +231,22 @@ jobs:
         env:
           SCION_SKIP: Metal|MSL|AppKit|2D drawing
         run: powershell -ExecutionPolicy Bypass -File tests\run.ps1
-      - name: "Diagnosis: the Go signals test 150 times"
+      - name: "Diagnosis: the Go signals test, 6 at a time, 40 rounds"
         shell: pwsh
         run: |
           $fails = 0
-          for ($i = 1; $i -le 150; $i++) {
-            $out = & bin\scion.exe out\tests\signals_x86_64 2>&1 | Out-String
-            if ($LASTEXITCODE -ne 0) { $fails++; Write-Host "=== run $i exit $LASTEXITCODE"; Write-Host $out }
+          for ($r = 1; $r -le 40; $r++) {
+            $ps = @()
+            for ($k = 0; $k -lt 6; $k++) {
+              $ps += Start-Process -FilePath bin\scion.exe -ArgumentList 'out\tests\signals_x86_64' -NoNewWindow -PassThru `
+                       -RedirectStandardOutput "go_$k.out" -RedirectStandardError "go_$k.err"
+            }
+            $ps | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue
+            for ($k = 0; $k -lt 6; $k++) {
+              if ($ps[$k].ExitCode -ne 0) { $fails++; Write-Host "=== round $r copy $k exit $($ps[$k].ExitCode)"; Get-Content "go_$k.out" -TotalCount 40; Get-Content "go_$k.err" -TotalCount 60 }
+            }
           }
-          Write-Host "failures: $fails / 150"
+          Write-Host "failures: $fails / 240"
 
   # The readers of files that come with an app (Mach-O, Info.plist, .icns, LZFSE), with libFuzzer, ASan and UBSan
   fuzz:
