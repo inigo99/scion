@@ -295,11 +295,7 @@ static void handle(const SDL_Event &e) {
         switch (e.window.event) {
         case SDL_WINDOWEVENT_CLOSE: push(ev(w, UI_EV_CLOSE_REQUEST)); break;   /* the guest decides (windowShouldClose:) */
         case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); break; }
-<<<<<<< HEAD
         case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = (uint32_t)g_dpi; push(m); place_content(w); redraw(w); break; }
-=======
-        case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = 96; push(m); place_content(w); redraw(w); break; }
->>>>>>> main
         case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); break;
         case SDL_WINDOWEVENT_MINIMIZED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 1; push(m); break; }
         case SDL_WINDOWEVENT_RESTORED: { MwEvent m = ev(w, UI_EV_MINIMIZE); m.a = 0; push(m); break; }
