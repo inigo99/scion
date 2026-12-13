@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Faster: `malloc` keeps per-thread caches of freed blocks (no lock for most calls); objects from
+  `class_createInstance` count their references in their `malloc` header with atomics instead of the runtime's locked
+  side table (arena chunks are aligned and know which blocks hold objects); libSystem finds the current thread through
+  `%gs` / `TPIDRRO_EL0` instead of a host call. On x86_64 `malloc`+`free` is 3–4x faster and `retain`+`release` 1.4x.
+
 - ARM Linux host: arm64 code reaches all 48 bits of the host's addresses directly (fastmem), as Vulkan's mapped buffers
   live above 2^47 there; before, each access to them went through the JIT's slow path and its check of the memory map
   (a rare crash in the Metal modern AIR test on the ARM runner).
