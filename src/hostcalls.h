@@ -80,6 +80,7 @@ struct gthread {
     uint64_t alt_sp, alt_size; int32_t alt_flags, pad2; /* sigaltstack */
     uint64_t host;      /* host-private (arm64: ArmEnv*) */
     uint32_t port, pad3; /* mach thread port */
+    void *mcache;       /* libSystem: this thread's malloc cache */
 };
 enum { D_THREAD_SUSPEND, D_THREAD_RESUME, D_THREAD_GET_STATE, D_THREAD_SET_STATE };
 enum { D_x86_THREAD_STATE64 = 4, D_ARM_THREAD_STATE64 = 6, D_ARM_NEON_STATE64 = 17 };
