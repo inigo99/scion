@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- ARM Linux host: arm64 code reaches all 48 bits of the host's addresses directly (fastmem), as Vulkan's mapped buffers
+  live above 2^47 there; before, each access to them went through the JIT's slow path and its check of the memory map
+  (a rare crash in the Metal modern AIR test on the ARM runner).
+
 - Linux: the menu bar. Scion draws it at the top of each titled window (the window grows by it; the app's content and
   coordinates do not change) and opens its menus, submenus and context menus in windows of their own, with the pointer
   and the keyboard (arrows, Return, Escape). Items are validated before a menu opens, as on Windows. Windows with a

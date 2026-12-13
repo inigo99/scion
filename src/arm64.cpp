@@ -461,8 +461,15 @@ static ArmEnv *new_env(struct gthread *t) {
     /* precise faults; dynarmic is patched to keep get/set elimination between memory accesses (patches/) */
     cfg.check_halt_on_memory_access = true; /* measured: <5% with the patched dynarmic */
     cfg.enable_cycle_counting = false; /* block links then poll halt_reason, so other threads can interrupt loops */
-    /* fastmem: guest VA == host VA, so the arena base is 0; faults fall back to the callbacks above */
-    if (!getenv("SCION_NOFASTMEM")) { cfg.fastmem_pointer = 0; cfg.fastmem_address_space_bits = 47; cfg.silently_mirror_fastmem = false; }
+    /* fastmem: guest VA == host VA, so the arena base is 0; faults fall back to the callbacks above. All of the host's
+     * user addresses: 47 bits on x86_64, 48 on ARM, whose mmap hands out addresses above 2^47 (Vulkan's mapped buffers:
+     * beyond fastmem, every access to them went through the callbacks and their check of the memory map) */
+#ifdef __aarch64__
+    const int va_bits = 48;
+#else
+    const int va_bits = 47;
+#endif
+    if (!getenv("SCION_NOFASTMEM")) { cfg.fastmem_pointer = 0; cfg.fastmem_address_space_bits = va_bits; cfg.silently_mirror_fastmem = false; }
     /* Exclusives (LDXR/STXR, and the LSE atomics the patched dynarmic builds from them) inline: a fastmem load, then a
      * host compare-and-swap against the value it read, as QEMU's user mode does (ABA goes unnoticed). dynarmic's global
      * monitor would instead take a spin lock and clear the reservations of all MAX_CPUS processors on every store. */
