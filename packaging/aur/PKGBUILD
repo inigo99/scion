@@ -8,7 +8,7 @@ arch=(x86_64 aarch64)
 url="https://github.com/inigo99/scion"
 license=(MIT)
 # what the AppImage leaves to the system (linuxdeploy's exclude list) besides glibc
-depends=(glibc fontconfig freetype2 libx11 libxrandr vulkan-icd-loader)
+depends=(glibc alsa-lib fontconfig freetype2 libdrm libx11 libxrandr mesa wayland vulkan-icd-loader)
 optdepends=('vulkan-driver: Metal apps'
             'zenity: open and save dialogs'
             'libnotify: notifications'
