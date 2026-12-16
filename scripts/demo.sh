@@ -25,10 +25,12 @@ run() {   # run X Y ENV... -- ARGS: starts one app, if it is there, and moves it
   else echo "$1: no window; its output:"; head -c 3000 "$log"; echo; xdotool search --onlyvisible --name . getwindowname %@ 2>/dev/null | head; fi
 }
 # (Whisky opens too, but first asks to be moved to /Applications, over an empty window)
-run 690 30 -- apps/PureMac.app                                # SwiftUI (its arm64 half, translated, takes longer to draw)
-run 40 50 -- "apps/Hex Fiend.app" sample.bin                  # AppKit, a document
-run 400 330 -- window_x86_64                                  # a spinning cube in a Metal window (CAMetalLayer, Vulkan)
+run 620 30 -- apps/PureMac.app                                # SwiftUI (its arm64 half, translated, takes longer to draw)
+run 30 30 -- "apps/Hex Fiend.app" sample.bin                  # AppKit, a document
+run 30 380 -- window_x86_64                                   # a spinning cube in a Metal window (CAMetalLayer, Vulkan)
 sleep 3
+xdotool search --onlyvisible --name "^window_x86_64$" windowraise 2>/dev/null || true   # apps that activate late come forward
+sleep 1
 ffmpeg -loglevel error -f x11grab -framerate 15 -video_size ${W}x${H} -i $D -t "${DEMO_SECONDS:-12}" -c:v libx264 -preset ultrafast -qp 0 "$O/raw.mkv"
 ffmpeg -loglevel error -sseof -1 -i "$O/raw.mkv" -frames:v 1 "$O/screenshot.png"
 pkill -f "$S" || true; kill $X || true
