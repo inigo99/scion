@@ -21,6 +21,7 @@ struct ContentView: View {
         VStack(spacing: 16) {
             Text(greeting)
                 .font(.title2)
+            Text("\(greeting.split(separator: #/\s+/#).count) words")
             Button("Clicked \(count) times") { count += 1 }
         }
         .padding(40)

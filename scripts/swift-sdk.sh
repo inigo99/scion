@@ -55,7 +55,7 @@ cat > "$S/toolset.json" <<'J'
 {
   "schemaVersion": "1.0",
   "rootPath": "bin",
-  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import"] },
+  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld"] },
   "linker": { "path": "ld64.lld" },
   "librarian": { "path": "libtool" }
 }

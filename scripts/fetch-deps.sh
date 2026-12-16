@@ -65,6 +65,11 @@ if clone swift https://github.com/swiftlang/swift.git swift-6.1.3-RELEASE --dept
   cmake -P "$DEPS/swift/Runtimes/Resync.cmake" >/dev/null
 fi
 
+# swift-experimental-string-processing at the same tag: Regex (_RegexParser, _StringProcessing, RegexBuilder; Apache-2.0
+# with runtime exception)
+clone swift-string-processing https://github.com/swiftlang/swift-experimental-string-processing.git swift-6.1.3-RELEASE \
+  --depth 1 --branch swift-6.1.3-RELEASE || true
+
 # Swift 5.4.3: the last release with the macOS SDK overlays in the open (Foundation, CoreGraphics, ... over their stable ABI)
 if clone swift-overlays https://github.com/swiftlang/swift.git swift-5.4.3-RELEASE --depth 1 --branch swift-5.4.3-RELEASE \
      --filter=blob:none --sparse; then
