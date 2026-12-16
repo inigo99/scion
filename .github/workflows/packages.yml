@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build and install the package
         run: |
-          pacman -Syu --noconfirm --needed base-devel
+          pacman -Syu --noconfirm --needed base-devel vulkan-icd-loader   # makepkg wants the runtime dependencies installed
           useradd -m builder && cp -r packaging/aur /home/builder/pkg && chown -R builder /home/builder/pkg
           su builder -c 'cd ~/pkg && makepkg --noconfirm' && pacman -U --noconfirm /home/builder/pkg/*.pkg.tar.zst
           pacman -Ql scion-macos-bin | grep -E 'bin/scion$|applications|LICENSE'
