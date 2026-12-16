@@ -4,6 +4,8 @@
 
 - Releases: `release.yml` can be run by hand for an existing tag, adds its files to a release made on GitHub's site,
   and falls back to the previous release's Metal and Swift libraries by name (not the newest, which may be this one).
+- `heavy.yml` builds the Swift libraries with Ubuntu's CMake, as `swift.yml` does (the runner's newer CMake handed C
+  linker flags to `swiftc`).
 
 ## 0.3.0 (2026-12-13)
 
