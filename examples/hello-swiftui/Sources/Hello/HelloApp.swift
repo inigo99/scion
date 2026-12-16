@@ -9,15 +9,24 @@ struct HelloApp: App {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var greeting: String = "Built on Linux, running with Scion"
+}
+
 struct ContentView: View {
+    @Environment(\.greeting) private var greeting
     @State private var count = 0
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("Built on Linux, running with Scion")
+            Text(greeting)
                 .font(.title2)
             Button("Clicked \(count) times") { count += 1 }
         }
         .padding(40)
     }
+}
+
+#Preview {
+    ContentView()
 }

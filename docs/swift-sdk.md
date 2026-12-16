@@ -38,9 +38,11 @@ architectures and checks that its window opens (`.github/workflows/swift.yml`).
 - The SDK has what Scion implements, no more: an API Scion lacks is a compile error rather than a crash at run time.
   [compatibility.md](compatibility.md) lists what is there.
 - Packages that depend on other packages work as usual, as long as those build for macOS against Scion's libraries.
-- **Macros of Apple's frameworks** (`#Preview`, SwiftUI's `@Entry`) are not declared yet: remove `#Preview` blocks for
-  now. The plan is [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT, clean-room), on the
-  [roadmap](roadmap.md).
+- **Macros of Apple's frameworks**: `#Preview` (it compiles to nothing: Scion has no canvas), `@Previewable` and
+  `@Entry` on `EnvironmentValues` work, through [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT,
+  clean-room), which the SDK runs as its plugin server. The SDK's server is built for x86_64 Linux; on an ARM Linux
+  machine, build it there with `scripts/build-macros.sh` and the SDK with `scripts/swift-sdk.sh`. `@Entry` on
+  `Transaction`, `ContainerValues` and `FocusedValues`, and `@Animatable`, need types Scion does not have yet.
 - The `Observation` module (`@Observable`) and `_StringProcessing` (Swift's `Regex`) are not built for Scion yet;
   `ObservableObject` and `@Published` (Combine) work.
 - Debug builds are optimized too (`-O`): Swift's `SwiftOnoneSupport` module, which `-Onone` needs, is not built for

@@ -5,10 +5,10 @@
 name: Swift
 on:
   pull_request:
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'examples/**', '.github/workflows/swift.yml']
+    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'scripts/build-macros.sh', 'examples/**', '.github/workflows/swift.yml']
   push:
     branches: [main]
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'examples/**', '.github/workflows/swift.yml']
+    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'scripts/build-macros.sh', 'examples/**', '.github/workflows/swift.yml']
   workflow_dispatch:
 
 jobs:
@@ -140,10 +140,11 @@ jobs:
           tests/run.sh Swift
           tests/run.sh Combine
 
-      # Scion's Swift SDK (scripts/swift-sdk.sh): SwiftPM builds examples/hello-swiftui with it for both architectures,
-      # and the app opens its window on the native host
+      # Scion's Swift SDK (scripts/swift-sdk.sh) with OpenAppleMacros (scripts/build-macros.sh): SwiftPM builds
+      # examples/hello-swiftui (#Preview, @Entry) with it for both architectures, and the app opens its window on the native host
       - name: Swift SDK and an app built with it
         run: |
+          scripts/build-macros.sh
           scripts/swift-sdk.sh
           swift=$SWIFT_TC/libexec/swift/bin/swift
           $swift sdk install out/scion-sdk.artifactbundle.zip && $swift sdk list

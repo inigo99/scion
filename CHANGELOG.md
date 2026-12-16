@@ -20,6 +20,9 @@
   Mac apps on Linux against Scion's own libraries, with no Apple SDK; `examples/hello-swiftui` is built with it for
   x86_64 and arm64 and opened with Scion in CI, and releases include it.
 - The C++ test uses a temporary folder per process (its two architectures run in parallel).
+- The Swift SDK expands the macros of Apple's SwiftUI that source code uses (`#Preview`, `@Previewable`, `@Entry`):
+  Scion's SwiftUI declares them, and the SDK runs OpenAppleMacros (built from source by `scripts/build-macros.sh`) as
+  its macOS platform's plugin server.
 
 ## 0.3.0 (2026-12-13)
 

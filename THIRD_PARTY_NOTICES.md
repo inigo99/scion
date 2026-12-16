@@ -12,6 +12,7 @@ each under its own license. Full license texts are in [`licenses/`](licenses/).
 | `sdk/libcxx-config/` | libc++ configuration files, adapted from [LLVM](https://llvm.org/) | Apache-2.0 WITH LLVM-exception ([`licenses/llvm.txt`](licenses/llvm.txt)) |
 | `src/metal/air2spv/spirv.hpp11`, `src/metal/air2spv/GLSL.std.450.h` | SPIR-V headers from [Khronos](https://github.com/KhronosGroup/SPIRV-Headers) | MIT-style Khronos license (in each file) |
 | `docs/images/logo.svg`, `docs/images/logo-dark.svg` | The letters "c", "o" and "n" of the logo, outlines of [Poppins](https://github.com/itfoundry/Poppins) Light | SIL Open Font License 1.1 ([`licenses/OFL-1.1-Poppins.txt`](licenses/OFL-1.1-Poppins.txt)) |
+| The Swift SDK's macro plugin server (`scripts/build-macros.sh`) | [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros), built from source; [swift-syntax](https://github.com/swiftlang/swift-syntax) | MIT (its `LICENSE.md` ships next to the server); Apache 2.0 with Runtime Library Exception |
 | `patches/` | Patches to the dependencies below | Each patch is under the license of the project it patches |
 
 ## Fetched when building (`scripts/fetch-deps.sh`)

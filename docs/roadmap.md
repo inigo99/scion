@@ -51,8 +51,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 
 **Developers**
 - `xcodebuild`-compatible builds with Apple's open-source Swift Build, so Xcode projects build on Windows.
-- The Swift SDK ([swift-sdk.md](swift-sdk.md)), next: the macros of Apple's frameworks (`#Preview`, `@Entry`) from
-  [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT, clean-room); the `SwiftOnoneSupport`,
+- The Swift SDK ([swift-sdk.md](swift-sdk.md)), next: the `SwiftOnoneSupport`,
   `Observation` and `_StringProcessing` modules (unoptimized builds, `@Observable`, `Regex`); `.app` bundles from SwiftPM.
 
 ## Proposing something

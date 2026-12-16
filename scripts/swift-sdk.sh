@@ -3,13 +3,26 @@
 # x86_64-apple-macosx14.0 and arm64-apple-macosx14.0, so `swift build --swift-sdk <triple>` builds Mac apps against
 # Scion's own libraries, with no Apple SDK (docs/swift-sdk.md).
 #   scripts/swift-sdk.sh [VERSION]  -> out/scion-sdk.artifactbundle.zip (install it with `swift sdk install`)
-# Needs the Swift libraries built (src/build_swift*.sh, src/build_swiftui.sh; SWIFT_BUILD as they use it).
+# Needs the Swift libraries built (src/build_swift*.sh, src/build_swiftui.sh; SWIFT_BUILD as they use it), and for the
+# macros of Apple's frameworks (#Preview, @Entry) the plugin server of scripts/build-macros.sh (out/macros).
 set -e
 MW=$(cd "$(dirname "$0")/.." && pwd)
 SB=${SWIFT_BUILD:-$MW/out/swift-build}
 B=$MW/out/scion-sdk.artifactbundle S=$MW/out/scion-sdk.artifactbundle/scion
 rm -rf "$B" "$B.zip"; mkdir -p "$S"
-cp -rL "$MW/sdk/darwin" "$S/sdk"            # Scion's C headers, and the Swift runtime's modules in usr/lib/swift
+# the SDK sits where Xcode's does, inside a macOS platform folder: the Swift driver runs the macro plugins it finds in
+# <platform>/Developer/usr/lib/swift/host/plugins with <platform>/Developer/usr/bin/swift-plugin-server
+P=$S/MacOSX.platform/Developer SDK=MacOSX.platform/Developer/SDKs/MacOSX.sdk
+mkdir -p "$P/SDKs"
+cp -rL "$MW/sdk/darwin" "$S/$SDK"           # Scion's C headers, and the Swift runtime's modules in usr/lib/swift
+if [ -x "$MW/out/macros/swift-plugin-server" ]; then
+  # OpenAppleMacros: one server for all of them; an empty lib<Module>.so tells the compiler which modules it serves
+  mkdir -p "$P/usr/bin" "$P/usr/lib/swift/host/plugins"
+  cp "$MW/out/macros/swift-plugin-server" "$MW/out/macros/LICENSE.md" "$P/usr/bin/"
+  for m in PreviewsMacros SwiftUIMacros; do : > "$P/usr/lib/swift/host/plugins/lib$m.so"; done
+else
+  echo "note: no out/macros/swift-plugin-server (scripts/build-macros.sh): the SDK will not expand #Preview or @Entry"
+fi
 cp -rL "$MW/sdk/include" "$S/include"       # Scion's Objective-C frameworks' headers and module map
 cp -rL "$SB/overlays/res" "$S/res"          # the resource directory the overlays were built with
 for a in x86_64 arm64; do cp -rL "$MW/out/swift/$a" "$S/swift-$a"; done   # Swift modules and libraries per architecture
@@ -36,7 +49,7 @@ T
   chmod +x "$S/bin/$1"
 }
 w ld64.lld ld64.lld; w libtool llvm-libtool-darwin; w dsymutil dsymutil   # (LLVM's is dsymutil-NN on Debian)
-printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99" }\n' > "$S/sdk/SDKSettings.json"
+printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99" }\n' > "$S/$SDK/SDKSettings.json"
 # ponytail: -O even in debug builds (the last -O option wins): -Onone imports SwiftOnoneSupport, which Scion does not
 # build yet. Building it (stdlib/public/SwiftOnoneSupport) gives debug builds back.
 cat > "$S/toolset.json" <<'J'
@@ -48,7 +61,7 @@ cat > "$S/toolset.json" <<'J'
   "librarian": { "path": "libtool" }
 }
 J
-t() { printf '"%s-apple-macosx14.0": { "sdkRootPath": "sdk", "swiftResourcesPath": "res", "swiftStaticResourcesPath": "res", "includeSearchPaths": ["swift-%s", "include"], "librarySearchPaths": ["swift-%s"], "toolsetPaths": ["toolset.json"] }' $1 $1 $1; }
+t() { printf '"%s-apple-macosx14.0": { "sdkRootPath": "%s", "swiftResourcesPath": "res", "swiftStaticResourcesPath": "res", "includeSearchPaths": ["swift-%s", "include"], "librarySearchPaths": ["swift-%s"], "toolsetPaths": ["toolset.json"] }' $1 $SDK $1 $1; }
 printf '{ "schemaVersion": "4.0", "targetTriples": { %s, %s } }\n' "$(t x86_64)" "$(t arm64)" > "$S/swift-sdk.json"
 cat > "$B/info.json" <<J
 {
