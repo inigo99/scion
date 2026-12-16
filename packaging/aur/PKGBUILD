@@ -7,7 +7,8 @@ pkgdesc="Run macOS apps on Linux: a Wine-like compatibility layer for Mach-O pro
 arch=(x86_64 aarch64)
 url="https://github.com/inigo99/scion"
 license=(MIT)
-depends=(glibc vulkan-icd-loader)
+# what the AppImage leaves to the system (linuxdeploy's exclude list) besides glibc
+depends=(glibc fontconfig freetype2 libx11 libxrandr vulkan-icd-loader)
 optdepends=('vulkan-driver: Metal apps'
             'zenity: open and save dialogs'
             'libnotify: notifications'
