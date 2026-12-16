@@ -1,0 +1,34 @@
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: [site/**, docs/images/**, packaging/scion.svg, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+# Publishes site/ with the logo, the icon and the demo to GitHub Pages (https://inigo99.github.io/scion/). Pages must be
+# set to "GitHub Actions" in the repository's settings.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Put the site together
+        run: |
+          mkdir _site && cp site/* _site/ && cp packaging/scion.svg _site/
+          cp docs/images/logo.svg docs/images/demo.mp4 docs/images/screenshot-linux.png docs/images/social-preview.png _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -10,6 +10,8 @@
   GitHub's site (without them, the Swift apps cannot run).
 - A logo and an icon; the README opens with a recorded demo of real apps on the Linux host (`scripts/demo.sh`,
   `demo.yml`) and says "Windows and Linux" from its first line; the app report asks where the app was run.
+- A website, https://inigo99.github.io/scion/ (`site/`, published by `pages.yml`): the demo, the apps that run, how to
+  install it on each system and how to help.
 
 ## 0.3.0 (2026-12-13)
 
