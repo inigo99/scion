@@ -12,7 +12,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 [Read in English](README.md)
 
-<p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI, su mitad Apple Silicon), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
+<p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
 > **Estado: experimental.** Scion ejecuta apps reales de terceros (Hex Fiend, Itsycal, Whisky, PureMac, Reminders
 > MenuBar, SwiftFormat, esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
