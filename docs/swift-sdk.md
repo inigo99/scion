@@ -42,6 +42,8 @@ architectures and checks that its window opens (`.github/workflows/swift.yml`).
   [roadmap](roadmap.md).
 - The `Observation` module (`@Observable`) and `_StringProcessing` (Swift's `Regex`) are not built for Scion yet;
   `ObservableObject` and `@Published` (Combine) work.
+- Debug builds are optimized too (`-O`): Swift's `SwiftOnoneSupport` module, which `-Onone` needs, is not built for
+  Scion yet.
 - SwiftPM builds an executable, not an `.app` bundle. Scion runs it as it is; to give it an icon or add it to your
   menus with `scion install`, put it in an `.app` (`Hello.app/Contents/MacOS/Hello` and an `Info.plist`).
 

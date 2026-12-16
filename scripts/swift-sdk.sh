@@ -22,11 +22,13 @@ w() {   # w NAME TOOL: bin/NAME runs the first TOOL found
   chmod +x "$S/bin/$1"
 }
 w ld64.lld ld64.lld; w libtool llvm-libtool-darwin
+# ponytail: -O even in debug builds (the last -O option wins): -Onone imports SwiftOnoneSupport, which Scion does not
+# build yet. Building it (stdlib/public/SwiftOnoneSupport) gives debug builds back.
 cat > "$S/toolset.json" <<'J'
 {
   "schemaVersion": "1.0",
   "rootPath": "bin",
-  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import"] },
+  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import", "-O"] },
   "linker": { "path": "ld64.lld" },
   "librarian": { "path": "libtool" }
 }
