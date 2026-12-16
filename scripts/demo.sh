@@ -20,13 +20,14 @@ run() {   # run X Y ENV... -- ARGS: starts one app, if it is there, and moves it
   log="$O/$(basename "$1" .app).log"
   env $e "$S" "$@" >"$log" 2>&1 &
   w=$(timeout 120 xdotool search --sync --onlyvisible --pid $! 2>/dev/null | head -1) || true
-  if [ -n "$w" ]; then xdotool windowmove "$w" $x $y; echo "$1: window $w at $x,$y"
+  sleep 2   # an app may open more than one window (Hex Fiend does): all of them go to the same place
+  if [ -n "$w" ]; then for w in $(xdotool search --onlyvisible --pid $!); do xdotool windowmove "$w" $x $y; done; echo "$1: windows at $x,$y"
   else echo "$1: no window; its output:"; head -c 3000 "$log"; echo; xdotool search --onlyvisible --name . getwindowname %@ 2>/dev/null | head; fi
 }
-run 30 20 SCION_ARCH=arm64 -- apps/Whisky.app                 # SwiftUI, Apple Silicon only: translated by dynarmic
-run 760 60 -- apps/PureMac.app                                # SwiftUI, Intel
-run 60 430 -- "apps/Hex Fiend.app" sample.bin                 # AppKit, a document
-run 940 360 -- window_x86_64                                  # a spinning cube in a Metal window (CAMetalLayer, Vulkan)
+# (Whisky opens too, but first asks to be moved to /Applications, over an empty window)
+run 690 30 SCION_ARCH=arm64 -- apps/PureMac.app               # SwiftUI, its Apple Silicon half: translated by dynarmic
+run 40 50 -- "apps/Hex Fiend.app" sample.bin                  # AppKit, a document
+run 400 330 -- window_x86_64                                  # a spinning cube in a Metal window (CAMetalLayer, Vulkan)
 sleep 3
 ffmpeg -loglevel error -f x11grab -framerate 15 -video_size ${W}x${H} -i $D -t "${DEMO_SECONDS:-12}" -c:v libx264 -preset ultrafast -qp 0 "$O/raw.mkv"
 ffmpeg -loglevel error -sseof -1 -i "$O/raw.mkv" -frames:v 1 "$O/screenshot.png"

@@ -12,7 +12,7 @@ work today, for a growing set of programs.
 
 [Leer en español](README.es.md)
 
-<p align="center"><img src="docs/images/demo.gif" alt="Whisky, PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>Whisky (SwiftUI, Apple Silicon only), PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
+<p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI, its Apple Silicon half), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
 > **Status: experimental.** Scion runs real third-party apps (Hex Fiend, Itsycal, Whisky, PureMac, Reminders MenuBar,
 > SwiftFormat, esbuild, Biome) and passes its own test suite, but most macOS apps still need something it does not have yet. It grows
