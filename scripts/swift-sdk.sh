@@ -15,11 +15,20 @@ cp -rL "$SB/overlays/res" "$S/res"          # the resource directory the overlay
 for a in x86_64 arm64; do cp -rL "$MW/out/swift/$a" "$S/swift-$a"; done   # Swift modules and libraries per architecture
 cp -L "$SB"/sdklib/*.dylib "$S/lib/"        # libSystem, libobjc, libc++, Foundation to link against
 cp -L "$MW/bin/lib/AppKit.dylib" "$S/lib/libAppKit.dylib"   # the module map autolinks -lAppKit
+# LLVM's Mach-O linker and libtool, under whichever name the distribution gives them (they keep their own name as argv[0])
+mkdir -p "$S/bin"
+w() {   # w NAME TOOL: bin/NAME runs the first TOOL found
+  printf '#!/bin/sh\nfor t in %s %s-21 %s-20 %s-19 %s-18 /usr/lib/llvm-*/bin/%s; do command -v "$t" >/dev/null 2>&1 && exec "$t" "$@"; done\necho "Scion'"'"'s Swift SDK needs %s from LLVM 18 or newer (lld and llvm packages)" >&2; exit 1\n' $2 $2 $2 $2 $2 $2 $2 > "$S/bin/$1"
+  chmod +x "$S/bin/$1"
+}
+w ld64.lld ld64.lld; w libtool llvm-libtool-darwin
 cat > "$S/toolset.json" <<'J'
 {
   "schemaVersion": "1.0",
+  "rootPath": "bin",
   "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import"] },
-  "linker": { "path": "/usr/bin/ld64.lld" }
+  "linker": { "path": "ld64.lld" },
+  "librarian": { "path": "libtool" }
 }
 J
 t() { printf '"%s-apple-macosx14.0": { "sdkRootPath": "sdk", "swiftResourcesPath": "res", "swiftStaticResourcesPath": "res", "includeSearchPaths": ["swift-%s", "include"], "librarySearchPaths": ["swift-%s", "lib"], "toolsetPaths": ["toolset.json"] }' $1 $1 $1; }

@@ -145,7 +145,6 @@ jobs:
       - name: Swift SDK and an app built with it
         run: |
           scripts/swift-sdk.sh
-          sudo ln -sf /usr/bin/ld64.lld-18 /usr/bin/ld64.lld
           swift=$SWIFT_TC/libexec/swift/bin/swift
           $swift sdk install out/scion-sdk.artifactbundle.zip && $swift sdk list
           [ -n "$DISPLAY" ] || { pgrep -f "Xvfb :88" >/dev/null || (Xvfb :88 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &); sleep 2; export DISPLAY=:88; }
