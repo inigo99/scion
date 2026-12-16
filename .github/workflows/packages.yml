@@ -45,7 +45,7 @@ jobs:
 
   aur:
     runs-on: ubuntu-24.04
-    container: archlinux:latest
+    container: ghcr.io/archlinux/archlinux:latest   # Arch's own image, also on Docker Hub, which throttles the runners
     steps:
       - uses: actions/checkout@v7
       - name: Build and install the package
