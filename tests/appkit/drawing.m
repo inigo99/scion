@@ -312,10 +312,10 @@ static uint32_t shown(NSWindow *w, NSPoint p) { /* BGRA of what the window shows
 
 @interface App : NSObject <NSApplicationDelegate, MTKViewDelegate>
 @property NSWindow *win, *mwin; @property NSSegmentedControl *seg; @property NSSlider *slider; @property NSSwitch *sw; @property NSButton *check;
-@property int step, actions, frames;
+@property int step, actions, frames, waits; @property BOOL slid;
 @end
 @implementation App
-- (void)act:(id)s { _actions++; }
+- (void)act:(id)s { _actions++; if (s == _slider && !_slider.isHighlighted) _slid = YES; }   /* the slider's mouse-up */
 - (void)mtkView:(MTKView *)v drawableSizeWillChange:(CGSize)s { }
 - (void)drawInMTKView:(MTKView *)v {
     static id<MTLCommandQueue> q; if (!q) q = [v.device newCommandQueue];
@@ -361,6 +361,7 @@ static uint32_t shown(NSWindow *w, NSPoint p) { /* BGRA of what the window shows
         break;
     }
     case 3: {
+        if (!_slid && _waits++ < 25) { _step--; break; }   /* the injected input, in order, up to 5 s on a busy machine */
         CHECK(_seg.selectedSegment == 2, "click on a segment (%ld)", (long)_seg.selectedSegment);
         CHECK(_sw.state == NSControlStateValueOn, "click on the switch");
         CHECK(_check.state == NSControlStateValueOn, "click on the checkbox");
