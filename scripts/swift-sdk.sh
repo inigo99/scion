@@ -18,11 +18,19 @@ cp -L "$MW/bin/lib/AppKit.dylib" "$S/lib/libAppKit.dylib"   # the module map aut
 # LLVM's Mach-O linker, libtool and dsymutil, under whichever name the distribution gives them (they keep their own name as argv[0])
 mkdir -p "$S/bin"
 w() {   # w NAME TOOL: bin/NAME runs the first TOOL found (not itself, if SwiftPM puts bin/ on the PATH)
-  printf '#!/bin/sh\nfor t in %s %s-21 %s-20 %s-19 %s-18 /usr/lib/llvm-*/bin/%s; do p=$(command -v "$t") && [ "$(readlink -f "$p")" != "$(readlink -f "$0")" ] && exec "$p" "$@"; done\necho "Scion'"'"'s Swift SDK needs %s from LLVM 18 or newer (lld and llvm packages)" >&2; exit 1\n' $2 $2 $2 $2 $2 $2 $2 > "$S/bin/$1"
+  sed "s/@TOOL@/$2/g" > "$S/bin/$1" <<'T'
+#!/bin/sh
+# Scion's Swift SDK: LLVM's @TOOL@, under whichever name the distribution gives it
+for a do shift; [ "$a" = -no_warn_duplicate_libraries ] || set -- "$@" "$a"; done   # (an option of Apple's ld that lld lacks)
+for t in @TOOL@ @TOOL@-21 @TOOL@-20 @TOOL@-19 @TOOL@-18 /usr/lib/llvm-*/bin/@TOOL@; do
+  p=$(command -v "$t") && [ "$(readlink -f "$p")" != "$(readlink -f "$0")" ] && exec "$p" "$@"
+done
+echo "Scion's Swift SDK needs @TOOL@ from LLVM 18 or newer (the lld and llvm packages)" >&2; exit 1
+T
   chmod +x "$S/bin/$1"
 }
 w ld64.lld ld64.lld; w libtool llvm-libtool-darwin; w dsymutil dsymutil   # (LLVM's is dsymutil-NN on Debian)
-printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0" }\n' > "$S/sdk/SDKSettings.json"
+printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99" }\n' > "$S/sdk/SDKSettings.json"
 # ponytail: -O even in debug builds (the last -O option wins): -Onone imports SwiftOnoneSupport, which Scion does not
 # build yet. Building it (stdlib/public/SwiftOnoneSupport) gives debug builds back.
 cat > "$S/toolset.json" <<'J'
