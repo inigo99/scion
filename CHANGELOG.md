@@ -23,6 +23,9 @@
 - The Swift SDK expands the macros of Apple's SwiftUI that source code uses (`#Preview`, `@Previewable`, `@Entry`):
   Scion's SwiftUI declares them, and the SDK runs OpenAppleMacros (built from source by `scripts/build-macros.sh`) as
   its macOS platform's plugin server.
+- SwiftOnoneSupport and Observation (`src/build_swift_extra.sh`): debug builds of Mac apps and apps that use
+  `@Observable` find the libraries they link; SwiftUI redraws a view when an `@Observable` model it read changes, with
+  `@Bindable`, `.environment(_:)` and `@Environment(Model.self)`. The Swift SDK builds unoptimized again.
 
 ## 0.3.0 (2026-12-13)
 
