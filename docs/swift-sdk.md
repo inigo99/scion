@@ -10,8 +10,8 @@ Scion runs, on the same machine. No Mac and no Apple SDK are involved anywhere.
   version, so the SDK works with that compiler.
 - **LLVM's lld and llvm-libtool-darwin**, 18 or newer (`sudo apt install lld llvm` on Debian and Ubuntu): the SDK
   links with them, whatever version suffix your distribution gives them.
-- **Scion's SDK**: `scion-<version>-sdk.artifactbundle.zip` from [Releases](https://github.com/inigo99/scion/releases) (from the version after
-  0.3.0), or built from source with `scripts/swift-sdk.sh` after the Swift libraries ([building.md](building.md)).
+- **Scion's SDK**: `scion-<version>-sdk.artifactbundle.zip` from [Releases](https://github.com/inigo99/scion/releases) (from
+  0.4.0), or built from source with `scripts/swift-sdk.sh` after the Swift libraries ([building.md](building.md)).
 
 ```sh
 swift sdk install scion-<version>-sdk.artifactbundle.zip

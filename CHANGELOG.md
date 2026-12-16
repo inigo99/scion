@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.4.0 (2026-12-16)
+
+**Highlights:** a Swift SDK: SwiftPM and the open-source Swift toolchain build Mac apps on Linux against Scion's own
+libraries, with no Apple SDK, and `scion bundle` makes an `.app` of them; SwiftUI apps get Observation
+(`@Observable`), Regex and the macros of Apple's SwiftUI (`#Preview`, `@Entry`). Scion has a logo, a website and
+packages for Scoop, winget and the AUR. Downloads: the Windows zip, Linux tarballs and AppImages for x86_64 and
+aarch64, and the Swift SDK.
+
 - `scion bundle`: puts an executable (a SwiftPM build with the Swift SDK) in an `.app` with an `Info.plist`, an
   icon and its resource bundles, ready for `scion install`; on Windows and Linux.
 - Releases: `release.yml` can be run by hand for an existing tag, adds its files to a release made on GitHub's site,
