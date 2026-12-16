@@ -37,7 +37,7 @@ for a in x86_64 arm64; do
       -DSWIFT_STDLIB_HAS_TYPE_PRINTING -isystem $MW/sdk/libcxx-config -isystem $DEPS/llvm-runtimes/libcxx/include \
       -isystem $DEPS/llvm-runtimes/libcxxabi/include -isystem $MW/sdk/include -DSWIFT_THREADING_DARWIN -DSWIFT_OBJC_INTEROP \
       -DSWIFT_LIBRARY_EVOLUTION -DSWIFT_TARGET_LIBRARY_NAME=swiftObservation -I$SB/build-$a/include \
-      -I$SWIFT_SRC/Runtimes/Core/include -I$SWIFT_SRC/stdlib/include -I$SWIFT_SRC/include \
+      -I$SWIFT_SRC/Runtimes/Core/include -I$SWIFT_SRC/stdlib/include -I$SWIFT_SRC/include -I$SWIFT_SRC/Runtimes/Core/SwiftShims \
       -c $S/Observation/Sources/Observation/$f.cpp -o $B/$a/$f.o > $B/$a/$f.log 2>&1 \
       || { echo "compilation failed ($f.cpp, $a): $B/$a/$f.log"; grep -m5 "error" $B/$a/$f.log; exit 1; }
     objs="$objs $B/$a/$f.o"
