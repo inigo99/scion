@@ -5,10 +5,10 @@
 name: Swift
 on:
   pull_request:
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', '.github/workflows/swift.yml']
+    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'examples/**', '.github/workflows/swift.yml']
   push:
     branches: [main]
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', '.github/workflows/swift.yml']
+    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'examples/**', '.github/workflows/swift.yml']
   workflow_dispatch:
 
 jobs:
@@ -140,6 +140,23 @@ jobs:
           tests/run.sh Swift
           tests/run.sh Combine
 
+      # Scion's Swift SDK (scripts/swift-sdk.sh): SwiftPM builds examples/hello-swiftui with it for both architectures,
+      # and the app opens its window on the native host
+      - name: Swift SDK and an app built with it
+        run: |
+          scripts/swift-sdk.sh
+          sudo ln -sf /usr/bin/ld64.lld-18 /usr/bin/ld64.lld
+          swift=$SWIFT_TC/libexec/swift/bin/swift
+          $swift sdk install out/scion-sdk.artifactbundle.zip && $swift sdk list
+          [ -n "$DISPLAY" ] || { pgrep -f "Xvfb :88" >/dev/null || (Xvfb :88 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &); sleep 2; export DISPLAY=:88; }
+          cd examples/hello-swiftui
+          for a in x86_64 arm64; do
+            $swift build --swift-sdk $a-apple-macosx14.0
+            file .build/$a-apple-macosx/debug/Hello
+            out=$(SCION_ARCH=$a SCION_TEST_GUI=8 timeout 120 ../../bin/scion .build/$a-apple-macosx/debug/Hello 2>&1 | tail -5); echo "$out"
+            echo "$out" | grep -q 'APP OK: 1 visible windows "Hello from Linux"'
+          done
+
       # Real SwiftUI apps (tests/apps/fetch.sh) on the native host: what they print and the imports Scion still lacks for
       # them (PureMac opens its window, but some of its features are missing; eul is a menu bar app: its icon shows, the
       # first click opens its menu). A report, not a test.
@@ -175,6 +192,7 @@ jobs:
           mkdir -p swift-out/lib swift-out/tests
           cp bin/lib/SwiftUI.dylib bin/lib/Combine.dylib bin/lib/Symbols.dylib bin/lib/UniformTypeIdentifiers.dylib bin/lib/Charts.dylib swift-out/lib/ 2>/dev/null || true
           cp out/tests/swift_* swift-out/tests/ 2>/dev/null || true
+          cp out/scion-sdk.artifactbundle.zip swift-out/ 2>/dev/null || true
           tar cf swift-out.tar swift-out
       - uses: actions/upload-artifact@v7
         if: always()

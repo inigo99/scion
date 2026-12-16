@@ -81,6 +81,10 @@ jobs:
           scripts/package.sh "$v" --linux
           scripts/appimage.sh "$v"
           files=("out/scion-$v-windows-x64.zip" "out/scion-$v-linux-x86_64.tar.xz" "out/scion-$v-x86_64.AppImage")
+          # Scion's Swift SDK, from the same heavy.yml run as the Swift libraries (docs/swift-sdk.md)
+          if [ -f /tmp/heavy/scion-sdk/scion-sdk.artifactbundle.zip ]; then
+            cp /tmp/heavy/scion-sdk/scion-sdk.artifactbundle.zip "out/scion-$v-sdk.artifactbundle.zip" && files+=("out/scion-$v-sdk.artifactbundle.zip")
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
