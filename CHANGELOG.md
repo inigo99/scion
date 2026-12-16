@@ -14,6 +14,8 @@
   in `packaging/`, each installed and run in CI by `packages.yml`.
 - A website, https://inigo99.github.io/scion/ (`site/`, published by `pages.yml`): the demo, the apps that run, how to
   install it on each system and how to help.
+- `docs/xtool.md`: building a Mac app on Linux with xtool 2.0 and running it with Scion; the roadmap adds a Scion SDK
+  for the open-source Swift toolchain, with OpenAppleMacros for Apple's framework macros.
 
 ## 0.3.0 (2026-12-13)
 

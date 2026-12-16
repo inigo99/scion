@@ -51,6 +51,11 @@ These are the areas where work has the most effect. Each is self-contained enoug
 
 **Developers**
 - `xcodebuild`-compatible builds with Apple's open-source Swift Build, so Xcode projects build on Windows.
+- A Scion SDK the open-source Swift toolchain builds against (`swift build --swift-sdk scion`): Mac apps built on Windows
+  and Linux for Scion, with no Apple SDK. [xtool](https://github.com/xtool-org/xtool) shows how to package one, and
+  [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT, clean-room) has the macros of Apple's
+  frameworks it needs (SwiftUI's `@State`, `@Entry`...). Meanwhile, apps that xtool builds with Apple's SDK can be run
+  with Scion on the same machine: [xtool.md](xtool.md).
 
 ## Proposing something
 
