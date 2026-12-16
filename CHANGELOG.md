@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Releases: `release.yml` can be run by hand for an existing tag, adds its files to a release made on GitHub's site,
+  and falls back to the previous release's Metal and Swift libraries by name (not the newest, which may be this one).
+
 ## 0.3.0 (2026-12-13)
 
 **Highlights:** the Linux host grows up (menu bar, tray with D-Bus menus, HiDPI with a scale per screen, AppImages)
