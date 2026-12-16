@@ -1,0 +1,43 @@
+name: Demo
+on:
+  workflow_dispatch:
+
+# Records the README's demo (scripts/demo.sh): real macOS apps (tests/apps/fetch.sh) and a Metal window on the native
+# Linux host, with the build of the latest successful CI run on main. The GIF, the MP4 and the screenshot are kept as
+# the "demo" artifact; run on a branch other than main (gh workflow run demo.yml --ref BRANCH), they are also committed to
+# that branch (docs/images/), to be reviewed in its pull request.
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox x11-xserver-utils xdotool ffmpeg p7zip-full mesa-vulkan-drivers libsdl2-2.0-0 \
+            libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 libjpeg-turbo8 libvulkan1 libllvm20 dbus libglib2.0-0t64
+      - name: The latest CI build of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n scion-build && tar xf build.tar
+      - name: Fetch the apps
+        run: tests/apps/fetch.sh >/dev/null
+      - name: Record
+        run: scripts/demo.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo
+          path: out/demo
+      - name: Commit the demo to the branch
+        if: github.ref_name != 'main'
+        run: |
+          cp out/demo/demo.gif out/demo/demo.mp4 docs/images/ && cp out/demo/screenshot.png docs/images/screenshot-linux.png
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/demo.gif docs/images/demo.mp4 docs/images/screenshot-linux.png
+          git commit -m "docs/images: the demo, recorded by demo.yml" && git push origin HEAD:${{ github.ref_name }}

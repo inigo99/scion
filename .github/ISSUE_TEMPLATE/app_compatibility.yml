@@ -1,5 +1,5 @@
 name: App compatibility
-description: Report how a macOS app runs (or does not) on Scion.
+description: Report how a macOS app runs (or does not) on Scion. Every report helps; it ends up in docs/compatibility.md.
 labels: [app]
 body:
   - type: input
@@ -20,6 +20,13 @@ body:
     attributes:
       label: Result
       options: [Does not start, Starts but fails, Works with problems, Works]
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where you ran it
+      options: [Windows, Linux x86_64, Linux aarch64 (ARM), Wine]
     validations:
       required: true
   - type: dropdown
@@ -45,5 +52,5 @@ body:
     id: log
     attributes:
       label: Console output
-      description: Run with scion.exe from a console (SCION_TOLERANT=1 helps) and paste the end of the output.
+      description: Run scion (scion.exe on Windows) from a terminal, with SCION_TOLERANT=1 if it stops early, and paste the end of the output.
       render: text

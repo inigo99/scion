@@ -1,41 +1,42 @@
-# Scion
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg"><img src="docs/images/logo.svg" alt="Scion" height="96"></picture></h1>
 
 [![CI](https://github.com/inigo99/scion/actions/workflows/ci.yml/badge.svg)](https://github.com/inigo99/scion/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/inigo99/scion)](https://github.com/inigo99/scion/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x86__64%20%7C%20Linux%20aarch64-0078D6)
 ![macOS binaries](https://img.shields.io/badge/runs-x86__64%20%7C%20arm64%20Mach--O-555)
 
-**Ejecuta apps de macOS en Windows.** Scion carga programas de macOS (Mach-O, de Intel y de Apple Silicon) directamente
-en un proceso de Windows: sin Mac, sin máquina virtual y sin instalar macOS. Hoy funcionan herramientas de línea de
+**Ejecuta apps de macOS en Windows y Linux.** Scion carga programas de macOS (Mach-O, de Intel y de Apple Silicon)
+directamente en un proceso de Windows o de Linux: sin Mac, sin máquina virtual y sin instalar macOS. Hoy funcionan herramientas de línea de
 comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de programas que no deja de crecer.
 
 [Read in English](README.md)
 
-<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="900"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal: binarios de macOS sin modificar, ejecutándose en Windows 11.</sub></p>
+<p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
-> **Estado: experimental.** Scion ejecuta apps reales de terceros (Hex Fiend, Itsycal, Reminders MenuBar, SwiftFormat,
-> esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
-> app a app, como hizo Wine. Las contribuciones son muy bienvenidas: mira [CONTRIBUTING.md](CONTRIBUTING.md).
+> **Estado: experimental.** Scion ejecuta apps reales de terceros (Hex Fiend, Itsycal, Whisky, PureMac, Reminders
+> MenuBar, SwiftFormat, esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
+> app a app, como hizo Wine. Las contribuciones son muy bienvenidas: mira [CONTRIBUTING.md](CONTRIBUTING.md). Mira
+> [qué apps funcionan](docs/compatibility.md#known-to-work), y si pruebas una, [cuéntanos cómo va](../../issues/new?template=app_compatibility.yml).
 
 ## Qué hace
 
 | | |
 |---|---|
 | **Las dos arquitecturas de Mac** | Los programas x86_64 se ejecutan de forma nativa. Los arm64 (Apple Silicon), junto con las versiones arm64 de las bibliotecas de Scion, se traducen a x86_64 mientras se ejecutan con [dynarmic](https://github.com/azahar-emu/dynarmic); todo lo que está detrás de la tabla de llamadas al anfitrión (ventanas, GPU, ficheros, audio) sigue siendo nativo. Los binarios universales usan x86_64 salvo que pidas arm64. |
-| **Su propio runtime de macOS** | dyld, libSystem (POSIX, Mach, GCD, señales), el runtime de Objective-C, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox y más, escritos desde cero para Windows. |
+| **Su propio runtime de macOS** | dyld, libSystem (POSIX, Mach, GCD, señales), el runtime de Objective-C, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox y más, escritos desde cero. |
 | **Metal sobre Vulkan** | Los shaders compilados por Apple (`.metallib`, bitcode AIR) se traducen a SPIR-V; el código Metal Shading Language se compila en tiempo de ejecución con Clang. Cómputo, render, ventanas (`CAMetalLayer`, `MTKView`), parte de Metal 4 y MetalFX. |
 | **Swift** | El runtime y la biblioteca estándar de Swift, los overlays de Darwin, Dispatch y Foundation, Swift Concurrency, y Combine y SwiftUI propios de Scion. |
 | **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. `scion install` añade una app al menú Inicio con su icono y sus tipos de archivo. |
 
-También funciona de forma nativa en Linux, sin Wine: mira [En Linux](#en-linux).
+| **Nativo en Linux** | Sin Wine: ventanas SDL2, barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
 
 ## Empezar
 
 1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras.
 2. Comprueba que el driver de tu GPU admite Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo hacen). Solo lo necesitan
    las apps que usan Metal.
-3. Ejecuta un programa o una app de macOS:
+3. Ejecuta un programa o una app de macOS (en Linux, mira [En Linux](#en-linux)):
 
 ```powershell
 scion.exe ruta\a\herramienta --help          # un programa de línea de comandos
@@ -50,6 +51,8 @@ pone `scion` y `scionw` en tu PATH ([packaging/](packaging/README.md) explica lo
 `scionw.exe` hace lo mismo sin ventana de consola (lo usan los accesos del menú Inicio; la salida va a
 `%LOCALAPPDATA%\scion\logs`). Con `SCION_ARCH=arm64` se ejecuta la parte Apple Silicon de un binario universal. El resto
 de opciones están en [docs/environment.md](docs/environment.md).
+
+<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
 
 Scion ejecuta programas que ya tienes. No contiene nada de macOS (solo código que Apple publica como software libre, con
 sus licencias abiertas), y no necesitas un Mac ni el SDK de Apple.
@@ -75,12 +78,16 @@ SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un b
 zenity da a las apps los diálogos de abrir y guardar, libnotify-bin sus notificaciones y xdg-utils abre los enlaces y
 documentos que pasan al escritorio. Funcionan programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel
 y de Apple Silicon, y toda la batería de pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus
-ventanas. Falta todavía en Linux: la barra de menús (los menús existen, pero nada los muestra) y los iconos en la
-bandeja del escritorio.
+ventanas, con su barra de menús, sus iconos en la bandeja del escritorio y HiDPI.
+
+O usa `scion-<versión>-x86_64.AppImage` (desde la 0.3.0): un solo archivo que lleva SDL2, FreeType, LLVM y lo demás,
+así que del sistema solo hacen falta glibc y el driver de Vulkan. Dale permiso de ejecución con `chmod +x` y úsalo como
+`scion` (`./scion-<versión>-x86_64.AppImage "Una App.app"`); `install` crea entradas de menú que arrancan la AppImage.
 
 En máquinas Linux ARM (aarch64), como una Raspberry Pi o un portátil ARM, Scion ejecuta los programas arm64 (Apple
-Silicon) y la mitad arm64 de los universales; todavía no hay descarga para ellas, así que compila el host como explica
-[docs/building.md](docs/building.md). Metal todavía no funciona ahí.
+Silicon) y la mitad arm64 de los universales, Metal incluido: descarga `scion-<versión>-linux-aarch64.tar.xz` o
+`scion-<versión>-aarch64.AppImage` desde [Releases](../../releases) (desde la 0.3.0), o compila el host como explica
+[docs/building.md](docs/building.md).
 
 ## Cómo funciona
 
@@ -107,7 +114,7 @@ estrecha de llamadas a `scion.exe`. [docs/architecture.md](docs/architecture.md)
 
 La documentación técnica está en inglés:
 
-- [Arquitectura](docs/architecture.md): cómo un programa de macOS acaba ejecutándose en Windows
+- [Arquitectura](docs/architecture.md): cómo un programa de macOS acaba ejecutándose en Windows y Linux
 - [Compilación](docs/building.md): compilar todo desde el código fuente en Linux
 - [Pruebas](docs/testing.md): la batería de pruebas, en el host de Linux, en Windows y con Wine
 - [Compatibilidad](docs/compatibility.md): qué funciona, qué no y cómo averiguar por qué falla una app
