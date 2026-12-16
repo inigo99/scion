@@ -1,5 +1,6 @@
 // swiftui.swift: a SwiftUI app (App, WindowGroup, @State, @StateObject, @Published, Binding, stacks, Text, Button, Toggle,
-// Picker, List/ForEach, TextField, Spacer, padding, frame, onAppear, onChange). Once it appears it presses its own
+// Picker, List/ForEach, TextField, Spacer, padding, frame, onAppear, onChange; @Observable with @Bindable and in the
+// environment). Once it appears it presses its own
 // controls through scion's test hooks and checks the laid-out tree. Prints "SWIFTUI OK" when everything matches.
 import SwiftUI
 @_spi(ScionTest) import SwiftUI
@@ -9,6 +10,25 @@ final class Model: ObservableObject {
     @Published var color = 0
     @Published var name = "Ana"
     @Published var items = ["one", "two", "three"]
+}
+
+@Observable final class Counter {
+    var value = 0
+    var flag = false
+}
+struct CounterRow: View {
+    @Bindable var counter: Counter
+    var body: some View {
+        HStack {
+            Text("Observed: \(counter.value)")
+            Toggle("Flag", isOn: $counter.flag)
+            Text(counter.flag ? "flag on" : "flag off")
+        }
+    }
+}
+struct CounterEnv: View {
+    @Environment(Counter.self) private var counter
+    var body: some View { Text("Env: \(counter.value)") }
 }
 
 struct Row: View {
@@ -27,6 +47,7 @@ struct Content: View {
     @State private var active = false
     @State private var changes = 0
     @StateObject private var model = Model()
+    @State private var counter = Counter()
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Count: \(count)").font(.headline)
@@ -46,6 +67,9 @@ struct Content: View {
             TextField("Name", text: $model.name)
             Text(active ? "enabled" : "disabled")
             Text("changes \(changes)")
+            Button("Bump") { counter.value += 1 }
+            CounterRow(counter: counter)
+            CounterEnv().environment(counter)
         }
         .padding()
         .frame(width: 320)
@@ -74,6 +98,14 @@ enum Test {
         ok(tree.contains("\"enabled\""), "Toggle with a Binding")
         ok(tree.contains("\"Green\""), "Picker with @Published")
         ok(tree.contains("\"changes 1\""), "onChange")
+        ok(tree.contains("\"Observed: 0\"") && tree.contains("\"Env: 0\""), "@Observable before a change")
+        ok(_mwTestTap(v, "Bump"), "press Bump")
+        ok(_mwTestTap(v, "Flag"), "press Flag")
+        pause()
+        tree = _mwTestDump(v)
+        ok(tree.contains("\"Observed: 1\""), "a view redraws when an @Observable property it read changes")
+        ok(tree.contains("\"Env: 1\""), "@Environment(Type.self) with an @Observable object")
+        ok(tree.contains("\"flag on\""), "@Bindable")
         ok(_mwTestTap(v, "Add"), "press Add again")
         pause()
         ok(_mwTestDump(v).contains("\"Count: 2\""), "state survives updates")

@@ -5,6 +5,7 @@
 import Foundation
 import AppKit
 import Combine
+import Observation
 @_spi(Reflection) import Swift
 
 // MARK: - resolution
@@ -569,7 +570,9 @@ final class _MWHostView: NSView {
         updateAnimation = pendingAnimation; pendingAnimation = nil
         wakeAt = nil; wantsFrames = false; continuous = []
         let c = _MWContext(host: self, env: environment, path: "")
-        let nodes = r(c)
+        // the @Observable properties the views read while they resolve: a change to one of them updates again
+        // ponytail: what a view reads later (in layout: GeometryReader's closure) is not tracked
+        let nodes = withObservationTracking { r(c) } onChange: { [weak self] in DispatchQueue.main.async { self?.setNeedsUpdate() } }
         let old = root
         root = _mwWithToolbar(nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes), c)
         for (k, v) in embedded where !usedEmbedded.contains(k) { v.removeFromSuperview(); embedded[k] = nil }
