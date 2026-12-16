@@ -453,6 +453,20 @@ void link_image(Image &im) {
     }
     if (err) die((im.path + ": " + err).c_str());
 }
+/* After linking only the load commands are still read (sections, TLV, initializers): __TEXT holds a copy of them, so
+ * point there and let the file go (on Windows it is a heap copy of the whole file). */
+void release_image_file(Image &im) {
+    if (!im.file) return;
+    uint32_t cmds = ((mh64 *)im.mh)->sizeofcmds;
+    for (seg64 *t : im.segs) {
+        if (t->fileoff || !t->maxprot || t->filesize < sizeof(mh64) + cmds) continue;
+        uint8_t *mem = (uint8_t *)im.vm(t->vmaddr);
+        for (seg64 *&s : im.segs) s = (seg64 *)(mem + ((uint8_t *)s - im.mh));
+        host_unmap_file(im.file, im.file_size);
+        im.file = im.mh = nullptr; im.file_size = 0; im.di = nullptr; im.chained = im.exports = nullptr;
+        return;
+    }
+}
 
 /* Darwin x86_64 code may address TSD slots directly through %gs (Go: gs:0x30 holds g).
  * On Windows %gs is the TEB, so rewrite those displacements into TEB.TlsSlots[idx].

@@ -49,6 +49,7 @@ void *low_alloc(size_t n, DWORD type, DWORD prot); /* guest memory below 2^39 (W
 void *image_alloc(uint64_t at, uint64_t len);    /* an image's RWX mapping, at its address if free */
 /* the whole file, read-only and never unmapped (images live as long as the process); nullptr on failure */
 const uint8_t *host_map_file(const std::string &path, size_t *size);
+void host_unmap_file(const uint8_t *p, size_t size);
 /* the file's [off, off+len) copy-on-write and RWX at dst (inside an image_alloc mapping), page-aligned; false: copy it */
 bool host_map_segment(void *dst, uint64_t len, const std::string &path, uint64_t off);
 /* the mapping around a: [lo, hi) with D_PROT_* bits; false if nothing is mapped there */
@@ -111,6 +112,7 @@ uint64_t dl_sym(Image *im, const std::string &name);
 extern Image *g_main;
 Image *find_image(const char *install_suffix);
 void link_image(Image &im);
+void release_image_file(Image &im);   /* after link_image and setup: the file is no longer needed */
 void setup_tlv(Image &im);
 uint64_t call_guest(uint64_t fn, const uint64_t *args, int n); /* host.cpp */
 extern std::string g_lib_dir;

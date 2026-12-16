@@ -213,6 +213,7 @@ const uint8_t *host_map_file(const std::string &path, size_t *size) {
     if (p == MAP_FAILED) return nullptr;
     *size = (size_t)st.st_size; return (const uint8_t *)p;
 }
+void host_unmap_file(const uint8_t *p, size_t size) { munmap((void *)p, size); }
 bool host_map_segment(void *dst, uint64_t len, const std::string &path, uint64_t off) {
     if (((uint64_t)dst | len | off) & 0xFFF) return false;
     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC); if (fd < 0) return false;
@@ -752,7 +753,7 @@ static void publish_image(Image *im) {
     t[*n] = {im->mh_rt(), im->slide, im->dpath.c_str()};
     __atomic_store_n(n, *n + 1, __ATOMIC_RELEASE);
 }
-static void prepare_image(Image *im) { link_image(*im); setup_tlv(*im); publish_image(im); }
+static void prepare_image(Image *im) { link_image(*im); setup_tlv(*im); publish_image(im); release_image_file(*im); }
 static std::recursive_mutex g_dlmu;
 static std::string g_dlerr;
 struct DlInfo { const char *fname; uint64_t fbase; const char *sname; uint64_t saddr; };
