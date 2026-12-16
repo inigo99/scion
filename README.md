@@ -44,6 +44,9 @@ scion.exe install "path\to\Some App.app"  # Start menu shortcut, icon, "Open wit
 scion.exe uninstall "path\to\Some App.app"
 ```
 
+With [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
+puts `scion` and `scionw` on your PATH ([packaging/](packaging/README.md) has the other package managers).
+
 `scionw.exe` does the same without a console window (the Start menu shortcuts use it; output goes to
 `%LOCALAPPDATA%\scion\logs`). Set `SCION_ARCH=arm64` to run the Apple Silicon half of a universal binary. More switches
 are in [docs/environment.md](docs/environment.md).

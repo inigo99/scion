@@ -1,0 +1,61 @@
+name: Packages
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [packaging/scoop/**, packaging/winget/**, packaging/aur/**, .github/workflows/packages.yml]
+
+# Installs the released version with each package manifest in packaging/ (Scoop and winget on Windows, the AUR package
+# on Arch Linux) and runs a real macOS program with it: esbuild's macOS build, from npm, prints its version.
+jobs:
+  scoop:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Scoop and Scion
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          scoop install packaging\scoop\scion.json
+          "$env:USERPROFILE\scoop\shims" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Run esbuild for macOS
+        shell: bash
+        run: |
+          curl -sfL https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz | tar xz package/bin/esbuild
+          out=$(scion package/bin/esbuild --version); echo "$out"; [ "$out" = 0.28.2 ]
+
+  winget:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate and install the manifest
+        shell: pwsh
+        run: |
+          winget settings --enable LocalManifestFiles
+          winget validate --manifest packaging\winget
+          winget install --manifest packaging\winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          # ArchiveBinariesDependOnPath: winget puts Scion's folder on the user's PATH, which later steps do not reload
+          [Environment]::GetEnvironmentVariable("PATH", "User").Split(";") | Where-Object { $_ -match "Scion" } | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Run esbuild for macOS
+        shell: bash
+        run: |
+          curl -sfL https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz | tar xz package/bin/esbuild
+          out=$(scion.exe package/bin/esbuild --version); echo "$out"; [ "$out" = 0.28.2 ]
+
+  aur:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and install the package
+        run: |
+          pacman -Syu --noconfirm --needed base-devel alsa-lib fontconfig freetype2 libdrm libx11 libxrandr mesa wayland vulkan-icd-loader   # makepkg wants the runtime dependencies installed
+          useradd -m builder && cp -r packaging/aur /home/builder/pkg && chown -R builder /home/builder/pkg
+          su builder -c 'cd ~/pkg && makepkg --noconfirm' && pacman -U --noconfirm /home/builder/pkg/*.pkg.tar.zst
+          pacman -Ql scion-macos-bin | grep -E 'bin/scion$|applications|LICENSE'
+          ! ldd /opt/scion/bin/scion | grep 'not found'   # every library it needs is in the package or its dependencies
+      - name: Run esbuild for macOS
+        run: |
+          curl -sfL https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz | tar xz package/bin/esbuild
+          out=$(scion package/bin/esbuild --version); echo "$out"; [ "$out" = 0.28.2 ]

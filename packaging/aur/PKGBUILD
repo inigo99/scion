@@ -1,0 +1,38 @@
+# Maintainer: Íñigo Fernández Barrill <https://github.com/inigo99>
+# Scion's AppImage, unpacked (no FUSE needed): the host and the libraries it carries go to /opt/scion.
+pkgname=scion-macos-bin
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Run macOS apps on Linux: a Wine-like compatibility layer for Mach-O programs (Intel and Apple Silicon)"
+arch=(x86_64 aarch64)
+url="https://github.com/inigo99/scion"
+license=(MIT)
+# what the AppImage leaves to the system (linuxdeploy's exclude list) besides glibc
+depends=(glibc alsa-lib fontconfig freetype2 libdrm libx11 libxrandr mesa wayland vulkan-icd-loader)
+optdepends=('vulkan-driver: Metal apps'
+            'zenity: open and save dialogs'
+            'libnotify: notifications'
+            'xdg-utils: opening links and documents')
+provides=(scion)
+conflicts=(scion)
+options=(!strip !debug)
+source=("LICENSE-$pkgver::https://raw.githubusercontent.com/inigo99/scion/v$pkgver/LICENSE")
+source_x86_64=("https://github.com/inigo99/scion/releases/download/v$pkgver/scion-$pkgver-x86_64.AppImage")
+source_aarch64=("https://github.com/inigo99/scion/releases/download/v$pkgver/scion-$pkgver-aarch64.AppImage")
+sha256sums=('SKIP')
+sha256sums_x86_64=('f61e459ccb983fa65028e6da31086d671ffa663fc5cf09e435c2205738edd1be')
+sha256sums_aarch64=('fb9dfe125b1b586cad273dbb35602e1b09e7c7898e36ae676207693f81ae261c')
+
+prepare() {
+  chmod +x "scion-$pkgver-$CARCH.AppImage"
+  rm -rf squashfs-root && "./scion-$pkgver-$CARCH.AppImage" --appimage-extract >/dev/null
+}
+
+package() {
+  install -d "$pkgdir/opt/scion" "$pkgdir/usr/bin"
+  cp -a squashfs-root/usr/. "$pkgdir/opt/scion/"
+  ln -s /opt/scion/bin/scion "$pkgdir/usr/bin/scion"
+  install -Dm644 squashfs-root/scion.desktop "$pkgdir/usr/share/applications/scion.desktop"
+  install -Dm644 squashfs-root/scion.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/scion.png"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

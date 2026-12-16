@@ -45,6 +45,9 @@ scion.exe install "ruta\a\Una App.app"       # acceso en el menú Inicio, icono,
 scion.exe uninstall "ruta\a\Una App.app"
 ```
 
+Con [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
+pone `scion` y `scionw` en tu PATH ([packaging/](packaging/README.md) explica los demás gestores de paquetes).
+
 `scionw.exe` hace lo mismo sin ventana de consola (lo usan los accesos del menú Inicio; la salida va a
 `%LOCALAPPDATA%\scion\logs`). Con `SCION_ARCH=arm64` se ejecuta la parte Apple Silicon de un binario universal. El resto
 de opciones están en [docs/environment.md](docs/environment.md).
