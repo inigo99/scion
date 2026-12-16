@@ -69,7 +69,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
 - **Metal:** devices, queues, command buffers, compute and render pipelines, buffers, textures, samplers, depth/stencil,
   blits, argument buffers, function constants, indirect commands, heaps and fences, timestamps, visibility results,
   `CAMetalLayer`, parts of Metal 4 (`MTL4*`), MetalFX upscalers; shaders from `.metallib` files and from MSL source.
-- **Swift:** the runtime and standard library (6.1), Concurrency, SwiftOnoneSupport (debug builds), Observation
+- **Swift:** the runtime and standard library (6.1), Concurrency, SwiftOnoneSupport (debug builds), Regex
+  (`_StringProcessing`, `RegexBuilder`, regex literals), Observation
   (`@Observable`, which SwiftUI redraws for, with `@Bindable` and `@Environment(Model.self)`), the Darwin/ObjectiveC/
   Dispatch/CoreFoundation/CoreGraphics/Foundation overlays, Combine, and a SwiftUI that covers common views, stacks, lists, state and
   bindings, presentations, `MenuBarExtra` and `Settings`, navigation (`NavigationStack` with paths and

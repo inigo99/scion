@@ -26,6 +26,8 @@
 - SwiftOnoneSupport and Observation (`src/build_swift_extra.sh`): debug builds of Mac apps and apps that use
   `@Observable` find the libraries they link; SwiftUI redraws a view when an `@Observable` model it read changes, with
   `@Bindable`, `.environment(_:)` and `@Environment(Model.self)`. The Swift SDK builds unoptimized again.
+- Regex: `_RegexParser`, `_StringProcessing` and `RegexBuilder`, from swift-experimental-string-processing 6.1.3; apps
+  that use `Regex` find their libraries, and the Swift SDK imports `_StringProcessing` implicitly, as on macOS.
 
 ## 0.3.0 (2026-12-13)
 

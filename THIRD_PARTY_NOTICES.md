@@ -28,7 +28,7 @@ Nothing below is stored in this repository; the build downloads it from upstream
 | [Indium](https://github.com/darlinghq/indium) | Metal on Vulkan, linked into `scion-metal.dll` | 0BSD ([`licenses/indium.txt`](licenses/indium.txt)) |
 | [LLVM and Clang](https://github.com/llvm/llvm-project) 20.1.2 | shader translation and the MSL compiler, linked into `scion-metal.dll` and `scion-msl.dll` | Apache-2.0 WITH LLVM-exception ([`licenses/llvm.txt`](licenses/llvm.txt)) |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.3.296 | building `scion-metal.dll` | Apache-2.0 OR MIT |
-| [Swift](https://github.com/swiftlang/swift) 6.1.3 and 5.4.3 (SDK overlays) | the Swift runtime, standard library, Concurrency and overlays in `lib/libswift*.dylib` | Apache-2.0 with the Runtime Library Exception ([`licenses/swift.txt`](licenses/swift.txt)) |
+| [Swift](https://github.com/swiftlang/swift) 6.1.3 and 5.4.3 (SDK overlays), [swift-experimental-string-processing](https://github.com/swiftlang/swift-experimental-string-processing) 6.1.3 | the Swift runtime, standard library, Concurrency, Observation, Regex and overlays in `lib/libswift*.dylib` | Apache-2.0 with the Runtime Library Exception ([`licenses/swift.txt`](licenses/swift.txt)) |
 
 ## Linked from the toolchain
 

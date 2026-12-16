@@ -44,8 +44,8 @@ architectures and checks that its window opens (`.github/workflows/swift.yml`).
   machine, build it there with `scripts/build-macros.sh` and the SDK with `scripts/swift-sdk.sh`. `@Entry` on
   `Transaction`, `ContainerValues` and `FocusedValues`, and `@Animatable`, need types Scion does not have yet.
 - `@Observable` works with SwiftUI as on macOS: views redraw when a model they read changes, with `@Bindable`,
-  `.environment(model)` and `@Environment(Model.self)`. `_StringProcessing` (Swift's `Regex`) is not built for Scion
-  yet.
+  `.environment(model)` and `@Environment(Model.self)`.
+- `Regex` works as on macOS: regex literals (`#/.../#`), `Regex(string)`, String's regex algorithms and RegexBuilder.
 - SwiftPM builds an executable, not an `.app` bundle. Scion runs it as it is; to give it an icon or add it to your
   menus with `scion install`, put it in an `.app` (`Hello.app/Contents/MacOS/Hello` and an `Info.plist`).
 
