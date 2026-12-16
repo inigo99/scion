@@ -129,8 +129,8 @@ Intermediate files go to `out/swift-build`.
 > artifact (`scion-swift-test`) has the built `SwiftUI.dylib`, `Combine.dylib` and the Swift test programs.
 
 > `.github/workflows/demo.yml` records the README's demo (`scripts/demo.sh`: real apps and a Metal window on the Linux
-> host, in a virtual X display) with the latest CI build of main; on a pull request that changes it, it commits the GIF,
-> the MP4 and a screenshot to the branch (`docs/images/`). After a release, `packaging/README.md` says how to update the
+> host, in a virtual X display) with the latest CI build of main. Run by hand on a branch
+> (`gh workflow run demo.yml --ref BRANCH`), it commits the GIF, the MP4 and a screenshot to it (`docs/images/`). After a release, `packaging/README.md` says how to update the
 > Scoop, winget and AUR packages.
 
 ## Release layout

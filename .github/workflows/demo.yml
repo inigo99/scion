@@ -1,12 +1,11 @@
 name: Demo
 on:
   workflow_dispatch:
-  pull_request:
-    paths: [scripts/demo.sh, .github/workflows/demo.yml]
 
 # Records the README's demo (scripts/demo.sh): real macOS apps (tests/apps/fetch.sh) and a Metal window on the native
 # Linux host, with the build of the latest successful CI run on main. The GIF, the MP4 and the screenshot are kept as
-# the "demo" artifact; on a pull request from this repository they are also committed to its branch (docs/images/).
+# the "demo" artifact; run on a branch other than main (gh workflow run demo.yml --ref BRANCH), they are also committed to
+# that branch (docs/images/), to be reviewed in its pull request.
 jobs:
   demo:
     runs-on: ubuntu-24.04
@@ -16,8 +15,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.head_ref || github.ref }}
       - name: Install packages
         run: |
           sudo apt-get update
@@ -37,10 +34,10 @@ jobs:
         with:
           name: demo
           path: out/demo
-      - name: Commit the demo to the pull request's branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Commit the demo to the branch
+        if: github.ref_name != 'main'
         run: |
           cp out/demo/demo.gif out/demo/demo.mp4 docs/images/ && cp out/demo/screenshot.png docs/images/screenshot-linux.png
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/images/demo.gif docs/images/demo.mp4 docs/images/screenshot-linux.png
-          git commit -m "docs/images: the demo, recorded by demo.yml" && git push origin HEAD:${{ github.head_ref }}
+          git commit -m "docs/images: the demo, recorded by demo.yml" && git push origin HEAD:${{ github.ref_name }}
