@@ -115,6 +115,9 @@ jobs:
             sdk/darwin/usr/lib/swift
           key: ${{ steps.base.outputs.cache-primary-key }}
 
+      - name: Build SwiftOnoneSupport and Observation
+        run: src/build_swift_extra.sh || { tail -n 40 out/swift-build/extra/*.log out/swift-build/extra/*/*.log; exit 1; }
+
       - name: Build SwiftUI
         run: |
           ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
@@ -132,6 +135,7 @@ jobs:
           export SCION="$PWD/bin/scion"
           tests/run.sh Swift
           tests/run.sh Combine
+          tests/run.sh Observation
 
       - name: Run the Swift tests (Wine)
         run: |
@@ -139,6 +143,7 @@ jobs:
           wineboot -i >/dev/null 2>&1 || true
           tests/run.sh Swift
           tests/run.sh Combine
+          tests/run.sh Observation
 
       # Scion's Swift SDK (scripts/swift-sdk.sh) with OpenAppleMacros (scripts/build-macros.sh): SwiftPM builds
       # examples/hello-swiftui (#Preview, @Entry) with it for both architectures, and the app opens its window on the native host

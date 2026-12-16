@@ -95,7 +95,7 @@ finish
 # optional: Swift (needs SWIFT_TC and Scion's Swift runtime, out/swift: src/build_swift*.sh)
 if [ -n "$SWIFT_TC" ] && [ -d out/swift ]; then
   for a in x86_64 arm64; do
-    for t in language combine system foundation; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift; done
+    for t in language combine system foundation observation; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift; done
     for t in concurrency swiftui navigation animation layout toolbar keyframes transitions shapes forms tables charts desktop; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift -parse-as-library; done   # @main
     sh $T/swift/swiftc.sh $a $W/Sample_$a $T/swift/plist.swift
   done

@@ -66,6 +66,7 @@ NSSound (WAV) {arch}               | NSSOUND OK           | 0   | SCION_AUDIO_NU
 Swift language {arch}              | SWIFT OK             | 0   | - | swift_language_{arch}
 Swift Concurrency {arch}           | CONCURRENCY OK       | 0   | - | swift_concurrency_{arch}
 Combine {arch}                     | COMBINE OK           | 0   | - | swift_combine_{arch}
+Observation {arch}                 | OBSERVATION OK       | 0   | - | swift_observation_{arch}
 SwiftUI {arch}                     | SWIFTUI OK           | 0   | - | swift_swiftui_{arch}
 SwiftUI navigation, grids {arch}   | NAVIGATION OK        | 0   | - | swift_navigation_{arch}
 SwiftUI animations {arch}          | ANIMATION OK         | 0   | - | swift_animation_{arch}

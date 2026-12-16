@@ -3,7 +3,7 @@
 # x86_64-apple-macosx14.0 and arm64-apple-macosx14.0, so `swift build --swift-sdk <triple>` builds Mac apps against
 # Scion's own libraries, with no Apple SDK (docs/swift-sdk.md).
 #   scripts/swift-sdk.sh [VERSION]  -> out/scion-sdk.artifactbundle.zip (install it with `swift sdk install`)
-# Needs the Swift libraries built (src/build_swift*.sh, src/build_swiftui.sh; SWIFT_BUILD as they use it), and for the
+# Needs the Swift libraries built (src/build_swift*.sh, including build_swift_extra.sh, and src/build_swiftui.sh; SWIFT_BUILD as they use it), and for the
 # macros of Apple's frameworks (#Preview, @Entry) the plugin server of scripts/build-macros.sh (out/macros).
 set -e
 MW=$(cd "$(dirname "$0")/.." && pwd)
@@ -51,13 +51,11 @@ T
 w ld64.lld ld64.lld; w libtool llvm-libtool-darwin; w dsymutil dsymutil   # (LLVM's is dsymutil-NN on Debian)
 # SDKSettings.json: the Swift driver reads it (a macOS one needs its VersionMap) before it adds the platform's macro plugins
 printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99", "VersionMap": { "macOS_iOSMac": { "14.0": "17.0" }, "iOSMac_macOS": { "17.0": "14.0" } } }\n' > "$S/$SDK/SDKSettings.json"
-# ponytail: -O even in debug builds (the last -O option wins): -Onone imports SwiftOnoneSupport, which Scion does not
-# build yet. Building it (stdlib/public/SwiftOnoneSupport) gives debug builds back.
 cat > "$S/toolset.json" <<'J'
 {
   "schemaVersion": "1.0",
   "rootPath": "bin",
-  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import", "-O"] },
+  "swiftCompiler": { "extraCLIOptions": ["-use-ld=lld", "-Xfrontend", "-disable-implicit-string-processing-module-import"] },
   "linker": { "path": "ld64.lld" },
   "librarian": { "path": "libtool" }
 }

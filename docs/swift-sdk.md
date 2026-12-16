@@ -43,10 +43,9 @@ architectures and checks that its window opens (`.github/workflows/swift.yml`).
   clean-room), which the SDK runs as its plugin server. The SDK's server is built for x86_64 Linux; on an ARM Linux
   machine, build it there with `scripts/build-macros.sh` and the SDK with `scripts/swift-sdk.sh`. `@Entry` on
   `Transaction`, `ContainerValues` and `FocusedValues`, and `@Animatable`, need types Scion does not have yet.
-- The `Observation` module (`@Observable`) and `_StringProcessing` (Swift's `Regex`) are not built for Scion yet;
-  `ObservableObject` and `@Published` (Combine) work.
-- Debug builds are optimized too (`-O`): Swift's `SwiftOnoneSupport` module, which `-Onone` needs, is not built for
-  Scion yet.
+- `Observation` (`@Observable`, `withObservationTracking`) is there; SwiftUI does not redraw a view when an
+  `@Observable` model it read changes yet (`ObservableObject` and `@Published` do). `_StringProcessing` (Swift's
+  `Regex`) is not built for Scion yet.
 - SwiftPM builds an executable, not an `.app` bundle. Scion runs it as it is; to give it an icon or add it to your
   menus with `scion install`, put it in an `.app` (`Hello.app/Contents/MacOS/Hello` and an `Info.plist`).
 
