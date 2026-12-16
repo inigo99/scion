@@ -8,13 +8,19 @@ set -e
 MW=$(cd "$(dirname "$0")/.." && pwd)
 SB=${SWIFT_BUILD:-$MW/out/swift-build}
 B=$MW/out/scion-sdk.artifactbundle S=$MW/out/scion-sdk.artifactbundle/scion
-rm -rf "$B" "$B.zip"; mkdir -p "$S/lib"
+rm -rf "$B" "$B.zip"; mkdir -p "$S"
 cp -rL "$MW/sdk/darwin" "$S/sdk"            # Scion's C headers, and the Swift runtime's modules in usr/lib/swift
 cp -rL "$MW/sdk/include" "$S/include"       # Scion's Objective-C frameworks' headers and module map
 cp -rL "$SB/overlays/res" "$S/res"          # the resource directory the overlays were built with
 for a in x86_64 arm64; do cp -rL "$MW/out/swift/$a" "$S/swift-$a"; done   # Swift modules and libraries per architecture
-cp -L "$SB"/sdklib/*.dylib "$S/lib/"        # libSystem, libobjc, libc++, Foundation to link against
-cp -L "$MW/bin/lib/AppKit.dylib" "$S/lib/libAppKit.dylib"   # the module map autolinks -lAppKit
+# the libraries to link against, where the Swift driver looks for them on Darwin (-L <resource dir>/macosx): Scion's
+# universal dylibs, also as libNAME.dylib for the autolinked -lNAME (-lSystem, -lFoundation, -lAppKit, -lSwiftUI...)
+mkdir -p "$S/res/macosx"
+for f in "$MW"/bin/lib/*.dylib; do
+  n=${f##*/}; cp -L "$f" "$S/res/macosx/$n"
+  case $n in lib*) ;; *) ln -sf "$n" "$S/res/macosx/lib$n" ;; esac
+done
+for l in System:libSystem.B objc:libobjc.A c++:libc++.1; do ln -sf "${l#*:}.dylib" "$S/res/macosx/lib${l%%:*}.dylib"; done
 # LLVM's Mach-O linker, libtool and dsymutil, under whichever name the distribution gives them (they keep their own name as argv[0])
 mkdir -p "$S/bin"
 w() {   # w NAME TOOL: bin/NAME runs the first TOOL found (not itself, if SwiftPM puts bin/ on the PATH)
@@ -42,7 +48,7 @@ cat > "$S/toolset.json" <<'J'
   "librarian": { "path": "libtool" }
 }
 J
-t() { printf '"%s-apple-macosx14.0": { "sdkRootPath": "sdk", "swiftResourcesPath": "res", "swiftStaticResourcesPath": "res", "includeSearchPaths": ["swift-%s", "include"], "librarySearchPaths": ["swift-%s", "lib"], "toolsetPaths": ["toolset.json"] }' $1 $1 $1; }
+t() { printf '"%s-apple-macosx14.0": { "sdkRootPath": "sdk", "swiftResourcesPath": "res", "swiftStaticResourcesPath": "res", "includeSearchPaths": ["swift-%s", "include"], "librarySearchPaths": ["swift-%s"], "toolsetPaths": ["toolset.json"] }' $1 $1 $1; }
 printf '{ "schemaVersion": "4.0", "targetTriples": { %s, %s } }\n' "$(t x86_64)" "$(t arm64)" > "$S/swift-sdk.json"
 cat > "$B/info.json" <<J
 {
