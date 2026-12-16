@@ -16,6 +16,10 @@
   install it on each system and how to help.
 - `docs/xtool.md`: building a Mac app on Linux with xtool 2.0 and running it with Scion; the roadmap adds a Scion SDK
   for the open-source Swift toolchain, with OpenAppleMacros for Apple's framework macros.
+- A Swift SDK (`docs/swift-sdk.md`, `scripts/swift-sdk.sh`): SwiftPM and the open-source Swift 6.1.3 toolchain build
+  Mac apps on Linux against Scion's own libraries, with no Apple SDK; `examples/hello-swiftui` is built with it for
+  x86_64 and arm64 and opened with Scion in CI, and releases include it.
+- The C++ test uses a temporary folder per process (its two architectures run in parallel).
 
 ## 0.3.0 (2026-12-13)
 

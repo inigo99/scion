@@ -119,6 +119,7 @@ La documentación técnica está en inglés:
 - [Pruebas](docs/testing.md): la batería de pruebas, en el host de Linux, en Windows y con Wine
 - [Compatibilidad](docs/compatibility.md): qué funciona, qué no y cómo averiguar por qué falla una app
 - [Variables de entorno](docs/environment.md): opciones para ejecutar, trazar y perfilar
+- [Swift SDK](docs/swift-sdk.md): compilar apps de Mac en Linux con SwiftPM y las bibliotecas de Scion, sin el SDK de Apple
 - [Compilar con xtool](docs/xtool.md): compilar una app de Mac en Linux con xtool y ejecutarla con Scion
 - [Hoja de ruta](docs/roadmap.md): hacia dónde va el proyecto
 

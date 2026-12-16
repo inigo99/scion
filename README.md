@@ -117,6 +117,7 @@ exactly as it would on macOS. Whatever needs the host goes through one narrow ta
 - [Compatibility](docs/compatibility.md): what works, what does not, and how to find out why an app fails
 - [Environment variables](docs/environment.md): switches for running, tracing and profiling
 - [Performance](docs/performance.md): measuring Scion, where it stands, what is left to speed up
+- [Swift SDK](docs/swift-sdk.md): build Mac apps on Linux with SwiftPM and Scion's libraries, no Apple SDK
 - [Building with xtool](docs/xtool.md): build a Mac app on Linux with xtool and run it with Scion
 - [Roadmap](docs/roadmap.md): where the project is going
 

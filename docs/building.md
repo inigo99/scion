@@ -133,6 +133,10 @@ Intermediate files go to `out/swift-build`.
 > (`gh workflow run demo.yml --ref BRANCH`), it commits the GIF, the MP4 and a screenshot to it (`docs/images/`). After a release, `packaging/README.md` says how to update the
 > Scoop, winget and AUR packages.
 
+> `scripts/swift-sdk.sh` packs the built Swift libraries as a Swift SDK (`out/scion-sdk.artifactbundle.zip`,
+> [swift-sdk.md](swift-sdk.md)); `swift.yml` builds `examples/hello-swiftui` with it, and `heavy.yml` keeps it for the
+> release.
+
 ## Release layout
 
 A release zip is just `bin/`:

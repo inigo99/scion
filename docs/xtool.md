@@ -43,9 +43,7 @@ Whatever happens, please [report it](https://github.com/inigo99/scion/issues/new
 "built with xtool" in the title): which xtool and Xcode versions, the triple, and the end of the output. Issue
 [#87](https://github.com/inigo99/scion/issues/87) collects these reports.
 
-## Later: building against Scion's own SDK
+## Without Apple's SDK
 
-The [roadmap](roadmap.md) has the other direction: a Scion SDK that the open-source Swift toolchain can build against
-(`swift build --swift-sdk scion`), so Mac apps can be built for Scion with no Apple SDK at all. xtool shows how to
-package such an SDK, and [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT, clean-room) has the
-macros of Apple's frameworks (SwiftUI's `@State` and `@Entry`, for example) that it would need.
+Scion's own [Swift SDK](swift-sdk.md) builds Mac apps on Linux with the open-source Swift toolchain alone, against
+Scion's libraries: no Xcode and no Apple ID, and it is tested in CI.
