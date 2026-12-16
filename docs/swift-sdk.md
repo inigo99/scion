@@ -33,6 +33,18 @@ scion .build/x86_64-apple-macosx/debug/Hello
 Apple's `codesign`; Scion does not check signatures. On an ARM machine, build for `arm64-apple-macosx14.0` instead and it runs natively. CI builds the example for both
 architectures and checks that its window opens (`.github/workflows/swift.yml`).
 
+SwiftPM builds an executable, not an `.app`. `scion bundle` puts it in one, with an `Info.plist`, an icon and the
+package's resource bundles, so `scion install` can add it to your menus:
+
+```sh
+scion bundle .build/x86_64-apple-macosx/debug/Hello --icon icon.png --id com.example.hello -o dist
+scion dist/Hello.app
+scion install dist/Hello.app
+```
+
+`--name` sets the app's name (the executable's by default), `--version` its version (1.0) and `--icon` takes a PNG or
+an `.icns`. Without `--id`, the bundle identifier is `local.scion.<name>`.
+
 ## What works, and what does not yet
 
 - The SDK has what Scion implements, no more: an API Scion lacks is a compile error rather than a crash at run time.
@@ -46,8 +58,6 @@ architectures and checks that its window opens (`.github/workflows/swift.yml`).
 - `@Observable` works with SwiftUI as on macOS: views redraw when a model they read changes, with `@Bindable`,
   `.environment(model)` and `@Environment(Model.self)`.
 - `Regex` works as on macOS: regex literals (`#/.../#`), `Regex(string)`, String's regex algorithms and RegexBuilder.
-- SwiftPM builds an executable, not an `.app` bundle. Scion runs it as it is; to give it an icon or add it to your
-  menus with `scion install`, put it in an `.app` (`Hello.app/Contents/MacOS/Hello` and an `Info.plist`).
 
 If you build something with it, [tell us how it went](https://github.com/inigo99/scion/issues/new?template=app_compatibility.yml).
 

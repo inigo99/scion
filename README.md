@@ -72,6 +72,7 @@ tar xf scion-<version>-linux-x86_64.tar.xz && cd scion-<version>-linux-x86_64
 SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a universal binary
 ./scion install "path/to/Some App.app"     # application menu entry, icon and file types (freedesktop.org)
 ./scion uninstall "path/to/Some App.app"
+./scion bundle path/to/executable --icon icon.png   # an App.app around a program built with the Swift SDK
 ```
 
 zenity gives apps their open and save dialogs, libnotify-bin their notifications, and xdg-utils opens the links and

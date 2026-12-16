@@ -1192,6 +1192,7 @@ int wmain(int wargc, wchar_t **wargv) {
     if (wargc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n       scion install <App.app>      (Start menu entry, icon, \"Open with\")\n"
                         "       scion uninstall <App.app | bundle id>\n"
+                        "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary\n");
         return 2;
     }

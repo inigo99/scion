@@ -52,6 +52,7 @@ static bool write_file(const std::wstring &p, const std::string &data) {
 static bool is_dir(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str()); return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY); }
 
 #include "bundle.h"
+#include "makebundle.h"
 static bool read_plist(const std::wstring &path, PVal &out) { std::string f; return read_file(path, f) && parse_plist(f, out); }
 
 /* ======================================================================= the bundle */
@@ -257,6 +258,10 @@ static int uninstall(const std::wstring &arg) {
 
 /* scion install|uninstall ...: handled here, before any guest is loaded */
 bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
+    if (!wcscmp(argv[1], L"bundle")) {
+        std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
+        *rc = mw_make_bundle(args); return true;
+    }
     bool ins = !wcscmp(argv[1], L"install");
     bool des = !wcscmp(argv[1], L"uninstall");
     if (!ins && !des) return false;

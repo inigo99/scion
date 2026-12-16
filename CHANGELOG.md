@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scion bundle`: puts an executable (a SwiftPM build with the Swift SDK) in an `.app` with an `Info.plist`, an
+  icon and its resource bundles, ready for `scion install`; on Windows and Linux.
 - Releases: `release.yml` can be run by hand for an existing tag, adds its files to a release made on GitHub's site,
   and falls back to the previous release's Metal and Swift libraries by name (not the newest, which may be this one).
 - `heavy.yml` builds the Swift libraries with Ubuntu's CMake, as `swift.yml` does (the runner's newer CMake handed C

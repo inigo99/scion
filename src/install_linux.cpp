@@ -7,6 +7,7 @@
  * for extensions no installed MIME type knows, $XDG_DATA_HOME/mime/packages/scion-<id>.xml. */
 #include "scion.h"
 #include "bundle.h"
+#include "makebundle.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -194,6 +195,7 @@ static int uninstall(const std::string &arg) {
 
 /* scion install|uninstall ...: handled before any guest is loaded */
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
+    if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");
     if (!ins && !des) return false;
     if (argc < 3) { fprintf(stderr, "usage: scion %s <App.app>%s\n", ins ? "install" : "uninstall", ins ? "" : " | <bundle id>"); *rc = 2; return true; }

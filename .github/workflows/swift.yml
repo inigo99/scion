@@ -160,7 +160,9 @@ jobs:
           for a in x86_64 arm64; do
             $swift build --swift-sdk $a-apple-macosx14.0 --disable-get-task-allow-entitlement   # (no codesign on Linux)
             file .build/$a-apple-macosx/debug/Hello
-            out=$(SCION_ARCH=$a SCION_TEST_GUI=8 timeout 120 ../../bin/scion .build/$a-apple-macosx/debug/Hello 2>&1 | tail -5); echo "$out"
+            ../../bin/scion bundle .build/$a-apple-macosx/debug/Hello --icon ../../packaging/scion.png -o out-$a
+            python3 -c "import plistlib,sys; print(plistlib.load(open(sys.argv[1],'rb'))['CFBundleIdentifier'])" out-$a/Hello.app/Contents/Info.plist
+            out=$(SCION_ARCH=$a SCION_TEST_GUI=8 timeout 120 ../../bin/scion out-$a/Hello.app 2>&1 | tail -5); echo "$out"
             echo "$out" | grep -q 'APP OK: 1 visible windows "Hello from Linux"'
           done
 
