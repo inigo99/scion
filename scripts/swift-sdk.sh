@@ -49,7 +49,8 @@ T
   chmod +x "$S/bin/$1"
 }
 w ld64.lld ld64.lld; w libtool llvm-libtool-darwin; w dsymutil dsymutil   # (LLVM's is dsymutil-NN on Debian)
-printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99" }\n' > "$S/$SDK/SDKSettings.json"
+# SDKSettings.json: the Swift driver reads it (a macOS one needs its VersionMap) before it adds the platform's macro plugins
+printf '{ "DisplayName": "Scion", "Version": "14.0", "CanonicalName": "macosx14.0", "DefaultDeploymentTarget": "14.0", "MaximumDeploymentTarget": "14.99", "VersionMap": { "macOS_iOSMac": { "14.0": "17.0" }, "iOSMac_macOS": { "17.0": "14.0" } } }\n' > "$S/$SDK/SDKSettings.json"
 # ponytail: -O even in debug builds (the last -O option wins): -Onone imports SwiftOnoneSupport, which Scion does not
 # build yet. Building it (stdlib/public/SwiftOnoneSupport) gives debug builds back.
 cat > "$S/toolset.json" <<'J'
