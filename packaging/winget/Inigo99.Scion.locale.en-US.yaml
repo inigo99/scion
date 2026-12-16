@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: Inigo99.Scion
+PackageVersion: 0.3.0
+PackageLocale: en-US
+Publisher: Íñigo Fernández Barrill
+PublisherUrl: https://github.com/inigo99
+PackageName: Scion
+PackageUrl: https://github.com/inigo99/scion
+License: MIT
+LicenseUrl: https://github.com/inigo99/scion/blob/main/LICENSE
+ShortDescription: Run macOS apps on Windows, a Wine-like compatibility layer for Mach-O programs.
+Description: |-
+  Scion loads macOS programs (Mach-O, Intel and Apple Silicon) straight into a Windows process: no Mac, no virtual
+  machine, no macOS install. Command-line tools, AppKit and SwiftUI apps and Metal graphics (on Vulkan) work today, for
+  a growing set of programs.
+Tags:
+- compatibility-layer
+- macos
+- mach-o
+- metal
+- swiftui
+- emulator
+ReleaseNotesUrl: https://github.com/inigo99/scion/releases/tag/v0.3.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

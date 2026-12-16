@@ -6,6 +6,8 @@
   and falls back to the previous release's Metal and Swift libraries by name (not the newest, which may be this one).
 - `heavy.yml` builds the Swift libraries with Ubuntu's CMake, as `swift.yml` does (the runner's newer CMake handed C
   linker flags to `swiftc`).
+- Packages: a Scoop manifest (`scoop install` from its URL), winget manifests and an AUR package (`scion-macos-bin`)
+  in `packaging/`, each installed and run in CI by `packages.yml`.
 
 ## 0.3.0 (2026-12-13)
 
