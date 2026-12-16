@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <regex>
 #include <filesystem>
+#include <unistd.h>
 #include <fstream>
 #include <chrono>
 #include <cstdio>
@@ -74,7 +75,7 @@ int main() {
 
     // filesystem + fstream
     namespace fs = std::filesystem;
-    fs::path d = fs::temp_directory_path() / "scion_cxx";
+    fs::path d = fs::temp_directory_path() / ("scion_cxx_" + std::to_string(getpid()));   // the x86_64 and arm64 runs are parallel
     fs::remove_all(d); fs::create_directories(d / "sub");
     { std::ofstream o(d / "sub" / "a.txt"); o << "line1\nline2\n"; }
     std::ifstream in(d / "sub" / "a.txt"); std::string l1, l2; std::getline(in, l1); std::getline(in, l2);
