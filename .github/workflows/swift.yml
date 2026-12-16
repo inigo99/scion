@@ -150,7 +150,7 @@ jobs:
           [ -n "$DISPLAY" ] || { pgrep -f "Xvfb :88" >/dev/null || (Xvfb :88 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &); sleep 2; export DISPLAY=:88; }
           cd examples/hello-swiftui
           for a in x86_64 arm64; do
-            $swift build --swift-sdk $a-apple-macosx14.0
+            $swift build --swift-sdk $a-apple-macosx14.0 --disable-get-task-allow-entitlement   # (no codesign on Linux)
             file .build/$a-apple-macosx/debug/Hello
             out=$(SCION_ARCH=$a SCION_TEST_GUI=8 timeout 120 ../../bin/scion .build/$a-apple-macosx/debug/Hello 2>&1 | tail -5); echo "$out"
             echo "$out" | grep -q 'APP OK: 1 visible windows "Hello from Linux"'

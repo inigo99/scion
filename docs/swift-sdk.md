@@ -25,11 +25,12 @@ executable target works; [`examples/hello-swiftui`](../examples/hello-swiftui) i
 
 ```sh
 cd examples/hello-swiftui
-swift build --swift-sdk x86_64-apple-macosx14.0
+swift build --swift-sdk x86_64-apple-macosx14.0 --disable-get-task-allow-entitlement
 scion .build/x86_64-apple-macosx/debug/Hello
 ```
 
-On an ARM machine, build for `arm64-apple-macosx14.0` instead and it runs natively. CI builds the example for both
+`--disable-get-task-allow-entitlement` skips the signature SwiftPM gives debug builds for the debugger, which needs
+Apple's `codesign`; Scion does not check signatures. On an ARM machine, build for `arm64-apple-macosx14.0` instead and it runs natively. CI builds the example for both
 architectures and checks that its window opens (`.github/workflows/swift.yml`).
 
 ## What works, and what does not yet
