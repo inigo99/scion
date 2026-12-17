@@ -100,4 +100,5 @@ def main():
     open(out, 'wb').write(pack(funcs))
 
 
-main()
+if __name__ == '__main__':
+    main()

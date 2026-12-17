@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI measures the AIR → SPIR-V translator on metal2vulkan's corpus of about 3,800 Apple-compiled shader entry points
+  (`scripts/air-corpus.sh`) and fails when one that translated stops; today 1,856 translate to valid SPIR-V.
 ## 0.4.1 (2026-12-17)
 
 **Highlights:** a Flatpak for x86_64 and ARM, the desktop's own open and save dialogs and notifications on Linux,

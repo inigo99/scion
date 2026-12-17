@@ -233,6 +233,29 @@ jobs:
           SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall
         run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
 
+  # Scion's AIR -> SPIR-V translator on metal2vulkan's corpus of Apple-compiled shaders (scripts/air-corpus.sh): fails
+  # when an entry of tests/metal/air/corpus-baseline.txt stops translating to valid SPIR-V
+  air-corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y llvm-20-dev spirv-tools
+      - uses: actions/cache/restore@v6
+        with:
+          path: deps
+          key: deps-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/**') }}
+      - run: '[ -d deps/indium ] || scripts/fetch-deps.sh'
+      - shell: bash   # -o pipefail: the script's failure is the step's
+        run: |
+          mkdir -p out; scripts/air-corpus.sh | tee out/air-corpus.log
+          { echo '### AIR corpus'; tail -2 out/air-corpus.log; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: air-corpus
+          path: out/air-corpus.tsv
+
   # The Flatpak (packaging/flatpak) around this build's AppImage, in Flathub's build container: built and run in its
   # sandbox (packaging/flatpak/check.sh)
   flatpak:
