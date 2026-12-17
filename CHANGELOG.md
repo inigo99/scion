@@ -6,6 +6,9 @@
   code's AVX registers. The handler's frame now keeps the whole XSAVE state, and an injected signal changes only the
   thread's control and integer registers. This is the likely cause of the intermittent "Go: signals, preemption"
   crash in `runtime.stackpoolalloc` on Windows.
+- Metal: the AIR translator handles `gather` (and compare gathers), `is_function_constant_defined` (the runtime now
+  tells the shader which constants it set), sample masks in and out, and narrow integer texels; 2,565 entry points of
+  the corpus translate.
 - The Mach-O reader is now Rust (`src/readers`, `scion-readers`): universal slices, load commands, the export trie and the
   rebase, bind and chained fixups are read in safe Rust, so a malformed or hostile file is refused instead of read or
   written out of bounds. It is a `no_std` static library with no system libraries of its own; building the host now
