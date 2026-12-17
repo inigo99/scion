@@ -481,12 +481,20 @@ static A on_ui(int op, A a = 0, A b = 0, A c = 0, A d = 0, A e = 0) {
     return q.r;
 }
 
-/* ---------------------------------------------------------------- file dialogs (zenity), Win32 messages for tests */
+/* ---------------------------------------------------------------- file dialogs, Win32 messages for tests
+ * The desktop's own dialog through xdg-desktop-portal (inside a Flatpak too); zenity where there is no portal. */
+static bool portal_file_dialog(const MwFileDialog *d, const std::string &parent, std::string &out);
 static A file_dialog(const MwFileDialog *d) {
     {
         std::lock_guard<std::mutex> l(g_test_mu);
         if (g_test_dialog_set) { g_test_dialog_set = false; return g_test_dialog.empty() ? 0 : (A)dup_str(g_test_dialog); }
     }
+    std::string parent, out;
+    if (Win *w = win_by_id(d->window)) {
+        SDL_SysWMinfo i; SDL_VERSION(&i.version);
+        if (SDL_GetWindowWMInfo(w->sw, &i) && i.subsystem == SDL_SYSWM_X11) { char b[32]; snprintf(b, sizeof b, "x11:%lx", (unsigned long)i.info.x11.window); parent = b; }
+    }
+    if (portal_file_dialog(d, parent, out)) return out.empty() ? 0 : (A)dup_str(out);
     auto q = [](const char *s) { std::string r = "'"; for (const char *c = s; *c; c++) { if (*c == '\'') r += "'\\''"; else r += *c; } return r + "'"; };
     std::string cmd = "zenity --file-selection";
     if (d->flags & UI_FD_SAVE) cmd += " --save --confirm-overwrite";
@@ -501,10 +509,16 @@ static A file_dialog(const MwFileDialog *d) {
         for (size_t i = 0; i <= t.size();) { size_t j = t.find(';', i); if (j == std::string::npos) j = t.size(); if (j > i) f += " *." + t.substr(i, j - i); i = j + 1; }
         cmd += " --file-filter=" + q(f.c_str() + 1);
     }
-    std::string out;
     if (FILE *p = popen((cmd + " 2>/dev/null").c_str(), "r")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, p)) > 0) out.append(b, n); pclose(p); }
     if (!out.empty() && out.back() != '\n') out += '\n';
     return out.empty() ? 0 : (A)dup_str(out);
+}
+/* scion open: a folder dialog for the .app to run, "" when cancelled */
+std::string mw_choose_app() {
+    MwFileDialog d = {}; d.flags = UI_FD_DIRS; d.title = "Open a macOS app"; d.button = "Open";
+    char *r = (char *)file_dialog(&d);
+    std::string s = r ? r : ""; free(r);
+    return s.substr(0, s.find('\n'));
 }
 /* tests drive windows with Win32 messages (UI_INJECT): the ones they use, as ui.cpp's window procedure sees them */
 static A inject(Win *w, unsigned msg, uint64_t wp, uint64_t lp) {
@@ -1291,6 +1305,16 @@ GF(invoke, void (*)(void *, int (*)(void *), void *));
 GF(watch, unsigned (*)(void *, const char *, int, void (*)(void *, const char *, const char *, void *), void *, void *, void *));
 GF(unique, const char *(*)(void *));
 GF(lookup, int (*)(void *, const char *, const char *, ...));
+GF(sub, unsigned (*)(void *, const char *, const char *, const char *, const char *, const char *, int, void (*)(void *, const char *, const char *, const char *, const char *, void *, void *), void *, void *));
+GF(unsub, void (*)(void *, unsigned));
+GF(ctx_iter, int (*)(void *, int));
+GF(ctx_pop, void (*)(void *));
+GF(ctx_unref, void (*)(void *));
+GF(vbytestr, void *(*)(const char *));
+GF(from_uri, char *(*)(const char *, char **, void **));
+GF(gfree, void (*)(void *));
+GF(strfreev, void (*)(char **));
+GF(err_free, void (*)(void *));
 #undef GF
 static bool load() {
     static int ok = -1;
@@ -1314,14 +1338,98 @@ static bool load() {
     loop_new = (decltype(loop_new))f("g_main_loop_new"); loop_run = (decltype(loop_run))f("g_main_loop_run");
     invoke = (decltype(invoke))f("g_main_context_invoke"); watch = (decltype(watch))f("g_bus_watch_name_on_connection");
     unique = (decltype(unique))f("g_dbus_connection_get_unique_name"); lookup = (decltype(lookup))f("g_variant_lookup");
+    sub = (decltype(sub))f("g_dbus_connection_signal_subscribe"); unsub = (decltype(unsub))f("g_dbus_connection_signal_unsubscribe");
+    ctx_iter = (decltype(ctx_iter))f("g_main_context_iteration"); ctx_pop = (decltype(ctx_pop))f("g_main_context_pop_thread_default");
+    ctx_unref = (decltype(ctx_unref))f("g_main_context_unref"); vbytestr = (decltype(vbytestr))f("g_variant_new_bytestring");
+    from_uri = (decltype(from_uri))f("g_filename_from_uri"); gfree = (decltype(gfree))f("g_free");
+    strfreev = (decltype(strfreev))f("g_strfreev"); err_free = (decltype(err_free))f("g_error_free");
     void *all[] = {(void *)bus_get, (void *)node_new, (void *)node_iface, (void *)reg, (void *)unreg, (void *)emit, (void *)call, (void *)call_async, (void *)ret,
                    (void *)vnew, (void *)vget, (void *)vunref, (void *)vstring, (void *)vbool, (void *)vint, (void *)vobj, (void *)vbytes, (void *)vchild,
                    (void *)vnchild, (void *)vgetint, (void *)bnew, (void *)badd, (void *)bend, (void *)bunref, (void *)ctx_new, (void *)ctx_push,
-                   (void *)loop_new, (void *)loop_run, (void *)invoke, (void *)watch, (void *)unique, (void *)lookup};
+                   (void *)loop_new, (void *)loop_run, (void *)invoke, (void *)watch, (void *)unique, (void *)lookup,
+                   (void *)sub, (void *)unsub, (void *)ctx_iter, (void *)ctx_pop, (void *)ctx_unref, (void *)vbytestr, (void *)from_uri,
+                   (void *)gfree, (void *)strfreev, (void *)err_free};
     for (void *p : all) if (!p) return (ok = 0);
     return (ok = 1);
 }
 }   /* namespace gio */
+
+/* org.freedesktop.portal.FileChooser: OpenFile / SaveFile return a Request object, whose Response signal carries the
+ * chosen URIs. False when there is no portal (no session bus, no xdg-desktop-portal, no FileChooser backend). */
+static bool portal_file_dialog(const MwFileDialog *d, const std::string &parent, std::string &out) {
+    using namespace gio;
+    if (getenv("SCION_NO_PORTAL") || !load()) return false;
+    void *bus = bus_get(2 /* G_BUS_TYPE_SESSION */, nullptr, nullptr);
+    const char *me = bus ? unique(bus) : nullptr;
+    if (!me) return false;
+    static std::atomic<int> seq{0};
+    std::string token = "scion" + std::to_string(getpid()) + "_" + std::to_string(++seq), sender = me + 1;
+    for (char &c : sender) if (c == '.') c = '_';
+    std::string handle = "/org/freedesktop/portal/desktop/request/" + sender + "/" + token;
+    bool save = d->flags & UI_FD_SAVE;
+    auto filter = [&]() -> void * {   /* (sa(us)): the allowed extensions, as glob patterns */
+        void *b = bnew("a(us)");
+        std::string t = d->types, names;
+        for (size_t i = 0; i <= t.size();) {
+            size_t j = t.find(';', i); if (j == std::string::npos) j = t.size();
+            if (j > i) { std::string e = t.substr(i, j - i); badd(b, vnew("(us)", 0u, ("*." + e).c_str())); names += (names.empty() ? "" : ", ") + e; }
+            i = j + 1;
+        }
+        return vnew("(s@a(us))", names.c_str(), bend(b));
+    };
+    void *o = bnew("a{sv}");
+    badd(o, vnew("{sv}", "handle_token", vstring(token.c_str())));
+    badd(o, vnew("{sv}", "modal", vbool(1)));
+    if (d->button && *d->button) badd(o, vnew("{sv}", "accept_label", vstring(d->button)));
+    if (!save && (d->flags & UI_FD_MULTIPLE)) badd(o, vnew("{sv}", "multiple", vbool(1)));
+    if (!save && (d->flags & UI_FD_DIRS) && !(d->flags & UI_FD_FILES)) badd(o, vnew("{sv}", "directory", vbool(1)));
+    if (d->types && *d->types) {
+        void *fs = bnew("a(sa(us))"); badd(fs, filter());
+        badd(o, vnew("{sv}", "filters", bend(fs))); badd(o, vnew("{sv}", "current_filter", filter()));
+    }
+    if (d->directory && *d->directory) badd(o, vnew("{sv}", "current_folder", vbytestr(d->directory)));
+    if (save && d->filename && *d->filename) badd(o, vnew("{sv}", "current_name", vstring(d->filename)));
+    void *params = vnew("(ss@a{sv})", parent.c_str(), d->title && *d->title ? d->title : "", bend(o));
+    bunref(o);
+    /* the Response arrives in this thread's own main context, subscribed before the call so it cannot be missed */
+    struct R { bool done = false; uint32_t code = 2; std::vector<std::string> uris; } r;
+    void *ctx = ctx_new(); ctx_push(ctx);
+    unsigned id = sub(bus, "org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response", handle.c_str(), nullptr, 0,
+        [](void *, const char *, const char *, const char *, const char *, void *v, void *u) {
+            R *r = (R *)u; void *res = nullptr;
+            vget(v, "(u@a{sv})", &r->code, &res);
+            char **uris = nullptr;
+            if (res && lookup(res, "uris", "^as", &uris) && uris) { for (char **p = uris; *p; p++) r->uris.push_back(*p); strfreev(uris); }
+            if (res) vunref(res);
+            r->done = true;
+        }, &r, nullptr);
+    void *err = nullptr;
+    void *reply = call(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser",
+                       save ? "SaveFile" : "OpenFile", params, nullptr, 0, -1, nullptr, &err);
+    if (reply) { vunref(reply); while (!r.done) ctx_iter(ctx, 1); }
+    else if (err) err_free(err);
+    unsub(bus, id); ctx_pop(ctx); ctx_unref(ctx);
+    if (!reply) return false;
+    for (const std::string &u : r.uris) if (char *f = from_uri(u.c_str(), nullptr, nullptr)) { out += f; out += '\n'; gfree(f); }
+    if (r.code != 0) out.clear();
+    return true;
+}
+
+/* org.freedesktop.Notifications, which a Flatpak may talk to; false without it */
+static bool dbus_notify(const std::string &app, const std::string &title, const std::string &text) {
+    using namespace gio;
+    if (!load()) return false;
+    void *bus = bus_get(2, nullptr, nullptr);
+    if (!bus) return false;
+    void *err = nullptr;
+    static const char *none[] = {nullptr};
+    void *hints = bnew("a{sv}"), *args = vnew("(susss^as@a{sv}i)", app.c_str(), 0u, "", title.c_str(), text.c_str(), none, bend(hints), -1);
+    bunref(hints);
+    void *reply = call(bus, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                       args, nullptr, 0, 5000, nullptr, &err);
+    if (reply) vunref(reply); else if (err) err_free(err);
+    return reply != nullptr;
+}
 
 static const char *SNI = "org.kde.StatusNotifierItem";
 static const char *SNI_XML =
@@ -1809,10 +1917,10 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
           w->pw = (int)img->w; w->ph = (int)img->h; }
         return on_ui(UI_PRESENT, a);
     }
-    case UI_NOTIFY: {   /* notify-send (libnotify), when installed; nothing otherwise */
+    case UI_NOTIFY: {   /* the desktop's notification service on D-Bus, else notify-send (libnotify) when installed */
         std::string t = a ? (const char *)a : "", m = b ? (const char *)b : "", n = c ? (const char *)c : "";
         { std::lock_guard<std::mutex> l(g_test_mu); g_test_notify = t + "\n" + m; }
-        run_detached({"notify-send", "--app-name", n, t, m});
+        if (!dbus_notify(n, t, m)) run_detached({"notify-send", "--app-name", n, t, m});
         return 1;
     }
     case UI_OPEN: {   /* xdg-open; showing a file opens its folder (ponytail: the FileManager1 D-Bus call would select it) */

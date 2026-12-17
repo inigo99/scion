@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.inigo99.Scion</id>
+  <name>Scion</name>
+  <summary>Run macOS apps on Linux</summary>
+  <developer id="io.github.inigo99">
+    <name>Íñigo Fernández Barrill</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Scion runs macOS programs on Linux, the way Wine runs Windows programs: it loads the Mach-O binary, links it
+      against macOS libraries of its own and gives it windows, menus, sound and the GPU of the desktop it runs on.
+      It does not use any of Apple's code.
+    </p>
+    <ul>
+      <li>Command-line programs, AppKit and SwiftUI apps, and Metal graphics on Vulkan</li>
+      <li>Intel (x86_64) and Apple Silicon (arm64) programs, on x86_64 and ARM computers</li>
+      <li>A menu bar for each window, status items in the desktop's tray, notifications and the desktop's own file dialogs</li>
+      <li>"scion install App.app" adds a macOS app to the application menu, with its icon and file types</li>
+    </ul>
+    <p>
+      Many apps do not run yet, or run with missing features. The project's compatibility list says which apps have
+      been tried and how they behave.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.inigo99.Scion.desktop</launchable>
+  <url type="homepage">https://inigo99.github.io/scion/</url>
+  <url type="bugtracker">https://github.com/inigo99/scion/issues</url>
+  <url type="vcs-browser">https://github.com/inigo99/scion</url>
+  <url type="contribute">https://github.com/inigo99/scion/blob/main/CONTRIBUTING.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Hex Fiend, PureMac and a Metal program running on Linux</caption>
+      <image>https://raw.githubusercontent.com/inigo99/scion/v0.4.0/docs/images/screenshot-linux.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#7ee08a</color>
+    <color type="primary" scheme_preference="dark">#1f6b4a</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <releases>
+    <release version="0.4.0" date="2026-12-16">
+      <url type="details">https://github.com/inigo99/scion/releases/tag/v0.4.0</url>
+      <description>
+        <p>A Swift SDK to build Mac apps on Linux with no Apple SDK, scion bundle to make an .app of them, and
+          Observation, Regex and SwiftUI's macros for SwiftUI apps.</p>
+      </description>
+    </release>
+  </releases>
+</component>

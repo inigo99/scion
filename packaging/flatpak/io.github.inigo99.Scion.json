@@ -1,0 +1,78 @@
+{
+  "id": "io.github.inigo99.Scion",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "command": "scion",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=x11",
+    "--device=dri",
+    "--device=input",
+    "--socket=pulseaudio",
+    "--share=network",
+    "--filesystem=home",
+    "--filesystem=xdg-data/applications:create",
+    "--filesystem=xdg-data/icons:create",
+    "--filesystem=xdg-data/mime:create",
+    "--talk-name=org.kde.StatusNotifierWatcher",
+    "--talk-name=org.freedesktop.Notifications"
+  ],
+  "modules": [
+    {
+      "name": "scion",
+      "buildsystem": "simple",
+      "build-commands": [
+        "chmod +x scion.AppImage && ./scion.AppImage --appimage-extract >/dev/null",
+        "cp -a squashfs-root/usr/bin squashfs-root/usr/lib /app/",
+        "install -Dm644 io.github.inigo99.Scion.desktop -t /app/share/applications",
+        "install -Dm644 io.github.inigo99.Scion.metainfo.xml -t /app/share/metainfo",
+        "install -Dm644 scion.svg /app/share/icons/hicolor/scalable/apps/io.github.inigo99.Scion.svg"
+      ],
+      "sources": [
+        {
+          "type": "file",
+          "only-arches": [
+            "x86_64"
+          ],
+          "dest-filename": "scion.AppImage",
+          "url": "https://github.com/inigo99/scion/releases/download/v0.4.0/scion-0.4.0-x86_64.AppImage",
+          "sha256": "9f64415d43c21c1d058aa2a36474b59bc8c0da7a3a31f04433888ca94d4e1b2c",
+          "x-checker-data": {
+            "type": "json",
+            "url": "https://api.github.com/repos/inigo99/scion/releases/latest",
+            "version-query": ".tag_name | sub(\"^v\"; \"\")",
+            "url-query": "\"https://github.com/inigo99/scion/releases/download/v\" + $version + \"/scion-\" + $version + \"-x86_64.AppImage\""
+          }
+        },
+        {
+          "type": "file",
+          "only-arches": [
+            "aarch64"
+          ],
+          "dest-filename": "scion.AppImage",
+          "url": "https://github.com/inigo99/scion/releases/download/v0.4.0/scion-0.4.0-aarch64.AppImage",
+          "sha256": "a2157d200ce13182fefbe91e5aa0b07079926938a8cd9dd16d3bc7c6871ba3f9",
+          "x-checker-data": {
+            "type": "json",
+            "url": "https://api.github.com/repos/inigo99/scion/releases/latest",
+            "version-query": ".tag_name | sub(\"^v\"; \"\")",
+            "url-query": "\"https://github.com/inigo99/scion/releases/download/v\" + $version + \"/scion-\" + $version + \"-aarch64.AppImage\""
+          }
+        },
+        {
+          "type": "file",
+          "path": "io.github.inigo99.Scion.desktop"
+        },
+        {
+          "type": "file",
+          "path": "io.github.inigo99.Scion.metainfo.xml"
+        },
+        {
+          "type": "file",
+          "path": "../scion.svg"
+        }
+      ]
+    }
+  ]
+}

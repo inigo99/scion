@@ -75,14 +75,19 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 ./scion bundle path/to/executable --icon icon.png   # an App.app around a program built with the Swift SDK
 ```
 
-zenity gives apps their open and save dialogs, libnotify-bin their notifications, and xdg-utils opens the links and
-documents they hand to the desktop. Command-line programs, AppKit and SwiftUI apps and Metal run, Intel and Apple
-Silicon, and the whole test suite passes on the Linux host; real apps such as Whisky and PureMac open their windows,
-with their menu bar, status items in the desktop's tray and HiDPI.
+Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
+go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
+documents apps hand to the desktop. `scion open` asks for an app to run. Command-line programs, AppKit and SwiftUI
+apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
+Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.
 
 Or take `scion-<version>-x86_64.AppImage` (from 0.3.0 on): one file that carries SDL2, FreeType, LLVM
 and the rest, so only glibc and the Vulkan driver come from the system. `chmod +x` it and run it as `scion`
 (`./scion-<version>-x86_64.AppImage "Some App.app"`); `install` makes menu entries that start the AppImage.
+
+Or the Flatpak (from the release after 0.4.0 on): `flatpak install --user scion-<version>-x86_64.flatpak` (it fetches
+its runtime from Flathub), then `flatpak run io.github.inigo99.Scion "Some App.app"`, or Scion from the application
+menu, which asks for the app. It sees your home folder; [packaging/README.md](packaging/README.md) says what else.
 
 On ARM (aarch64) Linux machines, such as a Raspberry Pi or an ARM laptop, Scion runs the arm64 (Apple Silicon)
 programs and the arm64 half of universal ones, Metal included: download `scion-<version>-linux-aarch64.tar.xz` or

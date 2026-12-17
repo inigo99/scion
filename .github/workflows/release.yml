@@ -2,6 +2,7 @@
 # and the Swift libraries from the latest successful heavy.yml run (or, failing that, from the previous release), builds
 # the Linux Metal libraries, packages and uploads the Windows zip, the Linux tarball and the AppImage. A second job, on an ARM runner,
 # builds the aarch64 host and its Metal libraries, packages them with the same guest libraries and adds that tarball and its AppImage.
+# The Flatpak of each AppImage (packaging/flatpak) is built in Flathub's container and added as scion-VERSION-ARCH.flatpak.
 # Run by hand (workflow_dispatch, tag = an existing tag), it builds that tag and adds the files to its release; a release
 # made on GitHub's site before the files keeps its title and notes.
 name: Release
@@ -91,6 +92,10 @@ jobs:
             notes=$(awk -v v="$v" '/^## /{p = index($0 " ", "## " v " ") == 1; next} p' CHANGELOG.md)
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" --title "Scion $v" --notes "${notes:-See CHANGELOG.md.}"
           fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage-x86_64
+          path: out/scion-*-x86_64.AppImage
       # the guest libraries (Mach-O, the same on any host) for the ARM tarball
       - run: tar cf lib.tar bin/lib
       - uses: actions/upload-artifact@v7
@@ -148,3 +153,51 @@ jobs:
           scripts/package.sh "$v" --linux
           scripts/appimage.sh "$v"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "out/scion-$v-linux-aarch64.tar.xz" "out/scion-$v-aarch64.AppImage"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage-aarch64
+          path: out/scion-*-aarch64.AppImage
+
+  # the Flatpak of each AppImage, built in Flathub's container (no gh there: the next job adds them to the release)
+  flatpak:
+    needs: [release, linux-arm64]
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: appimage-${{ matrix.arch }}
+      - run: python3 packaging/flatpak/use-appimage.py scion-*-${{ matrix.arch }}.AppImage
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: scion.flatpak
+          manifest-path: packaging/flatpak/io.github.inigo99.Scion.json
+          arch: ${{ matrix.arch }}
+          cache: false
+          artifact-name: flatpak-${{ matrix.arch }}
+      - run: packaging/flatpak/check.sh scion.flatpak
+
+  flatpak-upload:
+    needs: flatpak
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: flatpak-*
+      - run: |
+          v=${TAG#v}
+          for a in x86_64 aarch64; do mv flatpak-$a/scion.flatpak scion-$v-$a.flatpak; done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber scion-$v-x86_64.flatpak scion-$v-aarch64.flatpak

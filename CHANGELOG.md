@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Linux: open and save dialogs are the desktop's own, through xdg-desktop-portal (in a Flatpak too); zenity where
+  there is no portal. Notifications go to the desktop's notification service on D-Bus (notify-send without one).
+- A Flatpak, `io.github.inigo99.Scion` (`packaging/flatpak`): the AppImage in the freedesktop.org runtime, added to
+  each release as `scion-<version>-<arch>.flatpak`; CI builds it on each pull request and runs macOS programs in its
+  sandbox. `scion install` from the Flatpak writes menu entries that start it, and `scion open` (its launcher) asks for
+  an app to run.
 - From samuelrubiodev's fork: the loader lets go of a Mach-O file once the image is linked (on Windows it kept a heap
   copy of every library), and the Swift libraries are built without their local symbols (smaller).
 ## 0.4.0 (2026-12-16)

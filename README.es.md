@@ -76,14 +76,20 @@ SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un b
 ./scion bundle ruta/a/ejecutable --icon icono.png   # una App.app con un programa compilado con el SDK de Swift
 ```
 
-zenity da a las apps los diálogos de abrir y guardar, libnotify-bin sus notificaciones y xdg-utils abre los enlaces y
-documentos que pasan al escritorio. Funcionan programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel
-y de Apple Silicon, y toda la batería de pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus
-ventanas, con su barra de menús, sus iconos en la bandeja del escritorio y HiDPI.
+Los diálogos de abrir y guardar son los del escritorio (xdg-desktop-portal), o los de zenity si no tiene portal; las
+notificaciones van al escritorio (con notify-send de libnotify-bin si no tiene servicio de notificaciones) y xdg-utils
+abre los enlaces y documentos que las apps pasan al escritorio. `scion open` pide una app para ejecutarla. Funcionan
+programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel y de Apple Silicon, y toda la batería de
+pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus ventanas, con su barra de menús, sus
+iconos en la bandeja del escritorio y HiDPI.
 
 O usa `scion-<versión>-x86_64.AppImage` (desde la 0.3.0): un solo archivo que lleva SDL2, FreeType, LLVM y lo demás,
 así que del sistema solo hacen falta glibc y el driver de Vulkan. Dale permiso de ejecución con `chmod +x` y úsalo como
 `scion` (`./scion-<versión>-x86_64.AppImage "Una App.app"`); `install` crea entradas de menú que arrancan la AppImage.
+
+O el Flatpak (desde la versión siguiente a la 0.4.0): `flatpak install --user scion-<versión>-x86_64.flatpak` (descarga
+su runtime de Flathub) y luego `flatpak run io.github.inigo99.Scion "Una App.app"`, o Scion desde el menú de
+aplicaciones, que pide la app. Ve tu carpeta personal; [packaging/README.md](packaging/README.md) explica qué más.
 
 En máquinas Linux ARM (aarch64), como una Raspberry Pi o un portátil ARM, Scion ejecuta los programas arm64 (Apple
 Silicon) y la mitad arm64 de los universales, Metal incluido: descarga `scion-<versión>-linux-aarch64.tar.xz` o

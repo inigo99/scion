@@ -59,8 +59,10 @@ std::string mw_bundle_executable(const std::string &arg) {
 }
 
 /* ======================================================================= freedesktop.org */
+/* inside a Flatpak, XDG_DATA_HOME is the sandbox's own: the menus are the desktop's, in ~/.local/share */
+static bool in_flatpak() { return getenv("FLATPAK_ID") && *getenv("FLATPAK_ID"); }
 static std::string data_home() {
-    if (const char *x = getenv("XDG_DATA_HOME"); x && *x) return x;
+    if (const char *x = getenv("XDG_DATA_HOME"); x && *x && !in_flatpak()) return x;
     const char *h = getenv("HOME");
     return std::string(h ? h : "/tmp") + "/.local/share";
 }
@@ -76,6 +78,11 @@ static std::string exec_arg(const std::string &s) {
     std::string r = "\"";
     for (char c : s) { if (c == '"' || c == '`' || c == '$' || c == '\\') r += '\\'; if (c == '%') r += '%'; r += c; }
     return r + "\"";
+}
+/* an Exec line: in a Flatpak, `flatpak run` on the desktop's side */
+static std::string exec_line(const std::string &app) {
+    if (in_flatpak()) return "flatpak run " + std::string(getenv("FLATPAK_ID")) + " " + exec_arg(app) + " %F";
+    return exec_arg(exe_path()) + " " + exec_arg(app) + " %F";
 }
 static void run_quiet(const std::string &cmd) { if (system((cmd + " >/dev/null 2>&1").c_str())) {} }
 
@@ -158,7 +165,7 @@ static int install(const std::string &arg) {
     }
     /* the .desktop entry */
     std::string desk = "[Desktop Entry]\nType=Application\nName=" + a.name + "\nComment=macOS app, run by Scion\n"
-                       "Exec=" + exec_arg(exe_path()) + " " + exec_arg(a.path) + " %F\n"
+                       "Exec=" + exec_line(a.path) + "\n"
                        "Path=" + a.path.substr(0, a.path.find_last_of('/')) + "\nTerminal=false\nCategories=Utility;\n";
     if (!icons.empty()) desk += "Icon=scion-" + id + "\n";
     if (!mimes.empty()) { desk += "MimeType="; for (auto &m : mimes) desk += m + ";"; desk += "\n"; }
@@ -194,7 +201,18 @@ static int uninstall(const std::string &arg) {
 }
 
 /* scion install|uninstall ...: handled before any guest is loaded */
+std::string mw_choose_app();   /* ui_linux.cpp */
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
+    if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
+        std::string app = argc > 2 ? argv[2] : mw_choose_app();
+        if (app.empty()) { *rc = 0; return true; }
+        char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        std::vector<char *> args = {argv[0], (char *)app.c_str()};
+        for (int i = 3; i < argc; i++) args.push_back(argv[i]);
+        args.push_back(nullptr);
+        execv(self, args.data());
+        perror("scion"); *rc = 1; return true;
+    }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");
     if (!ins && !des) return false;

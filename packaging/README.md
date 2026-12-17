@@ -10,6 +10,15 @@ real macOS program, on every pull request that changes them.
 | [Scoop](https://scoop.sh/) (Windows) | `scoop/scion.json` | `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json` |
 | [winget](https://learn.microsoft.com/windows/package-manager/) (Windows) | `winget/*.yaml` | `winget install Inigo99.Scion`, once it is in [winget-pkgs](https://github.com/microsoft/winget-pkgs) |
 | [AUR](https://aur.archlinux.org/) (Arch Linux) | `aur/PKGBUILD`, `aur/.SRCINFO` | `yay -S scion-macos-bin` (or any AUR helper), once it is published |
+| Flatpak (Linux, x86_64 and ARM) | `flatpak/io.github.inigo99.Scion.json`, `.desktop`, `.metainfo.xml` | `flatpak install --user scion-<version>-x86_64.flatpak` (or `aarch64`), from Releases |
+
+The Flatpak is the AppImage in the freedesktop.org runtime, built by `release.yml` for each release; installing a
+bundle fetches the runtime from Flathub. Scion is not on Flathub itself: Flathub wants open-source apps built from
+source there (Scion's LLVM and Swift libraries take hours) and does not take manifests written with AI tools. The
+sandbox sees the home folder (apps elsewhere: `flatpak override --user --filesystem=/path io.github.inigo99.Scion`),
+the network, the GPU, sound, input devices and X11, and may write menu entries and icons (`scion install`), show
+notifications and put items in the tray. CI builds it from each pull request's AppImage (`ci.yml`) and from the
+release's (`packages.yml`) and runs macOS programs in it (`flatpak/check.sh`).
 
 ## A new release
 
@@ -26,5 +35,9 @@ After the release workflow has uploaded the files of `vX.Y.Z`, take their SHA-25
   `makepkg --printsrcinfo > .SRCINFO` on Arch). Then push both files to the AUR repository:
   `git clone ssh://aur@aur.archlinux.org/scion-macos-bin.git`, copy them in, commit and push (it needs an AUR account
   with an SSH key; the first push creates the package).
+
+- **Flatpak:** the release workflow builds the bundles. Set the two AppImage URLs and `sha256` in
+  `flatpak/io.github.inigo99.Scion.json` and add a `<release>` to the metainfo, for `packages.yml` and for anyone who
+  builds it with `flatpak-builder`.
 
 Commit the updated manifests here too, so the next pull request tests them.

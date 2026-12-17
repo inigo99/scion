@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scion
+GenericName=macOS App Runner
+Comment=Run macOS apps on Linux
+Exec=scion open %F
+Icon=io.github.inigo99.Scion
+Terminal=false
+Categories=System;Emulator;
+Keywords=macOS;Mac;Apple;Mach-O;Wine;compatibility;

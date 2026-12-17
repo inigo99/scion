@@ -233,6 +233,36 @@ jobs:
           SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall
         run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
 
+  # The Flatpak (packaging/flatpak) around this build's AppImage, in Flathub's build container: built and run in its
+  # sandbox (packaging/flatpak/check.sh)
+  flatpak:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-appimage-x86_64
+      - uses: actions/download-artifact@v8
+        with:
+          name: scion-build
+      - name: The manifest, on this build's AppImage
+        run: |
+          tar xf build.tar out/tests
+          python3 packaging/flatpak/use-appimage.py scion-ci-x86_64.AppImage
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: scion.flatpak
+          manifest-path: packaging/flatpak/io.github.inigo99.Scion.json
+          cache: false
+          upload-artifact: false
+      - name: Run it
+        run: TESTS=out/tests packaging/flatpak/check.sh scion.flatpak
+
   # The same tests on real Windows. GitHub's runners have no Vulkan driver, so the tests that need Metal are skipped
   # (the AppKit and drawing tests include an MTKView). Experimental until it has been green for a while.
   windows:

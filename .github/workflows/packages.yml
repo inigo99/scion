@@ -2,10 +2,11 @@ name: Packages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [packaging/scoop/**, packaging/winget/**, packaging/aur/**, .github/workflows/packages.yml]
+    paths: [packaging/scoop/**, packaging/winget/**, packaging/aur/**, packaging/flatpak/**, .github/workflows/packages.yml]
 
 # Installs the released version with each package manifest in packaging/ (Scoop and winget on Windows, the AUR package
-# on Arch Linux) and runs a real macOS program with it: esbuild's macOS build, from npm, prints its version.
+# on Arch Linux, the Flatpak on x86_64 and ARM) and runs a real macOS program with it: esbuild's macOS build, from npm,
+# prints its version.
 jobs:
   scoop:
     runs-on: windows-2025
@@ -59,3 +60,25 @@ jobs:
         run: |
           curl -sfL https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz | tar xz package/bin/esbuild
           out=$(scion package/bin/esbuild --version); echo "$out"; [ "$out" = 0.28.2 ]
+
+  flatpak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: scion.flatpak
+          manifest-path: packaging/flatpak/io.github.inigo99.Scion.json
+          arch: ${{ matrix.arch }}
+          cache: false
+          upload-artifact: false
+      - run: packaging/flatpak/check.sh scion.flatpak
