@@ -85,7 +85,7 @@ Or take `scion-<version>-x86_64.AppImage` (from 0.3.0 on): one file that carries
 and the rest, so only glibc and the Vulkan driver come from the system. `chmod +x` it and run it as `scion`
 (`./scion-<version>-x86_64.AppImage "Some App.app"`); `install` makes menu entries that start the AppImage.
 
-Or the Flatpak (from the release after 0.4.0 on): `flatpak install --user scion-<version>-x86_64.flatpak` (it fetches
+Or the Flatpak (from 0.4.1 on): `flatpak install --user scion-<version>-x86_64.flatpak` (it fetches
 its runtime from Flathub), then `flatpak run io.github.inigo99.Scion "Some App.app"`, or Scion from the application
 menu, which asks for the app. It sees your home folder; [packaging/README.md](packaging/README.md) says what else.
 

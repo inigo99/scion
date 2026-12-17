@@ -49,6 +49,13 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.4.1" date="2026-12-17">
+      <url type="details">https://github.com/inigo99/scion/releases/tag/v0.4.1</url>
+      <description>
+        <p>A Flatpak, the desktop's own file dialogs and notifications, and an app picker when Scion starts from the
+          application menu.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-16">
       <url type="details">https://github.com/inigo99/scion/releases/tag/v0.4.0</url>
       <description>

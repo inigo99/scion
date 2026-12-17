@@ -87,7 +87,7 @@ O usa `scion-<versión>-x86_64.AppImage` (desde la 0.3.0): un solo archivo que l
 así que del sistema solo hacen falta glibc y el driver de Vulkan. Dale permiso de ejecución con `chmod +x` y úsalo como
 `scion` (`./scion-<versión>-x86_64.AppImage "Una App.app"`); `install` crea entradas de menú que arrancan la AppImage.
 
-O el Flatpak (desde la versión siguiente a la 0.4.0): `flatpak install --user scion-<versión>-x86_64.flatpak` (descarga
+O el Flatpak (desde la 0.4.1): `flatpak install --user scion-<versión>-x86_64.flatpak` (descarga
 su runtime de Flathub) y luego `flatpak run io.github.inigo99.Scion "Una App.app"`, o Scion desde el menú de
 aplicaciones, que pide la app. Ve tu carpeta personal; [packaging/README.md](packaging/README.md) explica qué más.
 

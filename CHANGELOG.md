@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.1 (2026-12-17)
+
+**Highlights:** a Flatpak for x86_64 and ARM, the desktop's own open and save dialogs and notifications on Linux,
+`scion open` to pick an app to run, and lower memory use on Windows. Downloads: the Windows zip, Linux tarballs,
+AppImages and Flatpaks for x86_64 and aarch64, and the Swift SDK.
+
 - Linux: open and save dialogs are the desktop's own, through xdg-desktop-portal (in a Flatpak too); zenity where
   there is no portal. Notifications go to the desktop's notification service on D-Bus (notify-send without one).
 - A Flatpak, `io.github.inigo99.Scion` (`packaging/flatpak`): the AppImage in the freedesktop.org runtime, added to
@@ -10,6 +16,7 @@
   an app to run.
 - From samuelrubiodev's fork: the loader lets go of a Mach-O file once the image is linked (on Windows it kept a heap
   copy of every library), and the Swift libraries are built without their local symbols (smaller).
+
 ## 0.4.0 (2026-12-16)
 
 **Highlights:** a Swift SDK: SwiftPM and the open-source Swift toolchain build Mac apps on Linux against Scion's own
