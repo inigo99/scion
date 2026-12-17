@@ -4,6 +4,10 @@
 
 - CI measures the AIR → SPIR-V translator on metal2vulkan's corpus of about 3,800 Apple-compiled shader entry points
   (`scripts/air-corpus.sh`) and fails when one that translated stops; today 1,856 translate to valid SPIR-V.
+- Metal: the AIR translator reads Xcode 26's texture calls (with a read sampler and offset), depth textures, array
+  slices, 16-bit coordinates and texture buffers, and samples with explicit levels, biases, gradients and offsets;
+  2,207 corpus entry points now translate (from 1,856).
+
 ## 0.4.1 (2026-12-17)
 
 **Highlights:** a Flatpak for x86_64 and ARM, the desktop's own open and save dialogs and notifications on Linux,
