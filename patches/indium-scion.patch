@@ -76,10 +76,18 @@ index 900d03a..c4201cd 100644
  
  	struct OutputInfo {
 diff --git a/private-include/indium-kit/layer.private.hpp b/private-include/indium-kit/layer.private.hpp
-index b8aa21f..72a42ad 100644
+index b8aa21f..8ea4517 100644
 --- a/private-include/indium-kit/layer.private.hpp
 +++ b/private-include/indium-kit/layer.private.hpp
-@@ -67,5 +67,16 @@ namespace IndiumKit {
+@@ -55,6 +55,7 @@ namespace IndiumKit {
+ 		VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
+ 		std::vector<VkImage> _images;
+ 		std::vector<VkImageView> _imageViews;
++		bool _inputAttachment = false; // scion: swapchain images with INPUT_ATTACHMENT usage
+ 		size_t _width;
+ 		size_t _height;
+ 
+@@ -67,5 +68,16 @@ namespace IndiumKit {
  		virtual void setPixelFormat(Indium::PixelFormat pixelFormat) override;
  
  		std::shared_ptr<Indium::Device> device();
@@ -500,10 +508,10 @@ index a43f532..1d88f2d 100644
  					needUBO = true;
  				} else if (bindingInfo.type == Iridium::BindingType::Texture) {
 diff --git a/private-include/indium/render-command-encoder.private.hpp b/private-include/indium/render-command-encoder.private.hpp
-index a41b951..7a6ced4 100644
+index a41b951..b951f8a 100644
 --- a/private-include/indium/render-command-encoder.private.hpp
 +++ b/private-include/indium/render-command-encoder.private.hpp
-@@ -27,8 +27,25 @@ namespace Indium {
+@@ -27,8 +27,26 @@ namespace Indium {
  		std::shared_ptr<PrivateDevice> _privateDevice;
  		std::shared_ptr<PrivateRenderPipelineState> _privatePSO;
  		VkFramebuffer _framebuffer = VK_NULL_HANDLE;
@@ -522,6 +530,7 @@ index a41b951..7a6ced4 100644
 +		static VkSubpassDependency framebufferFetchDependency();
 +		std::vector<VkAttachmentDescription> _attachmentDescs;
 +		std::vector<VkAttachmentReference> _colorRefs;
++		std::vector<VkAttachmentReference> _inputRefs; // scion: framebuffer fetch
 +		bool _hasDS = false;
 +		uint32_t _passWidth = 0, _passHeight = 0;
 +		size_t _viewportCount = 1; // scion: scissors follow the viewport count
@@ -530,7 +539,7 @@ index a41b951..7a6ced4 100644
  
  		std::vector<FunctionResources> _savedFunctionResources;
  
-@@ -58,10 +75,13 @@ namespace Indium {
+@@ -58,10 +76,13 @@ namespace Indium {
  		virtual void setStencilReferenceValue(uint32_t value) override;
  		virtual void setStencilReferenceValue(uint32_t front, uint32_t back) override;
  		virtual void setVisibilityResultMode(VisibilityResultMode mode, size_t offset) override;
@@ -569,11 +578,14 @@ index 8969b26..be613c3 100644
  	};
  };
 diff --git a/private-include/indium/texture.private.hpp b/private-include/indium/texture.private.hpp
-index ccc27bb..710b27d 100644
+index ccc27bb..32f2f7e 100644
 --- a/private-include/indium/texture.private.hpp
 +++ b/private-include/indium/texture.private.hpp
-@@ -31,6 +31,16 @@ namespace Indium {
+@@ -29,8 +29,19 @@ namespace Indium {
+ 
+ 	public:
  		explicit PrivateTexture(std::shared_ptr<PrivateDevice> device);
++		bool inputAttachment = false; // scion: its image has INPUT_ATTACHMENT usage, so framebuffer fetch can read it
  		virtual ~PrivateTexture() = 0;
  
 +		// scion: this texture's slot in the device's bindless table (its Metal resource ID), made on first use; 0: none
@@ -589,7 +601,7 @@ index ccc27bb..710b27d 100644
  		virtual std::shared_ptr<Texture> newTextureView(PixelFormat pixelFormat) override;
  		virtual std::shared_ptr<Texture> newTextureView(PixelFormat pixelFormat, TextureType textureType, const Range<size_t>& levels, const Range<size_t>& layers) override;
  		virtual std::shared_ptr<Texture> newTextureView(PixelFormat pixelFormat, TextureType textureType, const Range<size_t>& levels, const Range<size_t>& layers, const TextureSwizzleChannels& swizzle) override;
-@@ -80,6 +90,8 @@ namespace Indium {
+@@ -80,6 +91,8 @@ namespace Indium {
  		 *                         then you don't actually need to signal the semaphore when you're done.
  		 */
  		virtual const TimelineSemaphore& acquire(uint64_t& waitValue, std::shared_ptr<BinarySemaphore>& extraWaitSemaphore, uint64_t& signalValue);
@@ -598,7 +610,7 @@ index ccc27bb..710b27d 100644
  
  		// TODO: optimize this better to avoid blocking callers of `synchronizePresentation` while someone is updating the presentation semaphore
  		virtual void beginUpdatingPresentationSemaphore(std::shared_ptr<BinarySemaphore> presentationSemaphore);
-@@ -130,6 +142,7 @@ namespace Indium {
+@@ -130,6 +143,7 @@ namespace Indium {
  		virtual VkImageLayout imageLayout() override;
  
  		virtual const TimelineSemaphore& acquire(uint64_t& waitValue, std::shared_ptr<BinarySemaphore>& extraWaitSemaphore, uint64_t& signalValue) override;
@@ -606,7 +618,7 @@ index ccc27bb..710b27d 100644
  		virtual void beginUpdatingPresentationSemaphore(std::shared_ptr<BinarySemaphore> presentationSemaphore) override;
  		virtual void endUpdatingPresentationSemaphore() override;
  		virtual std::shared_ptr<BinarySemaphore> synchronizePresentation() override;
-@@ -148,6 +161,8 @@ namespace Indium {
+@@ -148,6 +162,8 @@ namespace Indium {
  		TextureDescriptor _descriptor;
  		VkImage _image;
  		VkImageView _imageView;
@@ -615,7 +627,7 @@ index ccc27bb..710b27d 100644
  		VkDeviceMemory _memory;
  		StorageMode _storageMode;
  
-@@ -155,6 +170,8 @@ namespace Indium {
+@@ -155,6 +171,8 @@ namespace Indium {
  		ConcreteTexture(std::shared_ptr<PrivateDevice> device, const TextureDescriptor& descriptor);
  		virtual ~ConcreteTexture();
  
@@ -662,7 +674,7 @@ index 1ba86b7..2bb65ee 100644
  
  		public:
 diff --git a/src/indium-kit/layer.cpp b/src/indium-kit/layer.cpp
-index 8d00405..44602ea 100644
+index 8d00405..c51e61d 100644
 --- a/src/indium-kit/layer.cpp
 +++ b/src/indium-kit/layer.cpp
 @@ -1,6 +1,8 @@
@@ -699,7 +711,7 @@ index 8d00405..44602ea 100644
  	_height(framebufferHeight)
  {
  	auto privateDevice = std::dynamic_pointer_cast<Indium::PrivateDevice>(device);
-@@ -134,47 +140,84 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+@@ -134,47 +140,85 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
  	if (!(privateDevice->features() & Indium::PrivateDevice::Feature::Swapchain)) {
  		throw std::runtime_error("Device does not support swapchains");
  	}
@@ -774,7 +786,8 @@ index 8d00405..44602ea 100644
  	swapchainInfo.imageExtent.height = _height;
  	swapchainInfo.imageArrayLayers = 1;
 -	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-+	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (surfaceCaps.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
++	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (surfaceCaps.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)); // scion: input attachment for framebuffer fetch, when the surface allows it
++	_inputAttachment = surfaceCaps.supportedUsageFlags & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
  	swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
  	swapchainInfo.preTransform = surfaceCaps.currentTransform;
  	swapchainInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -797,7 +810,7 @@ index 8d00405..44602ea 100644
  	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain, &count, _images.data());
  
  	for (auto& image: _images) {
-@@ -195,37 +238,50 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+@@ -195,37 +239,52 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
  		viewInfo.subresourceRange.layerCount = 1;
  
  		if (DynamicVK::vkCreateImageView(privateDevice->device(), &viewInfo, nullptr, &_imageViews.emplace_back()) != VK_SUCCESS) {
@@ -860,13 +873,15 @@ index 8d00405..44602ea 100644
 +		}
  
 -	return std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _imageViews[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
-+		return std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _imageViews[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
++		auto drawable = std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _imageViews[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
++		drawable->inputAttachment = _inputAttachment; // scion
++		return drawable;
 +	}
 +	return nullptr;
  };
  
  Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
-@@ -233,8 +289,10 @@ Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
+@@ -233,8 +292,10 @@ Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
  };
  
  void IndiumKit::PrivateLayer::setPixelFormat(Indium::PixelFormat pixelFormat) {
@@ -1826,7 +1841,7 @@ index d56a213..e94e0ca 100644
  		abort();
  	}
 diff --git a/src/indium/render-command-encoder.cpp b/src/indium/render-command-encoder.cpp
-index b27ffe5..9aaae3b 100644
+index b27ffe5..48cc77e 100644
 --- a/src/indium/render-command-encoder.cpp
 +++ b/src/indium/render-command-encoder.cpp
 @@ -1,3 +1,4 @@
@@ -1988,19 +2003,25 @@ index b27ffe5..9aaae3b 100644
  		depthStencilAttachment.attachment = index;
  		depthStencilAttachment.layout = VK_IMAGE_LAYOUT_GENERAL;
  		++index;
-@@ -118,7 +154,10 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
+@@ -118,7 +154,16 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
  	subpassDesc.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
  	subpassDesc.colorAttachmentCount = colorAttachments.size();
  	subpassDesc.pColorAttachments = colorAttachments.data();
 -	subpassDesc.pDepthStencilAttachment = (descriptor.depthAttachment || descriptor.stencilAttachment) ? &depthStencilAttachment : nullptr;
 +	subpassDesc.pDepthStencilAttachment = dsAttachment ? &depthStencilAttachment : nullptr;
-+	subpassDesc.inputAttachmentCount = colorAttachments.size(); // scion: framebuffer fetch reads them as input attachments
-+	subpassDesc.pInputAttachments = colorAttachments.data();
++	// scion: framebuffer fetch reads the color attachments as input attachments (those whose images allow it)
++	_inputRefs = colorAttachments;
++	for (size_t i = 0; i < _inputRefs.size(); i++) {
++		auto t = std::dynamic_pointer_cast<PrivateTexture>(descriptor.colorAttachments[i].texture);
++		if (!t || !t->inputAttachment) _inputRefs[i].attachment = VK_ATTACHMENT_UNUSED;
++	}
++	subpassDesc.inputAttachmentCount = _inputRefs.size();
++	subpassDesc.pInputAttachments = _inputRefs.data();
 +	dependencies.push_back(framebufferFetchDependency());
  
  	VkRenderPassCreateInfo renderPassInfo {};
  	renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-@@ -129,6 +168,10 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
+@@ -129,6 +174,10 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
  	renderPassInfo.dependencyCount = dependencies.size();
  	renderPassInfo.pDependencies = dependencies.data();
  
@@ -2011,7 +2032,7 @@ index b27ffe5..9aaae3b 100644
  	if (DynamicVK::vkCreateRenderPass(vkDevice, &renderPassInfo, nullptr, &_renderPass) != VK_SUCCESS) {
  		// TODO
  		abort();
-@@ -137,11 +180,11 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
+@@ -137,11 +186,11 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
  	std::vector<VkImageView> framebufferAttachments;
  
  	for (const auto& colorAttachment: descriptor.colorAttachments) {
@@ -2026,7 +2047,7 @@ index b27ffe5..9aaae3b 100644
  	}
  
  	VkFramebufferCreateInfo framebufferInfo {};
-@@ -149,28 +192,61 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
+@@ -149,28 +198,63 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
  	framebufferInfo.renderPass = _renderPass;
  	framebufferInfo.attachmentCount = framebufferAttachments.size();
  	framebufferInfo.pAttachments = framebufferAttachments.data();
@@ -2061,7 +2082,9 @@ index b27ffe5..9aaae3b 100644
 +		std::vector<VkWriteDescriptorSet> writes;
 +		for (size_t i = 0, view = 0; _inputSet && i < descriptor.colorAttachments.size() && i < PrivateDevice::maxColorAttachments; i++) {
 +			if (!descriptor.colorAttachments[i].texture) continue;
-+			images[i] = { VK_NULL_HANDLE, framebufferAttachments[view++], VK_IMAGE_LAYOUT_GENERAL };
++			VkImageView v = framebufferAttachments[view++];
++			if (_inputRefs[i].attachment == VK_ATTACHMENT_UNUSED) continue;
++			images[i] = { VK_NULL_HANDLE, v, VK_IMAGE_LAYOUT_GENERAL };
 +			VkWriteDescriptorSet w {};
 +			w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 +			w.dstSet = _inputSet;
@@ -2095,7 +2118,7 @@ index b27ffe5..9aaae3b 100644
  	setCullMode(CullMode::None);
  	setFrontFacingWinding(Winding::Clockwise);
  
-@@ -181,19 +257,78 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
+@@ -181,19 +265,78 @@ Indium::PrivateRenderCommandEncoder::PrivateRenderCommandEncoder(std::shared_ptr
  	DynamicVK::vkCmdSetDepthBoundsTestEnable(vkCmdBuf, false);
  
  	DynamicVK::vkCmdSetStencilTestEnable(vkCmdBuf, false);
@@ -2175,7 +2198,7 @@ index b27ffe5..9aaae3b 100644
  };
  
  void Indium::PrivateRenderCommandEncoder::setRenderPipelineState(std::shared_ptr<RenderPipelineState> renderPipelineState) {
-@@ -220,8 +355,9 @@ void Indium::PrivateRenderCommandEncoder::setDepthBias(float depthBias, float sl
+@@ -220,8 +363,9 @@ void Indium::PrivateRenderCommandEncoder::setDepthBias(float depthBias, float sl
  };
  
  void Indium::PrivateRenderCommandEncoder::setDepthClipMode(DepthClipMode depthClipMode) {
@@ -2187,7 +2210,7 @@ index b27ffe5..9aaae3b 100644
  	}
  };
  
-@@ -239,7 +375,7 @@ void Indium::PrivateRenderCommandEncoder::setViewports(const Viewport* viewports
+@@ -239,7 +383,7 @@ void Indium::PrivateRenderCommandEncoder::setViewports(const Viewport* viewports
  		//       so we use a Vulkan 1.1 feature here and just flip the Y-axis of the viewport
  		//       (with a corresponding change in the origin).
  		vkViewport.x = viewport.originX;
@@ -2196,7 +2219,7 @@ index b27ffe5..9aaae3b 100644
  		vkViewport.width = viewport.width;
  		vkViewport.height = -viewport.height;
  		// the documentation for setViewport and setViewports states that znear and zfar must be between
-@@ -252,6 +388,9 @@ void Indium::PrivateRenderCommandEncoder::setViewports(const Viewport* viewports
+@@ -252,6 +396,9 @@ void Indium::PrivateRenderCommandEncoder::setViewports(const Viewport* viewports
  		tmp.push_back(vkViewport);
  	}
  	DynamicVK::vkCmdSetViewportWithCount(buf->commandBuffer(), tmp.size(), tmp.data());
@@ -2206,7 +2229,7 @@ index b27ffe5..9aaae3b 100644
  };
  
  void Indium::PrivateRenderCommandEncoder::setViewports(const std::vector<Viewport>& viewports) {
-@@ -274,6 +413,10 @@ void Indium::PrivateRenderCommandEncoder::setScissorRects(const ScissorRect* sci
+@@ -274,6 +421,10 @@ void Indium::PrivateRenderCommandEncoder::setScissorRects(const ScissorRect* sci
  		vkRect.extent.height = scissorRect.height;
  		tmp.push_back(vkRect);
  	}
@@ -2217,7 +2240,7 @@ index b27ffe5..9aaae3b 100644
  	DynamicVK::vkCmdSetScissorWithCount(buf->commandBuffer(), tmp.size(), tmp.data());
  };
  
-@@ -292,9 +435,19 @@ void Indium::PrivateRenderCommandEncoder::updateBindings() {
+@@ -292,9 +443,19 @@ void Indium::PrivateRenderCommandEncoder::updateBindings() {
  
  	auto buf = _privateCommandBuffer.lock();
  
@@ -2238,7 +2261,7 @@ index b27ffe5..9aaae3b 100644
  
  	const auto& vertexInputBindings = _privatePSO->vertexInputBindings();
  	if (vertexInputBindings.size() > 0) {
-@@ -359,6 +512,25 @@ void Indium::PrivateRenderCommandEncoder::drawPrimitives(PrimitiveType primitive
+@@ -359,6 +520,25 @@ void Indium::PrivateRenderCommandEncoder::drawPrimitives(PrimitiveType primitive
  	_savedFunctionResources.push_back(_functionResources[1]);
  };
  
@@ -2264,7 +2287,7 @@ index b27ffe5..9aaae3b 100644
  void Indium::PrivateRenderCommandEncoder::drawPrimitives(PrimitiveType primitiveType, size_t vertexStart, size_t vertexCount, size_t instanceCount) {
  	drawPrimitives(primitiveType, vertexStart, vertexCount, instanceCount, 0);
  };
-@@ -374,7 +546,32 @@ void Indium::PrivateRenderCommandEncoder::setVertexBytes(const void* bytes, size
+@@ -374,7 +554,32 @@ void Indium::PrivateRenderCommandEncoder::setVertexBytes(const void* bytes, size
  
  void Indium::PrivateRenderCommandEncoder::endEncoding() {
  	auto buf = _privateCommandBuffer.lock();
@@ -2297,7 +2320,7 @@ index b27ffe5..9aaae3b 100644
  };
  
  void Indium::PrivateRenderCommandEncoder::setVertexBuffer(std::shared_ptr<Buffer> buffer, size_t offset, size_t index) {
-@@ -564,12 +761,9 @@ void Indium::PrivateRenderCommandEncoder::setDepthStencilState(std::shared_ptr<D
+@@ -564,12 +769,9 @@ void Indium::PrivateRenderCommandEncoder::setDepthStencilState(std::shared_ptr<D
  };
  
  void Indium::PrivateRenderCommandEncoder::setTriangleFillMode(TriangleFillMode triangleFillMode) {
@@ -2313,7 +2336,7 @@ index b27ffe5..9aaae3b 100644
  	}
  };
  
-@@ -584,11 +778,85 @@ void Indium::PrivateRenderCommandEncoder::setStencilReferenceValue(uint32_t fron
+@@ -584,11 +786,85 @@ void Indium::PrivateRenderCommandEncoder::setStencilReferenceValue(uint32_t fron
  	DynamicVK::vkCmdSetStencilReference(buf->commandBuffer(), VK_STENCIL_FACE_BACK_BIT, back);
  };
  
@@ -2347,8 +2370,8 @@ index b27ffe5..9aaae3b 100644
 +		subpass.colorAttachmentCount = colorRefs.size();
 +		subpass.pColorAttachments = colorRefs.data();
 +		subpass.pDepthStencilAttachment = _hasDS ? &dsRef : nullptr;
-+		subpass.inputAttachmentCount = colorRefs.size(); // as in the first pass: pipelines must stay compatible
-+		subpass.pInputAttachments = colorRefs.data();
++		subpass.inputAttachmentCount = _inputRefs.size(); // as in the first pass: pipelines must stay compatible
++		subpass.pInputAttachments = _inputRefs.data();
 +		VkSubpassDependency dep = framebufferFetchDependency();
 +		VkRenderPassCreateInfo info {};
 +		info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
@@ -2502,7 +2525,7 @@ index 71392df..814425b 100644
  	return _privateDevice;
  };
 diff --git a/src/indium/texture.cpp b/src/indium/texture.cpp
-index 1e3e971..48f94c0 100644
+index 1e3e971..5ddae2c 100644
 --- a/src/indium/texture.cpp
 +++ b/src/indium/texture.cpp
 @@ -5,9 +5,33 @@
@@ -2540,7 +2563,15 @@ index 1e3e971..48f94c0 100644
  
  std::shared_ptr<Indium::Texture> Indium::Texture::parentTexture() const {
  	return nullptr;
-@@ -207,12 +231,14 @@ std::shared_ptr<Indium::BinarySemaphore> Indium::TextureView::synchronizePresent
+@@ -78,6 +102,7 @@ Indium::TextureView::TextureView(std::shared_ptr<PrivateTexture> original, Pixel
+ 	_layers(layers),
+ 	_swizzle(swizzle)
+ {
++	inputAttachment = original->inputAttachment; // scion
+ 	auto parentLevelStart = _original->parentRelativeLevel();
+ 	auto parentLevelEnd = parentLevelStart + _original->mipmapLevelCount() - 1;
+ 	auto levelStart = std::min(parentLevelStart + _levels.start, parentLevelEnd);
+@@ -207,12 +232,14 @@ std::shared_ptr<Indium::BinarySemaphore> Indium::TextureView::synchronizePresent
  	return _original->synchronizePresentation();
  };
  
@@ -2557,7 +2588,7 @@ index 1e3e971..48f94c0 100644
  };
  
  void Indium::TextureView::precommit(std::shared_ptr<Indium::PrivateCommandBuffer> cmdbuf) {
-@@ -307,6 +333,8 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
+@@ -307,6 +334,8 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
  	if (_descriptor.textureType == TextureType::eCube || _descriptor.textureType == TextureType::eCubeArray) {
  		info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
  	}
@@ -2566,7 +2597,7 @@ index 1e3e971..48f94c0 100644
  
  	auto imageAspect = pixelFormatToVkImageAspectFlags(_descriptor.pixelFormat);
  	bool isColor = (imageAspect & VK_IMAGE_ASPECT_COLOR_BIT) != 0;
-@@ -326,62 +354,55 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
+@@ -326,62 +355,58 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
  
  	info.tiling = (descriptor.allowGPUOptimizedContents || !canBeLinear) ? VK_IMAGE_TILING_OPTIMAL : VK_IMAGE_TILING_LINEAR;
  
@@ -2606,7 +2637,10 @@ index 1e3e971..48f94c0 100644
 +	info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 +	if (features & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) info.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 +	if (features & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
-+	if (features & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++	if (features & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) {
++		info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT; // scion: framebuffer fetch
++		inputAttachment = true;
++	}
 +	if (features & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) info.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
  	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE; // TODO: check if this should be "concurrent" instead. i think we're good, though.
  	info.queueFamilyIndexCount = 0;
@@ -2666,7 +2700,7 @@ index 1e3e971..48f94c0 100644
  
  	DynamicVK::vkBindImageMemory(_device->device(), _image, _memory, 0);
  
-@@ -393,6 +414,7 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
+@@ -393,6 +418,7 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
  	cmdBufAllocInfo.commandBufferCount = 1;
  
  	VkCommandBuffer cmdBuf;
@@ -2674,7 +2708,7 @@ index 1e3e971..48f94c0 100644
  	if (DynamicVK::vkAllocateCommandBuffers(_device->device(), &cmdBufAllocInfo, &cmdBuf) != VK_SUCCESS) {
  		// TODO
  		abort();
-@@ -447,6 +469,7 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
+@@ -447,6 +473,7 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
  	DynamicVK::vkDestroyFence(_device->device(), theFence, nullptr);
  
  	DynamicVK::vkFreeCommandBuffers(_device->device(), _device->oneshotCommandPool(), 1, &cmdBuf);
@@ -2682,7 +2716,7 @@ index 1e3e971..48f94c0 100644
  
  	VkImageViewCreateInfo info2 {};
  	info2.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-@@ -463,9 +486,15 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
+@@ -463,9 +490,15 @@ Indium::ConcreteTexture::ConcreteTexture(std::shared_ptr<PrivateDevice> device,
  		// TODO
  		abort();
  	}
@@ -2698,7 +2732,7 @@ index 1e3e971..48f94c0 100644
  	DynamicVK::vkDestroyImageView(_device->device(), _imageView, nullptr);
  	DynamicVK::vkDestroyImage(_device->device(), _image, nullptr);
  	DynamicVK::vkFreeMemory(_device->device(), _memory, nullptr);
-@@ -572,6 +601,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
+@@ -572,6 +605,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
  	cmdBufAllocInfo.commandBufferCount = 1;
  
  	VkCommandBuffer cmdBuf;
@@ -2706,7 +2740,7 @@ index 1e3e971..48f94c0 100644
  	if (DynamicVK::vkAllocateCommandBuffers(_device->device(), &cmdBufAllocInfo, &cmdBuf) != VK_SUCCESS) {
  		// TODO
  		abort();
-@@ -586,7 +616,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
+@@ -586,7 +620,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
  	// first, transition the image to the optimal layout for transfer destinations
  	VkImageMemoryBarrier barrier {};
  	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -2715,7 +2749,7 @@ index 1e3e971..48f94c0 100644
  	barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
  	barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
  	barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-@@ -599,7 +629,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
+@@ -599,7 +633,7 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
  	barrier.subresourceRange.baseArrayLayer = slice;
  	barrier.subresourceRange.layerCount = 1;
  
@@ -2724,7 +2758,7 @@ index 1e3e971..48f94c0 100644
  
  	// now encode the copy
  	VkBufferImageCopy copyInfo {};
-@@ -651,4 +681,5 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
+@@ -651,4 +685,5 @@ void Indium::ConcreteTexture::replaceRegion(Indium::Region region, size_t mipmap
  	DynamicVK::vkDestroyFence(_device->device(), theFence, nullptr);
  
  	DynamicVK::vkFreeCommandBuffers(_device->device(), _device->oneshotCommandPool(), 1, &cmdBuf);
