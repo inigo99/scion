@@ -23,3 +23,10 @@ fragment FOut fmain(VOut in [[stage_in]], texture2d<half> tex [[texture(0)]]) {
     o.color = float4(tex.sample(s, in.uv)) * float4(in.tint, 1.0);
     return o;
 }
+
+// framebuffer fetch: reads what the earlier draw left in color attachment 0 and inverts it
+fragment FOut ffetch(VOut in [[stage_in]], float4 dst [[color(0)]]) {
+    FOut o;
+    o.color = float4(1.0 - dst.rgb, 1.0);
+    return o;
+}

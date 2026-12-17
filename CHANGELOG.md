@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Metal: programmable blending. A fragment function can read its color attachment (`[[color(n)]]` input, framebuffer
+  fetch): the translator reads it as a Vulkan input attachment, and the Indium patch makes every render pass's color
+  attachments input attachments too, with a barrier between draws. Overlapping fragments of one draw are not ordered.
+  The MSL compiler accepts the attribute, and the corpus reaches 2,729 entry points.
+- Objective-C runtime: object maps no longer grow without bound under churn, and autorelease pools give back their
+  memory after a spike or when their thread ends (Samuel Rubio, #100).
 - Windows: a guest signal handler (Go's preemption, for example) no longer loses the upper halves of the interrupted
   code's AVX registers. The handler's frame now keeps the whole XSAVE state, and an injected signal changes only the
   thread's control and integer registers. This is the likely cause of the intermittent "Go: signals, preemption"

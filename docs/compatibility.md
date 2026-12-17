@@ -118,8 +118,9 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 - **Graphics:** no OpenGL, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
 - **Media:** no AVFoundation, video or audio input.
 - **Services:** no iCloud, Keychain (Security), StoreKit, notifications, XPC services or login items.
-- **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks and
-  programmable blending need emulation that does not exist yet.
+- **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks need
+  emulation that does not exist yet. Programmable blending (a `[[color(n)]]` fragment input) works through Vulkan input
+  attachments, ordered between draws but not between overlapping fragments of one draw.
 - **Performance:** arm64 code is translated as it runs, so the first run of an arm64 program is the slowest; later runs
   reuse the translations kept on disk. x86_64 programs run natively and are faster: prefer the x86_64 half of a
   universal binary.

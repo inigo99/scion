@@ -2229,6 +2229,28 @@ void Fn::setupInterface(const MDNode *root) {
             });
             if (wt != at) v = ioConvert(v, wt, at);
             vals[A] = v;
+        } else if (kind == "air.render_target") {
+            /* framebuffer fetch: color attachment n as a subpass input, which Indium binds at set 3, binding n */
+            uint32_t n = uint32_t(mdInt(pn->getOperand(2)));
+            bool fl = at->getScalarType()->isFloatingPointTy();
+            Id st = fl ? m.tFloat(32) : u32();
+            m.cap(spv::Capability::InputAttachment);
+            Id imgTy = m.type(SO::OpTypeImage, {st, uint32_t(spv::Dim::SubpassData), 0, 0, 0, 2, uint32_t(spv::ImageFormat::Unknown)});
+            Id var = m.var(m.tPtr(SC::UniformConstant, imgTy), SC::UniformConstant);
+            m.deco(var, spv::Decoration::DescriptorSet, {3});
+            m.deco(var, spv::Decoration::Binding, {n});
+            m.deco(var, spv::Decoration::InputAttachmentIndex, {n});
+            iface.push_back(var);
+            Id zero = m.cNull(m.tVec(u32(), 2));
+            Id v = op(SO::OpImageRead, m.tVec(st, 4), {op(SO::OpLoad, imgTy, {var}), zero});
+            Type *vt = fl ? (Type *)Type::getFloatTy(F.getContext()) : (Type *)Type::getInt32Ty(F.getContext());
+            unsigned lanes = at->isVectorTy() ? cast<FixedVectorType>(at)->getNumElements() : 1;
+            if (lanes == 1) v = op(SO::OpCompositeExtract, st, {v, 0u});
+            else if (lanes < 4) { Words w{v, v}; for (unsigned k = 0; k < lanes; k++) w.push_back(k); v = op(SO::OpVectorShuffle, m.tVec(st, lanes), w); }
+            Type *wt = lanes == 1 ? vt : (Type *)FixedVectorType::get(vt, lanes);
+            if (wt != at) v = ioConvert(v, wt, at);
+            vals[A] = v;
+            info.readsRenderTargets = true;
         } else if (kind == "air.texture") {
             textures.push_back({A, pn});
         } else if (kind == "air.sampler") {

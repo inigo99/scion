@@ -47,7 +47,8 @@ These are the areas where work has the most effect. Each is self-contained enoug
 **Graphics**
 - Metal ray tracing (`VK_KHR_ray_tracing_pipeline`), mesh shaders (`VK_EXT_mesh_shader`), `simdgroup_matrix` on
   cooperative matrices.
-- Tile shaders and programmable blending emulated on desktop GPUs.
+- Tile shaders and imageblocks emulated on desktop GPUs; programmable blending ordered within a draw
+  (`VK_EXT_rasterization_order_attachment_access`).
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Developers**
