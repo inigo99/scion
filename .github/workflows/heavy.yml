@@ -27,7 +27,7 @@ jobs:
       - run: scripts/fetch-deps.sh --metal
       - name: Build LLVM 20 for MinGW (hours, once)
         run: '[ -d deps/llvm20/build-win/lib ] && ls deps/llvm20/build-win/lib/libclang*.a >/dev/null 2>&1 || scripts/build-llvm-mingw.sh'
-      - run: src/build_metal.sh
+      - run: scripts/rust-targets.sh x86_64-pc-windows-gnu && src/build_metal.sh
       - uses: actions/upload-artifact@v7
         with:
           name: scion-metal

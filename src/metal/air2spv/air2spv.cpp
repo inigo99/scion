@@ -10,6 +10,7 @@
  *  - thread-private (alloca), threadgroup and program-scope constant memory are uint arrays addressed by byte offset.
  *  - air.* intrinsics map to SPIR-V / GLSL.std.450 by name. */
 #include "spv.h"
+#include "../../readers.h"
 #include <cstdint>
 #include <cmath>
 #include <functional>
@@ -2557,37 +2558,15 @@ void Fn::run() {
 /* ====================================================================== metallib container + public API */
 namespace {
 struct MtlFunc { std::string name; const char *bc; size_t size; };
+/* read by scion-readers (src/readers, Rust): every offset in the container is checked */
 std::vector<MtlFunc> readMetallib(const uint8_t *d, size_t n) {
-    auto rd = [&](size_t off, size_t len) -> uint64_t {
-        if (off + len > n) fail("truncated metallib");
-        uint64_t v = 0;
-        memcpy(&v, d + off, len);
-        return v;
-    };
-    if (n < 88 || memcmp(d, "MTLB", 4)) fail("not a metallib");
-    uint64_t flOff = rd(24, 8), bcOff = rd(72, 8);
-    uint32_t count = uint32_t(rd(flOff, 4));
-    std::vector<MtlFunc> out;
-    size_t p = flOff + 4;
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t gsz = uint32_t(rd(p, 4));
-        size_t q = p + 4, end = p + gsz;
-        MtlFunc f{};
-        while (q + 4 <= end) {
-            std::string tag((const char *)d + q, 4);
-            q += 4;
-            if (tag == "ENDT") break;
-            uint16_t sz = uint16_t(rd(q, 2));
-            q += 2;
-            if (tag == "NAME") f.name = std::string((const char *)d + q, strnlen((const char *)d + q, sz));
-            else if (tag == "MDSZ") f.size = rd(q, 8);
-            else if (tag == "OFFT") f.bc = (const char *)d + bcOff + rd(q + 16, 8);
-            q += sz;
-        }
-        if (f.bc && f.bc + f.size <= (const char *)d + n) out.push_back(f);
-        p = end;
-    }
-    return out;
+    struct C { const uint8_t *d; std::vector<MtlFunc> out; } c{d, {}};
+    const char *err = scion_metallib_functions(d, n, &c, [](void *ctx, const uint8_t *name, size_t len, size_t off, size_t size) {
+        C &c = *(C *)ctx;
+        c.out.push_back({std::string((const char *)name, len), (const char *)c.d + off, size});
+    });
+    if (err) fail(err);
+    return c.out;
 }
 } // namespace
 

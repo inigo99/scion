@@ -78,6 +78,7 @@ that reads files an app brings with it, and runs each for the given time (60 s b
 | `fuzz_macho.cpp` | the Mach-O loader (`src/dyld.cpp` and `src/readers`, in Rust, built with libFuzzer's coverage): universal files, load commands, segments and sections, the export trie, rebase and bind opcodes, chained fixups |
 | `fuzz_bundle.cpp` | `Info.plist` (XML and binary) and `.icns`, read by `scion install` (`src/bundle.h` on top of `src/readers`, in Rust) |
 | `fuzz_lzfse.cpp` | the LZFSE decoder of compiled asset catalogs (`src/appkit/lzfse.m`) |
+| `fuzz_metallib.cpp` | the `.metallib` container reader air2spv takes its functions from (`src/readers`, in Rust) |
 
 Findings stay in `out/fuzz/<target>/` (`crash-*`, `timeout-*`, `oom-*`); `out/fuzz/<target>/fuzz FILE` replays one. CI
 fuzzes for 1 minute per target. The Foundation readers (property lists, JSON, keyed archives) run inside the guest and

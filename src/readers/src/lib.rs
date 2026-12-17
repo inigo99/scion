@@ -7,6 +7,7 @@ extern crate alloc;
 
 pub mod icns;
 pub mod macho;
+pub mod metallib;
 pub mod plist;
 mod ffi;
 

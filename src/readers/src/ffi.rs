@@ -131,3 +131,14 @@ pub unsafe extern "C" fn scion_plist_parse(f: *const u8, n: usize, ctx: *mut c_v
 pub unsafe extern "C" fn scion_icns_pngs(f: *const u8, n: usize, ctx: *mut c_void, png: extern "C" fn(*mut c_void, u32, usize, usize)) {
     for (w, off, len) in crate::icns::pngs(unsafe { bytes(f, n) }) { png(ctx, w, off, len); }
 }
+
+/// The functions of a metallib with their bitcode: `func(ctx, name, len, offset, length)`. Returns an error, or null.
+/// # Safety: `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_metallib_functions(d: *const u8, n: usize, ctx: *mut c_void,
+                                                  func: extern "C" fn(*mut c_void, *const u8, usize, usize, usize)) -> *const c_char {
+    match crate::metallib::functions(unsafe { bytes(d, n) }) {
+        Ok(fs) => { for f in fs { func(ctx, f.name.as_ptr(), f.name.len(), f.bitcode.0, f.bitcode.1); } core::ptr::null() }
+        Err(e) => e.as_ptr(),
+    }
+}

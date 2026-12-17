@@ -8,6 +8,9 @@
   needs cargo (`scripts/rust-targets.sh`). The Mach-O fuzzer instruments it too.
 - `scion install` reads Info.plist (XML and binary) and .icns icons with the same Rust crate. One difference from the
   C++ reader: an XML comment that holds a NUL byte no longer cuts the file short.
+- air2spv reads `.metallib` containers with the same crate. The C++ reader could be sent past the file by a crafted
+  header, tag list or bitcode offset, and looped for minutes on a list of empty functions; both are refused now. A new
+  fuzz target (`fuzz_metallib.cpp`) covers it.
 - CI measures the AIR → SPIR-V translator on metal2vulkan's corpus of about 3,800 Apple-compiled shader entry points
   (`scripts/air-corpus.sh`) and fails when one that translated stops; today 1,856 translate to valid SPIR-V.
 - Metal: the AIR translator reads Xcode 26's texture calls (with a read sampler and offset), depth textures, array

@@ -16,9 +16,11 @@ if [ "$(git -C "$M2V" rev-parse HEAD 2>/dev/null)" != $REV ]; then
   git -C "$M2V" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
 mkdir -p out; LC=${LLVM_CONFIG:-llvm-config-20}
+command -v cargo >/dev/null 2>&1 || PATH=$HOME/.cargo/bin:$PATH
+cargo build -q --release --locked --manifest-path src/readers/Cargo.toml --target-dir out/rust   # metallib containers
 g++ -std=c++17 -O1 -w -I"$DEPS/indium/include" -I"$DEPS/indium/private-include" -include cstdint -include stdexcept \
   -include string $($LC --cxxflags) -fno-rtti -fexceptions src/metal/air2spv/air2spv.cpp src/metal/air2spv/cli.cpp \
-  -L$($LC --libdir) -lLLVM-20 -Wl,-rpath,$($LC --libdir) -o out/air2spv
+  out/rust/release/libscion_readers.a -L$($LC --libdir) -lLLVM-20 -Wl,-rpath,$($LC --libdir) -o out/air2spv
 python3 -I tests/metal/air/corpus.py "$M2V/crates/metal2vulkan-validation/fixtures/public" \
   "$M2V/crates/metal2vulkan/tests/public_fixture_expectations_engine.tsv" out/air2spv $OUT
 awk -F'\t' 'NR > 1 && $4 == "ok" { print $1 "\t" $2 }' $OUT | sort > out/air-corpus-ok.txt

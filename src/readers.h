@@ -48,6 +48,11 @@ bool scion_plist_parse(const uint8_t *f, size_t n, void *ctx, void (*ev)(void *c
 /* the PNG images of an .icns, the first of each width */
 void scion_icns_pngs(const uint8_t *f, size_t n, void *ctx, void (*png)(void *ctx, uint32_t width, size_t off, size_t len));
 
+/* ======================================================================= .metallib (src/metal/air2spv) */
+/* each function's name and the offset and length of its bitcode in the file; an error, or NULL */
+const char *scion_metallib_functions(const uint8_t *d, size_t n, void *ctx,
+                                     void (*func)(void *ctx, const uint8_t *name, size_t len, size_t off, size_t size));
+
 #ifdef __cplusplus
 }
 #endif

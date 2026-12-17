@@ -114,7 +114,7 @@ intrinsics and metadata. Some also compile Metal Shading Language source at run 
 - **AIR → SPIR-V** (`src/metal/air2spv/`): a translator written for Scion that reads modern AIR (opaque pointers, LLVM 17+
   bitcode from current Xcode) as well as older typed-pointer AIR, and emits SPIR-V for Vulkan 1.3: control-flow
   structurization, SIMD-group operations, `simdgroup_matrix`, function constants, threadgroup memory, atomics, textures
-  and samplers.
+  and samplers. The `.metallib` container around the bitcode is read by `scion-readers` (`src/readers`, Rust).
 - **MSL → AIR** (`src/metal/msl/`): `newLibraryWithSource:` compiles MSL with Clang 20 (patched lightly in
   `patches/clang-msl.patch`) plus a Metal standard library header written for Scion, and emits the same AIR a metallib
   holds, which then goes through the translator. Results are cached on disk.
