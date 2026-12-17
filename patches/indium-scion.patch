@@ -444,7 +444,7 @@ index 8752aa2..23c81fd 100644
  	};
  
  	class PrivateFunction: public Function {
-@@ -38,6 +44,34 @@ namespace Indium {
+@@ -38,6 +44,36 @@ namespace Indium {
  
  		INDIUM_PROPERTY_OBJECT(PrivateLibrary, l, L,ibrary);
  		INDIUM_PROPERTY_READONLY(const FunctionInfo&, f, F,unctionInfo);
@@ -466,6 +466,8 @@ index 8752aa2..23c81fd 100644
 +			for (const auto& [index, value]: specConstants) {
 +				specEntries.push_back({ 1000 + index, uint32_t(specData.size() * 4), 4 });
 +				specData.push_back(value);
++				specEntries.push_back({ 2000 + index, uint32_t(specData.size() * 4), 4 });   // defined: is_function_constant_defined
++				specData.push_back(1);
 +			}
 +			if (specEntries.empty()) {
 +				return nullptr;
