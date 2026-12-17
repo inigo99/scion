@@ -574,25 +574,40 @@ static void fatal_signal(int sig, uint64_t pc, uint64_t addr, uint64_t fp = 0, u
  * which calls the handler and then HC_sigreturn, which restores the (possibly edited) context. */
 struct alignas(64) SigFrameX86 {
     uint64_t handler, sig, info, uc;
+    uint64_t xs;   /* the XSAVE area after the frame (AVX state and up), or 0 without XSAVE */
     struct dsiginfo si; uint64_t pad0;
     struct ducontext uc_; uint64_t pad1;
     struct dmcontext_x86 mc;
     alignas(16) CONTEXT ctx;
 };
 extern "C" void sigtramp_x86();
+/* The vector registers are still the interrupted code's when sigtramp starts (neither the exception dispatcher nor
+ * SetThreadContext with CONTEXT_CONTROL | CONTEXT_INTEGER changes them): XSAVE keeps all of them, the upper halves of
+ * the YMM/ZMM registers too, which CONTEXT's FltSave does not hold and the handler may change (Go's memmove uses AVX). */
 asm(".globl sigtramp_x86\nsigtramp_x86:\n"
+    " mov 32(%rsp), %rcx\n test %rcx, %rcx\n jz 1f\n mov $-1, %eax\n mov $-1, %edx\n xsave64 (%rcx)\n1:\n"
     " mov (%rsp), %rax\n mov 8(%rsp), %rdi\n mov 16(%rsp), %rsi\n mov 24(%rsp), %rdx\n mov %rsp, %rbx\n"
     " call *%rax\n"                       /* SysV: rbx survives the handler */
     " mov 24(%rbx), %rcx\n mov %rbx, %rsp\n and $-16, %rsp\n sub $32, %rsp\n"
     " call hc_sigreturn_entry\n ud2\n");
+/* bytes XSAVE writes for the state the OS enabled (CPUID 0xD), 0 when the OS does not use XSAVE */
+static uint32_t xsave_size() {
+    uint32_t a, b, cx, d;
+    asm("cpuid" : "=a"(a), "=b"(b), "=c"(cx), "=d"(d) : "a"(1), "c"(0));
+    if (!(cx >> 27 & 1)) return 0;   /* OSXSAVE */
+    asm("cpuid" : "=a"(a), "=b"(b), "=c"(cx), "=d"(d) : "a"(0xD), "c"(0));
+    return (b + 63) & ~63u;
+}
 static bool redirect_x86(CONTEXT *c, int sig, int code, uint64_t addr, struct gthread *t) {
     struct dsigaction a; { std::lock_guard<std::mutex> l(g_sigmu); a = g_sig[sig]; if (a.flags & D_SA_RESETHAND) g_sig[sig].handler = 0; }
     if (a.handler == 1 && sig != D_SIGSEGV && sig != D_SIGBUS && sig != D_SIGILL && sig != D_SIGFPE) return false;
     if (a.handler <= 1) { if (dsig_default_ignored(sig)) return false; fatal_signal(sig, c->Rip, addr, c->Rbp, c->Rip < 0x10000 ? *(uint64_t *)c->Rsp : 0); }
     bool on_alt = t && t->alt_size && !(t->alt_flags & D_SS_DISABLE) && c->Rsp >= t->alt_sp && c->Rsp < t->alt_sp + t->alt_size;
     uint64_t sp = (a.flags & D_SA_ONSTACK) && t && t->alt_size && !(t->alt_flags & D_SS_DISABLE) && !on_alt ? t->alt_sp + t->alt_size : c->Rsp - 128;
-    SigFrameX86 *f = (SigFrameX86 *)((sp - sizeof(SigFrameX86)) & ~63ull);
+    static const uint32_t xsize = xsave_size();
+    SigFrameX86 *f = (SigFrameX86 *)((sp - sizeof(SigFrameX86) - xsize) & ~63ull);
     memset((void *)f, 0, offsetof(SigFrameX86, ctx));
+    if (xsize) { f->xs = (uint64_t)(f + 1); memset((uint8_t *)(f + 1) + 512, 0, 64); }   /* XRSTOR wants a clean header */
     f->ctx = *c;
     f->handler = a.handler; f->sig = sig; f->info = (uint64_t)&f->si; f->uc = (uint64_t)&f->uc_;
     f->si.signo = sig; f->si.code = code; f->si.addr = addr; f->si.pid = (int32_t)GetCurrentProcessId();
@@ -610,17 +625,18 @@ static bool redirect_x86(CONTEXT *c, int sig, int code, uint64_t addr, struct gt
 /* Our own context restore (instead of RtlRestoreContext, whose checks differ between Windows versions and
  * Wine): fxrstor + GPRs, then iretq from an iret frame kept in CONTEXT's unused P1Home..P5Home, so RIP, RSP and
  * RFLAGS change atomically and the interrupted code's red zone is never touched. */
-[[noreturn]] static void restore_ctx(CONTEXT *c) {
+[[noreturn]] static void restore_ctx(CONTEXT *c, const void *xs = nullptr) {
     if (!c->SegCs) { uint16_t cs, ss; asm("mov %%cs, %0\n mov %%ss, %1" : "=r"(cs), "=r"(ss)); c->SegCs = cs; c->SegSs = ss; }
     c->P1Home = c->Rip; c->P2Home = c->SegCs; c->P3Home = c->EFlags; c->P4Home = c->Rsp; c->P5Home = c->SegSs;
     asm volatile(
-        "fxrstor %c[flt](%%rcx)\n"
+        "test %%rdx, %%rdx\n jz 1f\n mov %%rdx, %%rbx\n mov $-1, %%eax\n mov $-1, %%edx\n xrstor64 (%%rbx)\n jmp 2f\n"
+        "1: fxrstor %c[flt](%%rcx)\n2:\n"
         "mov %c[rax](%%rcx), %%rax\n mov %c[rdx](%%rcx), %%rdx\n mov %c[rbx](%%rcx), %%rbx\n mov %c[rbp](%%rcx), %%rbp\n"
         "mov %c[rsi](%%rcx), %%rsi\n mov %c[rdi](%%rcx), %%rdi\n mov %c[r8](%%rcx), %%r8\n mov %c[r9](%%rcx), %%r9\n"
         "mov %c[r10](%%rcx), %%r10\n mov %c[r11](%%rcx), %%r11\n mov %c[r12](%%rcx), %%r12\n mov %c[r13](%%rcx), %%r13\n"
         "mov %c[r14](%%rcx), %%r14\n mov %c[r15](%%rcx), %%r15\n"
         "lea %c[iret](%%rcx), %%rsp\n mov %c[rcx](%%rcx), %%rcx\n iretq\n"
-        :: "c"(c), [flt] "i"(offsetof(CONTEXT, FltSave)), [iret] "i"(offsetof(CONTEXT, P1Home)),
+        :: "c"(c), "d"(xs), [flt] "i"(offsetof(CONTEXT, FltSave)), [iret] "i"(offsetof(CONTEXT, P1Home)),
            [rax] "i"(offsetof(CONTEXT, Rax)), [rcx] "i"(offsetof(CONTEXT, Rcx)), [rdx] "i"(offsetof(CONTEXT, Rdx)),
            [rbx] "i"(offsetof(CONTEXT, Rbx)), [rbp] "i"(offsetof(CONTEXT, Rbp)), [rsi] "i"(offsetof(CONTEXT, Rsi)),
            [rdi] "i"(offsetof(CONTEXT, Rdi)), [r8] "i"(offsetof(CONTEXT, R8)), [r9] "i"(offsetof(CONTEXT, R9)),
@@ -636,7 +652,7 @@ extern "C" void hc_sigreturn_entry(struct ducontext *uc) {
     c.Rax = m.rax; c.Rbx = m.rbx; c.Rcx = m.rcx; c.Rdx = m.rdx; c.Rdi = m.rdi; c.Rsi = m.rsi; c.Rbp = m.rbp; c.Rsp = m.rsp;
     c.R8 = m.r8; c.R9 = m.r9; c.R10 = m.r10; c.R11 = m.r11; c.R12 = m.r12; c.R13 = m.r13; c.R14 = m.r14; c.R15 = m.r15;
     c.Rip = m.rip; c.EFlags = (c.EFlags & ~0xCD5u) | (m.rflags & 0xCD5u);
-    restore_ctx(&c);
+    restore_ctx(&c, (const void *)f->xs);
 }
 static A hc_sigreturn(A uc, A, A, A, A, A) { hc_sigreturn_entry((struct ducontext *)uc); return 0; }
 static LONG CALLBACK guest_veh(PEXCEPTION_POINTERS ep) {
@@ -677,6 +693,7 @@ static bool try_inject_x86(struct gthread *t, int sig) {
     bool done = false;
     if (t->in_handler == 0 && GetThreadContext(h, &c) && guest_pc(c.Rip)) {
         if (redirect_x86(&c, sig, 0, 0, t)) {
+            c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;   /* rsp and rip: the vector registers stay as they are */
             if (!SetThreadContext(h, &c)) { t->in_handler--; TRACE("SetThreadContext failed (%lu)\n", GetLastError()); ResumeThread(h); return false; }
             TRACE("signal %d injected into thread %llu rip=%llx\n", sig, (unsigned long long)t->tid, (unsigned long long)c.Rip);
         }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Windows: a guest signal handler (Go's preemption, for example) no longer loses the upper halves of the interrupted
+  code's AVX registers. The handler's frame now keeps the whole XSAVE state, and an injected signal changes only the
+  thread's control and integer registers. This is the likely cause of the intermittent "Go: signals, preemption"
+  crash in `runtime.stackpoolalloc` on Windows.
 - The Mach-O reader is now Rust (`src/readers`, `scion-readers`): universal slices, load commands, the export trie and the
   rebase, bind and chained fixups are read in safe Rust, so a malformed or hostile file is refused instead of read or
   written out of bounds. It is a `no_std` static library with no system libraries of its own; building the host now
