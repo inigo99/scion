@@ -201,7 +201,8 @@ static int uninstall(const std::string &arg) {
 }
 
 /* scion install|uninstall ...: handled before any guest is loaded */
-std::string mw_choose_app();   /* ui_linux.cpp */
+/* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
+__attribute__((weak)) std::string mw_choose_app() { return ""; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
