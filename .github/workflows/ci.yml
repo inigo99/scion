@@ -242,6 +242,9 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
       options: --privileged
+      # the image's runtimes on a volume: updating one renames its directory, which overlayfs refuses (EXDEV,
+      # "Invalid cross-device link") for a directory in an image layer on hosts without redirect_dir
+      volumes: [/var/lib/flatpak]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
