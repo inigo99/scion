@@ -117,6 +117,21 @@ Las bibliotecas del lado invitado son dylibs Mach-O de verdad que implementan la
 binario de una app se enlaza con ellas igual que en macOS. Todo lo que necesita al sistema pasa por una única tabla
 estrecha de llamadas a `scion.exe`. [docs/architecture.md](docs/architecture.md) explica las piezas.
 
+## Scion, Darling y XNULinux
+
+Los tres ejecutan software de macOS en otro sistema, de maneras distintas:
+
+| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|
+| Ejecuta | apps de macOS, una a una | programas de macOS, sobre todo de línea de comandos | macOS entero, dentro de Linux |
+| Cómo | sus propias bibliotecas de macOS (AppKit, SwiftUI, Metal…) en un proceso normal | el userland de código abierto de macOS, con un servidor (darlingserver) en el papel del kernel | XNU, el kernel de macOS, como módulo del kernel de Linux |
+| Sistemas | Linux (x86_64 y ARM) y Windows | Linux x86_64 | Linux arm64 |
+| Necesita de Apple | nada | nada | tu propia instalación de macOS y un Mac para prepararla |
+| Las apps se ven | como ventanas de tu escritorio, con sus menús, bandeja y diálogos | sobre todo en un terminal; las apps gráficas están empezando | en un escritorio de macOS aparte |
+
+XNULinux ejecuta el sistema de Apple, así que funcionan muchas más apps; Scion no necesita nada de Apple, va en más
+máquinas y cada app se integra en tu escritorio.
+
 ## Documentación
 
 La documentación técnica está en inglés:

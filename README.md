@@ -115,6 +115,21 @@ The guest libraries are real Mach-O dylibs that implement Apple's APIs and ABI, 
 exactly as it would on macOS. Whatever needs the host goes through one narrow table of host calls into `scion.exe`.
 [docs/architecture.md](docs/architecture.md) explains the pieces.
 
+## Scion, Darling and XNULinux
+
+All three run macOS software on another system, in different ways:
+
+| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|
+| Runs | macOS apps, one at a time | macOS programs, command-line first | the whole of macOS, inside Linux |
+| How | its own macOS libraries (AppKit, SwiftUI, Metal…) in a normal process | macOS's open-source userland, with a server (darlingserver) in the kernel's place | XNU, macOS's kernel, as a Linux kernel module |
+| Hosts | Linux (x86_64 and ARM) and Windows | Linux x86_64 | Linux arm64 |
+| Needs from Apple | nothing | nothing | your own macOS installation and a Mac to prepare it |
+| Apps look like | windows of your desktop, with its menus, tray and dialogs | mostly a terminal; GUI apps are early | a separate macOS desktop |
+
+XNULinux runs Apple's own system, so far more apps work; Scion runs without anything from Apple, on more machines, and
+each app joins your desktop.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md): how a macOS program ends up running on Windows and Linux
