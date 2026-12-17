@@ -7,6 +7,9 @@
 - Metal: the AIR translator reads Xcode 26's texture calls (with a read sampler and offset), depth textures, array
   slices, 16-bit coordinates and texture buffers, and samples with explicit levels, biases, gradients and offsets;
   2,207 corpus entry points now translate (from 1,856).
+- Metal: the AIR translator also handles macOS 26's simdgroup-matrix loads and stores, `fmod`, `sincos`, `sinpi`/`cospi`/
+  `tanpi`, `mul_hi`, texture fences, null checks, sample counts and LOD queries, 64-bit and narrow `popcount`, and bool
+  stage inputs and outputs; 2,407 corpus entry points translate.
 
 ## 0.4.1 (2026-12-17)
 
