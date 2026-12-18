@@ -1,22 +1,29 @@
 #!/bin/sh
 # Fuzzes the readers of files that come with an app (libFuzzer with ASan and UBSan, clang 18): the Mach-O loader
-# (src/dyld.cpp), Info.plist and .icns (src/bundle.h, read by `scion install`) and the LZFSE decoder of asset catalogs
-# (src/appkit/lzfse.m).
+# (src/dyld.cpp), Info.plist and .icns (src/bundle.h, read by `scion install`), the LZFSE decoder of asset catalogs
+# (src/appkit/lzfse.m) and air2spv's .metallib container reader. The Mach-O, plist, icns and metallib readers are Rust
+# (src/readers).
 # Usage: tests/fuzz/run.sh [SECONDS per target, default 60]
-# Needs clang-18 and libclang-rt-18-dev; seeds come from out/tests (tests/build.sh, and tests/apps/fetch.sh for asset
+# Needs clang-18, libclang-rt-18-dev and cargo; seeds come from out/tests (tests/build.sh, and tests/apps/fetch.sh for asset
 # catalogs). Findings stay in out/fuzz/<target>/ (crash-*, timeout-*, oom-*): replay one with out/fuzz/<target>/fuzz FILE.
 set -e
 cd "$(dirname "$0")/../.."
 T=${1:-60}; O=out/fuzz; CXX=${CXX:-clang++-18}; CC=${CC:-clang-18}
 F="-g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined"
-for t in macho bundle lzfse; do mkdir -p $O/$t/seeds $O/$t/corpus; done
-$CXX $F -std=c++20 -Isrc tests/fuzz/fuzz_macho.cpp src/dyld.cpp -o $O/macho/fuzz
-$CXX $F -std=c++17 tests/fuzz/fuzz_bundle.cpp -o $O/bundle/fuzz
+for t in macho bundle lzfse metallib; do mkdir -p $O/$t/seeds $O/$t/corpus; done
+# scion-readers (src/readers, Rust), linked by the Mach-O, bundle and metallib targets, with libFuzzer's coverage instrumentation
+# (as cargo-fuzz builds it)
+SANCOV="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters \
+  -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares"
+RUSTFLAGS="$SANCOV" cargo build -q --release --locked --manifest-path src/readers/Cargo.toml --target-dir $O/rust
+$CXX $F -std=c++20 -Isrc tests/fuzz/fuzz_macho.cpp src/dyld.cpp $O/rust/release/libscion_readers.a -o $O/macho/fuzz
+$CXX $F -std=c++17 tests/fuzz/fuzz_bundle.cpp $O/rust/release/libscion_readers.a -o $O/bundle/fuzz
+$CXX $F -std=c++17 tests/fuzz/fuzz_metallib.cpp $O/rust/release/libscion_readers.a -o $O/metallib/fuzz
 $CC $F -x c -c src/appkit/lzfse.m -o $O/lzfse/lzfse.o
 $CXX $F tests/fuzz/fuzz_lzfse.cpp $O/lzfse/lzfse.o -o $O/lzfse/fuzz
 
 # seeds: small Mach-O files (thin, chained fixups, a dylib, Go, universal), the bundles' plists (also as binary plists)
-# and icons, LZFSE blocks cut out of asset catalogs
+# and icons, LZFSE blocks cut out of asset catalogs, the tests' metallibs
 for f in hello_x86_64 hello_arm64 hello_chained_x86_64 hello_chained_arm64 dylib/app_x86_64 dylib/libmylib_arm64.dylib \
          runtime_x86_64 exceptions_arm64 signals_arm64; do
   [ -f out/tests/$f ] && cp out/tests/$f $O/macho/seeds/$(echo $f | tr / _)
@@ -43,10 +50,13 @@ for car in glob.glob('out/tests/**/Assets.car', recursive=True):
         if 0 < j - i < 200000: open(f'{o}/lzfse/seeds/s{n}', 'wb').write(b[i:j + 4]); n += 1
         i = b.find(b'bvx2', i + 4)
 open(f'{o}/lzfse/seeds/raw', 'wb').write(b'bvx-\x05\x00\x00\x00hellobvx$')   # an uncompressed block
+for f in glob.glob('out/tests/**/*.metallib', recursive=True):
+    b = open(f, 'rb').read()
+    if len(b) <= 1048576: open(f'{o}/metallib/seeds/' + hashlib.md5(f.encode()).hexdigest()[:10], 'wb').write(b)
 EOF
 
 fail=0
-for t in macho:3000000 bundle:65536 lzfse:262144; do
+for t in macho:3000000 bundle:65536 lzfse:262144 metallib:1048576; do
   name=${t%%:*}; echo "== $name ($T s)"
   (cd $O/$name && ./fuzz -max_total_time=$T -timeout=10 -rss_limit_mb=2560 -max_len=${t#*:} corpus seeds > log 2>&1) || fail=1
   grep -E "^Done|ERROR|SUMMARY|runtime error|Test unit written" $O/$name/log || true

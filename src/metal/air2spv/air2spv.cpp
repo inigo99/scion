@@ -10,6 +10,7 @@
  *  - thread-private (alloca), threadgroup and program-scope constant memory are uint arrays addressed by byte offset.
  *  - air.* intrinsics map to SPIR-V / GLSL.std.450 by name. */
 #include "spv.h"
+#include "../../readers.h"
 #include <cstdint>
 #include <cmath>
 #include <functional>
@@ -284,17 +285,19 @@ struct Fn {
     Id simd(CallInst *CI, StringRef op, bool quad);
     /* function constants: global holding the value (section air.fc_initializer) -> index */
     DenseMap<const GlobalVariable *, unsigned> fcIndex;
-    Id fcValue(unsigned index, Type *t) { /* 32-bit specialization constant 1000 + index, converted to the loaded type */
-        std::string key = "fc" + std::to_string(index);
-        Id sc;
+    Id specU32(uint32_t specId) { /* a 32-bit specialization constant, 0 unless the pipeline sets it */
+        std::string key = "spec" + std::to_string(specId);
         auto it = m.cache.find(key);
-        if (it != m.cache.end()) sc = it->second;
-        else {
-            sc = m.id();
-            a2s::emit(m.globals, SO::OpSpecConstant, {u32(), sc, 0});
-            m.deco(sc, spv::Decoration::SpecId, {1000 + index});
-            m.cache[key] = sc;
-        }
+        if (it != m.cache.end()) return it->second;
+        Id sc = m.id();
+        a2s::emit(m.globals, SO::OpSpecConstant, {u32(), sc, 0});
+        m.deco(sc, spv::Decoration::SpecId, {specId});
+        return m.cache[key] = sc;
+    }
+    /* is_function_constant_defined: specialization constant 2000 + index, which the runtime sets to 1 with the value */
+    Id fcDefined(unsigned index) { return op(SO::OpINotEqual, m.tBool(), {specU32(2000 + index), m.cU32(0)}); }
+    Id fcValue(unsigned index, Type *t) { /* 32-bit specialization constant 1000 + index, converted to the loaded type */
+        Id sc = specU32(1000 + index);
         if (t->isIntegerTy(32)) return sc;
         if (t->isFloatTy()) return op(SO::OpBitcast, ty(t), {sc});
         if (t->isIntegerTy(1)) return op(SO::OpINotEqual, m.tBool(), {sc, m.cU32(0)});
@@ -595,6 +598,39 @@ struct Fn {
     }
 
     /* ---------------------------------------------------------- conversions */
+    Id u32s(const Value *v) { /* an integer scalar or vector as 32-bit unsigned components */
+        auto *vt = dyn_cast<FixedVectorType>(v->getType());
+        if (!vt) return toWidth(v, 32, false);
+        if (vt->getElementType()->isIntegerTy(32)) return get(v);
+        return op(SO::OpUConvert, m.tVec(u32(), vt->getNumElements()), {get(v)});
+    }
+    /* a texel coordinate with the slice folded in; texture buffers are 2D images one texel high */
+    Id texelCoord(Id c, unsigned n, Value *sliceV, bool buffer) {
+        if (!sliceV && !buffer) return c;
+        Words parts;
+        for (unsigned k = 0; k < n; k++) parts.push_back(n > 1 ? op(SO::OpCompositeExtract, u32(), {c, k}) : c);
+        parts.push_back(sliceV ? u32s(sliceV) : m.cU32(0));
+        return op(SO::OpCompositeConstruct, m.tVec(u32(), n + 1), parts);
+    }
+    static unsigned lanes(const Value *v) { auto *vt = dyn_cast<FixedVectorType>(v->getType()); return vt ? vt->getNumElements() : 1; }
+    Id ioConvert(Id v, Type *src, Type *dst) { /* between a stage variable's 32-bit type and the IR's (bool, half, small ints) */
+        if (dst->getScalarType()->isIntegerTy(1)) return op(SO::OpINotEqual, ty(dst), {v, m.cNull(ty(src))});
+        if (src->getScalarType()->isIntegerTy(1)) return op(SO::OpSelect, ty(dst), {v, cst(ConstantInt::get(dst, 1)), m.cNull(ty(dst))});
+        return op(dst->getScalarType()->isFloatingPointTy() ? SO::OpFConvert : SO::OpUConvert, ty(dst), {v});
+    }
+    Id popcount(const Value *v) { /* Vulkan counts 32-bit words only: widen narrow ones, add both halves of 64-bit ones */
+        Type *t = v->getType();
+        unsigned bits = t->getScalarSizeInBits(), n = t->isVectorTy() ? cast<FixedVectorType>(t)->getNumElements() : 1;
+        if (bits == 32) return op(SO::OpBitCount, ty(t), {get(v)});
+        Id w = n > 1 ? m.tVec(u32(), n) : u32();
+        Id c;
+        if (bits == 64) {
+            Id k = m.cU64(32);
+            Id hi = op(SO::OpShiftRightLogical, ty(t), {get(v), n > 1 ? m.cComposite(ty(t), Words(n, k)) : k});
+            c = op(SO::OpIAdd, w, {op(SO::OpBitCount, w, {op(SO::OpUConvert, w, {get(v)})}), op(SO::OpBitCount, w, {op(SO::OpUConvert, w, {hi})})});
+        } else c = op(SO::OpBitCount, w, {op(SO::OpUConvert, w, {get(v)})});
+        return op(SO::OpUConvert, ty(t), {c});
+    }
     Id toWidth(const Value *v, unsigned bits, bool sign) { /* integer value converted to an unsigned int of `bits` */
         Id x = get(v);
         Type *t = v->getType();
@@ -827,7 +863,7 @@ Id Fn::translate(Instruction *I) {
             if (isMatrix(I->getOperand(0)->getType()) && ci->getZExtValue() > 1) return m.undef(ty(t));
             return op(SO::OpCompositeExtract, ty(t), {get(I->getOperand(0)), uint32_t(ci->getZExtValue())});
         }
-        return op(SO::OpVectorExtractDynamic, ty(t), {get(I->getOperand(0)), get(idx)});
+        return op(SO::OpVectorExtractDynamic, ty(t), {get(I->getOperand(0)), idx->getType()->isIntegerTy(1) ? toWidth(idx, 32, false) : get(idx)});
     }
     case Instruction::InsertElement: {
         Value *idx = I->getOperand(2);
@@ -835,7 +871,7 @@ Id Fn::translate(Instruction *I) {
             if (isMatrix(t) && ci->getZExtValue() > 1) return get(I->getOperand(0));
             return op(SO::OpCompositeInsert, ty(t), {get(I->getOperand(1)), get(I->getOperand(0)), uint32_t(ci->getZExtValue())});
         }
-        return op(SO::OpVectorInsertDynamic, ty(t), {get(I->getOperand(0)), get(I->getOperand(1)), get(idx)});
+        return op(SO::OpVectorInsertDynamic, ty(t), {get(I->getOperand(0)), get(I->getOperand(1)), idx->getType()->isIntegerTy(1) ? toWidth(idx, 32, false) : get(idx)});
     }
     case Instruction::ShuffleVector: {
         auto *sv = cast<ShuffleVectorInst>(I);
@@ -916,6 +952,7 @@ Id Fn::call(CallInst *CI) {
     StringRef name = callee->getName();
     Type *t = CI->getType();
     auto arg = [&](unsigned i) { return get(CI->getArgOperand(i)); };
+    if (name == "air.get_read_sampler") return 0; /* only ever the sampler argument of a read, which ignores it */
     Id rt = t->isVoidTy() ? 0 : ty(t);
 
     /* ---- LLVM intrinsics */
@@ -999,7 +1036,7 @@ Id Fn::call(CallInst *CI) {
     case Intrinsic::umin: return ext(rt, GLSLstd450UMin, {arg(0), arg(1)});
     case Intrinsic::umax: return ext(rt, GLSLstd450UMax, {arg(0), arg(1)});
     case Intrinsic::abs: return ext(rt, GLSLstd450SAbs, {arg(0)});
-    case Intrinsic::ctpop: return op(SO::OpBitCount, rt, {arg(0)});
+    case Intrinsic::ctpop: return popcount(CI->getArgOperand(0));
     case Intrinsic::fshl:
     case Intrinsic::fshr: { /* funnel shift: concat(a,b) shifted by c mod width */
         unsigned w = t->getScalarSizeInBits();
@@ -1090,8 +1127,16 @@ Id Fn::call(CallInst *CI) {
         Type *ft = t->isVectorTy() ? (Type *)FixedVectorType::get(Type::getFloatTy(CI->getContext()), cast<FixedVectorType>(t)->getNumElements()) : Type::getFloatTy(CI->getContext());
         return op(SO::OpFConvert, rt, {op(o, ty(ft), {op(SO::OpFConvert, ty(ft), {arg(0)})})});
     }
-    if (rest.starts_with("normalize_function_constant_predicate")) /* any non-zero -> 1 */
+    if (rest == "is_function_constant_defined") {
+        auto *g = dyn_cast<GlobalVariable>(CI->getArgOperand(0)->stripPointerCasts());
+        if (!g || !fcIndex.count(g)) fail("is_function_constant_defined of an unknown constant");
+        return fcDefined(fcIndex[g]);
+    }
+    if (rest.starts_with("normalize_function_constant_predicate")) { /* any non-zero -> 1 */
+        if (t->isFloatingPointTy())
+            return op(SO::OpSelect, rt, {op(SO::OpFUnordNotEqual, m.tBool(), {arg(0), cst(ConstantFP::get(t, 0.0))}), cst(ConstantFP::get(t, 1.0)), cst(ConstantFP::get(t, 0.0))});
         return op(SO::OpSelect, rt, {op(SO::OpINotEqual, m.tBool(), {arg(0), cInt(t, 0)}), cInt(t, 1), cInt(t, 0)});
+    }
     if (rest.starts_with("convert.")) { /* air.convert.<dk>.<dt>.<sk>.<st> */
         SmallVector<StringRef, 6> p;
         rest.split(p, '.');
@@ -1192,8 +1237,23 @@ Id Fn::call(CallInst *CI) {
     if (fname == "fdim") return ext(rt, GLSLstd450FMax, {op(SO::OpFSub, rt, {arg(0), arg(1)}), m.cNull(rt)});
     if (fname == "exp10") return ext(rt, GLSLstd450Exp2, {op(SO::OpFMul, rt, {arg(0), t->isVectorTy() ? m.cComposite(rt, Words(cast<FixedVectorType>(t)->getNumElements(), cst(ConstantFP::get(t->getScalarType(), 3.321928094887362)))) : cst(ConstantFP::get(t, 3.321928094887362))})});
     if (fname == "log10") return op(SO::OpFMul, rt, {ext(rt, GLSLstd450Log2, {arg(0)}), t->isVectorTy() ? m.cComposite(rt, Words(cast<FixedVectorType>(t)->getNumElements(), cst(ConstantFP::get(t->getScalarType(), 0.30102999566398120)))) : cst(ConstantFP::get(t, 0.30102999566398120))});
+    auto splat = [&](double c) { Id k = cst(ConstantFP::get(t->getScalarType(), c)); return t->isVectorTy() ? m.cComposite(rt, Words(cast<FixedVectorType>(t)->getNumElements(), k)) : k; };
+    if (fname == "fmod") return op(SO::OpFRem, rt, {arg(0), arg(1)}); /* sign of x, as C's fmod */
+    if (fname == "sinpi" || fname == "cospi" || fname == "tanpi") {
+        Id x = op(SO::OpFMul, rt, {arg(0), splat(3.14159265358979323846)});
+        return ext(rt, fname == "sinpi" ? GLSLstd450Sin : fname == "cospi" ? GLSLstd450Cos : GLSLstd450Tan, {x});
+    }
+    if (fname == "sincos") { /* returns the sine, stores the cosine */
+        Value *p = CI->getArgOperand(1);
+        storeAny(kindOf(p), get(p), 0, t, ext(rt, GLSLstd450Cos, {arg(0)}), DL.getABITypeAlign(t).value());
+        return ext(rt, GLSLstd450Sin, {arg(0)});
+    }
+    if (fname == "mul_hi") {
+        Id st = m.type(SO::OpTypeStruct, {rt, rt});
+        return op(SO::OpCompositeExtract, rt, {op(tyName.starts_with("u.") ? SO::OpUMulExtended : SO::OpSMulExtended, st, {arg(0), arg(1)}), 1u});
+    }
     if (fname == "clz" || fname == "ctz" || fname == "popcount") {
-        if (fname == "popcount") return op(SO::OpBitCount, rt, {arg(0)});
+        if (fname == "popcount") return popcount(CI->getArgOperand(0));
         if (t->getScalarSizeInBits() != 32) fail(name.str());
         auto sp = [&](uint64_t c) { Id k = cInt(t->getScalarType(), c); return t->isVectorTy() ? m.cComposite(rt, Words(cast<FixedVectorType>(t)->getNumElements(), k)) : k; };
         if (fname == "clz") return op(SO::OpISub, rt, {sp(31), ext(rt, GLSLstd450FindUMsb, {arg(0)})});
@@ -1277,20 +1337,31 @@ Id Fn::simdMatrix(CallInst *CI, StringRef name) {
     }
     bool isLoad = name.starts_with("load"), isStore = name.starts_with("store");
     if (!isLoad && !isStore) fail("simdgroup_matrix_8x8_" + name.str());
-    /* load(ptr, elements_per_row, origin {x = column, y = row}, transpose) / store(matrix, ptr, ...) */
+    /* load(ptr, elements_per_row, origin {x = column, y = row}, transpose) / store(matrix, ptr, ...) (AIR 2.7), or
+       load(ptr, extent, stride, origin) (AIR 2.8, macOS 26): element (row, col) at (origin.x + col) * stride.x +
+       (origin.y + row) * stride.y; transposed, the stride is (E, 1) and the origin's lanes are swapped */
     unsigned pa = isStore ? 1 : 0;
     Value *ptrV = CI->getArgOperand(pa);
     PK k = kindOf(ptrV);
     Type *et = elemT(isStore ? CI->getArgOperand(0)->getType() : t);
     uint64_t es = DL.getTypeStoreSize(et);
-    Id stride = toWidth(CI->getArgOperand(pa + 1), 64, false), origin = get(CI->getArgOperand(pa + 2)), tr = get(CI->getArgOperand(pa + 3));
-    Id ox = op(SO::OpCompositeExtract, u64(), {origin, 0}), oy = op(SO::OpCompositeExtract, u64(), {origin, 1});
+    bool modern = CI->getArgOperand(pa + 1)->getType()->isVectorTy();
+    Id sx, sy, ox, oy, tr = 0;
+    if (modern) {
+        Id st = get(CI->getArgOperand(pa + 2)), origin = get(CI->getArgOperand(pa + 3));
+        sx = op(SO::OpCompositeExtract, u64(), {st, 0}); sy = op(SO::OpCompositeExtract, u64(), {st, 1});
+        ox = op(SO::OpCompositeExtract, u64(), {origin, 0}); oy = op(SO::OpCompositeExtract, u64(), {origin, 1});
+    } else {
+        Id origin = get(CI->getArgOperand(pa + 2));
+        sx = m.cU64(1); sy = toWidth(CI->getArgOperand(pa + 1), 64, false); tr = get(CI->getArgOperand(pa + 3));
+        ox = op(SO::OpCompositeExtract, u64(), {origin, 0}); oy = op(SO::OpCompositeExtract, u64(), {origin, 1});
+    }
     Id r = op(SO::OpUConvert, u64(), {rowOf()}), c = op(SO::OpUConvert, u64(), {colOf()});
     Id vals[2], mat = isStore ? get(CI->getArgOperand(0)) : 0;
     for (unsigned e = 0; e < 2; e++) {
         Id ce = op(SO::OpIAdd, u64(), {c, m.cU64(e)});
-        Id mr = op(SO::OpSelect, u64(), {tr, ce, r}), mc = op(SO::OpSelect, u64(), {tr, r, ce});
-        Id index = op(SO::OpIAdd, u64(), {op(SO::OpIMul, u64(), {op(SO::OpIAdd, u64(), {oy, mr}), stride}), op(SO::OpIAdd, u64(), {ox, mc})});
+        Id mr = tr ? op(SO::OpSelect, u64(), {tr, ce, r}) : r, mc = tr ? op(SO::OpSelect, u64(), {tr, r, ce}) : ce;
+        Id index = op(SO::OpIAdd, u64(), {op(SO::OpIMul, u64(), {op(SO::OpIAdd, u64(), {oy, mr}), sy}), op(SO::OpIMul, u64(), {op(SO::OpIAdd, u64(), {ox, mc}), sx})});
         Id off = op(SO::OpIMul, u64(), {index, m.cU64(es)});
         Id addr = k == PK::Phys ? op(SO::OpIAdd, u64(), {get(ptrV), off}) : op(SO::OpIAdd, u32(), {get(ptrV), op(SO::OpUConvert, u32(), {off})});
         if (isLoad) vals[e] = loadAny(k, addr, 0, et, es);
@@ -1520,6 +1591,7 @@ Id Fn::bindlessSampler(Value *sV) {
 
 /* textures: air.sample_texture_2d.v4f32, air.read_texture_2d.v4f32, air.write_texture_2d.v4f32, air.get_width_texture_2d ... */
 Id Fn::airTexture(CallInst *CI, StringRef name) {
+    if (CI->arg_size() == 0) fail("texture: " + name.str()); /* get_null_texture_*: a null handle */
     Value *texV = CI->getArgOperand(0);
     Id tvar = handles.lookup(texV);
     if (!tvar) tvar = bindlessTexture(CI, name); /* a texture from an argument buffer */
@@ -1542,43 +1614,132 @@ Id Fn::airTexture(CallInst *CI, StringRef name) {
         Id r = op(SO::OpImageQueryLod, m.tVec(m.tFloat(32), 2), {si, arg(2)});
         return ty(t) != m.tVec(m.tFloat(32), 2) ? op(SO::OpFConvert, ty(t), {r}) : r;
     }
-    if (name.starts_with("sample_") || name.starts_with("sample_compare")) {
+    if (name.starts_with("gather_")) {
+        /* (texture, sampler, [depth: i32], coordinate, [slice], [compare ref], [offset flag, offset] (not cubes),
+           [component], [flags]) */
+        bool cube = name.contains("_cube"), cmp = name.starts_with("gather_compare");
+        Value *sV = CI->getArgOperand(1);
+        Id svar = handles.lookup(sV);
+        if (!svar) svar = bindlessSampler(sV);
+        Id si = op(SO::OpSampledImage, m.type(SO::OpTypeSampledImage, {imgTy}), {img, op(SO::OpLoad, m.type(SO::OpTypeSampler, {}), {svar})});
+        Id f32 = m.tFloat(32);
+        unsigned i = depthTex ? 3 : 2;
+        Value *cV = CI->getArgOperand(i++);
+        unsigned n = lanes(cV);
+        Id coord = get(cV);
+        if (name.contains("_array")) {
+            Words parts;
+            for (unsigned k = 0; k < n; k++) parts.push_back(n > 1 ? op(SO::OpCompositeExtract, f32, {coord, k}) : coord);
+            parts.push_back(op(SO::OpConvertUToF, f32, {u32s(CI->getArgOperand(i++))}));
+            coord = op(SO::OpCompositeConstruct, m.tVec(f32, n + 1), parts);
+        }
+        Id dref = cmp ? get(CI->getArgOperand(i++)) : 0;
+        Value *offV = nullptr;
+        if (!cube) { i++; offV = CI->getArgOperand(i++); }
+        Words w{si, coord};
+        if (dref) w.push_back(dref);
+        else {
+            auto *c = i < CI->arg_size() ? dyn_cast<ConstantInt>(CI->getArgOperand(i)) : nullptr;
+            if (!c) fail("gather of a variable component");
+            w.push_back(m.cU32(uint32_t(c->getZExtValue())));
+        }
+        if (offV && !(isa<Constant>(offV) && cast<Constant>(offV)->isNullValue())) {
+            if (isa<Constant>(offV)) w.push_back(uint32_t(spv::ImageOperandsMask::ConstOffset));
+            else { m.cap(spv::Capability::ImageGatherExtended); w.push_back(uint32_t(spv::ImageOperandsMask::Offset)); }
+            w.push_back(get(offV));
+        }
+        Id sampled = texSampled.lookup(tvar);
+        Id res = op(dref ? SO::OpImageDrefGather : SO::OpImageGather, m.tVec(dref ? f32 : sampled, 4), w);
+        Type *rv = t->isStructTy() ? t->getStructElementType(0) : t;
+        Type *et = rv->getScalarType();
+        if (!et->isFloatingPointTy() && sampled != u32()) res = op(SO::OpBitcast, m.tVec(u32(), 4), {res});
+        Id base = m.tVec(et->isFloatingPointTy() ? f32 : u32(), 4);
+        if (ty(rv) != base) res = op(et->isFloatingPointTy() ? SO::OpFConvert : et->getIntegerBitWidth() == 32 ? SO::OpBitcast : SO::OpUConvert, ty(rv), {res});
+        if (t->isStructTy()) {
+            Id st = op(SO::OpCompositeInsert, ty(t), {res, m.undef(ty(t)), 0});
+            return op(SO::OpCompositeInsert, ty(t), {cInt(t->getStructElementType(1), 1), st, 1});
+        }
+        return res;
+    }
+    if (name.starts_with("sample_")) {
+        /* (texture, sampler, [depth: i32], coordinate, [slice], [compare ref], then either
+              [offset flag, offset], lod mode (true: level, false: bias), lod, [min lod clamp], [flags]
+           or for _grad: dPdx, dPdy, [min lod clamp], [offset flag, offset], [flags]); no offset on cubes */
+        bool cube = name.contains("_cube"), grad = name.contains("_grad"), cmp = name.starts_with("sample_compare");
         Value *sV = CI->getArgOperand(1);
         Id svar = handles.lookup(sV);
         if (!svar) svar = bindlessSampler(sV);
         Id smp = op(SO::OpLoad, m.type(SO::OpTypeSampler, {}), {svar});
         Id si = op(SO::OpSampledImage, m.type(SO::OpTypeSampledImage, {imgTy}), {img, smp});
-        Id coord = arg(2);
-        /* array textures pass the slice separately: fold it into the coordinate */
-        unsigned next = 3;
+        Id f32 = m.tFloat(32);
+        unsigned i = depthTex ? 3 : 2;
+        Value *cV = CI->getArgOperand(i++);
+        unsigned n = lanes(cV);
+        Id coord = get(cV);
         if (name.contains("_array")) {
-            Value *slice = CI->getArgOperand(3);
-            Id sf = op(SO::OpConvertUToF, m.tFloat(32), {get(slice)});
-            unsigned n = cast<FixedVectorType>(CI->getArgOperand(2)->getType())->getNumElements();
             Words parts;
-            for (unsigned i = 0; i < n; i++) parts.push_back(op(SO::OpCompositeExtract, m.tFloat(32), {coord, i}));
-            parts.push_back(sf);
-            coord = op(SO::OpCompositeConstruct, m.tVec(m.tFloat(32), n + 1), parts);
-            next = 4;
+            for (unsigned k = 0; k < n; k++) parts.push_back(n > 1 ? op(SO::OpCompositeExtract, f32, {coord, k}) : coord);
+            parts.push_back(op(SO::OpConvertUToF, f32, {u32s(CI->getArgOperand(i++))}));
+            coord = op(SO::OpCompositeConstruct, m.tVec(f32, n + 1), parts);
         }
-        Id dref = 0;
-        if (name.starts_with("sample_compare")) dref = get(CI->getArgOperand(next++));
-        Id v4 = m.tVec(m.tFloat(32), 4);
-        Id res;
-        bool frag = stage == Iridium::FunctionType::Fragment;
-        if (dref) {
-            Id f = m.tFloat(32);
-            res = frag ? op(SO::OpImageSampleDrefImplicitLod, f, {si, coord, dref})
-                       : op(SO::OpImageSampleDrefExplicitLod, f, {si, coord, dref, uint32_t(spv::ImageOperandsMask::Lod), cst(ConstantFP::get(Type::getFloatTy(CI->getContext()), 0.0))});
+        Id dref = cmp ? get(CI->getArgOperand(i++)) : 0;
+        Value *offV = nullptr, *dx = nullptr, *dy = nullptr;
+        bool level = true;
+        Value *lodV = nullptr;
+        if (grad) {
+            dx = CI->getArgOperand(i++); dy = CI->getArgOperand(i++);
+            if (t->isStructTy()) i++; /* min lod clamp */
+            if (!cube) { i++; offV = CI->getArgOperand(i++); }
         } else {
-            res = frag ? op(SO::OpImageSampleImplicitLod, v4, {si, coord})
-                       : op(SO::OpImageSampleExplicitLod, v4, {si, coord, uint32_t(spv::ImageOperandsMask::Lod), cst(ConstantFP::get(Type::getFloatTy(CI->getContext()), 0.0))});
+            if (!cube) { i++; offV = CI->getArgOperand(i++); }
+            auto *mode = dyn_cast<ConstantInt>(CI->getArgOperand(i++));
+            if (!mode) fail("sample: a variable lod mode");
+            level = mode->isOne();
+            lodV = CI->getArgOperand(i++);
         }
-        /* result: { <4 x T>, i8 residency } or T */
+        bool frag = stage == Iridium::FunctionType::Fragment;
+        bool zeroLod = lodV && isa<Constant>(lodV) && cast<Constant>(lodV)->isNullValue();
+        bool implicit = !grad && frag && !level;
+        uint32_t mask = 0;
+        Words ops;
+        if (implicit && !zeroLod) { mask |= uint32_t(spv::ImageOperandsMask::Bias); ops.push_back(get(lodV)); }
+        if (!grad && !implicit) { mask |= uint32_t(spv::ImageOperandsMask::Lod); ops.push_back(level ? get(lodV) : cst(ConstantFP::get(Type::getFloatTy(CI->getContext()), 0.0))); }
+        if (grad) { mask |= uint32_t(spv::ImageOperandsMask::Grad); ops.push_back(get(dx)); ops.push_back(get(dy)); }
+        if (offV && isa<Constant>(offV) && !cast<Constant>(offV)->isNullValue()) {
+            mask |= uint32_t(spv::ImageOperandsMask::ConstOffset);
+            ops.push_back(get(offV));
+        } else if (offV && !isa<Constant>(offV)) {
+            /* Vulkan samples only with constant offsets: move the coordinate by offset / size of the level instead
+               (ponytail: the level is the explicit lod, else 0; an implicit lod's level is not known here) */
+            m.cap(spv::Capability::ImageQuery);
+            unsigned sn = n + (name.contains("_array") ? 1 : 0);
+            Id lv = level && lodV ? op(SO::OpConvertFToU, u32(), {get(lodV)}) : m.cU32(0);
+            Id size = op(SO::OpImageQuerySizeLod, m.tVec(u32(), sn), {img, lv});
+            Id off = op(SO::OpConvertSToF, m.tVec(f32, n), {get(offV)});
+            Words cs, ps;
+            for (unsigned k = 0; k < n; k++) cs.push_back(op(SO::OpCompositeExtract, u32(), {size, k}));
+            Id sz = op(SO::OpConvertUToF, m.tVec(f32, n), {op(SO::OpCompositeConstruct, m.tVec(u32(), n), cs)});
+            Id d = op(SO::OpFDiv, m.tVec(f32, n), {off, sz});
+            for (unsigned k = 0; k < n; k++) ps.push_back(op(SO::OpCompositeExtract, f32, {d, k}));
+            for (unsigned k = n; k < sn; k++) ps.push_back(cst(ConstantFP::get(Type::getFloatTy(CI->getContext()), 0.0)));
+            coord = op(SO::OpFAdd, m.tVec(f32, sn), {coord, op(SO::OpCompositeConstruct, m.tVec(f32, sn), ps)});
+        }
+        Words w{si, coord};
+        if (dref) w.push_back(dref);
+        if (mask) { w.push_back(mask); w.insert(w.end(), ops.begin(), ops.end()); }
+        SO opc = dref ? (implicit ? SO::OpImageSampleDrefImplicitLod : SO::OpImageSampleDrefExplicitLod)
+                      : (implicit ? SO::OpImageSampleImplicitLod : SO::OpImageSampleExplicitLod);
+        Id sampled = texSampled.lookup(tvar);
+        Id res = op(opc, dref ? f32 : m.tVec(sampled, 4), w);
         Type *rv = t->isStructTy() ? t->getStructElementType(0) : t;
-        if (dref && !rv->isVectorTy()) { /* scalar depth compare */
-            if (rv->isHalfTy()) res = op(SO::OpFConvert, ty(rv), {res});
-        } else if (rv->getScalarType()->isHalfTy()) res = op(SO::OpFConvert, ty(rv), {res});
+        Type *et = rv->getScalarType();
+        if (!dref) {
+            if (!et->isFloatingPointTy() && sampled != u32()) res = op(SO::OpBitcast, m.tVec(u32(), 4), {res});
+            if (!rv->isVectorTy()) res = op(SO::OpCompositeExtract, et->isFloatingPointTy() ? f32 : u32(), {res, 0u}); /* depth */
+        }
+        Id base = et->isFloatingPointTy() ? f32 : u32();
+        if (ty(rv) != (rv->isVectorTy() ? m.tVec(base, 4) : base))
+            res = op(et->isFloatingPointTy() ? SO::OpFConvert : et->getIntegerBitWidth() == 32 ? SO::OpBitcast : SO::OpUConvert, ty(rv), {res});
         if (t->isStructTy()) {
             Id s = op(SO::OpCompositeInsert, ty(t), {res, m.undef(ty(t)), 0});
             return op(SO::OpCompositeInsert, ty(t), {cInt(t->getStructElementType(1), 1), s, 1});
@@ -1586,30 +1747,50 @@ Id Fn::airTexture(CallInst *CI, StringRef name) {
         return res;
     }
     if (name.starts_with("read_")) {
-        Id coord = arg(1);
+        /* (texture, [read sampler], [depth: i32], coordinate, [slice], [offset], [lod | sample], [flags]); the sampler, offset and
+           flags come with the newer form (Xcode 26). A read does not filter, so the sampler is ignored. */
+        if (name.contains("_cube")) fail("read of a cube texture");
+        bool newForm = CI->getArgOperand(1)->getType()->isPointerTy();
+        bool ms = name.contains("_ms"), buffer = name.contains("_buffer");
+        unsigned i = newForm ? 2 : 1;
+        if (name.starts_with("read_depth")) i++;
+        Value *cV = CI->getArgOperand(i++);
+        Id coord = u32s(cV);
+        unsigned n = lanes(cV);
+        Value *sliceV = name.contains("_array") ? CI->getArgOperand(i++) : nullptr;
+        if (newForm && !ms && (name.starts_with("read_texture_2d") || name.starts_with("read_texture_3d") || name.starts_with("read_depth_2d"))) {
+            Value *offV = CI->getArgOperand(i++);
+            if (!(isa<Constant>(offV) && cast<Constant>(offV)->isNullValue())) coord = op(SO::OpIAdd, n > 1 ? m.tVec(u32(), n) : u32(), {coord, u32s(offV)});
+        }
+        coord = texelCoord(coord, n, sliceV, buffer);
+        Id level = (!buffer && i + newForm < CI->arg_size()) ? u32s(CI->getArgOperand(i++)) : 0;
         Type *rv = t->isStructTy() ? t->getStructElementType(0) : t;
         Type *et = rv->getScalarType();
         Id sampled = texSampled.lookup(tvar);
         Id v4 = m.tVec(sampled, 4);
-        bool storage = texAccess.lookup(texV) != Iridium::TextureAccessType::Sample;
         Id res;
-        if (storage) res = op(SO::OpImageRead, v4, {img, coord});
+        if (texAccess.lookup(texV) != Iridium::TextureAccessType::Sample)
+            res = ms && level ? op(SO::OpImageRead, v4, {img, coord, uint32_t(spv::ImageOperandsMask::Sample), level}) : op(SO::OpImageRead, v4, {img, coord});
         else {
-            unsigned lodArg = name.contains("_array") ? 3 : 2;
             Words w{img, coord};
-            if (lodArg < CI->arg_size() && !name.contains("_ms")) { w.push_back(uint32_t(spv::ImageOperandsMask::Lod)); w.push_back(toWidth(CI->getArgOperand(lodArg), 32, false)); }
+            if (level) { w.push_back(uint32_t(ms ? spv::ImageOperandsMask::Sample : spv::ImageOperandsMask::Lod)); w.push_back(level); }
             res = op(SO::OpImageFetch, v4, w);
         }
         if (!et->isFloatingPointTy() && sampled != u32()) res = op(SO::OpBitcast, m.tVec(u32(), 4), {res});
-        if (ty(rv) != m.tVec(et->isFloatingPointTy() ? m.tFloat(32) : u32(), 4)) res = et->isFloatingPointTy() ? op(SO::OpFConvert, ty(rv), {res}) : op(SO::OpUConvert, ty(rv), {res});
+        Id base = et->isFloatingPointTy() ? m.tFloat(32) : u32();
+        if (!rv->isVectorTy()) res = op(SO::OpCompositeExtract, base, {res, 0u}); /* depth */
+        if (ty(rv) != (rv->isVectorTy() ? m.tVec(base, 4) : base)) res = et->isFloatingPointTy() ? op(SO::OpFConvert, ty(rv), {res}) : op(SO::OpUConvert, ty(rv), {res});
         if (t->isStructTy()) {
             Id s = op(SO::OpCompositeInsert, ty(t), {res, m.undef(ty(t)), 0});
             return op(SO::OpCompositeInsert, ty(t), {cInt(t->getStructElementType(1), 1), s, 1});
         }
         return res;
     }
-    if (name.starts_with("write_")) {
-        Value *val = CI->getArgOperand(2);
+    if (name.starts_with("write_")) { /* (texture, coordinate, [slice | face], value, [lod], [flags]) */
+        if (name.contains("_cube")) fail("write to a cube texture");
+        bool array = name.contains("_array");
+        Value *val = CI->getArgOperand(array ? 3 : 2);
+        Id coord = texelCoord(u32s(CI->getArgOperand(1)), lanes(CI->getArgOperand(1)), array ? CI->getArgOperand(2) : nullptr, name.contains("_buffer"));
         Type *vt = val->getType();
         Id v = get(val);
         Type *et = vt->getScalarType();
@@ -1618,7 +1799,7 @@ Id Fn::airTexture(CallInst *CI, StringRef name) {
         if (et->isIntegerTy() && texSampled.lookup(tvar) != u32()) v = op(SO::OpBitcast, m.tVec(texSampled.lookup(tvar), 4), {v});
         m.cap(spv::Capability::StorageImageWriteWithoutFormat);
         if (et->isFloatingPointTy()) v = srgbEncode(tvar, v);
-        opv(SO::OpImageWrite, {img, arg(1), v});
+        opv(SO::OpImageWrite, {img, coord, v});
         return 0;
     }
     if (name.starts_with("get_width") || name.starts_with("get_height") || name.starts_with("get_depth") || name.starts_with("get_array_size")) {
@@ -1626,15 +1807,35 @@ Id Fn::airTexture(CallInst *CI, StringRef name) {
         unsigned comps = texDims.lookup(tvar);
         Id st = m.tVec(u32(), comps);
         bool storage = texAccess.lookup(texV) != Iridium::TextureAccessType::Sample;
-        Id size = storage ? op(SO::OpImageQuerySize, st, {img}) : op(SO::OpImageQuerySizeLod, st, {img, CI->arg_size() > 1 ? toWidth(CI->getArgOperand(1), 32, false) : m.cU32(0)});
+        Id size = storage || name.contains("_ms") ? op(SO::OpImageQuerySize, st, {img}) : op(SO::OpImageQuerySizeLod, st, {img, CI->arg_size() > 1 ? toWidth(CI->getArgOperand(1), 32, false) : m.cU32(0)});
         unsigned which = name.starts_with("get_width") ? 0 : name.starts_with("get_height") ? 1 : comps - 1;
         Id r = comps == 1 ? size : op(SO::OpCompositeExtract, u32(), {size, which});
         if (ty(t) != u32()) r = op(SO::OpUConvert, ty(t), {r});
         return r;
     }
+    if (name.starts_with("is_null_texture")) return cst(ConstantInt::getFalse(CI->getContext())); /* bound textures are never null */
+    if (name.starts_with("fence_texture")) {
+        opv(SO::OpMemoryBarrier, {m.cU32(uint32_t(spv::Scope::Device)), m.cU32(uint32_t(spv::MemorySemanticsMask::AcquireRelease | spv::MemorySemanticsMask::ImageMemory))});
+        return 0;
+    }
+    if (name.starts_with("get_num_samples")) {
+        m.cap(spv::Capability::ImageQuery);
+        Id r = op(SO::OpImageQuerySamples, u32(), {img});
+        return ty(t) != u32() ? op(SO::OpUConvert, ty(t), {r}) : r;
+    }
+    if (name.starts_with("calculate_clamped_lod") || name.starts_with("calculate_unclamped_lod")) { /* (texture, sampler, coordinate, [flags]) */
+        if (stage != Iridium::FunctionType::Fragment) return cst(Constant::getNullValue(t)); /* no implicit derivatives */
+        Value *sV = CI->getArgOperand(1);
+        Id svar = handles.lookup(sV);
+        if (!svar) svar = bindlessSampler(sV);
+        Id si = op(SO::OpSampledImage, m.type(SO::OpTypeSampledImage, {imgTy}), {img, op(SO::OpLoad, m.type(SO::OpTypeSampler, {}), {svar})});
+        m.cap(spv::Capability::ImageQuery);
+        Id r = op(SO::OpImageQueryLod, m.tVec(m.tFloat(32), 2), {si, arg(2)});
+        return op(SO::OpCompositeExtract, m.tFloat(32), {r, name.starts_with("calculate_clamped") ? 0u : 1u});
+    }
     if (name.starts_with("get_num_mip_levels")) {
         m.cap(spv::Capability::ImageQuery);
-        Id r = op(SO::OpImageQueryLevels, u32(), {img});
+        Id r = texAccess.lookup(CI->getArgOperand(0)) != Iridium::TextureAccessType::Sample ? m.cU32(1) : op(SO::OpImageQueryLevels, u32(), {img}); /* a storage view has one level */
         return ty(t) != u32() ? op(SO::OpUConvert, ty(t), {r}) : r;
     }
     fail("texture: " + name.str());
@@ -2026,8 +2227,30 @@ void Fn::setupInterface(const MDNode *root) {
                     if (mdHas(pn, "air.sample")) { m.deco(var, spv::Decoration::Sample); m.cap(spv::Capability::SampleRateShading); }
                 }
             });
-            if (wt != at) v = op(at->getScalarType()->isFloatingPointTy() ? SO::OpFConvert : SO::OpUConvert, ty(at), {v});
+            if (wt != at) v = ioConvert(v, wt, at);
             vals[A] = v;
+        } else if (kind == "air.render_target") {
+            /* framebuffer fetch: color attachment n as a subpass input, which Indium binds at set 3, binding n */
+            uint32_t n = uint32_t(mdInt(pn->getOperand(2)));
+            bool fl = at->getScalarType()->isFloatingPointTy();
+            Id st = fl ? m.tFloat(32) : u32();
+            m.cap(spv::Capability::InputAttachment);
+            Id imgTy = m.type(SO::OpTypeImage, {st, uint32_t(spv::Dim::SubpassData), 0, 0, 0, 2, uint32_t(spv::ImageFormat::Unknown)});
+            Id var = m.var(m.tPtr(SC::UniformConstant, imgTy), SC::UniformConstant);
+            m.deco(var, spv::Decoration::DescriptorSet, {3});
+            m.deco(var, spv::Decoration::Binding, {n});
+            m.deco(var, spv::Decoration::InputAttachmentIndex, {n});
+            iface.push_back(var);
+            Id zero = m.cNull(m.tVec(u32(), 2));
+            Id v = op(SO::OpImageRead, m.tVec(st, 4), {op(SO::OpLoad, imgTy, {var}), zero});
+            Type *vt = fl ? (Type *)Type::getFloatTy(F.getContext()) : (Type *)Type::getInt32Ty(F.getContext());
+            unsigned lanes = at->isVectorTy() ? cast<FixedVectorType>(at)->getNumElements() : 1;
+            if (lanes == 1) v = op(SO::OpCompositeExtract, st, {v, 0u});
+            else if (lanes < 4) { Words w{v, v}; for (unsigned k = 0; k < lanes; k++) w.push_back(k); v = op(SO::OpVectorShuffle, m.tVec(st, lanes), w); }
+            Type *wt = lanes == 1 ? vt : (Type *)FixedVectorType::get(vt, lanes);
+            if (wt != at) v = ioConvert(v, wt, at);
+            vals[A] = v;
+            info.readsRenderTargets = true;
         } else if (kind == "air.texture") {
             textures.push_back({A, pn});
         } else if (kind == "air.sampler") {
@@ -2051,12 +2274,14 @@ void Fn::setupInterface(const MDNode *root) {
                 have = 1;
             }
             else if (kind == "air.grid_origin") { v = m.cNull(m.tVec(u32(), 3)); have = 3; }
+            else if (kind == "air.sample_mask_in") { v = op(SO::OpCompositeExtract, u32(), {builtin(spv::BuiltIn::SampleMask, m.tArray(u32(), 1)), 0}); have = 1; }
             else if (kind == "air.threads_per_grid" || kind == "air.grid_size") { v = gridSize; have = 3; }
             else {
                 if (!bd) fail("argument " + kind);
                 if (bd->b == spv::BuiltIn::BaseVertex || bd->b == spv::BuiltIn::BaseInstance) m.cap(spv::Capability::DrawParameters);
                 if (bd->b == spv::BuiltIn::SampleId) m.cap(spv::Capability::SampleRateShading);
                 if (bd->b == spv::BuiltIn::PrimitiveId || bd->b == spv::BuiltIn::Layer || bd->b == spv::BuiltIn::ViewportIndex) m.cap(spv::Capability::Geometry);
+                if (bd->b == spv::BuiltIn::ViewportIndex) m.cap(spv::Capability::MultiViewport);
                 if (bd->b == spv::BuiltIn::SubgroupLocalInvocationId || bd->b == spv::BuiltIn::SubgroupId || bd->b == spv::BuiltIn::SubgroupSize) m.cap(spv::Capability::GroupNonUniform);
                 have = bd->comps;
                 isF = bd->isFloat;
@@ -2219,6 +2444,10 @@ void Fn::setupInterface(const MDNode *root) {
                 m.deco(v, spv::Decoration::Location, {loc});
                 if (index) m.deco(v, spv::Decoration::Index, {index});
             });
+        } else if (kind == "air.sample_mask") {   /* an array of one word in Vulkan */
+            o.type = m.tArray(u32(), 1);
+            o.wrap = true;
+            o.var = outVar([&](Id v) { m.deco(v, spv::Decoration::BuiltIn, {uint32_t(spv::BuiltIn::SampleMask)}); });
         } else if (kind == "air.depth") {
             o.var = outVar([&](Id v) { m.deco(v, spv::Decoration::BuiltIn, {uint32_t(spv::BuiltIn::FragDepth)}); });
             info.writesDepth = true;
@@ -2237,7 +2466,7 @@ void Fn::writeOutputs(Instruction *ret) {
         Out &o = outs[i];
         if (!o.var) continue;
         Id e = rv->getType()->isStructTy() ? op(SO::OpCompositeExtract, ty(o.llty), {v, i}) : v;
-        if (o.widen) e = op(o.llty->getScalarType()->isFloatingPointTy() ? SO::OpFConvert : SO::OpUConvert, o.type, {e});
+        if (o.widen) e = ioConvert(e, o.llty, widenIO(o.llty));
         if (o.wrap) e = op(SO::OpCompositeConstruct, o.type, {e});
         opv(SO::OpStore, {o.var, e});
     }
@@ -2411,37 +2640,15 @@ void Fn::run() {
 /* ====================================================================== metallib container + public API */
 namespace {
 struct MtlFunc { std::string name; const char *bc; size_t size; };
+/* read by scion-readers (src/readers, Rust): every offset in the container is checked */
 std::vector<MtlFunc> readMetallib(const uint8_t *d, size_t n) {
-    auto rd = [&](size_t off, size_t len) -> uint64_t {
-        if (off + len > n) fail("truncated metallib");
-        uint64_t v = 0;
-        memcpy(&v, d + off, len);
-        return v;
-    };
-    if (n < 88 || memcmp(d, "MTLB", 4)) fail("not a metallib");
-    uint64_t flOff = rd(24, 8), bcOff = rd(72, 8);
-    uint32_t count = uint32_t(rd(flOff, 4));
-    std::vector<MtlFunc> out;
-    size_t p = flOff + 4;
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t gsz = uint32_t(rd(p, 4));
-        size_t q = p + 4, end = p + gsz;
-        MtlFunc f{};
-        while (q + 4 <= end) {
-            std::string tag((const char *)d + q, 4);
-            q += 4;
-            if (tag == "ENDT") break;
-            uint16_t sz = uint16_t(rd(q, 2));
-            q += 2;
-            if (tag == "NAME") f.name = std::string((const char *)d + q, strnlen((const char *)d + q, sz));
-            else if (tag == "MDSZ") f.size = rd(q, 8);
-            else if (tag == "OFFT") f.bc = (const char *)d + bcOff + rd(q + 16, 8);
-            q += sz;
-        }
-        if (f.bc && f.bc + f.size <= (const char *)d + n) out.push_back(f);
-        p = end;
-    }
-    return out;
+    struct C { const uint8_t *d; std::vector<MtlFunc> out; } c{d, {}};
+    const char *err = scion_metallib_functions(d, n, &c, [](void *ctx, const uint8_t *name, size_t len, size_t off, size_t size) {
+        C &c = *(C *)ctx;
+        c.out.push_back({std::string((const char *)name, len), (const char *)c.d + off, size});
+    });
+    if (err) fail(err);
+    return c.out;
 }
 } // namespace
 

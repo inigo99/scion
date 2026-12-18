@@ -6,8 +6,18 @@
 # (default: the number of CPUs). Every object is compiled first, in parallel; then the libraries are linked in order.
 set -e
 cd "$(dirname "$0")"
+# the version the next release will carry or the last one: the newest numbered heading of CHANGELOG.md (scion version, update check)
+printf '#define SCION_VERSION "%s"\n' "$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' ../CHANGELOG.md | head -1)" > version.h
 DEPS=${DEPS:-../deps}
 D=${DYNARMIC:-$DEPS/dynarmic}; B=$D/build-win; L=$D/build-linux
+# scion-readers (src/readers, Rust): the readers of an app's files (Mach-O for dyld.cpp, Info.plist and .icns for
+# install), a no_std static library with no system libraries of its own. Needs cargo and the target's standard library
+# (rustup target add; see docs/building.md).
+command -v cargo >/dev/null 2>&1 || PATH=$HOME/.cargo/bin:$PATH
+rust_lib() {  # rust target, "" for this machine: prints the library's path
+  cargo build -q --release --locked --manifest-path readers/Cargo.toml --target-dir ../out/rust ${1:+--target $1} >&2
+  echo ../out/rust/${1:+$1/}release/libscion_readers.a
+}
 # HOST_ONLY=1: just bin/scion, the native Linux host, for this machine's architecture. An ARM (aarch64) machine builds
 # only this: the guest libraries are the same Mach-O files whatever the host, so it takes them from an x86_64 build.
 if [ -n "$HOST_ONLY" ]; then
@@ -16,9 +26,9 @@ if [ -n "$HOST_ONLY" ]; then
   for f in host_linux ui_linux install_linux dyld arm64 net http proc; do
     g++ -std=c++20 -O2 -Wall -Wno-unused-parameter $DI $(pkg-config --cflags sdl2 freetype2 fontconfig libpng libcurl) -c $f.cpp -o $T/lin_$f.o &
   done
-  wait
+  RL=$(rust_lib); wait
   mkdir -p ${OUT:-../bin}
-  g++ $T/lin_*.o -o ${OUT:-../bin}/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
+  g++ $T/lin_*.o $RL -o ${OUT:-../bin}/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
     $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt
   echo "OK -> ${OUT:-../bin}/scion ($(uname -m))"; exit 0
 fi
@@ -33,9 +43,9 @@ if [ -n "$ANDROID" ]; then
   for f in host_linux install_linux dyld arm64 net proc headless; do
     $CXX -std=c++20 -O2 -Wall -Wno-unused-parameter $DI -c $f.cpp -o $T/and_$f.o &
   done
-  wait
+  RL=$(rust_lib aarch64-linux-android); wait
   mkdir -p ${OUT:-../bin}
-  $CXX -static -static-libstdc++ $T/and_*.o -o ${OUT:-../bin}/scion-android $A/src/dynarmic/libdynarmic.a $(find $A/externals -name '*.a') -ldl
+  $CXX -static -static-libstdc++ $T/and_*.o $RL -o ${OUT:-../bin}/scion-android $A/src/dynarmic/libdynarmic.a $(find $A/externals -name '*.a') -ldl
   echo "OK -> ${OUT:-../bin}/scion-android"; exit 0
 fi
 mkdir -p ../out
@@ -125,10 +135,10 @@ done
 for l in ls:libSystem.B cxx:libc++.1 objc:libobjc.A fnd:Foundation mtl:Metal ak:AppKit gc:GameController at:AudioToolbox; do
   llvm-lipo-18 -create $T/${l%%:*}_x86_64.dylib $T/${l%%:*}_arm64.dylib -output $OUT/lib/${l#*:}.dylib
 done
-x86_64-w64-mingw32-g++-posix -municode $T/win_*.o -o $OUT/scion.exe \
+x86_64-w64-mingw32-g++-posix -municode $T/win_*.o $(rust_lib x86_64-pc-windows-gnu) -o $OUT/scion.exe \
   $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -luuid -lgdi32 \
-  -lshell32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
+  -lshell32 -lcomctl32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
 # scion: the native Linux host (#10), sharing lib/ with scion.exe
-[ -z "$LINUX" ] || g++ $T/lin_*.o -o $OUT/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
+[ -z "$LINUX" ] || g++ $T/lin_*.o $(rust_lib) -o $OUT/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
   $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt
 echo "OK -> $OUT"

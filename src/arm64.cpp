@@ -54,18 +54,19 @@ static void code_cache_open(const std::string &main_path) {
     std::string dir;
     uint64_t key = 1469598103934665603ull;
 #ifdef _WIN32
-    const char *base = getenv("LOCALAPPDATA");
-    if (!base) return;
-    dir = std::string(base) + "\\scion";
-    CreateDirectoryA(dir.c_str(), nullptr);
+    const std::string base = u8env(L"LOCALAPPDATA");
+    if (base.empty()) return;
+    dir = base + "\\scion";
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
     dir += "\\jit";
-    CreateDirectoryA(dir.c_str(), nullptr);
-    char exe[MAX_PATH], full[MAX_PATH];
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
+    wchar_t exe[MAX_PATH], full[MAX_PATH];
     WIN32_FILE_ATTRIBUTE_DATA st;
-    if (!GetModuleFileNameA(nullptr, exe, sizeof exe) || !GetFileAttributesExA(exe, GetFileExInfoStandard, &st)) return;
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH) || !GetFileAttributesExW(exe, GetFileExInfoStandard, &st)) return;
     key = fnv(key, &st.nFileSizeLow, sizeof st.nFileSizeLow);
     key = fnv(key, &st.ftLastWriteTime, sizeof st.ftLastWriteTime);
-    const std::string path = GetFullPathNameA(main_path.c_str(), sizeof full, full, nullptr) ? full : main_path;
+    DWORD fn = GetFullPathNameW(u8w(main_path).c_str(), MAX_PATH, full, nullptr);
+    const std::string path = fn && fn < MAX_PATH ? w8(full) : main_path;
     const char *sep = "\\";
 #else
     const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");

@@ -6,6 +6,7 @@
  * file mappings are real, and x86_64 guests keep %gs for their thread-specific data as on macOS (the gs base is the
  * thread's struct gthread, whose first member is the TSD array). */
 #include "scion.h"
+#include "explain.h"
 #include "metal/mtlbridge.h"
 #include <dlfcn.h>
 #include <sys/mman.h>
@@ -882,6 +883,8 @@ int main(int argc, char **argv) {
                         "       scion uninstall <App.app | bundle id>\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "       scion open [App.app]           runs the app, or asks for one\n"
+                        "       scion version / report       the version / what a bug report needs (version, checks, apps), saved in a file\n"
+                        "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan)\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary.\n"
 #ifdef __aarch64__
                         "   This ARM machine runs arm64 (Apple Silicon) programs and the arm64 half of universal ones.\n"
@@ -900,10 +903,11 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);   /* a closed pipe is EPIPE for the guest, as macOS programs expect from their own handlers */
 
     std::string mainpath = argv[1];
+    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; }
     g_lib_dir = exe_dir() + "/lib";
     Image *main = load_all(mainpath);
-    if (!main) die("not a valid 64-bit Mach-O executable");
+    if (!main) die(mw_why_not(mainpath).c_str());
     g_guest_arm = main->arm;
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");

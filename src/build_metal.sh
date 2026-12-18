@@ -11,6 +11,9 @@
 set -e
 cd "$(dirname "$0")"
 DEPS=${DEPS:-../deps}
+# scion-readers (src/readers, Rust): air2spv reads metallib containers with it (see build.sh)
+command -v cargo >/dev/null 2>&1 || PATH=$HOME/.cargo/bin:$PATH
+rust_lib() { cargo build -q --release --locked --manifest-path readers/Cargo.toml --target-dir ../out/rust ${1:+--target $1} >&2; echo ../out/rust/${1:+$1/}release/libscion_readers.a; }
 if [ "$1" = --linux ]; then
   INDIUM=${INDIUM:-$DEPS/indium}; OUT=${OUT:-../bin}; O=../out/metal-linux; mkdir -p $O $OUT
   LC=${LLVM_CONFIG:-llvm-config-20}
@@ -21,7 +24,7 @@ if [ "$1" = --linux ]; then
     case $f in *air2spv.cpp) C="$CXX $($LC --cxxflags) -fno-rtti -fexceptions";; *) C=$CXX;; esac
     ($C -c $f -o $o || { rm -f $o; touch $O/FAILED; }) &
   done; wait; [ ! -f $O/FAILED ] || { rm $O/FAILED; echo "compilation failed"; exit 1; }
-  g++ -shared -o $OUT/scion-metal.so $(ls $O/*.o | grep -v '/msl.o$') -L$($LC --libdir) -lLLVM-20 -Wl,-rpath,$($LC --libdir) -ldl -lpthread
+  g++ -shared -o $OUT/scion-metal.so $(ls $O/*.o | grep -v '/msl.o$') $(rust_lib) -L$($LC --libdir) -lLLVM-20 -Wl,-rpath,$($LC --libdir) -ldl -lpthread
   echo "OK -> $OUT/scion-metal.so"
   CL=${LLVM20:-$DEPS/llvm20}
   [ -f $CL/build-linux/lib/libclangCodeGen.a ] || { echo "note: no patched Clang for Linux (scripts/build-clang-linux.sh): skipping scion-msl.so"; exit 0; }
@@ -53,6 +56,6 @@ for f in $INDIUM/src/indium/*.cpp $INDIUM/src/indium-kit/*.cpp metal/host_metal.
   ($C -c $f -o $o || { rm -f $o; touch $O/FAILED; }) &
 done; wait; [ ! -f $O/FAILED ] || { rm $O/FAILED; echo "compilation failed"; exit 1; }
 LIBS="-Wl,--start-group $L/*.a -Wl,--end-group -static -luser32 -lole32 -luuid -lpsapi -lshell32 -ladvapi32 -lntdll -lversion"
-x86_64-w64-mingw32-g++-posix -shared -s -o $OUT/scion-metal.dll $(ls $O/*.o | grep -v '/msl.o$') $LIBS
+x86_64-w64-mingw32-g++-posix -shared -s -o $OUT/scion-metal.dll $(ls $O/*.o | grep -v '/msl.o$') $(rust_lib x86_64-pc-windows-gnu) $LIBS
 [ $OUT/scion-msl.dll -nt $O/msl.o ] || x86_64-w64-mingw32-g++-posix -shared -s -o $OUT/scion-msl.dll $O/msl.o $LIBS
 echo "OK -> $OUT/scion-metal.dll $OUT/scion-msl.dll"

@@ -60,6 +60,7 @@ prog runtime objc/runtime.m "$OBJC -fobjc-arc" "$L/libobjc.A.dylib"
 for t in foundation foundation2 exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
+prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
 for t in appkit dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
@@ -84,6 +85,7 @@ ${LIPO:-llvm-lipo-18} -create $O/hello_x86_64 $O/hello_arm64 -output $O/Hello.ap
 cp $T/swift/Sample.app/Contents/Resources/Sample.icns $O/Hello.app/Contents/Resources/Hello.icns
 sed -e 's/>Sample</>Hello</g' -e 's/dev\.scion\.sample/dev.scion.hello/' $T/swift/Sample.app/Contents/Info.plist > $O/Hello.app/Contents/Info.plist
 printf 'Scion test file\n0123456789abcdef\n' > $O/sample.bin
+python3 tests/mkarchives.py $O   # Hello.zip and Hello.pkg: the app, packed
 
 # optional: Go (signals and asynchronous preemption)
 if command -v go >/dev/null; then

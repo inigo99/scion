@@ -60,7 +60,7 @@ jobs:
           echo "SWIFT_TC=$HOME/swift-tc" >> "$GITHUB_ENV"
 
       - name: Build Scion (core)
-        run: src/build.sh
+        run: scripts/rust-targets.sh x86_64-pc-windows-gnu && src/build.sh
 
       # The Swift runtime, overlays and concurrency library: from the cache, or built (and cached right away, so a
       # failure later in this job does not throw an hour of work away)

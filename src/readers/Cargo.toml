@@ -1,0 +1,19 @@
+[package]
+name = "scion-readers"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Scion's readers of the files that come with an app: Mach-O, property lists, icons"
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+doctest = false   # the library is no_std with panic = "abort"; its tests run with std
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = false
+
+[profile.dev]
+panic = "abort"

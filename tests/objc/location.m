@@ -55,6 +55,13 @@ int main(int argc, char **argv) {
         }
         CHECK(m.authorizationStatus == kCLAuthorizationStatusAuthorizedAlways && [CLLocationManager locationServicesEnabled], "authorized");
 
+        /* no compass: as on a Mac, heading is unavailable and nothing is ever delivered */
+        CHECK(![CLLocationManager headingAvailable] && m.heading == nil, "no heading available");
+        m.headingFilter = 5; m.headingOrientation = CLDeviceOrientationLandscapeLeft;
+        CHECK(m.headingFilter == 5 && m.headingOrientation == CLDeviceOrientationLandscapeLeft, "heading filter and orientation are kept");
+        [m startUpdatingHeading]; [m stopUpdatingHeading]; [m dismissHeadingCalibrationDisplay];
+        CHECK([CLHeading class] != Nil && kCLHeadingFilterNone == -1, "CLHeading exists");
+
         [m requestLocation];
         spin(^{ return (BOOL)(d.updates > 0 || d.error); });
         CLLocation *l = d.last;

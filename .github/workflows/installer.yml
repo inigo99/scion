@@ -1,0 +1,23 @@
+# Builds the Windows installer from the latest release's zip with the current packaging/windows files and tries it:
+# silent install into a non-ASCII folder, `scion doctor`, PATH and Start menu entries, uninstall.
+name: Windows installer
+on:
+  pull_request:
+    paths: [packaging/windows/**, .github/workflows/installer.yml]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Latest release zip
+        shell: bash
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir dl
+          z=$(ls dl/*.zip); v=${z##*scion-}; v=${v%-windows-x64.zip}
+          echo "ZIP=$z" >> "$GITHUB_ENV"; echo "VER=$v" >> "$GITHUB_ENV"
+      - run: packaging\windows\build.ps1 -Zip $env:ZIP -Version $env:VER

@@ -75,13 +75,28 @@ that reads files an app brings with it, and runs each for the given time (60 s b
 
 | Target | Reads |
 |---|---|
-| `fuzz_macho.cpp` | the Mach-O loader (`src/dyld.cpp`): universal files, load commands, segments and sections, the export trie, rebase and bind opcodes, chained fixups |
-| `fuzz_bundle.cpp` | `Info.plist` (XML and binary) and `.icns`, read by `scion install` (`src/bundle.h`) |
+| `fuzz_macho.cpp` | the Mach-O loader (`src/dyld.cpp` and `src/readers`, in Rust, built with libFuzzer's coverage): universal files, load commands, segments and sections, the export trie, rebase and bind opcodes, chained fixups |
+| `fuzz_bundle.cpp` | `Info.plist` (XML and binary) and `.icns`, read by `scion install` (`src/bundle.h` on top of `src/readers`, in Rust) |
 | `fuzz_lzfse.cpp` | the LZFSE decoder of compiled asset catalogs (`src/appkit/lzfse.m`) |
+| `fuzz_metallib.cpp` | the `.metallib` container reader air2spv takes its functions from (`src/readers`, in Rust) |
 
 Findings stay in `out/fuzz/<target>/` (`crash-*`, `timeout-*`, `oom-*`); `out/fuzz/<target>/fuzz FILE` replays one. CI
 fuzzes for 1 minute per target. The Foundation readers (property lists, JSON, keyed archives) run inside the guest and
 are not fuzzed this way.
+
+## The AIR corpus
+
+`scripts/air-corpus.sh` measures the AIR → SPIR-V translator (`src/metal/air2spv`) on a corpus of real shaders:
+[metal2vulkan](https://github.com/steelbrain/metal2vulkan)'s public fixtures, about 3,800 entry points written for
+its own tests and compiled by Apple's Metal compiler, fetched at a pinned commit (never committed or shipped here).
+Each entry is translated on its own and its SPIR-V checked with `spirv-val` for Vulkan 1.3; `out/air-corpus.tsv` lists
+the result of each beside metal2vulkan's own on lavapipe, with the reason for every refusal. It needs `llvm-20-dev`,
+`spirv-tools` and Indium's headers (`scripts/fetch-deps.sh`).
+
+`tests/metal/air/corpus-baseline.txt` holds the entries that translate today; the script fails when one stops, and CI
+runs it on every pull request (the `air-corpus` job, whose summary gives the counts). A change that makes more entries
+translate adds them with `scripts/air-corpus.sh --update`. The corpus checks that SPIR-V is valid, not that it
+computes what Metal does: the Metal tests run shaders and check their results.
 
 ## Writing a test
 

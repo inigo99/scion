@@ -25,6 +25,11 @@ sudo apt install wine64 xvfb mesa-vulkan-drivers golang
 sudo apt install libsdl2-dev libfreetype-dev libfontconfig-dev libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev
 ```
 
+The host also needs Rust (cargo) for `scion-readers` (`src/readers`), the readers of the files an app brings (Mach-O, Info.plist, .icns):
+`scripts/rust-targets.sh x86_64-pc-windows-gnu` installs rustup if it is missing and the Windows target's standard
+library (add `aarch64-linux-android` for the Android build). `cargo test --manifest-path src/readers/Cargo.toml` runs its
+unit tests.
+
 `clang` and `clang++` must be clang 18 or newer. The scripts call versioned LLVM tools (`ld64.lld-18`, `llvm-lipo-18`,
 `llvm-ar-18`, and `clang-20` for the Swift and test-shader parts), which is why both LLVM versions are listed.
 
@@ -46,7 +51,8 @@ src/build.sh                   # -> bin/scion.exe, bin/scionw.exe, bin/lib/*.dyl
                                #    JOBS=n compilers at a time (default: the number of CPUs)
 ```
 
-This compiles the host with MinGW-w64 (static, no runtime DLLs to ship) and each guest library twice, for
+This compiles the host with MinGW-w64 (static, no runtime DLLs to ship; `scion-readers` is a `no_std` static library
+that needs nothing else) and each guest library twice, for
 `x86_64-apple-macos11` and `arm64-apple-macos11`, then links them into universal dylibs with `ld64.lld`.
 
 **On an ARM (aarch64) Linux machine** only the host is built: the guest libraries are the same Mach-O files on any

@@ -10,7 +10,7 @@
 directamente en un proceso de Windows o de Linux: sin Mac, sin máquina virtual y sin instalar macOS. Hoy funcionan herramientas de línea de
 comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de programas que no deja de crecer.
 
-[Web](https://inigo99.github.io/scion/) · [Read in English](README.md)
+[Web](https://inigo99.github.io/scion/) · [Read in English](README.md) · [বাংলায় পড়ুন](README.bn.md)
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
@@ -33,9 +33,12 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 ## Empezar
 
-1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras.
+1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras (en Windows puedes ejecutar en su lugar `scion-<versión>-windows-x64-setup.exe`: se instala
+   para tu usuario, añade una entrada al menú Inicio y, si lo marcas, al PATH). Descarga solo de ahí,
+   nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un archivo `SHA256SUMS` para comprobar la tuya
+   (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing` en Linux).
 2. Comprueba que el driver de tu GPU admite Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo hacen). Solo lo necesitan
-   las apps que usan Metal.
+   las apps que usan Metal. Si algo no arranca, `scion doctor` comprueba lo que Scion necesita y dice qué arreglar.
 3. Ejecuta un programa o una app de macOS (en Linux, mira [En Linux](#en-linux)):
 
 ```powershell
@@ -116,6 +119,21 @@ Silicon) y la mitad arm64 de los universales, Metal incluido: descarga `scion-<v
 Las bibliotecas del lado invitado son dylibs Mach-O de verdad que implementan las API y el ABI de Apple, así que el
 binario de una app se enlaza con ellas igual que en macOS. Todo lo que necesita al sistema pasa por una única tabla
 estrecha de llamadas a `scion.exe`. [docs/architecture.md](docs/architecture.md) explica las piezas.
+
+## Scion, Darling y XNULinux
+
+Los tres ejecutan software de macOS en otro sistema, de maneras distintas:
+
+| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|
+| Ejecuta | apps de macOS, una a una | programas de macOS, sobre todo de línea de comandos | macOS entero, dentro de Linux |
+| Cómo | sus propias bibliotecas de macOS (AppKit, SwiftUI, Metal…) en un proceso normal | el userland de código abierto de macOS, con un servidor (darlingserver) en el papel del kernel | XNU, el kernel de macOS, como módulo del kernel de Linux |
+| Sistemas | Linux (x86_64 y ARM) y Windows | Linux x86_64 | Linux arm64 |
+| Necesita de Apple | nada | nada | tu propia instalación de macOS y un Mac para prepararla |
+| Las apps se ven | como ventanas de tu escritorio, con sus menús, bandeja y diálogos | sobre todo en un terminal; las apps gráficas están empezando | en un escritorio de macOS aparte |
+
+XNULinux ejecuta el sistema de Apple, así que funcionan muchas más apps; Scion no necesita nada de Apple, va en más
+máquinas y cada app se integra en tu escritorio.
 
 ## Documentación
 

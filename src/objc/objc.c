@@ -97,11 +97,16 @@ static void sm_put(struct strmap *m, const char *k, void *v) {
     if (!m->k[i]) m->n++;
     m->k[i] = k; m->v[i] = v;
 }
-struct ptrmap { uintptr_t *k; uintptr_t *v; size_t cap, n; };
+struct ptrmap { uintptr_t *k; uintptr_t *v; size_t cap, n, used; };
 static uint64_t hptr(uintptr_t p) { p ^= p >> 33; p *= 0xff51afd7ed558ccdull; p ^= p >> 33; return p; }
 static uintptr_t *pm_slot(struct ptrmap *m, uintptr_t k, int create) {
-    if (create && (m->n + 1) * 2 > m->cap) {
-        struct ptrmap n = {0, 0, m->cap ? m->cap * 2 : 1024, 0};
+    if (create && (m->used + 1) * 2 > m->cap) {
+        size_t new_cap;
+        if (!m->cap) new_cap = 64;
+        else if ((m->n + 1) * 4 > m->cap) new_cap = m->cap * 2;
+        else if (m->cap > 256 && m->n * 8 < m->cap) new_cap = m->cap / 2;
+        else new_cap = m->cap; /* compact tombstones without growing */
+        struct ptrmap n = {0, 0, new_cap, 0, 0};
         n.k = calloc(n.cap, sizeof *n.k); n.v = calloc(n.cap, sizeof *n.v);
         for (size_t i = 0; i < m->cap; i++) if (m->k[i] && m->k[i] != 1) *pm_slot(&n, m->k[i], 1) = m->v[i];
         free(m->k); free(m->v); *m = n;
@@ -114,13 +119,13 @@ static uintptr_t *pm_slot(struct ptrmap *m, uintptr_t k, int create) {
         if (!m->k[i]) break;
     }
     if (!create) return 0;
-    if (tomb != (size_t)-1) i = tomb;
+    if (tomb != (size_t)-1) { i = tomb; } else { m->used++; }
     m->k[i] = k; m->v[i] = 0; m->n++;
     return &m->v[i];
 }
 static void pm_del(struct ptrmap *m, uintptr_t k) {
     uintptr_t *v = pm_slot(m, k, 0);
-    if (v) { m->k[v - m->v] = 1; *v = 0; }
+    if (v) { m->k[v - m->v] = 1; *v = 0; if (m->n > 0) m->n--; }
 }
 
 /* ===================================================================== selectors */
@@ -610,12 +615,26 @@ static void pool_add(struct pool *p, id o) {
     if (p->n == p->cap) { p->cap = p->cap ? p->cap * 2 : 256; p->objs = realloc(p->objs, p->cap * sizeof(id)); }
     p->objs[p->n++] = o;
 }
+static void pool_dtor(void *v) {
+    struct pool *p = (struct pool *)v;
+    if (!p) return;
+    while (p->n > 0) {
+        id o = p->objs[--p->n];
+        if (o) objc_release(o);
+    }
+    free(p->objs);
+    free(p);
+}
 void *objc_autoreleasePoolPush(void) { struct pool *p = thread_pool(); pool_add(p, POOL_BOUNDARY); return (void *)(uintptr_t)p->n; }
 void objc_autoreleasePoolPop(void *token) {
     struct pool *p = thread_pool();
     size_t to = (size_t)(uintptr_t)token;
     if (!to) to = 1;
     while (p->n >= to) { id o = p->objs[--p->n]; if (o) objc_release(o); }
+    if (p->n == 0 && p->cap > 4096) {
+        id *shrunk = realloc(p->objs, 256 * sizeof(id));
+        if (shrunk) { p->objs = shrunk; p->cap = 256; }
+    }
 }
 id _scion_objc_rootAutorelease(id o) {
     struct pool *p = thread_pool();
@@ -987,7 +1006,7 @@ static void runtime_init(void) {
     if (rt_inited) return;
     rt_inited = 1;
     _scion_objc_cache = new_ctable(4096);
-    pthread_key_create(&pool_key, 0);
+    pthread_key_create(&pool_key, pool_dtor);
     s_retainWeak = S("retainWeakReference"); s_retain = S("retain"); s_release = S("release"); s_autorelease = S("autorelease"); s_dealloc = S("dealloc");
     s_alloc = S("alloc"); s_init = S("init"); s_new = S("new"); s_copy = S("copy"); s_class = S("class");
     s_isKindOfClass = S("isKindOfClass:"); s_respondsToSelector = S("respondsToSelector:"); s_self = S("self");

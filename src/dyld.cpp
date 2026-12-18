@@ -1,167 +1,46 @@
 /* dyld.cpp — dyld-lite: maps Mach-O images, rebases, binds, exports, TLV, initializers. */
 #include "scion.h"
 
+#include "readers.h"
+#include "explain.h"
+
 /* ======================================================================= Mach-O */
-#define MH_MAGIC_64 0xfeedfacfu
-#define FAT_CIGAM 0xbebafecau
-enum { LC_SEGMENT_64 = 0x19, LC_UNIXTHREAD = 0x5, LC_DYLD_INFO_ONLY = 0x80000022, LC_MAIN = 0x80000028,
-       LC_DYLD_EXPORTS_TRIE = 0x80000033, LC_DYLD_CHAINED_FIXUPS = 0x80000034,
-       LC_LOAD_DYLIB = 0xc, LC_ID_DYLIB = 0xd, LC_LOAD_WEAK_DYLIB = 0x80000018, LC_REEXPORT_DYLIB = 0x8000001f,
-       LC_LAZY_LOAD_DYLIB = 0x20, LC_LOAD_UPWARD_DYLIB = 0x80000023, LC_RPATH = 0x8000001c };
+/* Everything read from the file goes through scion-readers (src/readers, Rust): a malformed image (or one made to attack
+ * the loader) is refused, never followed out of its buffer. tests/fuzz/fuzz_macho.cpp runs this whole path on
+ * generated inputs. */
 struct mh64 { uint32_t magic, cputype, cpusub, filetype, ncmds, sizeofcmds, flags, reserved; };
 
-/* Everything read from the file is bounds-checked: a malformed image (or one made to attack the loader) is refused,
- * never followed out of its buffer. tests/fuzz/fuzz_macho.cpp runs this whole path on generated inputs. */
-static bool in(uint64_t off, uint64_t len, uint64_t size) { return off <= size && len <= size - off; }
-struct Rd {   /* a byte stream [p, e) */
-    const uint8_t *p, *e; bool bad = false;
-    uint64_t uleb() {
-        uint64_t r = 0;
-        for (int s = 0;; s += 7) {
-            if (p >= e || s > 63) { bad = true; return 0; }
-            uint8_t b = *p++; r |= (uint64_t)(b & 0x7f) << s;
-            if (!(b & 0x80)) return r;
-        }
+static void on_command(void *ctx, uint32_t kind, uint64_t v) {
+    Image *im = (Image *)ctx;
+    auto str = [&] { return (const char *)im->mh + v; };   /* only for the kinds whose value is a name's offset */
+    switch (kind) {
+    case SCION_LC_SEGMENT: im->segs.push_back((seg64 *)(im->mh + v)); break;
+    case SCION_LC_DYLD_INFO: im->di = (dyldinfo *)(im->mh + v); break;
+    case SCION_LC_CHAINED_FIXUPS: im->chained = (linkedit *)(im->mh + v); break;
+    case SCION_LC_EXPORTS_TRIE: im->exports = (linkedit *)(im->mh + v); break;
+    case SCION_LC_MAIN: im->entry = v; break;
+    case SCION_LC_UNIXTHREAD: im->entry = v; im->unixthread = true; break;
+    case SCION_LC_DYLIB: case SCION_LC_WEAK_DYLIB: case SCION_LC_REEXPORT_DYLIB:
+        im->dep_names.push_back(str());
+        im->dep_weak.push_back(kind == SCION_LC_WEAK_DYLIB);
+        im->dep_reexport.push_back(kind == SCION_LC_REEXPORT_DYLIB);
+        break;
+    case SCION_LC_ID_DYLIB: im->install_name = str(); break;
+    case SCION_LC_RPATH: im->rpaths.push_back(str()); break;
     }
-    int64_t sleb() {
-        uint64_t r = 0; int s = 0; uint8_t b;
-        do { if (p >= e || s > 63) { bad = true; return 0; } b = *p++; r |= (uint64_t)(b & 0x7f) << s; s += 7; } while (b & 0x80);
-        if (s < 64 && (b & 0x40)) r |= ~0ull << s;
-        return (int64_t)r;
-    }
-    const char *str() {
-        const uint8_t *z = p < e ? (const uint8_t *)memchr(p, 0, (size_t)(e - p)) : nullptr;
-        if (!z) { bad = true; p = e; return ""; }
-        const char *r = (const char *)p; p = z + 1; return r;
-    }
-};
-static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
-
-
-/* want: 0 = prefer x86_64 (native), else the cputype to require */
-static const uint8_t *pick_slice(const uint8_t *f, size_t n, uint32_t want, size_t *slice) {
-    if (n < sizeof(mh64)) return nullptr;
-    if (*(uint32_t *)f == FAT_CIGAM) {
-        uint32_t k = be32(f + 4); const uint8_t *fallback = nullptr; size_t fallback_n = 0;
-        for (uint64_t i = 0; i < k && 8 + i * 20 + 20 <= n; i++) {
-            uint32_t cpu = be32(f + 8 + i * 20), off = be32(f + 8 + i * 20 + 8), size = be32(f + 8 + i * 20 + 12);
-            if (!in(off, size, n) || size < sizeof(mh64) || (off & 7)) continue;
-            if (want ? cpu == want : cpu == CPU_X86_64) { *slice = size; return f + off; }
-            if (!want && cpu == CPU_ARM64) fallback = f + off, fallback_n = size;
-        }
-        *slice = fallback_n;
-        return fallback;
-    }
-    mh64 *h = (mh64 *)f;
-    if (h->magic != MH_MAGIC_64) return nullptr;
-    *slice = n;
-    return (!want || h->cputype == want) ? f : nullptr;
 }
-
-/* the export trie. Nodes are visited at most once each (a crafted trie could loop), names are capped */
+struct ExportsCtx { Image *im; uint64_t mh_rt; };
+static void on_export(void *ctx, const uint8_t *name, size_t len, uint64_t value, bool absolute) {
+    ExportsCtx *e = (ExportsCtx *)ctx;
+    e->im->syms[std::string((const char *)name, len)] = absolute ? value : e->mh_rt + value;
+}
+static void on_reexport(void *ctx, const uint8_t *name, size_t len, int32_t ord, const uint8_t *imp, size_t imp_len) {
+    std::string n((const char *)name, len);
+    ((ExportsCtx *)ctx)->im->reexported[n] = {ord, imp_len ? std::string((const char *)imp, imp_len) : n};
+}
 static bool parse_exports(Image &im, const uint8_t *trie, uint64_t size, uint64_t mh_rt) {
-    struct Node { uint64_t off; std::string prefix; };
-    std::vector<Node> st{{0, ""}};
-    std::vector<bool> seen(size);
-    while (!st.empty()) {
-        Node n = st.back(); st.pop_back();
-        if (n.off >= size || seen[n.off] || n.prefix.size() > 4096) return false;
-        seen[n.off] = true;
-        Rd r{trie + n.off, trie + size};
-        uint64_t term = r.uleb();
-        if (r.bad || term > (uint64_t)(r.e - r.p)) return false;
-        const uint8_t *children = r.p + term;
-        if (term) {
-            Rd t{r.p, children};
-            uint64_t flags = t.uleb();
-            if (flags & 0x08) { /* EXPORT_SYMBOL_FLAGS_REEXPORT: ordinal + optional import name */
-                int ord = (int)t.uleb(); std::string imp = t.str();
-                if (t.bad) return false;
-                im.reexported[n.prefix] = {ord, imp.empty() ? n.prefix : imp};
-            } else {
-                uint64_t off = t.uleb(); /* ponytail: STUB_AND_RESOLVER exports use the stub address */
-                if (t.bad) return false;
-                im.syms[n.prefix] = (flags & 3) == 2 ? off /* absolute */ : mh_rt + off;
-            }
-        }
-        Rd c{children, trie + size};
-        if (c.p >= c.e) return false;
-        uint8_t nc = *c.p++;
-        for (uint8_t i = 0; i < nc; i++) {
-            std::string edge = c.str(); uint64_t off = c.uleb();
-            if (c.bad) return false;
-            st.push_back({off, n.prefix + edge});
-        }
-    }
-    return true;
-}
-
-/* the load commands of a slice of n bytes: every offset and size checked against the slice, every name inside its
- * command. Returns an error, or nullptr with im filled in. */
-static const char *parse_commands(Image *im, size_t n, uint64_t *lo, uint64_t *hi) {
-    mh64 *h = (mh64 *)im->mh;
-    if (!in(sizeof *h, h->sizeofcmds, n)) return "truncated load commands";
-    im->arm = h->cputype == CPU_ARM64;
-    *lo = UINT64_MAX; *hi = 0;
-    const uint8_t *lc = im->mh + sizeof *h, *end = lc + h->sizeofcmds;
-    for (uint32_t i = 0; i < h->ncmds; i++, lc += ((uint32_t *)lc)[1]) {
-        if (end - lc < 8) return "truncated load command";
-        uint32_t cmd = ((uint32_t *)lc)[0], sz = ((uint32_t *)lc)[1];
-        if (sz < 8 || sz > (size_t)(end - lc) || (sz & 7)) return "bad load command size";   /* 8-aligned in 64-bit files */
-        auto name = [&](const char **out) {   /* an lc_str: offset at +8, the string inside the command */
-            if (sz < 12) return false;
-            uint32_t at = ((uint32_t *)lc)[2];
-            if (at >= sz || !memchr(lc + at, 0, sz - at)) return false;
-            *out = (const char *)lc + at; return true;
-        };
-        const char *str;
-        if (cmd == LC_SEGMENT_64) {
-            if (sz < sizeof(seg64)) return "bad segment";
-            seg64 *s = (seg64 *)lc;
-            if (s->nsects > (sz - sizeof(seg64)) / sizeof(sect64)) return "bad section count";
-            if (!in(s->fileoff, s->filesize, n) || s->vmaddr >> 47 || s->vmsize >> 40) return "bad segment range";
-            /* segments with no access are not mapped (Go's __DWARF has a file size and no memory size): their sections are
-             * never looked at */
-            sect64 *sc = (sect64 *)(s + 1);
-            if (s->maxprot) {
-                if (s->filesize > s->vmsize) return "segment larger in the file than in memory";
-                for (uint32_t k = 0; k < s->nsects; k++)
-                    if (sc[k].addr < s->vmaddr || !in(sc[k].addr - s->vmaddr, sc[k].size, s->vmsize)) return "section outside its segment";
-            }
-            im->segs.push_back(s);
-            if (!s->maxprot && !s->initprot && !strncmp(s->segname, "__PAGEZERO", 16)) continue;
-            *lo = std::min(*lo, s->vmaddr); *hi = std::max(*hi, s->vmaddr + s->vmsize);
-        } else if (cmd == LC_DYLD_INFO_ONLY) {
-            if (sz < sizeof(dyldinfo)) return "bad dyld info";
-            dyldinfo *d = (dyldinfo *)lc;
-            if (!in(d->rebase_off, d->rebase_size, n) || !in(d->bind_off, d->bind_size, n) || !in(d->weak_off, d->weak_size, n) ||
-                !in(d->lazy_off, d->lazy_size, n) || !in(d->export_off, d->export_size, n)) return "dyld info outside the file";
-            im->di = d;
-        } else if (cmd == LC_DYLD_CHAINED_FIXUPS || cmd == LC_DYLD_EXPORTS_TRIE) {
-            if (sz < sizeof(linkedit)) return "bad linkedit command";
-            linkedit *l = (linkedit *)lc;
-            if (!in(l->off, l->size, n) || (l->off & 7)) return "linkedit data outside the file";
-            (cmd == LC_DYLD_CHAINED_FIXUPS ? im->chained : im->exports) = l;
-        } else if (cmd == LC_MAIN) {
-            if (sz < 16) return "bad LC_MAIN";
-            im->entry = *(uint64_t *)(lc + 8);
-        } else if (cmd == LC_LOAD_DYLIB || cmd == LC_LOAD_WEAK_DYLIB || cmd == LC_REEXPORT_DYLIB || cmd == LC_LAZY_LOAD_DYLIB || cmd == LC_LOAD_UPWARD_DYLIB) {
-            if (!name(&str)) return "bad dylib name";
-            im->dep_names.push_back(str);
-            im->dep_weak.push_back(cmd == LC_LOAD_WEAK_DYLIB);
-            im->dep_reexport.push_back(cmd == LC_REEXPORT_DYLIB);
-        } else if (cmd == LC_ID_DYLIB) { if (!name(&str)) return "bad dylib id"; im->install_name = str; }
-        else if (cmd == LC_RPATH) { if (!name(&str)) return "bad rpath"; im->rpaths.push_back(str); }
-        else if (cmd == LC_UNIXTHREAD) {   /* flavor, count, then the registers: rip is x86_64's 17th, pc arm64's 33rd */
-            if (sz < 16 + 8 * (im->arm ? 33 : 17)) return "bad LC_UNIXTHREAD";
-            uint64_t *regs = (uint64_t *)(lc + 16);
-            im->entry = im->arm ? regs[32] : regs[16];
-            im->unixthread = true;
-        }
-    }
-    if (*lo >= *hi) return "no segments";
-    if (*hi - *lo > (1ull << 36)) return "image too large";
-    return nullptr;
+    ExportsCtx e{&im, mh_rt};
+    return scion_macho_exports(trie, size, &e, on_export, on_reexport);
 }
 static std::string g_load_err;   /* why map_image refused the last file */
 /* ponytail: a refused file stays mapped (the program usually stops there) */
@@ -171,9 +50,13 @@ Image *map_image(const std::string &path, uint32_t want) {
     im->path = path;
     size_t n = 0;
     if (!(im->file = host_map_file(path, &im->file_size))) { g_load_err = "cannot read the file"; delete im; return nullptr; }
-    if (!(im->mh = (uint8_t *)pick_slice(im->file, im->file_size, want, &n))) { delete im; return nullptr; }
-    uint64_t lo, hi;
-    if (const char *err = parse_commands(im, n, &lo, &hi)) { g_load_err = err; delete im; return nullptr; }
+    size_t off = 0;
+    if (!scion_macho_slice(im->file, im->file_size, want, &off, &n)) { delete im; return nullptr; }
+    im->mh = (uint8_t *)im->file + off;
+    ScionMachoLayout lay;
+    if (const char *err = scion_macho_commands(im->mh, n, im, on_command, &lay)) { g_load_err = err; delete im; return nullptr; }
+    uint64_t lo = lay.lo, hi = lay.hi;
+    im->arm = lay.arm;
     if (!im->unixthread && im->entry) {
         for (seg64 *s : im->segs) if (!strncmp(s->segname, "__TEXT", 16)) im->entry += s->vmaddr; /* LC_MAIN is an offset */
     }
@@ -238,7 +121,7 @@ static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false)
 
 static std::string dir_of(const std::string &p) { size_t k = p.find_last_of("\\/"); return k == std::string::npos ? "." : p.substr(0, k); }
 #ifdef _WIN32
-static bool file_exists(const std::string &p) { DWORD a = GetFileAttributesA(p.c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
+static bool file_exists(const std::string &p) { DWORD a = GetFileAttributesW(u8w(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
 #else
 static bool file_exists(const std::string &p) { struct stat st; return !stat(p.c_str(), &st) && S_ISREG(st.st_mode); }
 #endif
@@ -302,12 +185,12 @@ Image *load_all(const std::string &main_path) {
     const char *arch = getenv("SCION_ARCH");
 #ifdef __aarch64__   /* an ARM host runs arm64 programs only (through dynarmic): the arm64 slice by default */
     Image *main = map_image(main_path, arch && !strcmp(arch, "x86_64") ? CPU_X86_64 : CPU_ARM64);
-    if (!main) die((main_path + ": " + g_load_err + " (an ARM machine runs Apple Silicon programs, not Intel-only ones)").c_str());
+    if (!main) die(mw_why_not(main_path, g_load_err + " (an ARM machine runs Apple Silicon programs, not Intel-only ones)").c_str());
     if (!main->arm) die("x86_64 programs need an x86_64 machine: this one runs arm64 (Apple Silicon) programs");
 #else
     Image *main = map_image(main_path, arch && !strcmp(arch, "arm64") ? CPU_ARM64 : arch && !strcmp(arch, "x86_64") ? CPU_X86_64 : 0);
 #endif
-    if (!main) die((main_path + ": " + g_load_err).c_str());
+    if (!main) die(mw_why_not(main_path, g_load_err).c_str());
     g_main = main;
     uint32_t cpu = main->arm ? CPU_ARM64 : CPU_X86_64;
     g_libsys = load_rec(g_lib_dir + "/libSystem.B.dylib", cpu);
@@ -321,137 +204,24 @@ Image *load_all(const std::string &main_path) {
     return main;
 }
 
-/* pointer slots may be unaligned (packed data), and the one at unslid address a must lie inside the image */
-static uint64_t get64(uint64_t a) { uint64_t v; memcpy(&v, (void *)a, 8); return v; }
-static void put64(uint64_t a, uint64_t v) { memcpy((void *)a, &v, 8); }
-static bool slot_ok(const Image &im, uint64_t a) { return im.size >= 8 && a - ((uint64_t)im.base - im.slide) <= im.size - 8; }
-static const char *do_rebase(Image &im, Rd r) {
-    uint64_t addr = 0;
-    auto fix = [&](uint64_t a) { if (!slot_ok(im, a)) return false; put64(im.vm(a), get64(im.vm(a)) + im.slide); return true; };
-    while (r.p < r.e) {
-        uint8_t op = *r.p & 0xf0, imm = *r.p & 0x0f; r.p++;
-        uint64_t n, skip;
-        switch (op) {
-        case 0x00: return nullptr;
-        case 0x10: break;
-        case 0x20: if (imm >= im.segs.size()) return "bad segment index"; addr = im.segs[imm]->vmaddr + r.uleb(); break;
-        case 0x30: addr += r.uleb(); break;
-        case 0x40: addr += imm * 8; break;
-        case 0x50: for (n = imm; n--; addr += 8) if (!fix(addr)) return "rebase outside the image"; break;
-        case 0x60: for (n = r.uleb(); n-- && !r.bad; addr += 8) if (!fix(addr)) return "rebase outside the image"; break;
-        case 0x70: if (!fix(addr)) return "rebase outside the image"; addr += 8 + r.uleb(); break;
-        case 0x80: n = r.uleb(); skip = r.uleb(); for (; n-- && !r.bad; addr += 8 + skip) if (!fix(addr)) return "rebase outside the image"; break;
-        default: return "unknown rebase opcode";
-        }
-        if (r.bad) return "truncated rebase info";
-    }
-    return nullptr;
-}
-
-static const char *do_bind(Image &im, Rd r, bool lazy) {
-    uint64_t addr = 0; int64_t addend = 0; const char *sym = ""; bool weak = false; int ord = 0;
-    auto bind = [&]() {
-        if (!slot_ok(im, addr)) return false;
-        uint64_t v = resolve(im, ord, sym, weak); put64(im.vm(addr), v ? v + addend : 0); return true;
-    };
-    while (r.p < r.e) {
-        uint8_t op = *r.p & 0xf0, imm = *r.p & 0x0f; r.p++;
-        uint64_t n, skip;
-        switch (op) {
-        case 0x00: if (!lazy) return nullptr; break;
-        case 0x10: ord = imm; break;
-        case 0x20: ord = (int)r.uleb(); break;
-        case 0x30: ord = imm ? (int)(int8_t)(0xF0 | imm) : 0; break;
-        case 0x50: break;
-        case 0x40: weak = imm & 1; sym = r.str(); break;
-        case 0x60: addend = r.sleb(); break;
-        case 0x70: if (imm >= im.segs.size()) return "bad segment index"; addr = im.segs[imm]->vmaddr + r.uleb(); break;
-        case 0x80: addr += r.uleb(); break;
-        case 0x90: if (!bind()) return "bind outside the image"; addr += 8; break;
-        case 0xA0: if (!bind()) return "bind outside the image"; addr += 8 + r.uleb(); break;
-        case 0xB0: if (!bind()) return "bind outside the image"; addr += 8 + imm * 8; break;
-        case 0xC0: n = r.uleb(); skip = r.uleb(); for (; n-- && !r.bad; addr += 8 + skip) if (!bind()) return "bind outside the image"; break;
-        default: return "unknown bind opcode";
-        }
-        if (r.bad) return "truncated bind info";
-    }
-    return nullptr;
-}
-
-/* LC_DYLD_CHAINED_FIXUPS: pointer formats DYLD_CHAINED_PTR_64 (2) and _64_OFFSET (6) */
-static const char *do_chained(Image &im) {
-    const uint8_t *hdr = im.mh + im.chained->off; uint64_t size = im.chained->size;
-    if (size < 28) return "truncated chained fixups header";
-    uint32_t starts_off = *(uint32_t *)(hdr + 4), imports_off = *(uint32_t *)(hdr + 8), symbols_off = *(uint32_t *)(hdr + 12);
-    uint32_t nimports = *(uint32_t *)(hdr + 16), ifmt = *(uint32_t *)(hdr + 20);
-    if (ifmt < 1 || ifmt > 3) return "unknown chained import format";
-    if (!in(imports_off, (uint64_t)nimports * (ifmt == 1 ? 4 : ifmt == 2 ? 8 : 16), size) || symbols_off > size || (imports_off & 3))
-        return "chained imports outside the fixups";
-    std::vector<uint64_t> targets(nimports);
-    std::vector<int64_t> addends(nimports);
-    for (uint32_t i = 0; i < nimports; i++) {
-        uint32_t name_off; int64_t add = 0; bool weak; int ord;
-        if (ifmt == 1) { uint32_t e = ((uint32_t *)(hdr + imports_off))[i]; name_off = e >> 9; weak = (e >> 8) & 1; ord = (int8_t)(e & 0xFF); }
-        else if (ifmt == 2) { const uint32_t *e = (uint32_t *)(hdr + imports_off) + i * 2; name_off = e[0] >> 9; weak = (e[0] >> 8) & 1; ord = (int8_t)(e[0] & 0xFF); add = (int32_t)e[1]; }
-        else { uint64_t e[2]; memcpy(e, hdr + imports_off + (uint64_t)i * 16, 16); name_off = (uint32_t)(e[0] >> 32); weak = (e[0] >> 16) & 1; ord = (int16_t)(e[0] & 0xFFFF); add = (int64_t)e[1]; }
-        if (ifmt != 3) { uint32_t v = (uint8_t)ord; ord = v >= 0xF0 ? (int8_t)v : (int)v; } /* 0xFD..0xFF are the special ordinals */
-        else { uint32_t v = (uint16_t)ord; ord = v >= 0xFFF0 ? (int16_t)v : (int)v; }
-        uint64_t at = (uint64_t)symbols_off + name_off;
-        if (at >= size || !memchr(hdr + at, 0, size - at)) return "chained import name outside the fixups";
-        targets[i] = resolve(im, ord, (const char *)hdr + at, weak);
-        addends[i] = add;
-    }
-    if (!in(starts_off, 4, size) || (starts_off & 3)) return "bad chained starts";
-    const uint8_t *starts = hdr + starts_off;
-    uint32_t nseg = *(uint32_t *)starts;
-    if (!in(starts_off + 4, (uint64_t)nseg * 4, size)) return "bad chained starts";
-    uint64_t mh_rt = im.mh_rt(), base = (uint64_t)im.base;
-    for (uint32_t s = 0; s < nseg; s++) {
-        uint32_t off = ((uint32_t *)(starts + 4))[s];
-        if (!off) continue;
-        if (!in((uint64_t)starts_off + off, 22, size) || (off & 3)) return "bad chained segment info";
-        const uint8_t *si = starts + off;
-        uint16_t page_size = *(uint16_t *)(si + 4), fmt = *(uint16_t *)(si + 6);
-        uint64_t seg_off; memcpy(&seg_off, si + 8, 8);
-        uint16_t npages = *(uint16_t *)(si + 20);
-        if (!in((uint64_t)starts_off + off + 22, (uint64_t)npages * 2, size)) return "bad chained page starts";
-        const uint16_t *pstart = (const uint16_t *)(si + 22);
-        if (fmt != 2 && fmt != 6) return "unsupported chained fixups format (arm64e?)";
-        uint64_t seg_base = mh_rt + seg_off; /* segment_offset is relative to the mach header */
-        for (uint16_t pg = 0; pg < npages; pg++) {
-            if (pstart[pg] == 0xFFFF) continue;
-            uint64_t loc = seg_base + (uint64_t)pg * page_size + pstart[pg];
-            for (;;) {
-                if (im.size < 8 || loc - base > im.size - 8 || (loc & 3)) return "chained fixup outside the image";
-                uint64_t v = get64(loc), next = (v >> 51) & 0xFFF;
-                if (v >> 63) { /* bind */
-                    uint32_t ord = v & 0xFFFFFF; int64_t add = (int64_t)((v >> 24) & 0xFF);
-                    if (ord >= nimports) return "chained bind to an unknown import";
-                    put64(loc, targets[ord] ? targets[ord] + addends[ord] + add : 0);
-                } else {       /* rebase */
-                    uint64_t target = v & 0xFFFFFFFFFull, high8 = (v >> 36) & 0xFF;
-                    put64(loc, (fmt == 6 ? mh_rt + target : target + im.slide) | high8 << 56);
-                }
-                if (!next) break;
-                loc += next * 4;
-            }
-        }
-    }
-    return nullptr;
-}
-
+static uint64_t on_resolve(void *ctx, int32_t ord, const char *name, bool weak) { return resolve(*(Image *)ctx, ord, name, weak); }
 /* a malformed image stops the program with the loader's reason */
 void link_image(Image &im) {
-    const char *err = nullptr;
-    if (im.chained) err = do_chained(im);
-    else if (im.di) {
-        const uint8_t *m = im.mh; const dyldinfo *d = im.di;
-        if (im.slide) err = do_rebase(im, Rd{m + d->rebase_off, m + d->rebase_off + d->rebase_size});
-        if (!err) err = do_bind(im, Rd{m + d->bind_off, m + d->bind_off + d->bind_size}, false);
-        if (!err) err = do_bind(im, Rd{m + d->lazy_off, m + d->lazy_off + d->lazy_size}, true);
+    std::vector<uint64_t> segs;
+    for (seg64 *s : im.segs) segs.push_back(s->vmaddr);
+    ScionMachoLink l{};
+    l.mem = im.base; l.size = im.size; l.slide = im.slide; l.mh_rt = im.mh_rt();
+    l.segs = segs.data(); l.nsegs = segs.size();
+    if (im.chained) { l.chained = im.mh + im.chained->off; l.chained_n = im.chained->size; }
+    else if (const dyldinfo *d = im.di) {
+        l.dyld_info = true;
+        l.rebase = im.mh + d->rebase_off; l.rebase_n = d->rebase_size;
+        l.bind = im.mh + d->bind_off; l.bind_n = d->bind_size;
+        l.lazy = im.mh + d->lazy_off; l.lazy_n = d->lazy_size;
         /* weak-definition table: only rebind when libSystem provides a stronger definition */
     }
-    if (err) die((im.path + ": " + err).c_str());
+    l.ctx = &im; l.resolve = on_resolve;
+    if (const char *err = scion_macho_link(&l)) die((im.path + ": " + err).c_str());
 }
 /* After linking only the load commands are still read (sections, TLV, initializers): __TEXT holds a copy of them, so
  * point there and let the file go (on Windows it is a heap copy of the whole file). */

@@ -6,10 +6,12 @@
  *  - hostcalls: Win32 implementation of the narrow interface in hostcalls.h
  */
 #include "scion.h"
+#include "explain.h"
 #include "backtrace.h"
 #include "metal/mtlbridge.h"
 #include <bcrypt.h>
 #include <timeapi.h>
+#include <shlobj.h>
 #include <malloc.h>
 #include <math.h>
 #include <mutex>
@@ -574,25 +576,40 @@ static void fatal_signal(int sig, uint64_t pc, uint64_t addr, uint64_t fp = 0, u
  * which calls the handler and then HC_sigreturn, which restores the (possibly edited) context. */
 struct alignas(64) SigFrameX86 {
     uint64_t handler, sig, info, uc;
+    uint64_t xs;   /* the XSAVE area after the frame (AVX state and up), or 0 without XSAVE */
     struct dsiginfo si; uint64_t pad0;
     struct ducontext uc_; uint64_t pad1;
     struct dmcontext_x86 mc;
     alignas(16) CONTEXT ctx;
 };
 extern "C" void sigtramp_x86();
+/* The vector registers are still the interrupted code's when sigtramp starts (neither the exception dispatcher nor
+ * SetThreadContext with CONTEXT_CONTROL | CONTEXT_INTEGER changes them): XSAVE keeps all of them, the upper halves of
+ * the YMM/ZMM registers too, which CONTEXT's FltSave does not hold and the handler may change (Go's memmove uses AVX). */
 asm(".globl sigtramp_x86\nsigtramp_x86:\n"
+    " mov 32(%rsp), %rcx\n test %rcx, %rcx\n jz 1f\n mov $-1, %eax\n mov $-1, %edx\n xsave64 (%rcx)\n1:\n"
     " mov (%rsp), %rax\n mov 8(%rsp), %rdi\n mov 16(%rsp), %rsi\n mov 24(%rsp), %rdx\n mov %rsp, %rbx\n"
     " call *%rax\n"                       /* SysV: rbx survives the handler */
     " mov 24(%rbx), %rcx\n mov %rbx, %rsp\n and $-16, %rsp\n sub $32, %rsp\n"
     " call hc_sigreturn_entry\n ud2\n");
+/* bytes XSAVE writes for the state the OS enabled (CPUID 0xD), 0 when the OS does not use XSAVE */
+static uint32_t xsave_size() {
+    uint32_t a, b, cx, d;
+    asm("cpuid" : "=a"(a), "=b"(b), "=c"(cx), "=d"(d) : "a"(1), "c"(0));
+    if (!(cx >> 27 & 1)) return 0;   /* OSXSAVE */
+    asm("cpuid" : "=a"(a), "=b"(b), "=c"(cx), "=d"(d) : "a"(0xD), "c"(0));
+    return (b + 63) & ~63u;
+}
 static bool redirect_x86(CONTEXT *c, int sig, int code, uint64_t addr, struct gthread *t) {
     struct dsigaction a; { std::lock_guard<std::mutex> l(g_sigmu); a = g_sig[sig]; if (a.flags & D_SA_RESETHAND) g_sig[sig].handler = 0; }
     if (a.handler == 1 && sig != D_SIGSEGV && sig != D_SIGBUS && sig != D_SIGILL && sig != D_SIGFPE) return false;
     if (a.handler <= 1) { if (dsig_default_ignored(sig)) return false; fatal_signal(sig, c->Rip, addr, c->Rbp, c->Rip < 0x10000 ? *(uint64_t *)c->Rsp : 0); }
     bool on_alt = t && t->alt_size && !(t->alt_flags & D_SS_DISABLE) && c->Rsp >= t->alt_sp && c->Rsp < t->alt_sp + t->alt_size;
     uint64_t sp = (a.flags & D_SA_ONSTACK) && t && t->alt_size && !(t->alt_flags & D_SS_DISABLE) && !on_alt ? t->alt_sp + t->alt_size : c->Rsp - 128;
-    SigFrameX86 *f = (SigFrameX86 *)((sp - sizeof(SigFrameX86)) & ~63ull);
+    static const uint32_t xsize = xsave_size();
+    SigFrameX86 *f = (SigFrameX86 *)((sp - sizeof(SigFrameX86) - xsize) & ~63ull);
     memset((void *)f, 0, offsetof(SigFrameX86, ctx));
+    if (xsize) { f->xs = (uint64_t)(f + 1); memset((uint8_t *)(f + 1) + 512, 0, 64); }   /* XRSTOR wants a clean header */
     f->ctx = *c;
     f->handler = a.handler; f->sig = sig; f->info = (uint64_t)&f->si; f->uc = (uint64_t)&f->uc_;
     f->si.signo = sig; f->si.code = code; f->si.addr = addr; f->si.pid = (int32_t)GetCurrentProcessId();
@@ -610,17 +627,18 @@ static bool redirect_x86(CONTEXT *c, int sig, int code, uint64_t addr, struct gt
 /* Our own context restore (instead of RtlRestoreContext, whose checks differ between Windows versions and
  * Wine): fxrstor + GPRs, then iretq from an iret frame kept in CONTEXT's unused P1Home..P5Home, so RIP, RSP and
  * RFLAGS change atomically and the interrupted code's red zone is never touched. */
-[[noreturn]] static void restore_ctx(CONTEXT *c) {
+[[noreturn]] static void restore_ctx(CONTEXT *c, const void *xs = nullptr) {
     if (!c->SegCs) { uint16_t cs, ss; asm("mov %%cs, %0\n mov %%ss, %1" : "=r"(cs), "=r"(ss)); c->SegCs = cs; c->SegSs = ss; }
     c->P1Home = c->Rip; c->P2Home = c->SegCs; c->P3Home = c->EFlags; c->P4Home = c->Rsp; c->P5Home = c->SegSs;
     asm volatile(
-        "fxrstor %c[flt](%%rcx)\n"
+        "test %%rdx, %%rdx\n jz 1f\n mov %%rdx, %%rbx\n mov $-1, %%eax\n mov $-1, %%edx\n xrstor64 (%%rbx)\n jmp 2f\n"
+        "1: fxrstor %c[flt](%%rcx)\n2:\n"
         "mov %c[rax](%%rcx), %%rax\n mov %c[rdx](%%rcx), %%rdx\n mov %c[rbx](%%rcx), %%rbx\n mov %c[rbp](%%rcx), %%rbp\n"
         "mov %c[rsi](%%rcx), %%rsi\n mov %c[rdi](%%rcx), %%rdi\n mov %c[r8](%%rcx), %%r8\n mov %c[r9](%%rcx), %%r9\n"
         "mov %c[r10](%%rcx), %%r10\n mov %c[r11](%%rcx), %%r11\n mov %c[r12](%%rcx), %%r12\n mov %c[r13](%%rcx), %%r13\n"
         "mov %c[r14](%%rcx), %%r14\n mov %c[r15](%%rcx), %%r15\n"
         "lea %c[iret](%%rcx), %%rsp\n mov %c[rcx](%%rcx), %%rcx\n iretq\n"
-        :: "c"(c), [flt] "i"(offsetof(CONTEXT, FltSave)), [iret] "i"(offsetof(CONTEXT, P1Home)),
+        :: "c"(c), "d"(xs), [flt] "i"(offsetof(CONTEXT, FltSave)), [iret] "i"(offsetof(CONTEXT, P1Home)),
            [rax] "i"(offsetof(CONTEXT, Rax)), [rcx] "i"(offsetof(CONTEXT, Rcx)), [rdx] "i"(offsetof(CONTEXT, Rdx)),
            [rbx] "i"(offsetof(CONTEXT, Rbx)), [rbp] "i"(offsetof(CONTEXT, Rbp)), [rsi] "i"(offsetof(CONTEXT, Rsi)),
            [rdi] "i"(offsetof(CONTEXT, Rdi)), [r8] "i"(offsetof(CONTEXT, R8)), [r9] "i"(offsetof(CONTEXT, R9)),
@@ -636,7 +654,7 @@ extern "C" void hc_sigreturn_entry(struct ducontext *uc) {
     c.Rax = m.rax; c.Rbx = m.rbx; c.Rcx = m.rcx; c.Rdx = m.rdx; c.Rdi = m.rdi; c.Rsi = m.rsi; c.Rbp = m.rbp; c.Rsp = m.rsp;
     c.R8 = m.r8; c.R9 = m.r9; c.R10 = m.r10; c.R11 = m.r11; c.R12 = m.r12; c.R13 = m.r13; c.R14 = m.r14; c.R15 = m.r15;
     c.Rip = m.rip; c.EFlags = (c.EFlags & ~0xCD5u) | (m.rflags & 0xCD5u);
-    restore_ctx(&c);
+    restore_ctx(&c, (const void *)f->xs);
 }
 static A hc_sigreturn(A uc, A, A, A, A, A) { hc_sigreturn_entry((struct ducontext *)uc); return 0; }
 static LONG CALLBACK guest_veh(PEXCEPTION_POINTERS ep) {
@@ -677,6 +695,7 @@ static bool try_inject_x86(struct gthread *t, int sig) {
     bool done = false;
     if (t->in_handler == 0 && GetThreadContext(h, &c) && guest_pc(c.Rip)) {
         if (redirect_x86(&c, sig, 0, 0, t)) {
+            c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;   /* rsp and rip: the vector registers stay as they are */
             if (!SetThreadContext(h, &c)) { t->in_handler--; TRACE("SetThreadContext failed (%lu)\n", GetLastError()); ResumeThread(h); return false; }
             TRACE("signal %d injected into thread %llu rip=%llx\n", sig, (unsigned long long)t->tid, (unsigned long long)c.Rip);
         }
@@ -772,8 +791,8 @@ static A hc_xattr(A op, A fd, A path, A name, A buf, A size) {
     BOOL ok = GetFileInformationByHandle(h, &bi);
     if (own) CloseHandle(h);
     if (!ok) return err_from_win();
-    const char *base = getenv("LOCALAPPDATA");
-    std::wstring dir = widen(base ? base : "C:\\Temp") + L"\\scion";
+    const std::string base = u8env(L"LOCALAPPDATA");
+    std::wstring dir = widen(base.empty() ? "C:\\Temp" : base) + L"\\scion";
     CreateDirectoryW(dir.c_str(), nullptr); dir += L"\\xattr"; CreateDirectoryW(dir.c_str(), nullptr);
     wchar_t key[64]; swprintf(key, 64, L"\\%08lx-%08lx%08lx", bi.dwVolumeSerialNumber, bi.nFileIndexHigh, bi.nFileIndexLow);
     dir += key;
@@ -1181,7 +1200,7 @@ static std::string conv_arg(const std::string &a0) {
     std::string a = from_unix(a0);
     auto isdrv = [&](size_t i) { return i + 2 < a.size() + 1 && isalpha((unsigned char)a[i]) && a[i + 1] == ':' && i + 2 < a.size() && (a[i + 2] == '\\' || a[i + 2] == '/'); };
     if (isdrv(0)) return win_to_darwin(a);
-    if (a.find('\\') != std::string::npos && GetFileAttributesA(a.c_str()) != INVALID_FILE_ATTRIBUTES) {   /* a relative Windows path */
+    if (a.find('\\') != std::string::npos && GetFileAttributesW(widen(a).c_str()) != INVALID_FILE_ATTRIBUTES) {   /* a relative Windows path */
         std::string r = a; for (char &c : r) if (c == '\\') c = '/';
         return r;
     }
@@ -1190,10 +1209,21 @@ static std::string conv_arg(const std::string &a0) {
     return a;
 }
 
+/* Double-clicking scion.exe (no arguments, and its console is ours alone, so not a terminal): the window of installed apps
+ * (`scion library`), where one is run, added or removed. */
+static bool pick_and_launch() {
+    DWORD pid[2];
+    if (GetConsoleProcessList(pid, 2) > 1) return false;   /* started from a terminal: print the usage instead */
+    mw_library();
+    return true;
+}
+
 int wmain(int wargc, wchar_t **wargv) {
+    if (wargc < 2 && pick_and_launch()) return 0;
     if (wargc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n       scion install <App.app>      (Start menu entry, icon, \"Open with\")\n"
                         "       scion uninstall <App.app | bundle id>\n"
+                        "       scion report                 saves what a bug report needs (version, checks, logs) and copies it to the clipboard\n       scion version                prints the version\n       scion library                the window of your apps (double-clicking scion.exe opens it); --list prints them\n       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan, folders)\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary\n");
         return 2;
@@ -1214,9 +1244,10 @@ int wmain(int wargc, wchar_t **wargv) {
     });
     if (g_tls_go >= 64 || g_tls_self >= 64) die("no free direct TlsSlots");
     /* "/" for the guest: %LOCALAPPDATA%\scion\root (writable even when scion lives in Program Files) */
-    if (const char *la = getenv("LOCALAPPDATA")) { g_root = std::string(la) + "\\scion"; CreateDirectoryA(g_root.c_str(), nullptr); g_root += "\\root"; }
+    const std::string la = u8env(L"LOCALAPPDATA");
+    if (!la.empty()) { g_root = la + "\\scion"; CreateDirectoryW(widen(g_root).c_str(), nullptr); g_root += "\\root"; }
     else g_root = exe_dir() + "\\root";
-    CreateDirectoryA(g_root.c_str(), nullptr);
+    CreateDirectoryW(widen(g_root).c_str(), nullptr);
     g_fds.resize(3);
     DWORD stdh[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     for (int i = 0; i < 3; i++) { g_fds[i].kind = FD_FILE; g_fds[i].h = GetStdHandle(stdh[i]); }
@@ -1231,10 +1262,11 @@ int wmain(int wargc, wchar_t **wargv) {
     for (int i = 1; i < 3; i++) { DWORD m; if (GetConsoleMode(g_fds[i].h, &m)) SetConsoleMode(g_fds[i].h, m | 0x4 /* VIRTUAL_TERMINAL_PROCESSING */); }
 
     std::string mainpath = from_unix(narrow(wargv[1]));
+    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
     g_lib_dir = exe_dir() + "\\lib";
     Image *main = load_all(mainpath);
-    if (!main) die("not a valid 64-bit Mach-O executable");
+    if (!main) die(mw_why_not(mainpath).c_str());
     g_guest_arm = main->arm;
 
     /* hostcall table inside the guest libSystem */

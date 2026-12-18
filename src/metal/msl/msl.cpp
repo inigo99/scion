@@ -556,7 +556,8 @@ void airify(Module &M, std::vector<Entry> &entries, std::vector<FConst> &fconsts
                 }
                 break;
             case Arg::Builtin: {
-                v = {idx(), S(C, "air." + a.attrs[0].name)};
+                if (a.attrs[0].name == "color") v = {idx(), S(C, "air.render_target"), I32(C, argInt(&a.attrs[0])), I32(C, 0)};   /* framebuffer fetch */
+                else v = {idx(), S(C, "air." + a.attrs[0].name)};
                 common(v, a.typeName, a.name);
                 wtys.push_back(P->getType());
                 pmd.push_back(MDNode::get(C, v));

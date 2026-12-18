@@ -37,6 +37,12 @@ jobs:
           [ -f deps/dynarmic/build-win/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh
           [ -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh --linux
 
+      # scion-readers (src/readers, Rust): its unit tests, and the Windows target's standard library for the build
+      - name: Rust
+        run: |
+          scripts/rust-targets.sh x86_64-pc-windows-gnu
+          cargo test --locked --manifest-path src/readers/Cargo.toml --target-dir out/rust
+
       - name: Build Scion (core)
         run: src/build.sh
 
@@ -58,13 +64,20 @@ jobs:
           fi
           src/build_metal.sh --linux
 
-      # The Metal host DLLs and the Swift libraries take hours to build; CI reuses them from the latest release when
+      # The Metal host DLLs and the Swift libraries take hours to build; CI reuses them from the latest heavy.yml run or release when
       # there is one, and otherwise skips the tests that need them.
       - name: Reuse the Metal and Swift libraries of the latest release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the Metal host DLLs of the newest heavy.yml run: this branch's own (a branch that changed the Metal host runs
+          # Actions -> Heavy build on itself), else main's, else the release's below
+          for b in "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" main; do
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch "$b" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+            [ -n "$run" ] && gh run download "$run" --repo "$GITHUB_REPOSITORY" --name scion-metal --dir /tmp/heavy && cp /tmp/heavy/*.dll bin/ \
+              && echo "using the Metal DLLs of heavy.yml run $run ($b)" && break
+          done
           # the newest release that has its files (a release just made on GitHub's site has none until release.yml runs)
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName -q '.[].tagName' | head -3); do
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir /tmp/release 2>/dev/null && break
@@ -161,6 +174,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: scion-build
+      - run: scripts/rust-targets.sh
       - run: tar xf build.tar && rm bin/scion bin/scion-metal.so bin/scion-msl.so && HOST_ONLY=1 src/build.sh && file bin/scion
       # The patched Clang of scion-msl.so, built for aarch64 against the system's LLVM 20 (slow, cached)
       - name: Cache the patched Clang for Linux (aarch64)
@@ -199,6 +213,7 @@ jobs:
         with:
           path: deps/dynarmic
           key: dynarmic-android-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/dynarmic-*', 'patches/xbyak-*') }}
+      - run: scripts/rust-targets.sh aarch64-linux-android
       - name: Build dynarmic and bin/scion-android
         run: |
           NDK=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}; echo "NDK: $NDK"
@@ -230,8 +245,31 @@ jobs:
           path: bin
       - name: Run the arm64 command-line tests with the Android host
         env:
-          SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall
+          SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|CoreLocation geocoder|app bundle|scion install|scion uninstall|scion library|scion report
         run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
+
+  # Scion's AIR -> SPIR-V translator on metal2vulkan's corpus of Apple-compiled shaders (scripts/air-corpus.sh): fails
+  # when an entry of tests/metal/air/corpus-baseline.txt stops translating to valid SPIR-V
+  air-corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y llvm-20-dev spirv-tools
+      - uses: actions/cache/restore@v6
+        with:
+          path: deps
+          key: deps-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/**') }}
+      - run: '[ -d deps/indium ] || scripts/fetch-deps.sh'
+      - shell: bash   # -o pipefail: the script's failure is the step's
+        run: |
+          mkdir -p out; scripts/air-corpus.sh | tee out/air-corpus.log
+          { echo '### AIR corpus'; tail -2 out/air-corpus.log; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: air-corpus
+          path: out/air-corpus.tsv
 
   # The Flatpak (packaging/flatpak) around this build's AppImage, in Flathub's build container: built and run in its
   # sandbox (packaging/flatpak/check.sh)
@@ -300,6 +338,7 @@ jobs:
         with:
           name: scion-build
       - run: tar xf build.tar
+      - run: scripts/rust-targets.sh
       - name: Fuzz (1 minute per reader)
         run: tests/fuzz/run.sh 60
       - name: Keep the findings

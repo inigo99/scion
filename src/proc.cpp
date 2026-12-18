@@ -150,7 +150,8 @@ static A proc_spawn(dspawn *s) {
     for (const char *k : {"SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}) {
         bool have = false;
         for (auto &kv : env) if (!_strnicmp(kv.c_str(), k, strlen(k)) && kv[strlen(k)] == '=') have = true;
-        if (const char *v = getenv(k)) if (!have) env.push_back(std::string(k) + "=" + v);
+        const std::string v = u8env(u8w(k).c_str());
+        if (!v.empty() && !have) env.push_back(std::string(k) + "=" + v);
     }
     std::wstring block;
     for (auto &kv : env) { block += wide(kv); block += L'\0'; }

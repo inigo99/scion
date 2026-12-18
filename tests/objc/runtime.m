@@ -16,6 +16,7 @@ static int deallocs, loads, inits;
 @property int legs;
 - (int)sound;
 + (int)kingdom;
++ (instancetype)make;
 @end
 @implementation Animal
 + (void)load { loads++; }
@@ -23,6 +24,7 @@ static int deallocs, loads, inits;
 - (instancetype)init { if ((self = [super init])) _legs = 4; return self; }
 - (int)sound { return 1; }
 + (int)kingdom { return 100; }
++ (instancetype)make { return [self new]; }
 - (void)dealloc { deallocs++; }
 @end
 
@@ -92,6 +94,33 @@ int main(void) {
         check("forwardingTargetForSelector", [(Dog *)e bark] == 3);
     }
     check("autoreleasepool drained without dealloc leaks", deallocs >= 1);
+
+    /* ptrmap churn: associated objects + weak refs (tombstone compaction & shrink) */
+    int pm_ok = 1;
+    static char churn_key;
+    for (int i = 0; i < 2000; i++) {
+        @autoreleasepool {
+            Animal *a = [Animal new];
+            Animal *v = [Animal new];
+            __weak Animal *wa = a;
+            objc_setAssociatedObject(a, &churn_key, v, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (objc_getAssociatedObject(a, &churn_key) != v || wa != a) pm_ok = 0;
+            objc_setAssociatedObject(a, &churn_key, nil, OBJC_ASSOCIATION_ASSIGN);
+            if (objc_getAssociatedObject(a, &churn_key) != nil) pm_ok = 0;
+        }
+    }
+    check("ptrmap churn (assoc + weak)", pm_ok);
+
+    /* autoreleasepool spike (>4096) drains and shrinks cleanly on top-level pop */
+    int before = deallocs, alive_in_pool = 0;
+    @autoreleasepool {
+        for (int i = 0; i < 5000; i++) (void)[Animal make];
+        alive_in_pool = (deallocs == before);
+    }
+    check("autoreleasepool spike drained", alive_in_pool && deallocs == before + 5000);
+    @autoreleasepool { (void)[Animal make]; }
+    check("autoreleasepool usable after shrink", deallocs == before + 5001);
+
     out(failures ? "FAILURES\n" : "all OK\n");
     return failures;
 }

@@ -10,7 +10,7 @@
 Windows or Linux process: no Mac, no virtual machine, no macOS install. Command-line tools, AppKit and SwiftUI apps, and Metal graphics
 work today, for a growing set of programs.
 
-[Website](https://inigo99.github.io/scion/) · [Leer en español](README.es.md)
+[Website](https://inigo99.github.io/scion/) · [Leer en español](README.es.md) · [বাংলায় পড়ুন](README.bn.md)
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
@@ -33,8 +33,12 @@ work today, for a growing set of programs.
 
 ## Quick start
 
-1. Download the latest release from the [Releases](../../releases) page and unzip it anywhere.
+1. Download the latest release from the [Releases](../../releases) page and unzip it anywhere (on Windows you can instead run `scion-<version>-windows-x64-setup.exe`: it installs for your user, adds
+   a Start menu entry and, if you tick it, the PATH). Download only from there, never from
+   other sites or repackaged builds: each release has a `SHA256SUMS` file to check yours (`Get-FileHash file.zip` on Windows,
+   `sha256sum -c SHA256SUMS --ignore-missing` on Linux).
 2. Make sure your GPU driver supports Vulkan 1.3 (current NVIDIA, AMD and Intel drivers do). Only Metal apps need it.
+   If something does not start, `scion doctor` checks what Scion needs and says what to fix.
 3. Run a macOS program or app bundle (on Linux, see [On Linux](#on-linux)):
 
 ```powershell
@@ -114,6 +118,21 @@ explains.
 The guest libraries are real Mach-O dylibs that implement Apple's APIs and ABI, so an app's binary links against them
 exactly as it would on macOS. Whatever needs the host goes through one narrow table of host calls into `scion.exe`.
 [docs/architecture.md](docs/architecture.md) explains the pieces.
+
+## Scion, Darling and XNULinux
+
+All three run macOS software on another system, in different ways:
+
+| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|
+| Runs | macOS apps, one at a time | macOS programs, command-line first | the whole of macOS, inside Linux |
+| How | its own macOS libraries (AppKit, SwiftUI, Metal…) in a normal process | macOS's open-source userland, with a server (darlingserver) in the kernel's place | XNU, macOS's kernel, as a Linux kernel module |
+| Hosts | Linux (x86_64 and ARM) and Windows | Linux x86_64 | Linux arm64 |
+| Needs from Apple | nothing | nothing | your own macOS installation and a Mac to prepare it |
+| Apps look like | windows of your desktop, with its menus, tray and dialogs | mostly a terminal; GUI apps are early | a separate macOS desktop |
+
+XNULinux runs Apple's own system, so far more apps work; Scion runs without anything from Apple, on more machines, and
+each app joins your desktop.
 
 ## Documentation
 

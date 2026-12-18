@@ -8,7 +8,17 @@
 #include "scion.h"
 #include "bundle.h"
 #include "makebundle.h"
+#include "doctor.h"
+#include "unpack.h"
+#if __has_include("version.h")
+#include "version.h"
+#endif
+#ifndef SCION_VERSION
+#define SCION_VERSION "dev"
+#endif
 #include <limits.h>
+#include <dirent.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <map>
@@ -128,6 +138,27 @@ static std::string desktop_value(const std::string &file, const char *key) {
     p += k.size(); return s.substr(p, s.find('\n', p) - p);
 }
 
+/* scion Foo.zip / Foo.pkg: unpacked once into $XDG_DATA_HOME/scion-apps/<name>-<size>, and the App.app inside is what runs.
+ * 0 when path is not an archive, 1 with app set, -1 with err set. */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
+    if (!unpack::is_archive(path)) return 0;
+    std::error_code ec;
+    uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
+    if (ec) { err = "cannot read " + path; return -1; }
+    std::string leaf = path.substr(path.find_last_of('/') + 1);
+    std::string dest = data_home() + "/scion-apps/" + leaf + "-" + std::to_string(size);
+    const std::string marker = dest + "/.scion-ok";
+    if (!unpack::fs::exists(unpack::upath(marker), ec)) {
+        fprintf(stderr, "scion: unpacking %s (once)...\n", leaf.c_str());
+        unpack::fs::remove_all(unpack::upath(dest), ec);
+        if (!unpack::extract(path, dest, app, err)) { unpack::fs::remove_all(unpack::upath(dest), ec); err = path + ": " + err; return -1; }
+        std::ofstream(unpack::upath(marker)) << "ok\n";
+    }
+    app = unpack::find_app(dest);
+    if (app.empty()) { err = path + ": there is no App.app inside"; return -1; }
+    return 1;
+}
+
 static int install(const std::string &arg) {
     App a;
     if (!load_app(arg, a)) { fprintf(stderr, "scion: %s is not a macOS app (Contents/Info.plist is missing)\n", arg.c_str()); return 1; }
@@ -200,10 +231,49 @@ static int uninstall(const std::string &arg) {
     return 0;
 }
 
+/* scion library --list: the installed apps, "Name (bundle id)" per line (Windows has a window for them: install.cpp) */
+static int library_list() {
+    std::string dir = data_home() + "/applications";
+    std::vector<std::string> out;
+    if (DIR *d = opendir(dir.c_str())) {
+        while (dirent *e = readdir(d)) {
+            std::string f = dir + "/" + e->d_name, id = desktop_value(f, "X-Scion-Bundle");
+            if (!id.empty()) out.push_back(desktop_value(f, "Name") + " (" + id + ")");
+        }
+        closedir(d);
+    }
+    std::sort(out.begin(), out.end());
+    for (auto &l : out) printf("%s\n", l.c_str());
+    return 0;
+}
+
+/* scion report: what a bug report needs (version, the checks of doctor, the installed apps), in a file */
+static int report() {
+    const char *t = getenv("TMPDIR"); std::string path = std::string(t && *t ? t : "/tmp") + "/scion-report.txt";
+    char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+    std::string s = self, dir = s.substr(0, s.find_last_of('/'));
+    fflush(stdout);
+    int saved = dup(1);
+    if (!freopen(path.c_str(), "w", stdout)) { fprintf(stderr, "scion: could not write %s\n", path.c_str()); return 1; }
+    printf("Scion %s\n\n", SCION_VERSION);
+    doctor::run(dir);
+    printf("\n== Installed apps\n");
+    library_list();
+    fflush(stdout); dup2(saved, 1); close(saved);
+    printf("Report saved as %s. It includes folder paths (and your user name): read it before you post it.\n", path.c_str());
+    return 0;
+}
+
 /* scion install|uninstall ...: handled before any guest is loaded */
 /* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
+    if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
+        char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        std::string s = self;
+        *rc = doctor::run(s.substr(0, s.find_last_of('/')));
+        return true;
+    }
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }
@@ -214,6 +284,9 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         execv(self, args.data());
         perror("scion"); *rc = 1; return true;
     }
+    if (!strcmp(argv[1], "report")) { *rc = report(); return true; }
+    if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
+    if (!strcmp(argv[1], "library") && argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");
     if (!ins && !des) return false;

@@ -1,6 +1,7 @@
 /* MSL compiled at run time (newLibraryWithSource:). msl_compute.metal: vector and matrix math, structs from buffers,
  * function constants, threadgroup memory + barriers + atomics, writable textures and constexpr samplers.
- * msl_render.metal: vertex descriptor ([[stage_in]]), output struct, sampled half texture. Prints "METAL MSL OK". */
+ * msl_render.metal: vertex descriptor ([[stage_in]]), output struct, sampled half texture, framebuffer fetch
+ * ([[color(0)]] input). Prints "METAL MSL OK". */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <math.h>
@@ -117,7 +118,8 @@ static void image(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib) 
     fails += bad != 0;
 }
 
-static void render(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib) {
+/* fetch: a second draw reads the first one's colors ([[color(0)]] input) and inverts them */
+static void render(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib, bool fetch) {
     const int W = 64, H = 64;
     MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
     pd.vertexFunction = [lib newFunctionWithName:@"vmain"];
@@ -131,6 +133,12 @@ static void render(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib)
     NSError *err = nil;
     id<MTLRenderPipelineState> pso = [dev newRenderPipelineStateWithDescriptor:pd error:&err];
     if (!pso) { CHECK(0, "pipeline render: %s\n", err.localizedDescription.UTF8String); return; }
+    id<MTLRenderPipelineState> fpso = nil;
+    if (fetch) {
+        pd.fragmentFunction = [lib newFunctionWithName:@"ffetch"];
+        fpso = [dev newRenderPipelineStateWithDescriptor:pd error:&err];
+        if (!fpso) { CHECK(0, "pipeline ffetch: %s\n", err.localizedDescription.UTF8String); return; }
+    }
     MTLTextureDescriptor *sd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:2 height:2 mipmapped:NO];
     id<MTLTexture> src = [dev newTextureWithDescriptor:sd];
     const uint8_t texels[16] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255};
@@ -152,6 +160,7 @@ static void render(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib)
     [e setVertexBytes:&u length:sizeof u atIndex:1];
     [e setFragmentTexture:src atIndex:0];
     [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+    if (fetch) { [e setRenderPipelineState:fpso]; [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6]; }
     [e endEncoding];
     [cb commit];
     [cb waitUntilCompleted];
@@ -159,6 +168,7 @@ static void render(id<MTLDevice> dev, id<MTLCommandQueue> q, id<MTLLibrary> lib)
     [target getBytes:px bytesPerRow:W * 4 fromRegion:MTLRegionMake2D(0, 0, W, H) mipmapLevel:0];
     struct { int x, y, r, g, b; const char *n; } want[] = {{16, 16, 255, 0, 0, "red"}, {48, 16, 0, 128, 0, "green"}, {16, 48, 0, 0, 255, "blue"}, {48, 48, 255, 128, 255, "white"}};
     for (int i = 0; i < 4; i++) {
+        if (fetch) { want[i].r = 255 - want[i].r; want[i].g = 255 - want[i].g; want[i].b = 255 - want[i].b; }
         uint8_t *p = px + (want[i].y * W + want[i].x) * 4; /* B G R A */
         CHECK(abs(p[2] - want[i].r) < 4 && abs(p[1] - want[i].g) < 4 && abs(p[0] - want[i].b) < 4, "render (%d,%d) = %d,%d,%d expected %s\n", want[i].x, want[i].y, p[2], p[1], p[0], want[i].n);
     }
@@ -179,7 +189,7 @@ int main(int argc, char **argv) {
         } else fails++;
         STEP("compile msl_render.metal");
         id<MTLLibrary> rl = compile(dev, dir, @"msl_render.metal");
-        if (rl) { STEP("render"); render(dev, q, rl); } else fails++;
+        if (rl) { STEP("render"); render(dev, q, rl, false); STEP("framebuffer fetch"); render(dev, q, rl, true); } else fails++;
         printf(fails ? "METAL MSL FAIL\n" : "METAL MSL OK\n");
         return fails != 0;
     }
