@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.2 (2026-12-18)
+## 0.5.0 (2026-12-18)
 
 - Windows: a user name or install folder with accents or other non-ASCII characters (`C:\Users\Íñigo`, a Scoop install
   under it) no longer breaks the host. It read `%LOCALAPPDATA%` and some paths with the ANSI Windows APIs while keeping them
