@@ -5,6 +5,7 @@
 #import <CoreText/CoreText.h>
 #include <stdio.h>
 #include <math.h>
+#include <pthread.h>
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -286,6 +287,35 @@ static void textview(void) {
     CHECK(tv.selectedRange.location <= 2, "up: %lu", (unsigned long)tv.selectedRange.location);
 }
 
+static void *advances_worker(void *arg) {
+    int tid = *(int *)arg;
+    int ok = 1;
+    for (int i = 0; i < 80; i++) {
+        @autoreleasepool {
+            CGFloat sz = 8.0 + (CGFloat)((i + tid * 19) % 72) * 0.5;
+            NSFont *f = [NSFont fontWithName:@"Helvetica" size:sz];
+            NSAttributedString *as = [[NSAttributedString alloc] initWithString:@"Hello, world! — café 123"
+                                                                     attributes:@{NSFontAttributeName: f}];
+            CTLineRef l = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)as);
+            double w = CTLineGetTypographicBounds(l, NULL, NULL, NULL);
+            if (!(w > 10.0)) ok = 0;
+            CFRelease(l);
+        }
+    }
+    *(int *)arg = ok;
+    return NULL;
+}
+
+// sparse advance tables stay thread-safe under >64-font table eviction across multiple BMP pages
+static void advances_concurrent(void) {
+    pthread_t th[4];
+    int state[4] = {0, 1, 2, 3};
+    for (int i = 0; i < 4; i++) pthread_create(&th[i], NULL, advances_worker, &state[i]);
+    int all_ok = 1;
+    for (int i = 0; i < 4; i++) { pthread_join(th[i], NULL); if (!state[i]) all_ok = 0; }
+    CHECK(all_ok, "concurrent sparse advance table eviction");
+}
+
 int main(void) {
     @autoreleasepool {
         attributed();
@@ -295,6 +325,7 @@ int main(void) {
         drawing();
         fonts();
         textview();
+        advances_concurrent();
         printf(fails ? "CORETEXT FAILED (%d)\n" : "CORETEXT OK\n", fails);
     }
     return fails != 0;
