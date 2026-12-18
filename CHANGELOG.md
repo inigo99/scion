@@ -4,6 +4,10 @@
 
 - CoreLocation: heading is reported as on a Mac without a compass: `+headingAvailable` is NO, `heading` is nil and `startUpdatingHeading`
   does nothing. `CLHeading`, the heading filter and orientation and the delegate methods exist, so apps that name them load (#85).
+- CoreLocation geocoding, opt-in: `SCION_GEOCODER=nominatim` (the public OpenStreetMap server, one request a second, as its policy asks) or a
+  URL of your own Nominatim-compatible server makes `CLGeocoder` answer (`geocodeAddressString:`, `reverseGeocodeLocation:`, and
+  placemarks with street, town, area, postal code and country). Unset, nothing is sent anywhere and every lookup is "no result",
+  as before (#85).
 - Metal: programmable blending. A fragment function can read its color attachment (`[[color(n)]]` input, framebuffer
   fetch): the translator reads it as a Vulkan input attachment, and the Indium patch makes every render pass's color
   attachments input attachments too, with a barrier between draws. Overlapping fragments of one draw are not ordered.

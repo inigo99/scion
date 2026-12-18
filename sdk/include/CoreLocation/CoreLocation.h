@@ -1,5 +1,5 @@
 /* scion: CoreLocation, in AppKit.dylib. The location is the host's (SCION_LOCATION, or its location service: GeoClue
-   on Linux); an app is authorized when the host has a location service. No geocoding, regions or visits; no heading
+   on Linux); an app is authorized when the host has a location service. Geocoding only with SCION_GEOCODER set (docs/environment.md); no regions or visits; no heading
    either: a desktop has no compass, so headingAvailable is NO, as on a Mac. */
 #pragma once
 #import <Foundation/Foundation.h>
@@ -16,7 +16,7 @@ FOUNDATION_EXPORT const CLLocationCoordinate2D kCLLocationCoordinate2DInvalid;
 FOUNDATION_EXPORT NSString *const kCLErrorDomain;
 FOUNDATION_EXPORT CLLocationCoordinate2D CLLocationCoordinate2DMake(CLLocationDegrees latitude, CLLocationDegrees longitude);
 FOUNDATION_EXPORT BOOL CLLocationCoordinate2DIsValid(CLLocationCoordinate2D coord);
-typedef NS_ENUM(NSInteger, CLError) { kCLErrorLocationUnknown = 0, kCLErrorDenied = 1, kCLErrorNetwork = 2, kCLErrorHeadingFailure = 3, kCLErrorGeocodeFoundNoResult = 8 };
+typedef NS_ENUM(NSInteger, CLError) { kCLErrorLocationUnknown = 0, kCLErrorDenied = 1, kCLErrorNetwork = 2, kCLErrorHeadingFailure = 3, kCLErrorGeocodeFoundNoResult = 8, kCLErrorGeocodeCanceled = 10 };
 typedef NS_ENUM(int, CLAuthorizationStatus) {
     kCLAuthorizationStatusNotDetermined = 0, kCLAuthorizationStatusRestricted, kCLAuthorizationStatusDenied,
     kCLAuthorizationStatusAuthorizedAlways, kCLAuthorizationStatusAuthorizedWhenInUse,
@@ -86,10 +86,12 @@ typedef NS_ENUM(int, CLDeviceOrientation) { CLDeviceOrientationUnknown = 0, CLDe
 typedef void (^CLGeocodeCompletionHandler)(NSArray<CLPlacemark *> *_Nullable placemarks, NSError *_Nullable error);
 @interface CLPlacemark : NSObject <NSCopying, NSSecureCoding>
 @property (readonly, copy, nullable) CLLocation *location;
-@property (readonly, copy, nullable) NSString *name, *locality, *country, *ISOcountryCode;
+@property (readonly, copy, nullable) NSString *name, *thoroughfare, *subThoroughfare, *locality, *subLocality, *administrativeArea,
+    *subAdministrativeArea, *postalCode, *country, *ISOcountryCode;
 @end
 @interface CLGeocoder : NSObject
 - (void)reverseGeocodeLocation:(CLLocation *)location completionHandler:(CLGeocodeCompletionHandler)completionHandler;
+- (void)reverseGeocodeLocation:(CLLocation *)location preferredLocale:(nullable NSLocale *)locale completionHandler:(CLGeocodeCompletionHandler)completionHandler;
 - (void)geocodeAddressString:(NSString *)addressString completionHandler:(CLGeocodeCompletionHandler)completionHandler;
 - (void)cancelGeocode;
 @property (readonly, getter=isGeocoding) BOOL geocoding;

@@ -1,10 +1,12 @@
 /* location.m — CoreLocation: the host's location (PROC_LOCATION: SCION_LOCATION, or GeoClue on Linux). An app is
  * authorized when the host has a location service; updates are polled from it once a second, and the delegate hears
- * on the main queue. No geocoding (an error), regions, beacons or visits; no heading (no compass: headingAvailable is NO, heading is nil,
+ * on the main queue. Geocoding only when SCION_GEOCODER is set (see below), no regions, beacons or visits; no heading (no compass: headingAvailable is NO, heading is nil,
  * and nothing is delivered). */
 #import <Foundation/Foundation.h>
 #import <CoreLocation/CoreLocation.h>
 #include <math.h>
+#include <stdlib.h>
+#include <strings.h>
 #include "../hostcalls.h"
 int64_t _scion_location(struct dlocation *l, int timeout_ms);
 
@@ -190,26 +192,138 @@ static CLAuthorizationStatus host_status(void) {
 @end
 
 /* ======================================================================= CLGeocoder, CLPlacemark */
-@implementation CLPlacemark
+/* SCION_GEOCODER decides: unset or "off", every request ends with "no result" (an address or a place is the user's data, and
+ * it is not sent anywhere unasked); "nominatim", the public OpenStreetMap server; an http(s) URL, a Nominatim-compatible
+ * server (one's own, or Photon's). At most one request a second (Nominatim's usage policy), with an identifying User-Agent. */
+static NSString *geocoder_base(void) {
+    const char *e = getenv("SCION_GEOCODER");
+    if (!e || !*e || !strcasecmp(e, "off")) return nil;
+    if (!strcasecmp(e, "nominatim")) return @"https://nominatim.openstreetmap.org";
+    NSString *b = [NSString stringWithUTF8String:e];
+    NSURL *u = b ? [NSURL URLWithString:b] : nil;
+    if (!u.host || !([u.scheme isEqualToString:@"https"] || [u.scheme isEqualToString:@"http"])) return nil;
+    while ([b hasSuffix:@"/"]) b = [b substringToIndex:b.length - 1];
+    return b;
+}
+/* how long to wait so that requests start a second apart */
+static NSTimeInterval geocoder_delay(void) {
+    static NSTimeInterval next = 0; static NSObject *lock;
+    static dispatch_once_t once; dispatch_once(&once, ^{ lock = [NSObject new]; });
+    @synchronized(lock) {
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate], at = next > now ? next : now;
+        next = at + 1;
+        return at - now;
+    }
+}
+
+@implementation CLPlacemark {
+    CLLocation *_loc; NSString *_name, *_thoroughfare, *_subThoroughfare, *_locality, *_subLocality, *_area, *_subArea, *_postal, *_country, *_iso;
+}
+static NSString *str(id v) { return [v isKindOfClass:[NSString class]] && [v length] ? v : nil; }
+static NSString *first(NSDictionary *a, NSArray *keys) { for (NSString *k in keys) if (str(a[k])) return a[k]; return nil; }
+/* from one Nominatim result (jsonv2 with addressdetails) */
+- (instancetype)_mwInitWithResult:(NSDictionary *)r {
+    if (!(self = [super init])) return nil;
+    double lat = [r[@"lat"] doubleValue], lon = [r[@"lon"] doubleValue];
+    _loc = [[CLLocation alloc] initWithLatitude:lat longitude:lon];
+    NSDictionary *a = [r[@"address"] isKindOfClass:[NSDictionary class]] ? r[@"address"] : @{};
+    _thoroughfare = [first(a, @[@"road", @"pedestrian", @"footway", @"path"]) copy];
+    _subThoroughfare = [str(a[@"house_number"]) copy];
+    _locality = [first(a, @[@"city", @"town", @"village", @"hamlet", @"municipality"]) copy];
+    _subLocality = [first(a, @[@"suburb", @"neighbourhood", @"quarter", @"city_district"]) copy];
+    _area = [first(a, @[@"state", @"region"]) copy];
+    _subArea = [first(a, @[@"county", @"state_district", @"province"]) copy];
+    _postal = [str(a[@"postcode"]) copy];
+    _country = [str(a[@"country"]) copy];
+    _iso = [[str(a[@"country_code"]) uppercaseString] copy];
+    NSString *n = str(r[@"name"]);
+    if (!n && _thoroughfare) n = _subThoroughfare ? [NSString stringWithFormat:@"%@ %@", _thoroughfare, _subThoroughfare] : _thoroughfare;
+    if (!n) n = [[str(r[@"display_name"]) componentsSeparatedByString:@","] firstObject];
+    _name = [n copy];
+    return self;
+}
+- (void)dealloc { [_loc release]; [_name release]; [_thoroughfare release]; [_subThoroughfare release]; [_locality release]; [_subLocality release];
+    [_area release]; [_subArea release]; [_postal release]; [_country release]; [_iso release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 + (BOOL)supportsSecureCoding { return YES; }
 - (void)encodeWithCoder:(NSCoder *)k { }
 - (instancetype)initWithCoder:(NSCoder *)k { return [self init]; }
-- (CLLocation *)location { return nil; }
-- (NSString *)name { return nil; }
-- (NSString *)locality { return nil; }
-- (NSString *)country { return nil; }
-- (NSString *)ISOcountryCode { return nil; }
+- (CLLocation *)location { return _loc; }
+- (NSString *)name { return _name; }
+- (NSString *)thoroughfare { return _thoroughfare; }
+- (NSString *)subThoroughfare { return _subThoroughfare; }
+- (NSString *)locality { return _locality; }
+- (NSString *)subLocality { return _subLocality; }
+- (NSString *)administrativeArea { return _area; }
+- (NSString *)subAdministrativeArea { return _subArea; }
+- (NSString *)postalCode { return _postal; }
+- (NSString *)country { return _country; }
+- (NSString *)ISOcountryCode { return _iso; }
 @end
-/* ponytail: no geocoding service: every request ends with "no result" */
-@implementation CLGeocoder
-- (void)_mwNoResult:(CLGeocodeCompletionHandler)h {
-    h = [h copy];
-    dispatch_async(dispatch_get_main_queue(), ^{ h(nil, [NSError errorWithDomain:kCLErrorDomain code:kCLErrorGeocodeFoundNoResult userInfo:nil]); [h release]; });
+
+@implementation CLGeocoder {
+    unsigned _generation;   /* bumped by cancelGeocode: the answer of an older request becomes "canceled" */
+    int _pending;
 }
-- (void)reverseGeocodeLocation:(CLLocation *)l completionHandler:(CLGeocodeCompletionHandler)h { [self _mwNoResult:h]; }
-- (void)reverseGeocodeLocation:(CLLocation *)l preferredLocale:(NSLocale *)loc completionHandler:(CLGeocodeCompletionHandler)h { [self _mwNoResult:h]; }
-- (void)geocodeAddressString:(NSString *)s completionHandler:(CLGeocodeCompletionHandler)h { [self _mwNoResult:h]; }
-- (void)cancelGeocode { }
-- (BOOL)isGeocoding { return NO; }
+- (void)_mwFinish:(CLGeocodeCompletionHandler)h placemarks:(NSArray *)p code:(CLError)code {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @synchronized(self) { _pending--; }
+        h(p, p ? nil : [NSError errorWithDomain:kCLErrorDomain code:code userInfo:nil]);
+        [h release]; [self release];
+    });
+}
+/* path "/search" or "/reverse", with its query items; the answer is one result or a list of them */
+- (void)_mwAsk:(NSString *)path items:(NSDictionary<NSString *, NSString *> *)items language:(NSString *)lang handler:(CLGeocodeCompletionHandler)h {
+    h = [h copy]; [self retain];
+    unsigned gen; @synchronized(self) { _pending++; gen = _generation; }
+    NSString *base = geocoder_base();
+    if (!base) { [self _mwFinish:h placemarks:nil code:kCLErrorGeocodeFoundNoResult]; return; }
+    NSTimeInterval wait = geocoder_delay();
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        @autoreleasepool {
+            if (wait > 0) [NSThread sleepForTimeInterval:wait];
+            NSURLComponents *c = [NSURLComponents componentsWithString:[base stringByAppendingString:path]];
+            NSMutableArray *q = [NSMutableArray array];
+            for (NSString *k in items) [q addObject:[NSURLQueryItem queryItemWithName:k value:items[k]]];
+            [q addObject:[NSURLQueryItem queryItemWithName:@"format" value:@"jsonv2"]];
+            [q addObject:[NSURLQueryItem queryItemWithName:@"addressdetails" value:@"1"]];
+            c.queryItems = q;
+            NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:c.URL];
+            r.timeoutInterval = 15;
+            [r setValue:@"Scion (+https://github.com/inigo99/scion)" forHTTPHeaderField:@"User-Agent"];
+            if (lang.length) [r setValue:lang forHTTPHeaderField:@"Accept-Language"];
+            __block NSData *d = nil; __block NSError *err = nil; __block NSInteger status = 0;
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            [[[NSURLSession sharedSession] dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *e) {
+                d = [data retain]; err = [e retain]; status = [(NSHTTPURLResponse *)resp statusCode]; dispatch_semaphore_signal(sem);
+            }] resume];
+            dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+            NSMutableArray *out = nil; CLError code = kCLErrorGeocodeFoundNoResult;
+            BOOL live; @synchronized(self) { live = _generation == gen; }
+            if (!live) code = kCLErrorGeocodeCanceled;
+            else if (err || status / 100 != 2) code = kCLErrorNetwork;
+            else {
+                id j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+                NSArray *list = [j isKindOfClass:[NSArray class]] ? j : ([j isKindOfClass:[NSDictionary class]] && !j[@"error"] ? @[j] : @[]);
+                for (id one in list) if ([one isKindOfClass:[NSDictionary class]]) {
+                    CLPlacemark *p = [[[CLPlacemark alloc] _mwInitWithResult:one] autorelease];
+                    if (p) { if (!out) out = [NSMutableArray array]; [out addObject:p]; }
+                }
+            }
+            [d release]; [err release];
+            [self _mwFinish:h placemarks:out code:code];
+        }
+    });
+}
+static NSString *lang_of(NSLocale *l) { return l.localeIdentifier ? [l.localeIdentifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"] : [NSLocale preferredLanguages].firstObject; }
+- (void)reverseGeocodeLocation:(CLLocation *)l preferredLocale:(NSLocale *)loc completionHandler:(CLGeocodeCompletionHandler)h {
+    [self _mwAsk:@"/reverse" items:@{@"lat": [NSString stringWithFormat:@"%.7f", l.coordinate.latitude], @"lon": [NSString stringWithFormat:@"%.7f", l.coordinate.longitude]}
+        language:lang_of(loc) handler:h];
+}
+- (void)reverseGeocodeLocation:(CLLocation *)l completionHandler:(CLGeocodeCompletionHandler)h { [self reverseGeocodeLocation:l preferredLocale:nil completionHandler:h]; }
+- (void)geocodeAddressString:(NSString *)s completionHandler:(CLGeocodeCompletionHandler)h {
+    [self _mwAsk:@"/search" items:@{@"q": s ?: @"", @"limit": @"5"} language:lang_of(nil) handler:h];
+}
+- (void)cancelGeocode { @synchronized(self) { _generation++; } }
+- (BOOL)isGeocoding { @synchronized(self) { return _pending > 0; } }
 @end
