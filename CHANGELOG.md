@@ -19,6 +19,15 @@
 - Double-clicking `scion.exe` opened a dialog to choose the app (now the library window) and ran it through
   `scionw.exe`, so there is no console window and errors show in a message box. Dropping an App.app on `scion.exe`
   already worked. From a terminal, `scion` with no arguments still prints the usage.
+- The library window shows, on opening, what would stop an app from running (a missing library, no Vulkan driver) in plain
+  words. The installer adds a right-click entry "Run with Scion" on any `.app` folder (optional task).
+- `scion version` prints the version; the library window shows it and has **Check for updates** (asks GitHub for the
+  newest release and offers to open the page; it never downloads anything) and **Report a problem** (`scion report`
+  writes `scion-report.txt` with the version, `scion doctor`, the installed apps and the last log lines, and copies it).
+- The library window speaks Spanish when Windows is in Spanish (or `SCION_LANG=es`); `SCION_LANG=en` forces English.
+- `scion` and **Add an app...** open a `.zip` or an installer `.pkg` that holds an App.app: it is unpacked once into the
+  user's data folder (names that would escape it are refused). `.dmg` files and `.pkg` payloads packed with xz/pbzx are
+  not read yet; scion says so.
 - `scion doctor` checks the libraries, the data folder, the Vulkan driver and the Metal libraries, and says what to do about
   what is missing (Windows and Linux).
 - Releases publish a `SHA256SUMS` file for all their files, and the README says to download only from Releases.
