@@ -8,6 +8,10 @@
 - When scion cannot run what it was given it says why in plain words (a `.dmg` or `.pkg` is not a program, a folder is not
   an App.app, the path does not exist), and `scionw.exe` (the Start menu shortcuts) shows it in a message box instead of
   failing silently.
+- A Windows installer, `scion-<version>-windows-x64-setup.exe` (Inno Setup, per user, no administrator): installs to
+  `%LOCALAPPDATA%\Programs\Scion`, adds a Start menu entry that asks which app to run, optionally adds Scion to the
+  PATH, and uninstalls cleanly. The release workflow builds it, tries it (silent install into a non-ASCII folder,
+  `scion doctor`, PATH, uninstall) and adds it to the release; the zip stays.
 - Double-clicking `scion.exe` opens a dialog to choose the app (an App.app folder or a program) and runs it through
   `scionw.exe`, so there is no console window and errors show in a message box. Dropping an App.app on `scion.exe`
   already worked. From a terminal, `scion` with no arguments still prints the usage.
