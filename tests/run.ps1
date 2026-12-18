@@ -54,7 +54,7 @@ function Run-Case([string]$name, [string]$want, [int]$expectedExit, [string]$env
     $argv = @([regex]::Matches($argline, '"[^"]*"|\S+') | ForEach-Object { $_.Value.Trim('"') })
     foreach ($a in $argv) { if ($a -like 'apps/*' -and -not (Test-Path $a)) { $script:skip++; return } }
     $p = $argv[0]
-    if ($p -notin 'install', 'uninstall', 'doctor', 'library', 'version') {
+    if ($p -notin 'install', 'uninstall', 'doctor', 'library', 'version', 'report') {
         if ($p -like '*.app') { if (-not (Test-Path "$p/Contents/MacOS")) { $script:skip++; return } }
         elseif (-not (Test-Path $p)) { $script:skip++; return }
     }

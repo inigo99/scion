@@ -291,6 +291,44 @@ static int lib_list() {   /* scion library --list: "Name (bundle id)" per line, 
     for (auto &e : lib_apps()) printf("%s (%s)\n", utf8(e.name).c_str(), utf8(e.id).c_str());
     return 0;
 }
+/* ======================================================================= scion report: what a bug report needs, in one file */
+static std::wstring make_report() {   /* returns the path of the report, saved in the temp folder and also copied to the clipboard */
+    wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
+    std::wstring path = std::wstring(tmp) + L"scion-report.txt";
+    std::string dir = utf8(exe_path()); dir.resize(dir.find_last_of("\\/"));
+    FILE *keep = stdout;
+    FILE *f = _wfreopen(path.c_str(), L"wb", stdout);   /* doctor::run prints: into the report */
+    if (!f) return L"";
+    printf("Scion %s\n\n", SCION_VERSION);
+    doctor::run(dir);
+    printf("\n== Installed apps\n");
+    lib_list();
+    printf("\n== Latest logs (%%LOCALAPPDATA%%\\scion\\logs, the last 4 KB of each)\n");
+    std::wstring logs = data_dir(L"logs"); WIN32_FIND_DATAW fd;
+    std::vector<std::pair<FILETIME, std::wstring>> files;
+    if (HANDLE h = FindFirstFileW((logs + L"\\*.log").c_str(), &fd); h != INVALID_HANDLE_VALUE) {
+        do files.push_back({fd.ftLastWriteTime, fd.cFileName}); while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(files.begin(), files.end(), [](auto &a, auto &b) { return CompareFileTime(&a.first, &b.first) > 0; });
+    for (size_t i = 0; i < files.size() && i < 3; i++) {
+        std::string t; read_file(logs + L"\\" + files[i].second, t);
+        if (t.size() > 4096) t = t.substr(t.size() - 4096);
+        printf("\n-- %s\n%s\n", utf8(files[i].second).c_str(), t.c_str());
+    }
+    fflush(stdout); fclose(f);
+    (void)keep;
+    std::string all; read_file(path, all);
+    std::wstring w = widen(all);
+    if (OpenClipboard(nullptr)) {
+        EmptyClipboard();
+        HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+        if (g) { memcpy(GlobalLock(g), w.c_str(), (w.size() + 1) * sizeof(wchar_t)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
+        CloseClipboard();
+    }
+    return path;
+}
+
 /* the tag of the newest release ("0.4.2"), from GitHub's API; "" when it cannot be read. Only on the user's click. */
 static std::string latest_release() {
     std::string body;
@@ -322,8 +360,8 @@ static bool version_newer(const std::string &a, const std::string &b) {
     return false;
 }
 namespace lib {
-enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE };
-static HWND list, btn[5], hint;
+enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE, ID_REPORT };
+static HWND list, btn[6], hint;
 static HIMAGELIST images;
 static std::vector<LibEntry> apps;
 
@@ -390,12 +428,20 @@ static void on_update(HWND w) {
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
+static void on_report(HWND w) {
+    std::wstring p = make_report();
+    if (p.empty()) { MessageBoxW(w, L"Could not write the report.", L"Scion", MB_ICONERROR); return; }
+    if (MessageBoxW(w, (L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n" + p +
+                        L"\n\nIt includes folder paths (and so your Windows user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?").c_str(),
+                    L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+        ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/issues/new/choose", nullptr, nullptr, SW_SHOWNORMAL);
+}
 static void layout(HWND w) {
     RECT r; GetClientRect(w, &r);
-    int m = 10, bh = 28, bw = (r.right - 6 * m) / 5, y = r.bottom - m - bh;
+    int m = 10, bh = 28, bw = (r.right - 7 * m) / 6, y = r.bottom - m - bh;
     MoveWindow(list, m, m, r.right - 2 * m, y - 2 * m, TRUE);
     MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
-    for (int k = 0; k < 5; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
+    for (int k = 0; k < 6; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
@@ -406,6 +452,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         case ID_FILE: { std::wstring p = browse(w, L"Choose a macOS program or App.app to run once", true); if (!p.empty()) run(p); return 0; }
         case ID_REMOVE: on_remove(w); return 0;
         case ID_UPDATE: on_update(w); return 0;
+        case ID_REPORT: on_report(w); return 0;
         }
         break;
     case WM_NOTIFY:
@@ -431,16 +478,16 @@ int mw_library() {
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
     RegisterClassW(&wc);
-    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion " WIDEN(SCION_VERSION) L" - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 620, 440,
+    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion " WIDEN(SCION_VERSION) L" - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 860, 460,
                              nullptr, nullptr, wc.hInstance, nullptr);
     lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
     lib::hint = CreateWindowExW(0, L"STATIC", L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
                                 L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.", WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
-    const wchar_t *labels[5] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates"};
-    const int ids[5] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE};
-    for (int k = 0; k < 5; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
+    const wchar_t *labels[6] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates", L"Report a problem"};
+    const int ids[6] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE, lib::ID_REPORT};
+    for (int k = 0; k < 6; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
     HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
+    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4], lib::btn[5]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
     lib::layout(w); lib::fill();
     ShowWindow(w, SW_SHOW);
     { /* the first words a new user hears: what is missing, and (once) what only Metal apps need */
@@ -467,6 +514,13 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         return true;
     }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
+    if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */
+        std::wstring p = make_report();
+        if (p.empty()) { fprintf(stderr, "scion: could not write the report\n"); *rc = 1; return true; }
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        printf("Report saved as %s and copied to the clipboard. It includes folder paths (and your Windows user name): read it before you post it.\n", utf8(p).c_str());
+        *rc = 0; return true;
+    }
     if (!wcscmp(argv[1], L"library")) { *rc = argc > 2 && !wcscmp(argv[2], L"--list") ? lib_list() : mw_library(); return true; }
     if (!wcscmp(argv[1], L"bundle")) {
         std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));

@@ -89,6 +89,7 @@ plist, Bundle, UserDefaults {arch} | PLIST OK             | 0   | SCION_ARCH={ar
 # Desktop integration: Windows (Start menu shortcut, icon, file types, uninstall entry), Linux (.desktop, icon, MIME)
 app bundle {arch}                  | fib(49) = 7778742049 | 42  | SCION_ARCH={arch} | Hello.app
 scion install                      | Hello installed      | 0   | - | install Hello.app
+scion report                       | Report saved         | 0   | - | report
 scion version                      | scion 0.           | 0   | - | version
 scion library --list              | Hello (dev.scion.hello) | 0 | - | library --list
 scion uninstall                    | uninstalled          | 0   | - | uninstall dev.scion.hello

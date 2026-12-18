@@ -225,6 +225,23 @@ static int library_list() {
     return 0;
 }
 
+/* scion report: what a bug report needs (version, the checks of doctor, the installed apps), in a file */
+static int report() {
+    const char *t = getenv("TMPDIR"); std::string path = std::string(t && *t ? t : "/tmp") + "/scion-report.txt";
+    char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+    std::string s = self, dir = s.substr(0, s.find_last_of('/'));
+    fflush(stdout);
+    int saved = dup(1);
+    if (!freopen(path.c_str(), "w", stdout)) { fprintf(stderr, "scion: could not write %s\n", path.c_str()); return 1; }
+    printf("Scion %s\n\n", SCION_VERSION);
+    doctor::run(dir);
+    printf("\n== Installed apps\n");
+    library_list();
+    fflush(stdout); dup2(saved, 1); close(saved);
+    printf("Report saved as %s. It includes folder paths (and your user name): read it before you post it.\n", path.c_str());
+    return 0;
+}
+
 /* scion install|uninstall ...: handled before any guest is loaded */
 /* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
@@ -245,6 +262,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         execv(self, args.data());
         perror("scion"); *rc = 1; return true;
     }
+    if (!strcmp(argv[1], "report")) { *rc = report(); return true; }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library") && argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
