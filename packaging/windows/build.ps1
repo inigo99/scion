@@ -33,3 +33,4 @@ for ($i = 0; $i -lt 60 -and (Test-Path (Join-Path $dir 'scion.exe')); $i++) { St
 if (Test-Path (Join-Path $dir 'scion.exe')) { throw 'scion.exe is still there after uninstall' }
 if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw 'the PATH entry is still there after uninstall' }
 Write-Host "installer OK: $setup"
+exit 0   # $LASTEXITCODE still holds the 70 of the missing-file check
