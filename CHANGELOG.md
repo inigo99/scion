@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (2026-12-18)
 
 - Metal: programmable blending. A fragment function can read its color attachment (`[[color(n)]]` input, framebuffer
   fetch): the translator reads it as a Vulkan input attachment, and the Indium patch makes every render pass's color
