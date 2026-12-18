@@ -59,6 +59,8 @@ static bool is_dir(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str
 #include "makebundle.h"
 #include "doctor.h"
 #include "explain.h"
+#include "i18n.h"
+using i18n::tr; using i18n::trf;
 #if __has_include("version.h")
 #include "version.h"
 #endif
@@ -389,7 +391,7 @@ static void run(const std::wstring &path) {
     std::wstring cmd = L"\"" + launcher() + L"\" \"" + path + L"\"";
     STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
     if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-    else MessageBoxW(nullptr, L"Scion could not start the app.", L"Scion", MB_ICONERROR);
+    else MessageBoxW(nullptr, tr(L"Scion could not start the app.").c_str(), L"Scion", MB_ICONERROR);
 }
 static std::wstring browse(HWND w, const wchar_t *title, bool files) {
     wchar_t name[MAX_PATH] = L"", path[MAX_PATH * 2] = L"";
@@ -402,19 +404,19 @@ static std::wstring browse(HWND w, const wchar_t *title, bool files) {
 }
 static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) run(apps[i].path); }
 static void on_add(HWND w) {
-    std::wstring p = browse(w, L"Choose the App.app folder to add to your apps", false);
+    std::wstring p = browse(w, tr(L"Choose the App.app folder to add to your apps").c_str(), false);
     if (p.empty()) return;
     App a;
     if (!load_app(p, a) || install(p)) {
         std::string why = mw_why_not(utf8(p));
-        MessageBoxW(w, widen("Scion could not add it:\n\n" + why).c_str(), L"Scion", MB_ICONERROR);
+        MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(why)).c_str(), L"Scion", MB_ICONERROR);
         return;
     }
     fill(widen(a.id));
 }
 static void on_remove(HWND w) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
-    if (MessageBoxW(w, (L"Remove " + apps[i].name + L" from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.").c_str(),
+    if (MessageBoxW(w, trf(L"Remove %s from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.", {apps[i].name}).c_str(),
                     L"Scion", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     uninstall(apps[i].id);
     fill();
@@ -422,17 +424,17 @@ static void on_remove(HWND w) {
 static void on_update(HWND w) {
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass while GitHub answers */
     std::string v = latest_release();
-    if (v.empty()) { MessageBoxW(w, L"Could not reach GitHub to look for a new version. Check your connection and try again.", L"Scion", MB_ICONWARNING); return; }
-    if (!version_newer(v, SCION_VERSION)) { MessageBoxW(w, widen("Scion " SCION_VERSION " is up to date (the newest release is " + v + ").").c_str(), L"Scion", MB_ICONINFORMATION); return; }
-    if (MessageBoxW(w, widen("Scion " + v + " is out (you have " SCION_VERSION ").\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.").c_str(),
+    if (v.empty()) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
+    if (!version_newer(v, SCION_VERSION)) { MessageBoxW(w, trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), widen(v)}).c_str(), L"Scion", MB_ICONINFORMATION); return; }
+    if (MessageBoxW(w, trf(L"Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {widen(v), WIDEN(SCION_VERSION)}).c_str(),
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
 static void on_report(HWND w) {
     std::wstring p = make_report();
-    if (p.empty()) { MessageBoxW(w, L"Could not write the report.", L"Scion", MB_ICONERROR); return; }
-    if (MessageBoxW(w, (L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n" + p +
-                        L"\n\nIt includes folder paths (and so your Windows user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?").c_str(),
+    if (p.empty()) { MessageBoxW(w, tr(L"Could not write the report.").c_str(), L"Scion", MB_ICONERROR); return; }
+    if (MessageBoxW(w, trf(L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
+                            L"\n\nIt includes folder paths (and so your Windows user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?", {p}).c_str(),
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/issues/new/choose", nullptr, nullptr, SW_SHOWNORMAL);
 }
@@ -449,7 +451,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         switch (LOWORD(wp)) {
         case ID_RUN: on_run(); return 0;
         case ID_ADD: on_add(w); return 0;
-        case ID_FILE: { std::wstring p = browse(w, L"Choose a macOS program or App.app to run once", true); if (!p.empty()) run(p); return 0; }
+        case ID_FILE: { std::wstring p = browse(w, tr(L"Choose a macOS program or App.app to run once").c_str(), true); if (!p.empty()) run(p); return 0; }
         case ID_REMOVE: on_remove(w); return 0;
         case ID_UPDATE: on_update(w); return 0;
         case ID_REPORT: on_report(w); return 0;
@@ -478,14 +480,14 @@ int mw_library() {
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
     RegisterClassW(&wc);
-    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion " WIDEN(SCION_VERSION) L" - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 860, 460,
+    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", (std::wstring(L"Scion " WIDEN(SCION_VERSION)) + tr(L" - your macOS apps")).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 860, 460,
                              nullptr, nullptr, wc.hInstance, nullptr);
     lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
-    lib::hint = CreateWindowExW(0, L"STATIC", L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
-                                L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.", WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
+    lib::hint = CreateWindowExW(0, L"STATIC", tr(L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
+                                L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.").c_str(), WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
     const wchar_t *labels[6] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates", L"Report a problem"};
     const int ids[6] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE, lib::ID_REPORT};
-    for (int k = 0; k < 6; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
+    for (int k = 0; k < 6; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", tr(labels[k]).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
     HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
     for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4], lib::btn[5]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
     lib::layout(w); lib::fill();
@@ -493,10 +495,10 @@ int mw_library() {
     { /* the first words a new user hears: what is missing, and (once) what only Metal apps need */
         std::string dir = utf8(exe_path()); dir.resize(dir.find_last_of("\\/"));
         std::string p = doctor::first_run_problem(dir);
-        if (!p.empty()) MessageBoxW(w, widen(p).c_str(), L"Scion", MB_ICONWARNING);
+        if (!p.empty()) MessageBoxW(w, tr(widen(p)).c_str(), L"Scion", MB_ICONWARNING);
         else if (reg_get(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan").empty()) {
             std::string n = doctor::first_run_vulkan_note();
-            if (!n.empty()) MessageBoxW(w, widen(n).c_str(), L"Scion", MB_ICONINFORMATION);
+            if (!n.empty()) MessageBoxW(w, tr(widen(n)).c_str(), L"Scion", MB_ICONINFORMATION);
             reg_set(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan", L"1");
         }
     }
