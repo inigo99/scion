@@ -37,7 +37,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
    nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un archivo `SHA256SUMS` para comprobar la tuya
    (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing` en Linux).
 2. Comprueba que el driver de tu GPU admite Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo hacen). Solo lo necesitan
-   las apps que usan Metal.
+   las apps que usan Metal. Si algo no arranca, `scion doctor` comprueba lo que Scion necesita y dice qué arreglar.
 3. Ejecuta un programa o una app de macOS (en Linux, mira [En Linux](#en-linux)):
 
 ```powershell

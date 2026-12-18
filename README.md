@@ -37,6 +37,7 @@ work today, for a growing set of programs.
    other sites or repackaged builds: each release has a `SHA256SUMS` file to check yours (`Get-FileHash file.zip` on Windows,
    `sha256sum -c SHA256SUMS --ignore-missing` on Linux).
 2. Make sure your GPU driver supports Vulkan 1.3 (current NVIDIA, AMD and Intel drivers do). Only Metal apps need it.
+   If something does not start, `scion doctor` checks what Scion needs and says what to fix.
 3. Run a macOS program or app bundle (on Linux, see [On Linux](#on-linux)):
 
 ```powershell

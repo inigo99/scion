@@ -53,6 +53,7 @@ static bool is_dir(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str
 
 #include "bundle.h"
 #include "makebundle.h"
+#include "doctor.h"
 static bool read_plist(const std::wstring &path, PVal &out) { std::string f; return read_file(path, f) && parse_plist(f, out); }
 
 /* ======================================================================= the bundle */
@@ -258,6 +259,12 @@ static int uninstall(const std::wstring &arg) {
 
 /* scion install|uninstall ...: handled here, before any guest is loaded */
 bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
+    if (!wcscmp(argv[1], L"doctor")) {   /* what Scion needs on this machine */
+        wchar_t w[MAX_PATH]; GetModuleFileNameW(nullptr, w, MAX_PATH);
+        std::string s = utf8(w);
+        *rc = doctor::run(s.substr(0, s.find_last_of("\\/")));
+        return true;
+    }
     if (!wcscmp(argv[1], L"bundle")) {
         std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
         *rc = mw_make_bundle(args); return true;
