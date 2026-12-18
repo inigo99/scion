@@ -31,6 +31,7 @@ UninstallDisplayIcon={app}\scionw.exe
 WizardStyle=modern
 
 [Tasks]
+Name: contextmenu; Description: "Add ""Run with Scion"" to the right-click menu of .app folders"
 Name: addtopath; Description: "Add Scion to the PATH (to type ""scion"" in a terminal)"
 
 [Files]
@@ -41,6 +42,11 @@ Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ign
 Name: "{autoprograms}\Scion"; Filename: "{app}\scionw.exe"; Comment: "Run a macOS app with Scion"
 
 [Registry]
+; right click on an App.app folder: Run with Scion (AppliesTo keeps it off other folders)
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: ""; ValueData: "Run with Scion"; Tasks: contextmenu; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.FileName:""*.app"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\scionw.exe"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" ""%1"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Code]
