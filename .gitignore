@@ -1,5 +1,6 @@
 # build outputs and fetched dependencies
 /bin/
+/src/version.h
 /out/
 /deps/
 # editors and systems

@@ -84,6 +84,7 @@ ${LIPO:-llvm-lipo-18} -create $O/hello_x86_64 $O/hello_arm64 -output $O/Hello.ap
 cp $T/swift/Sample.app/Contents/Resources/Sample.icns $O/Hello.app/Contents/Resources/Hello.icns
 sed -e 's/>Sample</>Hello</g' -e 's/dev\.scion\.sample/dev.scion.hello/' $T/swift/Sample.app/Contents/Info.plist > $O/Hello.app/Contents/Info.plist
 printf 'Scion test file\n0123456789abcdef\n' > $O/sample.bin
+python3 tests/mkarchives.py $O   # Hello.zip and Hello.pkg: the app, packed
 
 # optional: Go (signals and asynchronous preemption)
 if command -v go >/dev/null; then

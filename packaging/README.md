@@ -7,6 +7,7 @@ real macOS program, on every pull request that changes them.
 | Where | Files | Users install it with |
 |---|---|---|
 | Linux desktop entry and icon | `scion.desktop`, `scion.png` (from `scion.svg`) | used by the AppImage (`scripts/appimage.sh`) |
+| Windows installer | `windows/scion.iss`, `windows/build.ps1` | `scion-<version>-windows-x64-setup.exe` from Releases (double click) |
 | [Scoop](https://scoop.sh/) (Windows) | `scoop/scion.json` | `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json` |
 | [winget](https://learn.microsoft.com/windows/package-manager/) (Windows) | `winget/*.yaml` | `winget install Inigo99.Scion`, once it is in [winget-pkgs](https://github.com/microsoft/winget-pkgs) |
 | [AUR](https://aur.archlinux.org/) (Arch Linux) | `aur/PKGBUILD`, `aur/.SRCINFO` | `yay -S scion-macos-bin` (or any AUR helper), once it is published |

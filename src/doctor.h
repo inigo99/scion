@@ -17,7 +17,7 @@
 
 namespace doctor {
 
-static bool exists(const std::string &p) {
+inline bool exists(const std::string &p) {
 #ifdef _WIN32
     return GetFileAttributesW(u8w(p).c_str()) != INVALID_FILE_ATTRIBUTES;
 #else
@@ -36,7 +36,7 @@ typedef int (*EnumDevices)(void *, unsigned *, void **);
 typedef void (*DevProps)(void *, void *);
 
 /* one entry per GPU: "name (Vulkan 1.3.280)"; false when there is no working Vulkan loader or driver */
-static bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
+inline bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
 #ifdef _WIN32
     HMODULE m = LoadLibraryW(L"vulkan-1.dll");
     GetProc gp = m ? (GetProc)GetProcAddress(m, "vkGetInstanceProcAddr") : nullptr;
@@ -73,13 +73,32 @@ static bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
     return true;
 }
 
-static void line(const char *tag, const std::string &what, const char *hint = nullptr) {
+inline void line(const char *tag, const std::string &what, const char *hint = nullptr) {
     printf("%s %s\n", tag, what.c_str());
     if (hint) printf("     %s\n", hint);
 }
 
+/* What a person should hear when Scion opens, in a sentence or two, without running `scion doctor`: what is missing from the
+ * folder (always worth saying), and apart, what only Metal apps need (Vulkan 1.3; said once). "" when there is nothing to say. */
+inline std::string first_run_problem(const std::string &dir) {
+#ifdef _WIN32
+    const std::string libsys = dir + "\\lib\\libSystem.B.dylib";
+#else
+    const std::string libsys = dir + "/lib/libSystem.B.dylib";
+#endif
+    if (!exists(libsys)) return "Scion's libraries (the lib folder) are not next to scion.\n\nUnzip the whole release into one folder and run scion from there, or use the installer; do not move scion alone.";
+    return "";
+}
+inline std::string first_run_vulkan_note() {
+    std::vector<std::string> gpus; std::vector<bool> ok13;
+    if (!vulkan(gpus, ok13) || gpus.empty())
+        return "No working Vulkan driver was found. Most apps run without it, but apps that use Metal (games, 3D) need one.\n\nInstall or update your GPU driver (NVIDIA, AMD or Intel), then run \"scion doctor\" to check.";
+    for (bool b : ok13) if (b) return "";
+    return "Your GPU does not support Vulkan 1.3, which apps that use Metal need. Other apps are not affected.\n\nUpdate your GPU driver; older GPUs may not support it.";
+}
+
 /* dir: the folder of the scion executable. Returns 0 when everything Scion needs is there, 1 otherwise. */
-static int run(const std::string &dir) {
+inline int run(const std::string &dir) {
     int bad = 0;
     printf("Scion doctor\n\n");
 #ifdef _WIN32

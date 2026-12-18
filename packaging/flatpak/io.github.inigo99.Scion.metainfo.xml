@@ -49,6 +49,13 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.5.0" date="2026-12-18">
+      <url type="details">https://github.com/inigo99/scion/releases/tag/v0.5.0</url>
+      <description>
+        <p>A Windows installer, an app library window, .zip and .pkg files that open directly, clearer error messages,
+          and update and bug-report buttons.</p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-17">
       <url type="details">https://github.com/inigo99/scion/releases/tag/v0.4.1</url>
       <description>

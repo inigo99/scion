@@ -6,10 +6,12 @@
  *  - hostcalls: Win32 implementation of the narrow interface in hostcalls.h
  */
 #include "scion.h"
+#include "explain.h"
 #include "backtrace.h"
 #include "metal/mtlbridge.h"
 #include <bcrypt.h>
 #include <timeapi.h>
+#include <shlobj.h>
 #include <malloc.h>
 #include <math.h>
 #include <mutex>
@@ -1207,11 +1209,21 @@ static std::string conv_arg(const std::string &a0) {
     return a;
 }
 
+/* Double-clicking scion.exe (no arguments, and its console is ours alone, so not a terminal): the window of installed apps
+ * (`scion library`), where one is run, added or removed. */
+static bool pick_and_launch() {
+    DWORD pid[2];
+    if (GetConsoleProcessList(pid, 2) > 1) return false;   /* started from a terminal: print the usage instead */
+    mw_library();
+    return true;
+}
+
 int wmain(int wargc, wchar_t **wargv) {
+    if (wargc < 2 && pick_and_launch()) return 0;
     if (wargc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n       scion install <App.app>      (Start menu entry, icon, \"Open with\")\n"
                         "       scion uninstall <App.app | bundle id>\n"
-                        "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan, folders)\n"
+                        "       scion report                 saves what a bug report needs (version, checks, logs) and copies it to the clipboard\n       scion version                prints the version\n       scion library                the window of your apps (double-clicking scion.exe opens it); --list prints them\n       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan, folders)\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary\n");
         return 2;
@@ -1250,10 +1262,11 @@ int wmain(int wargc, wchar_t **wargv) {
     for (int i = 1; i < 3; i++) { DWORD m; if (GetConsoleMode(g_fds[i].h, &m)) SetConsoleMode(g_fds[i].h, m | 0x4 /* VIRTUAL_TERMINAL_PROCESSING */); }
 
     std::string mainpath = from_unix(narrow(wargv[1]));
+    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
     g_lib_dir = exe_dir() + "\\lib";
     Image *main = load_all(mainpath);
-    if (!main) die("not a valid 64-bit Mach-O executable");
+    if (!main) die(mw_why_not(mainpath).c_str());
     g_guest_arm = main->arm;
 
     /* hostcall table inside the guest libSystem */

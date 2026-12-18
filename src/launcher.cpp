@@ -6,6 +6,24 @@
 #include <shellapi.h>
 #include <string>
 
+/* the "scion: ..." lines the host writes to the log when it cannot start (die() in host.cpp), as text for a message box */
+static std::wstring startup_errors(const std::wstring &logfile) {
+    HANDLE h = CreateFileW(logfile.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    char b[4096]; DWORD n = 0; ReadFile(h, b, sizeof b - 1, &n, nullptr); CloseHandle(h);
+    std::string s(b, n), out;
+    for (size_t i = 0; i < s.size();) {
+        size_t e = s.find('\n', i); if (e == std::string::npos) e = s.size();
+        std::string l = s.substr(i, e - i); if (!l.empty() && l.back() == '\r') l.pop_back();
+        if (l.rfind("scion: ", 0) == 0) out += l.substr(7) + "\n";
+        i = e + 1;
+    }
+    int w = MultiByteToWideChar(CP_UTF8, 0, out.c_str(), -1, nullptr, 0);
+    std::wstring r(w ? w - 1 : 0, L'\0');
+    if (w) MultiByteToWideChar(CP_UTF8, 0, out.c_str(), -1, &r[0], w);
+    return r;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     wchar_t self[MAX_PATH * 2]; GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
     std::wstring dir = self; dir = dir.substr(0, dir.find_last_of(L'\\'));
@@ -25,14 +43,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     logs += L"\\scion"; CreateDirectoryW(logs.c_str(), nullptr);
     logs += L"\\logs"; CreateDirectoryW(logs.c_str(), nullptr);
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
-    HANDLE log = CreateFileW((logs + L"\\" + name + L".log").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, 0, nullptr);
+    const std::wstring logfile = logs + L"\\" + name + L".log";
+    HANDLE log = CreateFileW(logfile.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, 0, nullptr);
     STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
     if (log != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = log; si.hStdInput = nullptr; }
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        MessageBoxW(nullptr, (L"Could not start " + cmd).c_str(), L"scion", MB_ICONERROR);
+        MessageBoxW(nullptr, (L"Scion could not start: scion.exe should be next to scionw.exe, in " + dir + L"\n\nIf you moved scionw.exe, put it back or unzip Scion again.").c_str(), L"Scion", MB_ICONERROR);
         return 1;
     }
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD rc = 0; GetExitCodeProcess(pi.hProcess, &rc);
+    if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+    if (rc == 70) {   /* the host's own exit code when it cannot start the program (die() in host.cpp) */
+        std::wstring why = startup_errors(logfile);
+        if (why.empty()) why = L"Scion stopped while starting.\n";
+        MessageBoxW(nullptr, (L"Scion could not run " + name + L":\n\n" + why + L"\nDetails: " + logfile + L"\nTo check your setup, run \"scion doctor\" in a terminal.").c_str(), L"Scion", MB_ICONERROR);
+    }
     return (int)rc;
 }

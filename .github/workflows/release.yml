@@ -207,8 +207,28 @@ jobs:
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber scion-$v-x86_64.flatpak scion-$v-aarch64.flatpak
 
   # one SHA256SUMS for every file of the release, once all the jobs above have uploaded theirs
+  # the installer (Inno Setup, per user): built from the release's zip, tried (install, doctor, PATH, uninstall), then added
+  installer:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - shell: bash
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir dl
+      - shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          packaging\windows\build.ps1 -Zip (Get-ChildItem dl\*.zip).FullName -Version $v -Doctor
+          gh release upload $env:TAG --repo $env:GITHUB_REPOSITORY --clobber "out\scion-$v-windows-x64-setup.exe"
+
   checksums:
-    needs: [release, linux-arm64, flatpak-upload]
+    needs: [release, linux-arm64, flatpak-upload, installer]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     env:

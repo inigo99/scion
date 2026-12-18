@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-18)
 
 - Metal: programmable blending. A fragment function can read its color attachment (`[[color(n)]]` input, framebuffer
   fetch): the translator reads it as a Vulkan input attachment, and the Indium patch makes every render pass's color
@@ -11,6 +11,29 @@
 - Windows: a user name or install folder with accents or other non-ASCII characters (`C:\Users\Íñigo`, a Scoop install
   under it) no longer breaks the host. It read `%LOCALAPPDATA%` and some paths with the ANSI Windows APIs while keeping them
   as UTF-8; they now use the wide APIs (`src/utf8win.h`). Covered by a regression test that runs from such a folder.
+- When scion cannot run what it was given it says why in plain words (a `.dmg` or `.pkg` is not a program, a folder is not
+  an App.app, the path does not exist), and `scionw.exe` (the Start menu shortcuts) shows it in a message box instead of
+  failing silently.
+- A Windows installer, `scion-<version>-windows-x64-setup.exe` (Inno Setup, per user, no administrator): installs to
+  `%LOCALAPPDATA%\Programs\Scion`, adds a Start menu entry that asks which app to run, optionally adds Scion to the
+  PATH, and uninstalls cleanly. The release workflow builds it, tries it (silent install into a non-ASCII folder,
+  `scion doctor`, PATH, uninstall) and adds it to the release; the zip stays.
+- `scion library` (and double-clicking `scion.exe`, and the installer's Start menu entry) opens a window with your
+  installed macOS apps and their icons: double click or **Run** starts one, **Add an app...** installs an App.app (Start
+  menu entry, as `scion install`), **Run a file once...** runs a program without adding it, **Remove** undoes the install.
+  An App.app dropped on the window runs. `scion library --list` prints the installed apps (also on Linux).
+- Double-clicking `scion.exe` opened a dialog to choose the app (now the library window) and ran it through
+  `scionw.exe`, so there is no console window and errors show in a message box. Dropping an App.app on `scion.exe`
+  already worked. From a terminal, `scion` with no arguments still prints the usage.
+- The library window shows, on opening, what would stop an app from running (a missing library, no Vulkan driver) in plain
+  words. The installer adds a right-click entry "Run with Scion" on any `.app` folder (optional task).
+- `scion version` prints the version; the library window shows it and has **Check for updates** (asks GitHub for the
+  newest release and offers to open the page; it never downloads anything) and **Report a problem** (`scion report`
+  writes `scion-report.txt` with the version, `scion doctor`, the installed apps and the last log lines, and copies it).
+- The library window speaks Spanish when Windows is in Spanish (or `SCION_LANG=es`); `SCION_LANG=en` forces English.
+- `scion` and **Add an app...** open a `.zip` or an installer `.pkg` that holds an App.app: it is unpacked once into the
+  user's data folder (names that would escape it are refused). `.dmg` files and `.pkg` payloads packed with xz/pbzx are
+  not read yet; scion says so.
 - `scion doctor` checks the libraries, the data folder, the Vulkan driver and the Metal libraries, and says what to do about
   what is missing (Windows and Linux).
 - Releases publish a `SHA256SUMS` file for all their files, and the README says to download only from Releases.

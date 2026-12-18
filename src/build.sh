@@ -6,6 +6,8 @@
 # (default: the number of CPUs). Every object is compiled first, in parallel; then the libraries are linked in order.
 set -e
 cd "$(dirname "$0")"
+# the version the next release will carry or the last one: the newest numbered heading of CHANGELOG.md (scion version, update check)
+printf '#define SCION_VERSION "%s"\n' "$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' ../CHANGELOG.md | head -1)" > version.h
 DEPS=${DEPS:-../deps}
 D=${DYNARMIC:-$DEPS/dynarmic}; B=$D/build-win; L=$D/build-linux
 # scion-readers (src/readers, Rust): the readers of an app's files (Mach-O for dyld.cpp, Info.plist and .icns for
@@ -135,7 +137,7 @@ for l in ls:libSystem.B cxx:libc++.1 objc:libobjc.A fnd:Foundation mtl:Metal ak:
 done
 x86_64-w64-mingw32-g++-posix -municode $T/win_*.o $(rust_lib x86_64-pc-windows-gnu) -o $OUT/scion.exe \
   $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -luuid -lgdi32 \
-  -lshell32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
+  -lshell32 -lcomctl32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
 # scion: the native Linux host (#10), sharing lib/ with scion.exe
 [ -z "$LINUX" ] || g++ $T/lin_*.o $(rust_lib) -o $OUT/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
   $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt
