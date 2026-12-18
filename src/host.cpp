@@ -11,6 +11,7 @@
 #include "metal/mtlbridge.h"
 #include <bcrypt.h>
 #include <timeapi.h>
+#include <shlobj.h>
 #include <malloc.h>
 #include <math.h>
 #include <mutex>
@@ -1208,7 +1209,33 @@ static std::string conv_arg(const std::string &a0) {
     return a;
 }
 
+/* Double-clicking scion.exe (no arguments, and its console is ours alone, so not a terminal): ask for the app in a dialog and
+ * hand it to scionw.exe, which has no console window and shows startup errors. Returns false when not applicable. */
+static bool pick_and_launch() {
+    DWORD pid[2];
+    if (GetConsoleProcessList(pid, 2) > 1) return false;   /* started from a terminal: print the usage instead */
+    wchar_t self[MAX_PATH * 2]; GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
+    std::wstring dir = self; dir = dir.substr(0, dir.find_last_of(L'\\'));
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    wchar_t name[MAX_PATH] = L"";
+    BROWSEINFOW bi{}; bi.pszDisplayName = name;
+    bi.lpszTitle = L"Choose the macOS app to run: an App.app folder, or a program file";
+    bi.ulFlags = BIF_NEWDIALOGSTYLE | BIF_BROWSEINCLUDEFILES;
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return true;   /* cancelled */
+    wchar_t path[MAX_PATH * 2] = L"";
+    bool ok = SHGetPathFromIDListW(pidl, path);
+    CoTaskMemFree(pidl);
+    if (!ok) return true;
+    std::wstring cmd = L"\"" + dir + L"\\scionw.exe\" \"" + path + L"\"";
+    STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
+    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    else MessageBoxW(nullptr, L"scionw.exe should be next to scion.exe. Unzip Scion again.", L"Scion", MB_ICONERROR);
+    return true;
+}
+
 int wmain(int wargc, wchar_t **wargv) {
+    if (wargc < 2 && pick_and_launch()) return 0;
     if (wargc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n       scion install <App.app>      (Start menu entry, icon, \"Open with\")\n"
                         "       scion uninstall <App.app | bundle id>\n"

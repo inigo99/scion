@@ -8,6 +8,9 @@
 - When scion cannot run what it was given it says why in plain words (a `.dmg` or `.pkg` is not a program, a folder is not
   an App.app, the path does not exist), and `scionw.exe` (the Start menu shortcuts) shows it in a message box instead of
   failing silently.
+- Double-clicking `scion.exe` opens a dialog to choose the app (an App.app folder or a program) and runs it through
+  `scionw.exe`, so there is no console window and errors show in a message box. Dropping an App.app on `scion.exe`
+  already worked. From a terminal, `scion` with no arguments still prints the usage.
 - `scion doctor` checks the libraries, the data folder, the Vulkan driver and the Metal libraries, and says what to do about
   what is missing (Windows and Linux).
 - Releases publish a `SHA256SUMS` file for all their files, and the README says to download only from Releases.
