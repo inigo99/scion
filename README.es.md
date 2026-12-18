@@ -33,7 +33,9 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 ## Empezar
 
-1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras.
+1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras. Descarga solo de ahí,
+   nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un archivo `SHA256SUMS` para comprobar la tuya
+   (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing` en Linux).
 2. Comprueba que el driver de tu GPU admite Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo hacen). Solo lo necesitan
    las apps que usan Metal.
 3. Ejecuta un programa o una app de macOS (en Linux, mira [En Linux](#en-linux)):

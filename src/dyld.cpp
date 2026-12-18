@@ -120,7 +120,7 @@ static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false)
 
 static std::string dir_of(const std::string &p) { size_t k = p.find_last_of("\\/"); return k == std::string::npos ? "." : p.substr(0, k); }
 #ifdef _WIN32
-static bool file_exists(const std::string &p) { DWORD a = GetFileAttributesA(p.c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
+static bool file_exists(const std::string &p) { DWORD a = GetFileAttributesW(u8w(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
 #else
 static bool file_exists(const std::string &p) { struct stat st; return !stat(p.c_str(), &st) && S_ISREG(st.st_mode); }
 #endif

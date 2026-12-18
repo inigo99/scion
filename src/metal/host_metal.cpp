@@ -15,6 +15,7 @@
 #include <indium/sampler.private.hpp>
 #ifdef _WIN32
 #include <windows.h>
+#include "../utf8win.h"
 #include <vulkan/vulkan_win32.h>
 #else
 #include <dlfcn.h>
@@ -562,11 +563,11 @@ static bool msl_load(std::string &why) {
 #else
         HMODULE self = nullptr;
         GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&msl_load, &self);
-        char path[MAX_PATH];
-        DWORD n = GetModuleFileNameA(self, path, MAX_PATH);
-        std::string dir(path, n);
-        dir = dir.substr(0, dir.find_last_of("\\/") + 1);
-        HMODULE m = LoadLibraryA((dir + "scion-msl.dll").c_str());
+        wchar_t path[MAX_PATH];
+        DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+        std::wstring dir(path, n);
+        dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
+        HMODULE m = LoadLibraryW((dir + L"scion-msl.dll").c_str());
         if (!m) { error = "scion: scion-msl.dll (the MSL compiler) is missing"; return; }
         g_msl.version = (const char *(*)())GetProcAddress(m, "mw_msl_version");
         g_msl.compile = (void *(*)(const char *, const char *, size_t *, char *, size_t))GetProcAddress(m, "mw_msl_compile");
@@ -584,12 +585,12 @@ static std::string msl_cache_path(const std::string &src, const std::string &mac
     mix(macros);
     mix(src);
 #ifdef _WIN32
-    const char *base = getenv("LOCALAPPDATA");
-    if (!base || getenv("SCION_MSL_NOCACHE")) return "";
-    std::string dir = std::string(base) + "\\scion";
-    CreateDirectoryA(dir.c_str(), nullptr);
+    const std::string base = u8env(L"LOCALAPPDATA");
+    if (base.empty() || getenv("SCION_MSL_NOCACHE")) return "";
+    std::string dir = base + "\\scion";
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
     dir += "\\msl";
-    CreateDirectoryA(dir.c_str(), nullptr);
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
     char name[32];
     snprintf(name, sizeof name, "\\%016llx.metallib", (unsigned long long)h);
 #else   /* $XDG_CACHE_HOME/scion/msl */

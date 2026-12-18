@@ -122,7 +122,13 @@ function Run-Case([string]$name, [string]$want, [int]$expectedExit, [string]$env
     }
 }
 
-foreach ($line in Get-Content $casesFile) {
+# a non-ASCII folder that is also %LOCALAPPDATA% (a user name with accents); built from code points, as Windows PowerShell
+# 5.1 reads a script without a BOM as ANSI
+$u = "$([char]0xFC)n$([char]0xEF)-$([char]0x65E5)$([char]0x672C)"
+New-Item -ItemType Directory -Force -Path "$u\appdata" | Out-Null
+Copy-Item hello_x86_64, hello_arm64 $u -ErrorAction SilentlyContinue
+
+foreach ($line in Get-Content -Encoding UTF8 $casesFile) {
     if ($line -match '^\s*(#|$)') { continue }
     $parts = $line -split '\|', 5 | ForEach-Object { $_.Trim() }
     if ($parts.Count -lt 5) {

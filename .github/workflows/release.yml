@@ -205,3 +205,20 @@ jobs:
           v=${TAG#v}
           for a in x86_64 aarch64; do mv flatpak-$a/scion.flatpak scion-$v-$a.flatpak; done
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber scion-$v-x86_64.flatpak scion-$v-aarch64.flatpak
+
+  # one SHA256SUMS for every file of the release, once all the jobs above have uploaded theirs
+  checksums:
+    needs: [release, linux-arm64, flatpak-upload]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - run: |
+          mkdir sums && cd sums
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*'
+          rm -f SHA256SUMS
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS

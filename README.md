@@ -33,7 +33,9 @@ work today, for a growing set of programs.
 
 ## Quick start
 
-1. Download the latest release from the [Releases](../../releases) page and unzip it anywhere.
+1. Download the latest release from the [Releases](../../releases) page and unzip it anywhere. Download only from there, never from
+   other sites or repackaged builds: each release has a `SHA256SUMS` file to check yours (`Get-FileHash file.zip` on Windows,
+   `sha256sum -c SHA256SUMS --ignore-missing` on Linux).
 2. Make sure your GPU driver supports Vulkan 1.3 (current NVIDIA, AMD and Intel drivers do). Only Metal apps need it.
 3. Run a macOS program or app bundle (on Linux, see [On Linux](#on-linux)):
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Windows: a user name or install folder with accents or other non-ASCII characters (`C:\Users\Íñigo`, a Scoop install
+  under it) no longer breaks the host. It read `%LOCALAPPDATA%` and some paths with the ANSI Windows APIs while keeping them
+  as UTF-8; they now use the wide APIs (`src/utf8win.h`). Covered by a regression test that runs from such a folder.
+- Releases publish a `SHA256SUMS` file for all their files, and the README says to download only from Releases.
 - Windows: a guest signal handler (Go's preemption, for example) no longer loses the upper halves of the interrupted
   code's AVX registers. The handler's frame now keeps the whole XSAVE state, and an injected signal changes only the
   thread's control and integer registers. This is the likely cause of the intermittent "Go: signals, preemption"
