@@ -9,6 +9,7 @@
 #include "bundle.h"
 #include "makebundle.h"
 #include "doctor.h"
+#include "unpack.h"
 #if __has_include("version.h")
 #include "version.h"
 #endif
@@ -135,6 +136,27 @@ static std::string desktop_value(const std::string &file, const char *key) {
     std::string k = std::string("\n") + key + "=";
     size_t p = s.find(k); if (p == std::string::npos) return "";
     p += k.size(); return s.substr(p, s.find('\n', p) - p);
+}
+
+/* scion Foo.zip / Foo.pkg: unpacked once into $XDG_DATA_HOME/scion-apps/<name>-<size>, and the App.app inside is what runs.
+ * 0 when path is not an archive, 1 with app set, -1 with err set. */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
+    if (!unpack::is_archive(path)) return 0;
+    std::error_code ec;
+    uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
+    if (ec) { err = "cannot read " + path; return -1; }
+    std::string leaf = path.substr(path.find_last_of('/') + 1);
+    std::string dest = data_home() + "/scion-apps/" + leaf + "-" + std::to_string(size);
+    const std::string marker = dest + "/.scion-ok";
+    if (!unpack::fs::exists(unpack::upath(marker), ec)) {
+        fprintf(stderr, "scion: unpacking %s (once)...\n", leaf.c_str());
+        unpack::fs::remove_all(unpack::upath(dest), ec);
+        if (!unpack::extract(path, dest, app, err)) { unpack::fs::remove_all(unpack::upath(dest), ec); err = path + ": " + err; return -1; }
+        std::ofstream(unpack::upath(marker)) << "ok\n";
+    }
+    app = unpack::find_app(dest);
+    if (app.empty()) { err = path + ": there is no App.app inside"; return -1; }
+    return 1;
 }
 
 static int install(const std::string &arg) {

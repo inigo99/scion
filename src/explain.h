@@ -26,8 +26,8 @@ inline std::string mw_why_not(const std::string &path, const std::string &detail
         if (ends(".app")) return q + " has no program inside (Contents/MacOS is missing or empty). Is the app complete?";
         return q + " is a folder, not an App.app. Give scion the App.app folder itself.";
     }
-    if (ends(".dmg") || ends(".pkg") || ends(".zip") || ends(".xip"))
-        return q + " is a disk image, installer or archive, not a program. Extract it (7-Zip opens .dmg and .pkg) and give scion the App.app inside.";
+    if (ends(".dmg") || ends(".xip") || ends(".pkg") || ends(".zip"))
+        return q + " is a disk image or archive that Scion cannot open. A .zip or .pkg with an App.app works directly; for a .dmg, open it with 7-Zip and give scion the App.app inside.";
     if (ends(".exe") || ends(".msi") || ends(".dll"))
         return q + " is a Windows program: run it directly. scion runs macOS programs.";
     if (!detail.empty()) return q + " cannot run here: " + detail + ".";

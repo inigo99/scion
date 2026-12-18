@@ -37,6 +37,7 @@ extern bool g_trace;
 #define TRACE(...) do { if (g_trace) fprintf(stderr, "[scion] " __VA_ARGS__); } while (0)
 void die(const char *m);
 bool mw_subcommand(int argc, wchar_t **argv, int *rc); /* install.cpp */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err); /* install.cpp, install_linux.cpp */
 int mw_library();                                       /* install.cpp: the window of installed apps */
 std::string mw_bundle_executable(const std::string &app);
 

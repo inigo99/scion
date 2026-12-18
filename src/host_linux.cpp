@@ -903,6 +903,7 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);   /* a closed pipe is EPIPE for the guest, as macOS programs expect from their own handlers */
 
     std::string mainpath = argv[1];
+    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; }
     g_lib_dir = exe_dir() + "/lib";
     Image *main = load_all(mainpath);
