@@ -49,6 +49,12 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.5.1" date="2026-12-19">
+      <url type="details">https://github.com/inigo99/scion/releases/tag/v0.5.1</url>
+      <description>
+        <p>Metal programmable blending (framebuffer fetch), CoreLocation heading, and opt-in CoreLocation geocoding.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-18">
       <url type="details">https://github.com/inigo99/scion/releases/tag/v0.5.0</url>
       <description>
