@@ -135,7 +135,7 @@ for l in ls:libSystem.B cxx:libc++.1 objc:libobjc.A fnd:Foundation mtl:Metal ak:
 done
 x86_64-w64-mingw32-g++-posix -municode $T/win_*.o $(rust_lib x86_64-pc-windows-gnu) -o $OUT/scion.exe \
   $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -luuid -lgdi32 \
-  -lshell32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
+  -lshell32 -lcomctl32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
 # scion: the native Linux host (#10), sharing lib/ with scion.exe
 [ -z "$LINUX" ] || g++ $T/lin_*.o $(rust_lib) -o $OUT/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \
   $(pkg-config --libs sdl2 freetype2 fontconfig libpng libcurl) -ljpeg -lX11 -lpthread -lrt

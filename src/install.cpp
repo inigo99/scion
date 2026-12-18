@@ -17,6 +17,9 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include <algorithm>
+#include <commctrl.h>
+#include <shellapi.h>
 #include "scion.h"
 
 std::string g_bundle_id;      /* the bundle being run, if any */
@@ -54,6 +57,7 @@ static bool is_dir(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str
 #include "bundle.h"
 #include "makebundle.h"
 #include "doctor.h"
+#include "explain.h"
 static bool read_plist(const std::wstring &path, PVal &out) { std::string f; return read_file(path, f) && parse_plist(f, out); }
 
 /* ======================================================================= the bundle */
@@ -257,6 +261,144 @@ static int uninstall(const std::wstring &arg) {
     return 0;
 }
 
+/* ======================================================================= scion library: the installed apps, in a window */
+struct LibEntry { std::wstring id, name, version, path, icon; };
+static std::vector<LibEntry> lib_apps() {
+    std::vector<LibEntry> out; HKEY h;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\scion\\Apps", 0, KEY_READ, &h)) return out;
+    wchar_t id[512];
+    for (DWORD i = 0, n = 512; !RegEnumKeyExW(h, i, id, &n, nullptr, nullptr, nullptr, nullptr); i++, n = 512) {
+        std::wstring rec = L"Software\\scion\\Apps\\" + std::wstring(id), un = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\scion." + std::wstring(id);
+        LibEntry e; e.id = id; e.path = reg_get(HKEY_CURRENT_USER, rec, L"Path"); e.icon = reg_get(HKEY_CURRENT_USER, rec, L"Icon");
+        e.name = reg_get(HKEY_CURRENT_USER, un, L"DisplayName"); if (e.name.empty()) e.name = e.id;
+        e.version = reg_get(HKEY_CURRENT_USER, un, L"DisplayVersion");
+        out.push_back(e);
+    }
+    RegCloseKey(h);
+    std::sort(out.begin(), out.end(), [](const LibEntry &a, const LibEntry &b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+    return out;
+}
+static int lib_list() {   /* scion library --list: "Name (bundle id)" per line, for scripts and tests */
+    for (auto &e : lib_apps()) printf("%s (%s)\n", utf8(e.name).c_str(), utf8(e.id).c_str());
+    return 0;
+}
+namespace lib {
+enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE };
+static HWND list, btn[4], hint;
+static HIMAGELIST images;
+static std::vector<LibEntry> apps;
+
+static void fill(const std::wstring &select = L"") {
+    ListView_DeleteAllItems(list);
+    if (images) ImageList_Destroy(images);
+    images = ImageList_Create(32, 32, ILC_COLOR32 | ILC_MASK, 8, 8);
+    ListView_SetImageList(list, images, LVSIL_NORMAL);
+    apps = lib_apps();
+    int sel = 0;
+    for (size_t i = 0; i < apps.size(); i++) {
+        HICON ic = apps[i].icon.empty() ? nullptr : (HICON)LoadImageW(nullptr, apps[i].icon.c_str(), IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
+        int img = ImageList_AddIcon(images, ic ? ic : LoadIconW(nullptr, MAKEINTRESOURCEW(32512)));
+        if (ic) DestroyIcon(ic);
+        LVITEMW it{}; it.mask = LVIF_TEXT | LVIF_IMAGE; it.iItem = (int)i; it.iImage = img; it.pszText = (wchar_t *)apps[i].name.c_str();
+        ListView_InsertItem(list, &it);
+        if (apps[i].id == select) sel = (int)i;
+    }
+    if (!apps.empty()) ListView_SetItemState(list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    ShowWindow(hint, apps.empty() ? SW_SHOW : SW_HIDE);
+    ShowWindow(list, apps.empty() ? SW_HIDE : SW_SHOW);
+}
+static int selected() { return ListView_GetNextItem(list, -1, LVNI_SELECTED); }
+static void run(const std::wstring &path) {
+    std::wstring cmd = L"\"" + launcher() + L"\" \"" + path + L"\"";
+    STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
+    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    else MessageBoxW(nullptr, L"Scion could not start the app.", L"Scion", MB_ICONERROR);
+}
+static std::wstring browse(HWND w, const wchar_t *title, bool files) {
+    wchar_t name[MAX_PATH] = L"", path[MAX_PATH * 2] = L"";
+    BROWSEINFOW bi{}; bi.hwndOwner = w; bi.pszDisplayName = name; bi.lpszTitle = title;
+    bi.ulFlags = BIF_NEWDIALOGSTYLE | (files ? BIF_BROWSEINCLUDEFILES : 0);
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return L"";
+    bool ok = SHGetPathFromIDListW(pidl, path); CoTaskMemFree(pidl);
+    return ok ? path : L"";
+}
+static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) run(apps[i].path); }
+static void on_add(HWND w) {
+    std::wstring p = browse(w, L"Choose the App.app folder to add to your apps", false);
+    if (p.empty()) return;
+    App a;
+    if (!load_app(p, a) || install(p)) {
+        std::string why = mw_why_not(utf8(p));
+        MessageBoxW(w, widen("Scion could not add it:\n\n" + why).c_str(), L"Scion", MB_ICONERROR);
+        return;
+    }
+    fill(widen(a.id));
+}
+static void on_remove(HWND w) {
+    int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
+    if (MessageBoxW(w, (L"Remove " + apps[i].name + L" from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.").c_str(),
+                    L"Scion", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    uninstall(apps[i].id);
+    fill();
+}
+static void layout(HWND w) {
+    RECT r; GetClientRect(w, &r);
+    int m = 10, bh = 28, bw = (r.right - 5 * m) / 4, y = r.bottom - m - bh;
+    MoveWindow(list, m, m, r.right - 2 * m, y - 2 * m, TRUE);
+    MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
+    for (int k = 0; k < 4; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
+}
+static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case ID_RUN: on_run(); return 0;
+        case ID_ADD: on_add(w); return 0;
+        case ID_FILE: { std::wstring p = browse(w, L"Choose a macOS program or App.app to run once", true); if (!p.empty()) run(p); return 0; }
+        case ID_REMOVE: on_remove(w); return 0;
+        }
+        break;
+    case WM_NOTIFY:
+        if (((NMHDR *)lp)->idFrom == ID_LIST && ((NMHDR *)lp)->code == NM_DBLCLK) { on_run(); return 0; }
+        break;
+    case WM_SIZE: layout(w); return 0;
+    case WM_DROPFILES: {   /* an App.app or a program dropped on the window runs */
+        wchar_t f[MAX_PATH * 2]; if (DragQueryFileW((HDROP)wp, 0, f, MAX_PATH * 2)) run(f);
+        DragFinish((HDROP)wp); return 0; }
+    case WM_DESTROY: PostQuitMessage(0); return 0;
+    }
+    return DefWindowProcW(w, m, wp, lp);
+}
+}  // namespace lib
+
+/* the window: Run, Add an app..., Run a file once..., Remove; double click runs; an App.app dropped on it runs */
+int mw_library() {
+    DWORD pid[2];
+    if (GetConsoleProcessList(pid, 2) <= 1) FreeConsole();   /* double-clicked: no console window behind it */
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    INITCOMMONCONTROLSEX cc{sizeof cc, ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&cc);
+    WNDCLASSW wc{}; wc.lpfnWndProc = lib::proc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"ScionLibrary";
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
+    RegisterClassW(&wc);
+    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 620, 440,
+                             nullptr, nullptr, wc.hInstance, nullptr);
+    lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
+    lib::hint = CreateWindowExW(0, L"STATIC", L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
+                                L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.", WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
+    const wchar_t *labels[4] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove"};
+    const int ids[4] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE};
+    for (int k = 0; k < 4; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
+    HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
+    lib::layout(w); lib::fill();
+    ShowWindow(w, SW_SHOW);
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
+    return 0;
+}
+
 /* scion install|uninstall ...: handled here, before any guest is loaded */
 bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
     if (!wcscmp(argv[1], L"doctor")) {   /* what Scion needs on this machine */
@@ -265,6 +407,7 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         *rc = doctor::run(s.substr(0, s.find_last_of("\\/")));
         return true;
     }
+    if (!wcscmp(argv[1], L"library")) { *rc = argc > 2 && !wcscmp(argv[2], L"--list") ? lib_list() : mw_library(); return true; }
     if (!wcscmp(argv[1], L"bundle")) {
         std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
         *rc = mw_make_bundle(args); return true;

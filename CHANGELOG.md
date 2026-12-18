@@ -12,7 +12,11 @@
   `%LOCALAPPDATA%\Programs\Scion`, adds a Start menu entry that asks which app to run, optionally adds Scion to the
   PATH, and uninstalls cleanly. The release workflow builds it, tries it (silent install into a non-ASCII folder,
   `scion doctor`, PATH, uninstall) and adds it to the release; the zip stays.
-- Double-clicking `scion.exe` opens a dialog to choose the app (an App.app folder or a program) and runs it through
+- `scion library` (and double-clicking `scion.exe`, and the installer's Start menu entry) opens a window with your
+  installed macOS apps and their icons: double click or **Run** starts one, **Add an app...** installs an App.app (Start
+  menu entry, as `scion install`), **Run a file once...** runs a program without adding it, **Remove** undoes the install.
+  An App.app dropped on the window runs. `scion library --list` prints the installed apps (also on Linux).
+- Double-clicking `scion.exe` opened a dialog to choose the app (now the library window) and ran it through
   `scionw.exe`, so there is no console window and errors show in a message box. Dropping an App.app on `scion.exe`
   already worked. From a terminal, `scion` with no arguments still prints the usage.
 - `scion doctor` checks the libraries, the data folder, the Vulkan driver and the Metal libraries, and says what to do about

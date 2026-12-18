@@ -10,6 +10,8 @@
 #include "makebundle.h"
 #include "doctor.h"
 #include <limits.h>
+#include <dirent.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <map>
@@ -201,6 +203,22 @@ static int uninstall(const std::string &arg) {
     return 0;
 }
 
+/* scion library --list: the installed apps, "Name (bundle id)" per line (Windows has a window for them: install.cpp) */
+static int library_list() {
+    std::string dir = data_home() + "/applications";
+    std::vector<std::string> out;
+    if (DIR *d = opendir(dir.c_str())) {
+        while (dirent *e = readdir(d)) {
+            std::string f = dir + "/" + e->d_name, id = desktop_value(f, "X-Scion-Bundle");
+            if (!id.empty()) out.push_back(desktop_value(f, "Name") + " (" + id + ")");
+        }
+        closedir(d);
+    }
+    std::sort(out.begin(), out.end());
+    for (auto &l : out) printf("%s\n", l.c_str());
+    return 0;
+}
+
 /* scion install|uninstall ...: handled before any guest is loaded */
 /* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
@@ -221,6 +239,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         execv(self, args.data());
         perror("scion"); *rc = 1; return true;
     }
+    if (!strcmp(argv[1], "library") && argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");
     if (!ins && !des) return false;

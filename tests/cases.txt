@@ -89,6 +89,7 @@ plist, Bundle, UserDefaults {arch} | PLIST OK             | 0   | SCION_ARCH={ar
 # Desktop integration: Windows (Start menu shortcut, icon, file types, uninstall entry), Linux (.desktop, icon, MIME)
 app bundle {arch}                  | fib(49) = 7778742049 | 42  | SCION_ARCH={arch} | Hello.app
 scion install                      | Hello installed      | 0   | - | install Hello.app
+scion library --list              | Hello (dev.scion.hello) | 0 | - | library --list
 scion uninstall                    | uninstalled          | 0   | - | uninstall dev.scion.hello
 # third-party apps (optional: tests/apps/fetch.sh)
 esbuild x64 --version              | 0.28.2               | 0   | - | apps/esbuild_x64 --version

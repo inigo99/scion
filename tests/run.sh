@@ -133,7 +133,7 @@ run_case() {  # INDEX NAME EXPECTED_OUT EXPECTED_EXIT ENV ARGS -> $RES/INDEX: OK
   eval "set -- $c_args"   # arguments may be "quoted"
   for c_a in "$@"; do case $c_a in apps/*) [ -e "$c_a" ] || { echo SKIP > "$c_out"; return; };; esac; done
   case $1 in
-    install|uninstall|doctor) ;;
+    install|uninstall|doctor|library) ;;
     *.app) [ -d "$1/Contents/MacOS" ] || { echo SKIP > "$c_out"; return; };;
     *) [ -e "$1" ] || { echo SKIP > "$c_out"; return; };;
   esac
@@ -167,7 +167,7 @@ n=0
 queue() {  # NAME EXPECTED_OUT EXPECTED_EXIT ENV ARGS
   n=$((n + 1))
   printf '%s' "$1" > "$RES/$n.name"
-  case $5 in install*|uninstall*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
+  case $5 in install*|uninstall*|library*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
   read -r _ <&3
   (run_case "$n" "$1" "$2" "$3" "$4" "$5" 3>&-; echo >&3) &
 }

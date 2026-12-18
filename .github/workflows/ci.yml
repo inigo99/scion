@@ -238,7 +238,7 @@ jobs:
           path: bin
       - name: Run the arm64 command-line tests with the Android host
         env:
-          SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall
+          SCION_SKIP: x86_64|Metal|MSL|AppKit|file dialogs|menu bar|2D drawing|CoreText|Auto Layout|Window teardown|NSTableView|NSStatusItem|GameController|GCKeyboard|AudioToolbox|NSSound|URLSession|app bundle|scion install|scion uninstall|scion library
         run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
 
   # Scion's AIR -> SPIR-V translator on metal2vulkan's corpus of Apple-compiled shaders (scripts/air-corpus.sh): fails
