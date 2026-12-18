@@ -8,6 +8,7 @@
 #include "scion.h"
 #include "bundle.h"
 #include "makebundle.h"
+#include "doctor.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -204,6 +205,12 @@ static int uninstall(const std::string &arg) {
 /* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
+    if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
+        char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        std::string s = self;
+        *rc = doctor::run(s.substr(0, s.find_last_of('/')));
+        return true;
+    }
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }

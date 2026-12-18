@@ -54,7 +54,7 @@ function Run-Case([string]$name, [string]$want, [int]$expectedExit, [string]$env
     $argv = @([regex]::Matches($argline, '"[^"]*"|\S+') | ForEach-Object { $_.Value.Trim('"') })
     foreach ($a in $argv) { if ($a -like 'apps/*' -and -not (Test-Path $a)) { $script:skip++; return } }
     $p = $argv[0]
-    if ($p -notin 'install', 'uninstall') {
+    if ($p -notin 'install', 'uninstall', 'doctor') {
         if ($p -like '*.app') { if (-not (Test-Path "$p/Contents/MacOS")) { $script:skip++; return } }
         elseif (-not (Test-Path $p)) { $script:skip++; return }
     }
@@ -122,7 +122,13 @@ function Run-Case([string]$name, [string]$want, [int]$expectedExit, [string]$env
     }
 }
 
-foreach ($line in Get-Content $casesFile) {
+# a non-ASCII folder that is also %LOCALAPPDATA% (a user name with accents); built from code points, as Windows PowerShell
+# 5.1 reads a script without a BOM as ANSI
+$u = "$([char]0xFC)n$([char]0xEF)-$([char]0x65E5)$([char]0x672C)"
+New-Item -ItemType Directory -Force -Path "$u\appdata" | Out-Null
+Copy-Item hello_x86_64, hello_arm64 $u -ErrorAction SilentlyContinue
+
+foreach ($line in Get-Content -Encoding UTF8 $casesFile) {
     if ($line -match '^\s*(#|$)') { continue }
     $parts = $line -split '\|', 5 | ForEach-Object { $_.Trim() }
     if ($parts.Count -lt 5) {

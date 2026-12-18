@@ -882,6 +882,7 @@ int main(int argc, char **argv) {
                         "       scion uninstall <App.app | bundle id>\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "       scion open [App.app]           runs the app, or asks for one\n"
+                        "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan)\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary.\n"
 #ifdef __aarch64__
                         "   This ARM machine runs arm64 (Apple Silicon) programs and the arm64 half of universal ones.\n"

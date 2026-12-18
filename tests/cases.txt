@@ -6,6 +6,8 @@
 # loader, dyld, libSystem
 hello {arch} (classic binds)       | fib(49) = 7778742049 | 42  | - | hello_{arch}
 hello {arch} (chained fixups)      | fib(49) = 7778742049 | 42  | - | hello_chained_{arch}
+scion doctor                      | Scion is ready       | 0   | - | doctor
+hello {arch} (non-ASCII paths)     | fib(49) = 7778742049 | 42  | LOCALAPPDATA=ünï-日本\appdata | ünï-日本/hello_{arch}
 signals + Mach {arch}              | failures=0           | 0   | - | mach_signals_{arch}
 Blocks + GCD {arch}                | failures=0           | 0   | - | gcd_{arch}
 dylib via @rpath + TLV {arch}      | dylib @rpath OK      | 42  | - | dylib/app_{arch}

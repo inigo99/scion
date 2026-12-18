@@ -76,6 +76,8 @@ fi
 [ -n "$RUN" ] || { XDG_DATA_HOME=$(mktemp -d); export XDG_DATA_HOME; }
 cd "$TESTS_DIR" || { echo "$TESTS_DIR is missing: run tests/build.sh first"; exit 1; }
 export WINEDEBUG=${WINEDEBUG:--all}
+# a non-ASCII folder that is also %LOCALAPPDATA% (a user name like "Íñigo"): the host keeps paths as UTF-8 and used the ANSI Windows APIs
+mkdir -p "ünï-日本/appdata" && cp hello_x86_64 hello_arm64 "ünï-日本/" 2>/dev/null
 rm -rf "$FAIL_LOG_DIR"
 mkdir -p "$FAIL_LOG_DIR"
 
@@ -130,7 +132,7 @@ run_case() {  # INDEX NAME EXPECTED_OUT EXPECTED_EXIT ENV ARGS -> $RES/INDEX: OK
   eval "set -- $c_args"   # arguments may be "quoted"
   for c_a in "$@"; do case $c_a in apps/*) [ -e "$c_a" ] || { echo SKIP > "$c_out"; return; };; esac; done
   case $1 in
-    install|uninstall) ;;
+    install|uninstall|doctor) ;;
     *.app) [ -d "$1/Contents/MacOS" ] || { echo SKIP > "$c_out"; return; };;
     *) [ -e "$1" ] || { echo SKIP > "$c_out"; return; };;
   esac

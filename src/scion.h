@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "utf8win.h"
 #define HCABI   /* host calls: the guest calls them with the Microsoft x64 convention, Windows' own */
 #else
 #include <stdint.h>

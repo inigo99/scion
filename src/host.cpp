@@ -789,8 +789,8 @@ static A hc_xattr(A op, A fd, A path, A name, A buf, A size) {
     BOOL ok = GetFileInformationByHandle(h, &bi);
     if (own) CloseHandle(h);
     if (!ok) return err_from_win();
-    const char *base = getenv("LOCALAPPDATA");
-    std::wstring dir = widen(base ? base : "C:\\Temp") + L"\\scion";
+    const std::string base = u8env(L"LOCALAPPDATA");
+    std::wstring dir = widen(base.empty() ? "C:\\Temp" : base) + L"\\scion";
     CreateDirectoryW(dir.c_str(), nullptr); dir += L"\\xattr"; CreateDirectoryW(dir.c_str(), nullptr);
     wchar_t key[64]; swprintf(key, 64, L"\\%08lx-%08lx%08lx", bi.dwVolumeSerialNumber, bi.nFileIndexHigh, bi.nFileIndexLow);
     dir += key;
@@ -1198,7 +1198,7 @@ static std::string conv_arg(const std::string &a0) {
     std::string a = from_unix(a0);
     auto isdrv = [&](size_t i) { return i + 2 < a.size() + 1 && isalpha((unsigned char)a[i]) && a[i + 1] == ':' && i + 2 < a.size() && (a[i + 2] == '\\' || a[i + 2] == '/'); };
     if (isdrv(0)) return win_to_darwin(a);
-    if (a.find('\\') != std::string::npos && GetFileAttributesA(a.c_str()) != INVALID_FILE_ATTRIBUTES) {   /* a relative Windows path */
+    if (a.find('\\') != std::string::npos && GetFileAttributesW(widen(a).c_str()) != INVALID_FILE_ATTRIBUTES) {   /* a relative Windows path */
         std::string r = a; for (char &c : r) if (c == '\\') c = '/';
         return r;
     }
@@ -1211,6 +1211,7 @@ int wmain(int wargc, wchar_t **wargv) {
     if (wargc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n       scion install <App.app>      (Start menu entry, icon, \"Open with\")\n"
                         "       scion uninstall <App.app | bundle id>\n"
+                        "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan, folders)\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary\n");
         return 2;
@@ -1231,9 +1232,10 @@ int wmain(int wargc, wchar_t **wargv) {
     });
     if (g_tls_go >= 64 || g_tls_self >= 64) die("no free direct TlsSlots");
     /* "/" for the guest: %LOCALAPPDATA%\scion\root (writable even when scion lives in Program Files) */
-    if (const char *la = getenv("LOCALAPPDATA")) { g_root = std::string(la) + "\\scion"; CreateDirectoryA(g_root.c_str(), nullptr); g_root += "\\root"; }
+    const std::string la = u8env(L"LOCALAPPDATA");
+    if (!la.empty()) { g_root = la + "\\scion"; CreateDirectoryW(widen(g_root).c_str(), nullptr); g_root += "\\root"; }
     else g_root = exe_dir() + "\\root";
-    CreateDirectoryA(g_root.c_str(), nullptr);
+    CreateDirectoryW(widen(g_root).c_str(), nullptr);
     g_fds.resize(3);
     DWORD stdh[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     for (int i = 0; i < 3; i++) { g_fds[i].kind = FD_FILE; g_fds[i].h = GetStdHandle(stdh[i]); }
