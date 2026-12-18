@@ -18,6 +18,7 @@
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
+#include <io.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include "scion.h"
@@ -296,9 +297,9 @@ static std::wstring make_report() {   /* returns the path of the report, saved i
     wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
     std::wstring path = std::wstring(tmp) + L"scion-report.txt";
     std::string dir = utf8(exe_path()); dir.resize(dir.find_last_of("\\/"));
-    FILE *keep = stdout;
-    FILE *f = _wfreopen(path.c_str(), L"wb", stdout);   /* doctor::run prints: into the report */
-    if (!f) return L"";
+    fflush(stdout);
+    int saved = _dup(1);
+    if (!_wfreopen(path.c_str(), L"wb", stdout)) return L"";   /* doctor::run prints: into the report */
     printf("Scion %s\n\n", SCION_VERSION);
     doctor::run(dir);
     printf("\n== Installed apps\n");
@@ -316,8 +317,7 @@ static std::wstring make_report() {   /* returns the path of the report, saved i
         if (t.size() > 4096) t = t.substr(t.size() - 4096);
         printf("\n-- %s\n%s\n", utf8(files[i].second).c_str(), t.c_str());
     }
-    fflush(stdout); fclose(f);
-    (void)keep;
+    fflush(stdout); _dup2(saved, 1); _close(saved);   /* stdout is the console (or pipe) again */
     std::string all; read_file(path, all);
     std::wstring w = widen(all);
     if (OpenClipboard(nullptr)) {
