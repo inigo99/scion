@@ -17,7 +17,7 @@
 
 namespace doctor {
 
-static bool exists(const std::string &p) {
+inline bool exists(const std::string &p) {
 #ifdef _WIN32
     return GetFileAttributesW(u8w(p).c_str()) != INVALID_FILE_ATTRIBUTES;
 #else
@@ -36,7 +36,7 @@ typedef int (*EnumDevices)(void *, unsigned *, void **);
 typedef void (*DevProps)(void *, void *);
 
 /* one entry per GPU: "name (Vulkan 1.3.280)"; false when there is no working Vulkan loader or driver */
-static bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
+inline bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
 #ifdef _WIN32
     HMODULE m = LoadLibraryW(L"vulkan-1.dll");
     GetProc gp = m ? (GetProc)GetProcAddress(m, "vkGetInstanceProcAddr") : nullptr;
@@ -73,13 +73,13 @@ static bool vulkan(std::vector<std::string> &gpus, std::vector<bool> &ok13) {
     return true;
 }
 
-static void line(const char *tag, const std::string &what, const char *hint = nullptr) {
+inline void line(const char *tag, const std::string &what, const char *hint = nullptr) {
     printf("%s %s\n", tag, what.c_str());
     if (hint) printf("     %s\n", hint);
 }
 
 /* dir: the folder of the scion executable. Returns 0 when everything Scion needs is there, 1 otherwise. */
-static int run(const std::string &dir) {
+inline int run(const std::string &dir) {
     int bad = 0;
     printf("Scion doctor\n\n");
 #ifdef _WIN32

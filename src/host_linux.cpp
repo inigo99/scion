@@ -6,6 +6,7 @@
  * file mappings are real, and x86_64 guests keep %gs for their thread-specific data as on macOS (the gs base is the
  * thread's struct gthread, whose first member is the TSD array). */
 #include "scion.h"
+#include "explain.h"
 #include "metal/mtlbridge.h"
 #include <dlfcn.h>
 #include <sys/mman.h>
@@ -904,7 +905,7 @@ int main(int argc, char **argv) {
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; }
     g_lib_dir = exe_dir() + "/lib";
     Image *main = load_all(mainpath);
-    if (!main) die("not a valid 64-bit Mach-O executable");
+    if (!main) die(mw_why_not(mainpath).c_str());
     g_guest_arm = main->arm;
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");

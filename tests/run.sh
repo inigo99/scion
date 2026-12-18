@@ -78,6 +78,7 @@ cd "$TESTS_DIR" || { echo "$TESTS_DIR is missing: run tests/build.sh first"; exi
 export WINEDEBUG=${WINEDEBUG:--all}
 # a non-ASCII folder that is also %LOCALAPPDATA% (a user name like "Íñigo"): the host keeps paths as UTF-8 and used the ANSI Windows APIs
 mkdir -p "ünï-日本/appdata" && cp hello_x86_64 hello_arm64 "ünï-日本/" 2>/dev/null
+echo "not a program" > not-a-program.dmg   # what scion says about a file it cannot run
 rm -rf "$FAIL_LOG_DIR"
 mkdir -p "$FAIL_LOG_DIR"
 

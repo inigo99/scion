@@ -6,6 +6,7 @@
  *  - hostcalls: Win32 implementation of the narrow interface in hostcalls.h
  */
 #include "scion.h"
+#include "explain.h"
 #include "backtrace.h"
 #include "metal/mtlbridge.h"
 #include <bcrypt.h>
@@ -1253,7 +1254,7 @@ int wmain(int wargc, wchar_t **wargv) {
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
     g_lib_dir = exe_dir() + "\\lib";
     Image *main = load_all(mainpath);
-    if (!main) die("not a valid 64-bit Mach-O executable");
+    if (!main) die(mw_why_not(mainpath).c_str());
     g_guest_arm = main->arm;
 
     /* hostcall table inside the guest libSystem */

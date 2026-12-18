@@ -127,6 +127,7 @@ function Run-Case([string]$name, [string]$want, [int]$expectedExit, [string]$env
 $u = "$([char]0xFC)n$([char]0xEF)-$([char]0x65E5)$([char]0x672C)"
 New-Item -ItemType Directory -Force -Path "$u\appdata" | Out-Null
 Copy-Item hello_x86_64, hello_arm64 $u -ErrorAction SilentlyContinue
+Set-Content -Path not-a-program.dmg -Value 'not a program'   # what scion says about a file it cannot run
 
 foreach ($line in Get-Content -Encoding UTF8 $casesFile) {
     if ($line -match '^\s*(#|$)') { continue }

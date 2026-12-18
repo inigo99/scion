@@ -5,6 +5,9 @@
 - Windows: a user name or install folder with accents or other non-ASCII characters (`C:\Users\Íñigo`, a Scoop install
   under it) no longer breaks the host. It read `%LOCALAPPDATA%` and some paths with the ANSI Windows APIs while keeping them
   as UTF-8; they now use the wide APIs (`src/utf8win.h`). Covered by a regression test that runs from such a folder.
+- When scion cannot run what it was given it says why in plain words (a `.dmg` or `.pkg` is not a program, a folder is not
+  an App.app, the path does not exist), and `scionw.exe` (the Start menu shortcuts) shows it in a message box instead of
+  failing silently.
 - `scion doctor` checks the libraries, the data folder, the Vulkan driver and the Metal libraries, and says what to do about
   what is missing (Windows and Linux).
 - Releases publish a `SHA256SUMS` file for all their files, and the README says to download only from Releases.
