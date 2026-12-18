@@ -58,6 +58,13 @@ static bool is_dir(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str
 #include "makebundle.h"
 #include "doctor.h"
 #include "explain.h"
+#if __has_include("version.h")
+#include "version.h"
+#endif
+#ifndef SCION_VERSION
+#define SCION_VERSION "dev"
+#endif
+#include <winhttp.h>
 static bool read_plist(const std::wstring &path, PVal &out) { std::string f; return read_file(path, f) && parse_plist(f, out); }
 
 /* ======================================================================= the bundle */
@@ -262,6 +269,8 @@ static int uninstall(const std::wstring &arg) {
 }
 
 /* ======================================================================= scion library: the installed apps, in a window */
+#define WIDEN2(s) L##s
+#define WIDEN(s) WIDEN2(s)
 struct LibEntry { std::wstring id, name, version, path, icon; };
 static std::vector<LibEntry> lib_apps() {
     std::vector<LibEntry> out; HKEY h;
@@ -282,9 +291,39 @@ static int lib_list() {   /* scion library --list: "Name (bundle id)" per line, 
     for (auto &e : lib_apps()) printf("%s (%s)\n", utf8(e.name).c_str(), utf8(e.id).c_str());
     return 0;
 }
+/* the tag of the newest release ("0.4.2"), from GitHub's API; "" when it cannot be read. Only on the user's click. */
+static std::string latest_release() {
+    std::string body;
+    HINTERNET s = WinHttpOpen(L"Scion", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET c = s ? WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/inigo99/scion/releases/latest", nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
+    if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr)) {
+        DWORD n; char buf[4096];
+        while (WinHttpReadData(r, buf, sizeof buf, &n) && n && body.size() < (1 << 20)) body.append(buf, n);
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    size_t p = body.find("\"tag_name\""); if (p == std::string::npos) return "";
+    p = body.find('"', body.find(':', p) + 1); if (p == std::string::npos) return "";
+    size_t q = body.find('"', p + 1); if (q == std::string::npos) return "";
+    std::string tag = body.substr(p + 1, q - p - 1);
+    return !tag.empty() && tag[0] == 'v' ? tag.substr(1) : tag;
+}
+/* "0.4.10" > "0.4.9": numbers, not text */
+static bool version_newer(const std::string &a, const std::string &b) {
+    for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
+        long x = 0, y = 0;
+        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? a[i] - '0' : 0), i++;
+        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? b[j] - '0' : 0), j++;
+        i++; j++;
+        if (x != y) return x > y;
+    }
+    return false;
+}
 namespace lib {
-enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE };
-static HWND list, btn[4], hint;
+enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE };
+static HWND list, btn[5], hint;
 static HIMAGELIST images;
 static std::vector<LibEntry> apps;
 
@@ -342,12 +381,21 @@ static void on_remove(HWND w) {
     uninstall(apps[i].id);
     fill();
 }
+static void on_update(HWND w) {
+    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass while GitHub answers */
+    std::string v = latest_release();
+    if (v.empty()) { MessageBoxW(w, L"Could not reach GitHub to look for a new version. Check your connection and try again.", L"Scion", MB_ICONWARNING); return; }
+    if (!version_newer(v, SCION_VERSION)) { MessageBoxW(w, widen("Scion " SCION_VERSION " is up to date (the newest release is " + v + ").").c_str(), L"Scion", MB_ICONINFORMATION); return; }
+    if (MessageBoxW(w, widen("Scion " + v + " is out (you have " SCION_VERSION ").\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.").c_str(),
+                    L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+        ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+}
 static void layout(HWND w) {
     RECT r; GetClientRect(w, &r);
-    int m = 10, bh = 28, bw = (r.right - 5 * m) / 4, y = r.bottom - m - bh;
+    int m = 10, bh = 28, bw = (r.right - 6 * m) / 5, y = r.bottom - m - bh;
     MoveWindow(list, m, m, r.right - 2 * m, y - 2 * m, TRUE);
     MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
-    for (int k = 0; k < 4; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
+    for (int k = 0; k < 5; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
@@ -357,6 +405,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         case ID_ADD: on_add(w); return 0;
         case ID_FILE: { std::wstring p = browse(w, L"Choose a macOS program or App.app to run once", true); if (!p.empty()) run(p); return 0; }
         case ID_REMOVE: on_remove(w); return 0;
+        case ID_UPDATE: on_update(w); return 0;
         }
         break;
     case WM_NOTIFY:
@@ -382,16 +431,16 @@ int mw_library() {
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
     RegisterClassW(&wc);
-    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 620, 440,
+    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", L"Scion " WIDEN(SCION_VERSION) L" - your macOS apps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 620, 440,
                              nullptr, nullptr, wc.hInstance, nullptr);
     lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
     lib::hint = CreateWindowExW(0, L"STATIC", L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
                                 L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.", WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
-    const wchar_t *labels[4] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove"};
-    const int ids[4] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE};
-    for (int k = 0; k < 4; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
+    const wchar_t *labels[5] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates"};
+    const int ids[5] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE};
+    for (int k = 0; k < 5; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", labels[k], WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
     HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
+    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
     lib::layout(w); lib::fill();
     ShowWindow(w, SW_SHOW);
     MSG msg;
@@ -407,6 +456,7 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         *rc = doctor::run(s.substr(0, s.find_last_of("\\/")));
         return true;
     }
+    if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"library")) { *rc = argc > 2 && !wcscmp(argv[2], L"--list") ? lib_list() : mw_library(); return true; }
     if (!wcscmp(argv[1], L"bundle")) {
         std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));

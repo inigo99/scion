@@ -9,6 +9,12 @@
 #include "bundle.h"
 #include "makebundle.h"
 #include "doctor.h"
+#if __has_include("version.h")
+#include "version.h"
+#endif
+#ifndef SCION_VERSION
+#define SCION_VERSION "dev"
+#endif
 #include <limits.h>
 #include <dirent.h>
 #include <algorithm>
@@ -239,6 +245,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         execv(self, args.data());
         perror("scion"); *rc = 1; return true;
     }
+    if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library") && argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");

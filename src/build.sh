@@ -6,6 +6,8 @@
 # (default: the number of CPUs). Every object is compiled first, in parallel; then the libraries are linked in order.
 set -e
 cd "$(dirname "$0")"
+# the version the next release will carry or the last one: the newest numbered heading of CHANGELOG.md (scion version, update check)
+printf '#define SCION_VERSION "%s"\n' "$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' ../CHANGELOG.md | head -1)" > version.h
 DEPS=${DEPS:-../deps}
 D=${DYNARMIC:-$DEPS/dynarmic}; B=$D/build-win; L=$D/build-linux
 # scion-readers (src/readers, Rust): the readers of an app's files (Mach-O for dyld.cpp, Info.plist and .icns for
