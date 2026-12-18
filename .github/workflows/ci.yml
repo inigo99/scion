@@ -64,19 +64,20 @@ jobs:
           fi
           src/build_metal.sh --linux
 
-      # The Metal host DLLs and the Swift libraries take hours to build; CI reuses them from the latest release when
+      # The Metal host DLLs and the Swift libraries take hours to build; CI reuses them from the latest heavy.yml run or release when
       # there is one, and otherwise skips the tests that need them.
       - name: Reuse the Metal and Swift libraries of the latest release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # a branch that changed the Metal host has its own heavy.yml run (Actions -> Heavy build, on that branch): its DLLs win
-          b="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch "$b" --status success --limit 1 --json databaseId -q '.[0].databaseId')
-          if [ -n "$run" ] && [ "$b" != main ]; then
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name scion-metal --dir /tmp/heavy && cp /tmp/heavy/*.dll bin/ && echo "using the Metal DLLs of heavy.yml run $run ($b)"
-          fi
+          # the Metal host DLLs of the newest heavy.yml run: this branch's own (a branch that changed the Metal host runs
+          # Actions -> Heavy build on itself), else main's, else the release's below
+          for b in "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" main; do
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch "$b" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+            [ -n "$run" ] && gh run download "$run" --repo "$GITHUB_REPOSITORY" --name scion-metal --dir /tmp/heavy && cp /tmp/heavy/*.dll bin/ \
+              && echo "using the Metal DLLs of heavy.yml run $run ($b)" && break
+          done
           # the newest release that has its files (a release just made on GitHub's site has none until release.yml runs)
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName -q '.[].tagName' | head -3); do
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir /tmp/release 2>/dev/null && break
