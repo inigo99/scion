@@ -394,6 +394,16 @@ int mw_library() {
     for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
     lib::layout(w); lib::fill();
     ShowWindow(w, SW_SHOW);
+    { /* the first words a new user hears: what is missing, and (once) what only Metal apps need */
+        std::string dir = utf8(exe_path()); dir.resize(dir.find_last_of("\\/"));
+        std::string p = doctor::first_run_problem(dir);
+        if (!p.empty()) MessageBoxW(w, widen(p).c_str(), L"Scion", MB_ICONWARNING);
+        else if (reg_get(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan").empty()) {
+            std::string n = doctor::first_run_vulkan_note();
+            if (!n.empty()) MessageBoxW(w, widen(n).c_str(), L"Scion", MB_ICONINFORMATION);
+            reg_set(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan", L"1");
+        }
+    }
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
     return 0;
