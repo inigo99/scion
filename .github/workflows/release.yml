@@ -224,7 +224,7 @@ jobs:
       - shell: pwsh
         run: |
           $v = $env:TAG.TrimStart('v')
-          packaging\windows\build.ps1 -Zip (Get-ChildItem dl\*.zip).FullName -Version $v
+          packaging\windows\build.ps1 -Zip (Get-ChildItem dl\*.zip).FullName -Version $v -Doctor
           gh release upload $env:TAG --repo $env:GITHUB_REPOSITORY --clobber "out\scion-$v-windows-x64-setup.exe"
 
   checksums:
