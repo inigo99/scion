@@ -13,7 +13,7 @@ inline bool mw_is_dir(const std::string &p) {
 #endif
 }
 
-inline std::string mw_why_not(const std::string &path) {
+inline std::string mw_why_not(const std::string &path, const std::string &detail = "") {
     auto ends = [&](const char *e) {
         size_t n = strlen(e);
         if (path.size() < n) return false;
@@ -30,5 +30,6 @@ inline std::string mw_why_not(const std::string &path) {
         return q + " is a disk image, installer or archive, not a program. Extract it (7-Zip opens .dmg and .pkg) and give scion the App.app inside.";
     if (ends(".exe") || ends(".msi") || ends(".dll"))
         return q + " is a Windows program: run it directly. scion runs macOS programs.";
+    if (!detail.empty()) return q + " cannot run here: " + detail + ".";
     return q + " is not a macOS program. scion runs 64-bit macOS programs (x86_64 or arm64, Mach-O) and App.app folders.";
 }
