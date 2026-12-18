@@ -71,6 +71,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # a branch that changed the Metal host has its own heavy.yml run (Actions -> Heavy build, on that branch): its DLLs win
+          b="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch "$b" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          if [ -n "$run" ] && [ "$b" != main ]; then
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name scion-metal --dir /tmp/heavy && cp /tmp/heavy/*.dll bin/ && echo "using the Metal DLLs of heavy.yml run $run ($b)"
+          fi
           # the newest release that has its files (a release just made on GitHub's site has none until release.yml runs)
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName -q '.[].tagName' | head -3); do
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir /tmp/release 2>/dev/null && break
