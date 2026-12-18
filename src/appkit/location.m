@@ -1,6 +1,7 @@
 /* location.m — CoreLocation: the host's location (PROC_LOCATION: SCION_LOCATION, or GeoClue on Linux). An app is
  * authorized when the host has a location service; updates are polled from it once a second, and the delegate hears
- * on the main queue. No geocoding (an error), heading, regions, beacons or visits. */
+ * on the main queue. No geocoding (an error), regions, beacons or visits; no heading (no compass: headingAvailable is NO, heading is nil,
+ * and nothing is delivered). */
 #import <Foundation/Foundation.h>
 #import <CoreLocation/CoreLocation.h>
 #include <math.h>
@@ -11,6 +12,7 @@ const CLLocationAccuracy kCLLocationAccuracyBestForNavigation = -2, kCLLocationA
     kCLLocationAccuracyHundredMeters = 100, kCLLocationAccuracyKilometer = 1000, kCLLocationAccuracyThreeKilometers = 3000,
     kCLLocationAccuracyReduced = 3000;
 const CLLocationDistance kCLDistanceFilterNone = -1;
+const CLLocationDegrees kCLHeadingFilterNone = -1;
 const CLLocationCoordinate2D kCLLocationCoordinate2DInvalid = {-180, -180};
 NSString *const kCLErrorDomain = @"kCLErrorDomain";
 CLLocationCoordinate2D CLLocationCoordinate2DMake(CLLocationDegrees lat, CLLocationDegrees lon) { CLLocationCoordinate2D c = {lat, lon}; return c; }
@@ -68,6 +70,22 @@ BOOL CLLocationCoordinate2DIsValid(CLLocationCoordinate2D c) { return fabs(c.lat
 }
 @end
 
+/* ======================================================================= CLHeading */
+/* a type for the delegate's signature: a desktop has no compass, so none is ever made */
+@implementation CLHeading
+- (CLLocationDirection)magneticHeading { return -1; }
+- (CLLocationDirection)trueHeading { return -1; }
+- (CLLocationDirection)headingAccuracy { return -1; }
+- (CLHeadingComponentValue)x { return 0; }
+- (CLHeadingComponentValue)y { return 0; }
+- (CLHeadingComponentValue)z { return 0; }
+- (NSDate *)timestamp { return [NSDate dateWithTimeIntervalSince1970:0]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; }
++ (BOOL)supportsSecureCoding { return YES; }
+- (void)encodeWithCoder:(NSCoder *)k { }
+- (instancetype)initWithCoder:(NSCoder *)k { return [super init]; }
+@end
+
 /* ======================================================================= CLLocationManager */
 static CLLocation *host_location(int timeout_ms, int64_t *err) {
     struct dlocation l;
@@ -87,11 +105,13 @@ static CLAuthorizationStatus host_status(void) {
     id _delegate;   /* not retained */
     CLLocation *_last;
     CLLocationAccuracy _accuracy; CLLocationDistance _filter;
+    CLLocationDegrees _headingFilter; CLDeviceOrientation _headingOrientation;
     unsigned _generation;   /* bumped by stop: a running update loop sees it and ends */
     BOOL _updating;
 }
 + (BOOL)locationServicesEnabled { return host_status() != kCLAuthorizationStatusDenied; }
 + (CLAuthorizationStatus)authorizationStatus { return host_status(); }
++ (BOOL)headingAvailable { return NO; }
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _accuracy = kCLLocationAccuracyBest; _filter = kCLDistanceFilterNone;
@@ -157,6 +177,14 @@ static CLAuthorizationStatus host_status(void) {
     });
 }
 - (void)stopUpdatingLocation { @synchronized(self) { _generation++; _updating = NO; } }
+- (CLLocationDegrees)headingFilter { return _headingFilter ?: 1; }
+- (void)setHeadingFilter:(CLLocationDegrees)f { _headingFilter = f; }
+- (CLDeviceOrientation)headingOrientation { return _headingOrientation ?: CLDeviceOrientationPortrait; }
+- (void)setHeadingOrientation:(CLDeviceOrientation)o { _headingOrientation = o; }
+- (CLHeading *)heading { return nil; }
+- (void)startUpdatingHeading { }
+- (void)stopUpdatingHeading { }
+- (void)dismissHeadingCalibrationDisplay { }
 - (void)startMonitoringSignificantLocationChanges { [self startUpdatingLocation]; }
 - (void)stopMonitoringSignificantLocationChanges { [self stopUpdatingLocation]; }
 @end

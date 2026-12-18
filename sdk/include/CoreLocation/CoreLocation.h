@@ -1,5 +1,6 @@
 /* scion: CoreLocation, in AppKit.dylib. The location is the host's (SCION_LOCATION, or its location service: GeoClue
-   on Linux); an app is authorized when the host has a location service. No geocoding, heading, regions or visits. */
+   on Linux); an app is authorized when the host has a location service. No geocoding, regions or visits; no heading
+   either: a desktop has no compass, so headingAvailable is NO, as on a Mac. */
 #pragma once
 #import <Foundation/Foundation.h>
 NS_ASSUME_NONNULL_BEGIN
@@ -9,11 +10,13 @@ FOUNDATION_EXPORT const CLLocationAccuracy kCLLocationAccuracyBestForNavigation,
     kCLLocationAccuracyNearestTenMeters, kCLLocationAccuracyHundredMeters, kCLLocationAccuracyKilometer,
     kCLLocationAccuracyThreeKilometers, kCLLocationAccuracyReduced;
 FOUNDATION_EXPORT const CLLocationDistance kCLDistanceFilterNone;
+typedef double CLHeadingComponentValue;
+FOUNDATION_EXPORT const CLLocationDegrees kCLHeadingFilterNone;
 FOUNDATION_EXPORT const CLLocationCoordinate2D kCLLocationCoordinate2DInvalid;
 FOUNDATION_EXPORT NSString *const kCLErrorDomain;
 FOUNDATION_EXPORT CLLocationCoordinate2D CLLocationCoordinate2DMake(CLLocationDegrees latitude, CLLocationDegrees longitude);
 FOUNDATION_EXPORT BOOL CLLocationCoordinate2DIsValid(CLLocationCoordinate2D coord);
-typedef NS_ENUM(NSInteger, CLError) { kCLErrorLocationUnknown = 0, kCLErrorDenied = 1, kCLErrorNetwork = 2, kCLErrorGeocodeFoundNoResult = 8 };
+typedef NS_ENUM(NSInteger, CLError) { kCLErrorLocationUnknown = 0, kCLErrorDenied = 1, kCLErrorNetwork = 2, kCLErrorHeadingFailure = 3, kCLErrorGeocodeFoundNoResult = 8 };
 typedef NS_ENUM(int, CLAuthorizationStatus) {
     kCLAuthorizationStatusNotDetermined = 0, kCLAuthorizationStatusRestricted, kCLAuthorizationStatusDenied,
     kCLAuthorizationStatusAuthorizedAlways, kCLAuthorizationStatusAuthorizedWhenInUse,
@@ -36,11 +39,22 @@ typedef NS_ENUM(NSInteger, CLAccuracyAuthorization) { CLAccuracyAuthorizationFul
 - (CLLocationDistance)distanceFromLocation:(CLLocation *)location;
 @end
 
+typedef NS_ENUM(int, CLDeviceOrientation) { CLDeviceOrientationUnknown = 0, CLDeviceOrientationPortrait, CLDeviceOrientationPortraitUpsideDown,
+    CLDeviceOrientationLandscapeLeft, CLDeviceOrientationLandscapeRight, CLDeviceOrientationFaceUp, CLDeviceOrientationFaceDown };
+/* never delivered here (no compass), but apps name the type in their delegates */
+@interface CLHeading : NSObject <NSCopying, NSSecureCoding>
+@property (readonly) CLLocationDirection magneticHeading, trueHeading, headingAccuracy;
+@property (readonly) CLHeadingComponentValue x, y, z;
+@property (readonly, copy) NSDate *timestamp;
+@end
+
 @class CLLocationManager;
 @protocol CLLocationManagerDelegate <NSObject>
 @optional
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations;
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error;
+- (void)locationManager:(CLLocationManager *)manager didUpdateHeading:(CLHeading *)newHeading;
+- (BOOL)locationManagerShouldDisplayHeadingCalibration:(CLLocationManager *)manager;
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager;
 - (void)locationManager:(CLLocationManager *)manager didChangeAuthorizationStatus:(CLAuthorizationStatus)status;
 @end
@@ -48,6 +62,7 @@ typedef NS_ENUM(NSInteger, CLAccuracyAuthorization) { CLAccuracyAuthorizationFul
 @interface CLLocationManager : NSObject
 + (BOOL)locationServicesEnabled;
 + (CLAuthorizationStatus)authorizationStatus;
++ (BOOL)headingAvailable;   /* NO: no compass */
 @property (readonly) CLAuthorizationStatus authorizationStatus;
 @property (readonly) CLAccuracyAuthorization accuracyAuthorization;
 @property (weak, nullable) id<CLLocationManagerDelegate> delegate;
@@ -59,6 +74,12 @@ typedef NS_ENUM(NSInteger, CLAccuracyAuthorization) { CLAccuracyAuthorizationFul
 - (void)startUpdatingLocation;
 - (void)stopUpdatingLocation;
 - (void)requestLocation;
+@property CLLocationDegrees headingFilter;
+@property CLDeviceOrientation headingOrientation;
+@property (readonly, copy, nullable) CLHeading *heading;   /* always nil */
+- (void)startUpdatingHeading;   /* nothing arrives */
+- (void)stopUpdatingHeading;
+- (void)dismissHeadingCalibrationDisplay;
 @end
 
 @class CLPlacemark;
