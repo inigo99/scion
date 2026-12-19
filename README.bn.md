@@ -31,25 +31,43 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 
 ## দ্রুত শুরু
 
-1. [Releases](../../releases) পেজ থেকে সর্বশেষ release ডাউনলোড করে যেকোনো জায়গায় unzip করুন।
-2. আপনার GPU driver Vulkan 1.3 সমর্থন করে কিনা নিশ্চিত করুন (বর্তমান NVIDIA, AMD ও Intel driver করে)। শুধু Metal অ্যাপেরই এটি দরকার।
-3. একটি macOS প্রোগ্রাম বা app bundle চালান (Linux-এর ক্ষেত্রে [Linux-এ](#linux-এ) দেখুন):
+**Windows-এ** তিন ক্লিক, টার্মিনাল ছাড়াই:
+
+1. [Releases](../../releases) পেজ থেকে `scion-<version>-windows-x64-setup.exe` ডাউনলোড করে চালান। এটি শুধু আপনার ব্যবহারকারীর জন্য install হয়
+   (administrator লাগে না), Start menu-তে একটি এন্ট্রি যোগ করে এবং আপনি টিক দিলে PATH-এ Scion ও `.app` ফোল্ডারে right-click
+   **Run with Scion** এন্ট্রি যোগ করে।
+2. Start menu থেকে **Scion** খুলুন (বা `scion.exe`-তে ডাবল-ক্লিক করুন)। একটি উইন্ডোতে আপনার macOS অ্যাপগুলো আইকনসহ দেখা যায়।
+3. **Add an app...** চেপে একটি `App.app` ফোল্ডার, অথবা তা ধারণকারী `.zip` বা `.pkg` বেছে নিন। বা অ্যাপটি উইন্ডোর ওপর ছেড়ে দিন (drag and drop)।
+   তালিকায় ডাবল-ক্লিক করলে সেটি চলে। **Run a file once...** কোনো প্রোগ্রাম যোগ না করেই চালায়, আর **Remove** install ফিরিয়ে নেয়।
+
+<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, একটি Metal 3D cube ও Itsycal Windows 11-এ Scion দিয়ে চলছে" width="760"><br><sub>Hex Fiend (AppKit), একটি Metal উইন্ডো (<code>CAMetalLayer</code>) ও Itsycal-এর menu bar ক্যালেন্ডার Windows 11-এ।</sub></p>
+
+কিছু না থাকলে Scion চুপচাপ ব্যর্থ না হয়ে সহজ ভাষায় বলে দেয়: `.dmg` প্রোগ্রাম নয়, ফোল্ডারটি App.app নয়, কোনো library বা Vulkan driver নেই।
+উইন্ডো খোলার সময়ই এটি যাচাই করে, আর টার্মিনালে `scion doctor` সেটা করে। **Check for updates** সর্বশেষ release-এর পেজ খোলে (কিছুই ডাউনলোড করে না),
+আর **Report a problem** (`scion report`) version, doctor-এর ফলাফল, install করা অ্যাপ ও log-এর শেষ লাইনগুলো একটি টেক্সট ফাইলে লিখে copy করে দেয়, issue-তে paste করার জন্য।
+Windows স্প্যানিশ ভাষায় থাকলে উইন্ডো স্প্যানিশে কথা বলে (`SCION_LANG=es` বা `en` দিয়ে ভাষা বাধ্য করা যায়)।
+
+শুধু [Releases](../../releases) থেকে ডাউনলোড করুন, অন্য সাইট বা repackage করা build থেকে নয়: প্রতিটি release-এ আপনারটি মেলানোর জন্য একটি `SHA256SUMS` ফাইল আছে
+(Windows-এ `Get-FileHash file.zip`, Linux-এ `sha256sum -c SHA256SUMS --ignore-missing`)। Metal অ্যাপের জন্য Vulkan 1.3 সমর্থিত GPU driver লাগে (বর্তমান NVIDIA, AMD ও Intel driver-এ আছে)।
+
+**টার্মিনাল থেকে** (zip-ও চলে: যেকোনো জায়গায় unzip করুন):
 
 ```powershell
 scion.exe path\to\tool --help             # একটি command-line প্রোগ্রাম
-scion.exe "path\to\Some App.app"          # একটি app bundle
+scion.exe "path\to\Some App.app"          # একটি app bundle (scion.exe-র ওপর ছেড়ে দিলেও চলে)
+scion.exe "path\to\Some App.zip"          # App.app ধারণকারী একটি zip বা installer .pkg
 scion.exe install "path\to\Some App.app"  # Start menu shortcut, আইকন, "Open with" ও uninstall এন্ট্রি
 scion.exe uninstall "path\to\Some App.app"
+scion.exe library --list                   # install করা অ্যাপের তালিকা (Linux-এও)
+scion.exe doctor                           # Scion-এর কী দরকার ও কী ঠিক করতে হবে
 ```
 
 [Scoop](https://scoop.sh/) দিয়ে `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
 `scion` ও `scionw`-কে আপনার PATH-এ রাখে ([packaging/](packaging/README.md)-এ অন্য package manager-গুলো আছে)।
 
-`scionw.exe` একই কাজ console উইন্ডো ছাড়া করে (Start menu shortcut-গুলো এটি ব্যবহার করে; আউটপুট যায়
+`scionw.exe` একই কাজ console উইন্ডো ছাড়া করে (Start menu shortcut-গুলো এটি ব্যবহার করে; ত্রুটি message box-এ দেখায়, আউটপুট যায়
 `%LOCALAPPDATA%\scion\logs`-এ)। Universal বাইনারির Apple Silicon অংশ চালাতে `SCION_ARCH=arm64` সেট করুন। আরও switch আছে
 [docs/environment.md](docs/environment.md)-এ।
-
-<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, একটি Metal 3D cube ও Itsycal Windows 11-এ Scion দিয়ে চলছে" width="760"><br><sub>Hex Fiend (AppKit), একটি Metal উইন্ডো (<code>CAMetalLayer</code>) ও Itsycal-এর menu bar ক্যালেন্ডার Windows 11-এ।</sub></p>
 
 Scion আপনার কাছে থাকা প্রোগ্রামই চালায়। এতে macOS-এর নিজের কিছু নেই (শুধু Apple যেসব কোড open source হিসেবে
 তার open license-এর অধীনে প্রকাশ করে), এবং আপনার Mac বা Apple SDK দরকার নেই।

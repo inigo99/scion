@@ -27,35 +27,53 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 | **Su propio runtime de macOS** | dyld, libSystem (POSIX, Mach, GCD, señales), el runtime de Objective-C, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox y más, escritos desde cero. |
 | **Metal sobre Vulkan** | Los shaders compilados por Apple (`.metallib`, bitcode AIR) se traducen a SPIR-V; el código Metal Shading Language se compila en tiempo de ejecución con Clang. Cómputo, render, ventanas (`CAMetalLayer`, `MTKView`), parte de Metal 4 y MetalFX. |
 | **Swift** | El runtime y la biblioteca estándar de Swift, los overlays de Darwin, Dispatch y Foundation, Swift Concurrency, y Combine y SwiftUI propios de Scion. |
-| **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. `scion install` añade una app al menú Inicio con su icono y sus tipos de archivo. |
+| **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. Un instalador de un solo archivo, una ventana con tus apps de Mac (para añadir una, suéltala), accesos en el menú Inicio con el icono y los tipos de archivo de cada app, y errores en palabras claras. |
 
 | **Nativo en Linux** | Sin Wine: ventanas SDL2, barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
 
 ## Empezar
 
-1. Descarga la última versión desde la página de [Releases](../../releases) y descomprímela donde quieras (en Windows puedes ejecutar en su lugar `scion-<versión>-windows-x64-setup.exe`: se instala
-   para tu usuario, añade una entrada al menú Inicio y, si lo marcas, al PATH). Descarga solo de ahí,
-   nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un archivo `SHA256SUMS` para comprobar la tuya
-   (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing` en Linux).
-2. Comprueba que el driver de tu GPU admite Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo hacen). Solo lo necesitan
-   las apps que usan Metal. Si algo no arranca, `scion doctor` comprueba lo que Scion necesita y dice qué arreglar.
-3. Ejecuta un programa o una app de macOS (en Linux, mira [En Linux](#en-linux)):
+**En Windows**, tres clics y sin terminal:
+
+1. Descarga `scion-<versión>-windows-x64-setup.exe` desde la página de [Releases](../../releases) y ejecútalo. Se instala para
+   tu usuario (sin administrador), añade una entrada al menú Inicio y, si lo marcas, Scion en el PATH y la entrada
+   **Ejecutar con Scion** al hacer clic derecho en una carpeta `.app`.
+2. Abre **Scion** desde el menú Inicio (o haz doble clic en `scion.exe`). Una ventana muestra tus apps de macOS con sus iconos.
+3. Pulsa **Añadir una app...** y elige una carpeta `App.app`, o un `.zip` o `.pkg` que la contenga. O suelta la app sobre la
+   ventana. Haz doble clic en ella en la lista para ejecutarla. **Ejecutar un archivo una vez...** ejecuta un programa sin
+   añadirlo, y **Quitar** deshace una instalación.
+
+<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
+
+Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: un `.dmg` no es un programa, una carpeta no
+es una App.app, falta una biblioteca o el driver de Vulkan. La ventana de la biblioteca lo comprueba al abrirse, y
+`scion doctor` lo hace desde una terminal. **Buscar actualizaciones** abre la página de la última versión (nunca descarga
+nada), e **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
+encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. La ventana habla
+español cuando Windows está en español (`SCION_LANG=es` o `en` fuerza uno).
+
+Descarga solo de [Releases](../../releases), nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un
+archivo `SHA256SUMS` para comprobar la tuya (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing`
+en Linux). Las apps con Metal necesitan un driver de GPU con Vulkan 1.3 (los actuales de NVIDIA, AMD e Intel lo tienen).
+
+**Desde una terminal** (el zip también vale: descomprímelo donde quieras):
 
 ```powershell
 scion.exe ruta\a\herramienta --help          # un programa de línea de comandos
-scion.exe "ruta\a\Una App.app"               # una app
+scion.exe "ruta\a\Una App.app"               # una app (también: suéltala sobre scion.exe)
+scion.exe "ruta\a\Una App.zip"               # un zip o un .pkg instalador que contenga una App.app
 scion.exe install "ruta\a\Una App.app"       # acceso en el menú Inicio, icono, "Abrir con" y entrada para desinstalar
 scion.exe uninstall "ruta\a\Una App.app"
+scion.exe library --list                      # las apps instaladas (también en Linux)
+scion.exe doctor                              # lo que Scion necesita y qué arreglar
 ```
 
 Con [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
 pone `scion` y `scionw` en tu PATH ([packaging/](packaging/README.md) explica los demás gestores de paquetes).
 
-`scionw.exe` hace lo mismo sin ventana de consola (lo usan los accesos del menú Inicio; la salida va a
-`%LOCALAPPDATA%\scion\logs`). Con `SCION_ARCH=arm64` se ejecuta la parte Apple Silicon de un binario universal. El resto
-de opciones están en [docs/environment.md](docs/environment.md).
-
-<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
+`scionw.exe` hace lo mismo sin ventana de consola (lo usan los accesos del menú Inicio; los errores salen en un cuadro de
+mensaje y la salida va a `%LOCALAPPDATA%\scion\logs`). Con `SCION_ARCH=arm64` se ejecuta la parte Apple Silicon de un binario
+universal. El resto de opciones están en [docs/environment.md](docs/environment.md).
 
 Scion ejecuta programas que ya tienes. No contiene nada de macOS (solo código que Apple publica como software libre, con
 sus licencias abiertas), y no necesitas un Mac ni el SDK de Apple.
@@ -75,13 +93,15 @@ tar xf scion-<versión>-linux-x86_64.tar.xz && cd scion-<versión>-linux-x86_64
 ./scion "ruta/a/Una App.app"                # una app
 SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un binario universal
 ./scion install "ruta/a/Una App.app"        # entrada en el menú de aplicaciones, icono y tipos de archivo (freedesktop.org)
+./scion doctor                              # lo que Scion necesita en esta máquina y qué arreglar
+./scion report                              # un archivo de texto con los datos para un informe de error, copiado por ti
 ./scion uninstall "ruta/a/Una App.app"
 ./scion bundle ruta/a/ejecutable --icon icono.png   # una App.app con un programa compilado con el SDK de Swift
 ```
 
 Los diálogos de abrir y guardar son los del escritorio (xdg-desktop-portal), o los de zenity si no tiene portal; las
 notificaciones van al escritorio (con notify-send de libnotify-bin si no tiene servicio de notificaciones) y xdg-utils
-abre los enlaces y documentos que las apps pasan al escritorio. `scion open` pide una app para ejecutarla. Funcionan
+abre los enlaces y documentos que las apps pasan al escritorio. `scion open` pide una app para ejecutarla; también abre un `.zip` o un `.pkg` instalador que contenga una App.app. Funcionan
 programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel y de Apple Silicon, y toda la batería de
 pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus ventanas, con su barra de menús, sus
 iconos en la bandeja del escritorio y HiDPI.

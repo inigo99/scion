@@ -27,35 +27,53 @@ work today, for a growing set of programs.
 | **Its own macOS runtime** | dyld, libSystem (POSIX, Mach, GCD, signals), the Objective-C runtime, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox and more, written from scratch. |
 | **Metal on Vulkan** | Apple-compiled shaders (`.metallib`, AIR bitcode) are translated to SPIR-V; Metal Shading Language source is compiled at run time with Clang. Compute, render, windows (`CAMetalLayer`, `MTKView`), parts of Metal 4 and MetalFX. |
 | **Swift** | Swift's runtime and standard library, the Darwin/Dispatch/Foundation overlays, Swift Concurrency, and Scion's own Combine and SwiftUI. |
-| **Feels like Windows** | Real Win32 windows, menus, file dialogs, notification-area icons, keyboard, mouse, XInput gamepads with rumble, WASAPI audio. `scion install` adds an app to the Start menu with its icon and file types. |
+| **Feels like Windows** | Real Win32 windows, menus, file dialogs, notification-area icons, keyboard, mouse, XInput gamepads with rumble, WASAPI audio. A one-file installer, a window with your Mac apps (add one by dropping it), Start menu entries with each app's icon and file types, and plain-words errors. |
 
 | **Native on Linux** | No Wine: SDL2 windows, a menu bar, status items in the desktop's tray with D-Bus menus, HiDPI with a scale per screen, notifications, `scion install` menu entries. x86_64 and aarch64 (Raspberry Pi, ARM laptops), as a tarball or an AppImage. See [On Linux](#on-linux). |
 
 ## Quick start
 
-1. Download the latest release from the [Releases](../../releases) page and unzip it anywhere (on Windows you can instead run `scion-<version>-windows-x64-setup.exe`: it installs for your user, adds
-   a Start menu entry and, if you tick it, the PATH). Download only from there, never from
-   other sites or repackaged builds: each release has a `SHA256SUMS` file to check yours (`Get-FileHash file.zip` on Windows,
-   `sha256sum -c SHA256SUMS --ignore-missing` on Linux).
-2. Make sure your GPU driver supports Vulkan 1.3 (current NVIDIA, AMD and Intel drivers do). Only Metal apps need it.
-   If something does not start, `scion doctor` checks what Scion needs and says what to fix.
-3. Run a macOS program or app bundle (on Linux, see [On Linux](#on-linux)):
+**On Windows**, three clicks and no terminal:
+
+1. Download `scion-<version>-windows-x64-setup.exe` from the [Releases](../../releases) page and run it. It installs for your
+   user (no administrator), adds a Start menu entry and, if you tick them, Scion on the PATH and a right-click
+   **Run with Scion** entry on `.app` folders.
+2. Open **Scion** from the Start menu (or double-click `scion.exe`). A window lists your macOS apps with their icons.
+3. Click **Add an app...** and pick an `App.app` folder, or a `.zip` or `.pkg` that holds one. Or just drop the app on the
+   window. Double-click it in the list to run it. **Run a file once...** runs a program without adding it, and
+   **Remove** undoes an install.
+
+<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, a Metal 3D cube and Itsycal running on Windows 11 with Scion" width="760"><br><sub>Hex Fiend (AppKit), a Metal window (<code>CAMetalLayer</code>) and Itsycal's menu bar calendar on Windows 11.</sub></p>
+
+When something is missing, Scion says so in plain words instead of failing silently: a `.dmg` is not a program, a folder is
+not an App.app, a library or the Vulkan driver is absent. The library window checks this when it opens, and `scion doctor`
+does it from a terminal. **Check for updates** opens the newest release page (it never downloads anything), and
+**Report a problem** (`scion report`) writes and copies one text file with the version, the doctor's findings, your
+installed apps and the last log lines, ready to paste into an issue. The window speaks Spanish when Windows does
+(`SCION_LANG=es` or `en` forces one).
+
+Download only from [Releases](../../releases), never from other sites or repackaged builds: each release has a `SHA256SUMS`
+file to check yours (`Get-FileHash file.zip` on Windows, `sha256sum -c SHA256SUMS --ignore-missing` on Linux). Metal apps
+need a GPU driver with Vulkan 1.3 (current NVIDIA, AMD and Intel drivers have it).
+
+**From a terminal** (the zip works too: unzip it anywhere):
 
 ```powershell
 scion.exe path\to\tool --help             # a command-line program
-scion.exe "path\to\Some App.app"          # an app bundle
+scion.exe "path\to\Some App.app"          # an app bundle (also: drop it on scion.exe)
+scion.exe "path\to\Some App.zip"          # a zip or installer .pkg that holds an App.app
 scion.exe install "path\to\Some App.app"  # Start menu shortcut, icon, "Open with" and an uninstall entry
 scion.exe uninstall "path\to\Some App.app"
+scion.exe library --list                   # the installed apps (also on Linux)
+scion.exe doctor                           # what Scion needs, and what to fix
 ```
 
 With [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
 puts `scion` and `scionw` on your PATH ([packaging/](packaging/README.md) has the other package managers).
 
-`scionw.exe` does the same without a console window (the Start menu shortcuts use it; output goes to
-`%LOCALAPPDATA%\scion\logs`). Set `SCION_ARCH=arm64` to run the Apple Silicon half of a universal binary. More switches
-are in [docs/environment.md](docs/environment.md).
-
-<p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, a Metal 3D cube and Itsycal running on Windows 11 with Scion" width="760"><br><sub>Hex Fiend (AppKit), a Metal window (<code>CAMetalLayer</code>) and Itsycal's menu bar calendar on Windows 11.</sub></p>
+`scionw.exe` does the same without a console window (the Start menu shortcuts use it; errors show in a message box and
+the output goes to `%LOCALAPPDATA%\scion\logs`). Set `SCION_ARCH=arm64` to run the Apple Silicon half of a universal
+binary. More switches are in [docs/environment.md](docs/environment.md).
 
 Scion runs programs you already have. It contains nothing from macOS itself (only code Apple publishes as open source,
 under its open licenses), and you do not need a Mac or an Apple SDK.
@@ -75,13 +93,15 @@ tar xf scion-<version>-linux-x86_64.tar.xz && cd scion-<version>-linux-x86_64
 ./scion "path/to/Some App.app"             # an app bundle
 SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a universal binary
 ./scion install "path/to/Some App.app"     # application menu entry, icon and file types (freedesktop.org)
+./scion doctor                             # what Scion needs on this machine, and what to fix
+./scion report                             # a text file with the facts for a bug report, copied for you
 ./scion uninstall "path/to/Some App.app"
 ./scion bundle path/to/executable --icon icon.png   # an App.app around a program built with the Swift SDK
 ```
 
 Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
-documents apps hand to the desktop. `scion open` asks for an app to run. Command-line programs, AppKit and SwiftUI
+documents apps hand to the desktop. `scion open` asks for an app to run; a `.zip` or installer `.pkg` that holds an App.app opens too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
 Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.
 

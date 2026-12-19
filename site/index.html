@@ -129,7 +129,7 @@ footer p { max-width: 60em; margin: 0 0 10px; }
   <div class="wrap">
     <a href="./" aria-label="Scion home"><img src="logo.svg" alt="Scion"></a>
     <nav aria-label="Sections">
-      <a href="#apps">Apps</a><a href="#install">Install</a><a href="#how">How it works</a><a href="#contribute">Contribute</a>
+      <a href="#easy">Easy</a><a href="#apps">Apps</a><a href="#install">Install</a><a href="#how">How it works</a><a href="#contribute">Contribute</a>
       <a href="https://github.com/inigo99/scion">GitHub</a>
     </nav>
   </div>
@@ -145,7 +145,7 @@ footer p { max-width: 60em; margin: 0 0 10px; }
         <a class="btn" id="download" href="https://github.com/inigo99/scion/releases/latest">Download Scion</a>
         <a class="btn quiet" href="https://github.com/inigo99/scion">View on GitHub</a>
       </div>
-      <p class="small" id="download-note">Free and open source, under the MIT license. Experimental: many apps still need something it lacks.</p>
+      <p class="small" id="download-note">Free and open source, under the MIT license. An installer on Windows, an AppImage and a Flatpak on Linux. Experimental: many apps still need something it lacks.</p>
     </div>
     <div class="window">
       <svg class="sprout" viewBox="0 0 120 80" aria-hidden="true">
@@ -160,6 +160,21 @@ footer p { max-width: 60em; margin: 0 0 10px; }
       </div>
     </div>
   </div>
+
+  <section id="easy">
+    <div class="wrap">
+      <h2>Easy to install, easy to use</h2>
+      <p class="lede">On Windows, Scion is an installer and a window. No terminal, no setup, nothing to unpack by hand.</p>
+      <div class="ways">
+        <div><h3>One installer</h3><p>Run <code>setup.exe</code>. It installs for you alone, with no administrator, adds a Start menu entry, and removes itself cleanly.</p></div>
+        <div><h3>Your Mac apps in a window</h3><p>Open Scion and see your macOS apps with their icons. Double-click one to run it.</p></div>
+        <div><h3>Drop it in</h3><p>Drag an <code>App.app</code> onto the window, or onto <code>scion.exe</code>. A <code>.zip</code> or <code>.pkg</code> that holds one works too.</p></div>
+        <div><h3>A real Windows app</h3><p>Each app you add gets a Start menu entry with its own icon and file types, and a right-click <b>Run with Scion</b> on any <code>.app</code> folder.</p></div>
+        <div><h3>Errors in plain words</h3><p>If a file is not a program, a library is missing or there is no Vulkan driver, Scion says so and what to do, instead of failing silently. <code>scion doctor</code> checks it all.</p></div>
+        <div><h3>Help is one click away</h3><p><b>Check for updates</b> and <b>Report a problem</b>, which copies the version, checks and logs ready for an issue. In Spanish when Windows is.</p></div>
+      </div>
+    </div>
+  </section>
 
   <section id="apps">
     <div class="wrap split">
@@ -196,27 +211,31 @@ footer p { max-width: 60em; margin: 0 0 10px; }
       </div>
       <div class="panel" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
         <p>One AppImage carries everything except glibc and your Vulkan driver.</p>
-<pre><code>chmod +x scion-<span class="v">0.4.1</span>-x86_64.AppImage
-./scion-<span class="v">0.4.1</span>-x86_64.AppImage "Some App.app"           <span class="c"># run an app</span>
-./scion-<span class="v">0.4.1</span>-x86_64.AppImage install "Some App.app"   <span class="c"># add it to your application menu</span></code></pre>
+<pre><code>chmod +x scion-<span class="v">0.5.1</span>-x86_64.AppImage
+./scion-<span class="v">0.5.1</span>-x86_64.AppImage "Some App.app"           <span class="c"># run an app</span>
+./scion-<span class="v">0.5.1</span>-x86_64.AppImage install "Some App.app"   <span class="c"># add it to your application menu</span></code></pre>
         <p>Or the Flatpak, which then appears in your application menu and asks for the app to open:</p>
-<pre><code>flatpak install --user scion-<span class="v">0.4.1</span>-x86_64.flatpak
+<pre><code>flatpak install --user scion-<span class="v">0.5.1</span>-x86_64.flatpak
 flatpak run io.github.inigo99.Scion "Some App.app"</code></pre>
         <p>On Arch, the AUR has <code>scion-macos-bin</code>. A tarball is in the
           <a href="https://github.com/inigo99/scion/releases/latest">release</a> too.</p>
       </div>
       <div class="panel" role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
-        <p>Unzip the release anywhere, or install it with Scoop.</p>
+        <p>Download <code>scion-<span class="v">0.5.1</span>-windows-x64-setup.exe</code> from the
+          <a href="https://github.com/inigo99/scion/releases/latest">release</a> and run it. Then open <b>Scion</b> from the Start menu,
+          choose <b>Add an app...</b> (or drop an <code>App.app</code> on the window) and double-click it to run.</p>
+        <p>Prefer a terminal? The zip works unzipped anywhere, and Scoop puts Scion on your PATH.</p>
 <pre><code>scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json
 scion "C:\path\to\Some App.app"           <span class="c"># run an app</span>
-scion install "C:\path\to\Some App.app"   <span class="c"># Start menu entry, icon and file types</span></code></pre>
+scion install "C:\path\to\Some App.app"   <span class="c"># Start menu entry, icon and file types</span>
+scion doctor                              <span class="c"># what Scion needs, and what to fix</span></code></pre>
         <p><code>scionw</code> does the same without a console window.</p>
       </div>
       <div class="panel" role="tabpanel" id="p-arm" aria-labelledby="t-arm" hidden>
         <p>On a Raspberry Pi or an ARM laptop, Scion runs Apple Silicon programs, Metal included.</p>
-<pre><code>chmod +x scion-<span class="v">0.4.1</span>-aarch64.AppImage
-./scion-<span class="v">0.4.1</span>-aarch64.AppImage "Some App.app"</code></pre>
-        <p>The Flatpak is there for ARM too: <code>scion-<span class="v">0.4.1</span>-aarch64.flatpak</code>.</p>
+<pre><code>chmod +x scion-<span class="v">0.5.1</span>-aarch64.AppImage
+./scion-<span class="v">0.5.1</span>-aarch64.AppImage "Some App.app"</code></pre>
+        <p>The Flatpak is there for ARM too: <code>scion-<span class="v">0.5.1</span>-aarch64.flatpak</code>.</p>
       </div>
     </div>
   </section>
@@ -286,7 +305,7 @@ fetch('https://api.github.com/repos/inigo99/scion/releases/latest').then(r => r.
   if (!rel) return;
   const v = rel.tag_name.replace(/^v/, '');
   document.querySelectorAll('.v').forEach(e => e.textContent = v);
-  const want = { windows: 'windows-x64.zip', linux: 'x86_64.AppImage', arm: 'aarch64.AppImage' }[os];
+  const want = { windows: 'windows-x64-setup.exe', linux: 'x86_64.AppImage', arm: 'aarch64.AppImage' }[os];
   const a = want && rel.assets.find(x => x.name.endsWith(want));
   if (!a) return;
   const btn = document.getElementById('download');
