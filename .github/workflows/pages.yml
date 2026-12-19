@@ -25,7 +25,7 @@ jobs:
       - name: Put the site together
         run: |
           mkdir _site && cp site/* _site/ && cp packaging/scion.svg _site/
-          cp docs/images/logo.svg docs/images/demo.mp4 docs/images/screenshot-linux.png docs/images/social-preview.png _site/
+          cp docs/images/logo.svg docs/images/demo.mp4 docs/images/screenshot-linux.png docs/images/library-linux.png docs/images/social-preview.png _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

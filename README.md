@@ -80,6 +80,8 @@ under its open licenses), and you do not need a Mac or an Apple SDK.
 
 ## On Linux
 
+<p align="center"><img src="docs/images/library-linux.png" width="640" alt="The Scion window on Linux, with the icons of the apps installed: eul, Hex Fiend, Itsycal, PureMac, Reminders MenuBar and Whisky"></p>
+
 Scion has a native Linux host: no Wine, the same macOS programs and app bundles. Download
 `scion-<version>-linux-x86_64.tar.xz` from [Releases](../../releases), unpack it anywhere and run `scion` from it. It
 needs a recent distribution (it is built on Ubuntu 24.04) with SDL2, FreeType, fontconfig, libpng, libjpeg, libcurl,

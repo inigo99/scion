@@ -74,6 +74,8 @@ Scion আপনার কাছে থাকা প্রোগ্রামই �
 
 ## Linux-এ
 
+<p align="center"><img src="docs/images/library-linux.png" width="640" alt="Linux-এ Scion-এর window: eul, Hex Fiend, Itsycal, PureMac, Reminders MenuBar ও Whisky-র আইকনসহ"></p>
+
 Scion-এর একটি native Linux host আছে: Wine নেই, একই macOS প্রোগ্রাম ও app bundle। [Releases](../../releases) থেকে
 `scion-<version>-linux-x86_64.tar.xz` ডাউনলোড করে যেকোনো জায়গায় unpack করুন এবং সেখান থেকে `scion` চালান। এর জন্য
 সাম্প্রতিক একটি distribution দরকার (এটি Ubuntu 24.04-এ build করা), সঙ্গে SDL2, FreeType, fontconfig, libpng, libjpeg, libcurl,
