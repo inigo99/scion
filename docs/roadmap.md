@@ -20,7 +20,7 @@ furthest.
 | Open source | Renamed Scion, MIT-licensed, English documentation, a reproducible build and test suite. |
 | CI and releases | Every pull request is built and tested on Wine, the Linux host and Windows, with the file readers fuzzed; `v*` tags publish releases. |
 | Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs, Metal included. On Android, a command-line host built with the NDK. |
-| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Run with Scion", `.zip` and `.pkg` opening, `scion doctor` and `scion report`, plain-words errors, a Spanish interface. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
+| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Run with Scion", `.zip` and `.pkg` opening, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 
 ## Next
@@ -28,7 +28,7 @@ furthest.
 These are the areas where work has the most effect. Each is self-contained enough for one contributor to own.
 
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
-- A library window on Linux like the one on Windows (`scion library --list` lists the apps today). More distributions' packages (Fedora, Debian, Nix). The menu bar, menus, the tray (with D-Bus menus), HiDPI (a scale
+- More distributions' packages (Fedora, Debian, Nix). The menu bar, menus, the tray (with D-Bus menus), HiDPI (a scale
   per screen), portal dialogs, an AppImage and a Flatpak are there.
 - Android (on hold): an APK around the command-line host (SDL2 for windows, the phone's location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
 

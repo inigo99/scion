@@ -1,0 +1,587 @@
+/* library_linux.cpp — `scion library` on the native Linux host: a window with your installed macOS apps (the same one
+ * install.cpp has for Windows). It is what the application menu entry of Scion, `scion open` and a double click on the
+ * AppImage open. Double click (or Enter) runs an app, **Add an app...** installs one (application menu entry, as
+ * `scion install`), **Remove** undoes it, an App.app dropped on the window runs. Drawn with SDL2 into the window's own
+ * pixels (FreeType text, libpng icons), so it needs nothing from the desktop but a window. Not in the Android host.
+ * SCION_LIBRARY_SHOT=file.bmp draws one frame, saves it and exits (tests, screenshots). */
+#include "scion.h"
+#include "doctor.h"
+#include "i18n.h"
+#if __has_include("version.h")
+#include "version.h"
+#endif
+#ifndef SCION_VERSION
+#define SCION_VERSION "dev"
+#endif
+#include <SDL2/SDL.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <fontconfig/fontconfig.h>
+#include <png.h>
+#include <curl/curl.h>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <ctime>
+#include <atomic>
+#include <fcntl.h>
+#include <functional>
+#include <memory>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+
+namespace {
+
+/* ------------------------------------------------------------------ text: UTF-8 <-> the wide strings of i18n.h */
+std::wstring widen(const std::string &s) {
+    std::wstring w;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = (unsigned char)s[i]; uint32_t cp; int n;
+        if (c < 0x80) { cp = c; n = 1; } else if ((c >> 5) == 6) { cp = c & 31; n = 2; } else if ((c >> 4) == 14) { cp = c & 15; n = 3; } else if ((c >> 3) == 30) { cp = c & 7; n = 4; } else { cp = 0xFFFD; n = 1; }
+        for (int k = 1; k < n && i + k < s.size(); k++) cp = cp << 6 | ((unsigned char)s[i + k] & 63);
+        w += (wchar_t)cp; i += n;
+    }
+    return w;
+}
+std::string narrow(const std::wstring &w) {
+    std::string s;
+    for (wchar_t c : w) {
+        uint32_t cp = (uint32_t)c;
+        if (cp < 0x80) s += (char)cp;
+        else if (cp < 0x800) { s += (char)(0xC0 | cp >> 6); s += (char)(0x80 | (cp & 63)); }
+        else if (cp < 0x10000) { s += (char)(0xE0 | cp >> 12); s += (char)(0x80 | (cp >> 6 & 63)); s += (char)(0x80 | (cp & 63)); }
+        else { s += (char)(0xF0 | cp >> 18); s += (char)(0x80 | (cp >> 12 & 63)); s += (char)(0x80 | (cp >> 6 & 63)); s += (char)(0x80 | (cp & 63)); }
+    }
+    return s;
+}
+std::string T(const char *en) { return narrow(i18n::tr(widen(en))); }
+std::string Tf(const char *en, std::initializer_list<std::string> args) {   /* each %s, in order */
+    std::vector<std::wstring> w; for (auto &a : args) w.push_back(widen(a));
+    std::wstring s = i18n::tr(widen(en)); size_t k = 0;
+    for (size_t p; k < w.size() && (p = s.find(L"%s")) != std::wstring::npos; k++) s.replace(p, 2, w[k]);
+    return narrow(s);
+}
+uint32_t next_cp(const char *&p) {
+    unsigned char c = (unsigned char)*p++;
+    if (c < 0x80) return c;
+    int n = (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : 0;
+    uint32_t cp = n == 1 ? c & 31 : n == 2 ? c & 15 : n == 3 ? c & 7 : 0xFFFD;
+    for (int k = 0; k < n && ((unsigned char)*p & 0xC0) == 0x80; k++) cp = cp << 6 | ((unsigned char)*p++ & 63);
+    return cp;
+}
+
+/* ------------------------------------------------------------------ the picture: one ARGB buffer, copied to the window */
+const uint32_t BG = 0xFFF2F6F3, INK = 0xFF1B2A24, SOFT = 0xFF5B6B63, GREEN = 0xFF1F9D6B, GREEN_LIGHT = 0xFFD3EFE0,
+               HOVER = 0xFFE4EEE8, WHITE = 0xFFFFFFFF, LINE = 0xFFC3D1C8, GREY = 0xFFA9B6AF;
+
+struct Pic {
+    int w = 0, h = 0; std::vector<uint32_t> px;
+    void resize(int W, int H) { w = W; h = H; px.assign((size_t)W * H, BG); }
+    void blend(int x, int y, uint32_t c, int a) {   /* c's color at a/255 */
+        if (x < 0 || y < 0 || x >= w || y >= h || a <= 0) return;
+        uint32_t &d = px[(size_t)y * w + x];
+        if (a >= 255) { d = c | 0xFF000000; return; }
+        uint32_t r = ((c >> 16 & 255) * a + (d >> 16 & 255) * (255 - a)) / 255, g = ((c >> 8 & 255) * a + (d >> 8 & 255) * (255 - a)) / 255,
+                 b = ((c & 255) * a + (d & 255) * (255 - a)) / 255;
+        d = 0xFF000000 | r << 16 | g << 8 | b;
+    }
+    void rect(int x, int y, int W, int H, uint32_t c) { for (int j = std::max(0, y); j < std::min(h, y + H); j++) for (int i = std::max(0, x); i < std::min(w, x + W); i++) px[(size_t)j * w + i] = c; }
+    /* a rounded rectangle, filled (and, with a border color, outlined 1 px wide), edges antialiased */
+    void round(int x, int y, int W, int H, int r, uint32_t fill, uint32_t border = 0) {
+        for (int pass = border ? 0 : 1; pass < 2; pass++) {
+            int in = pass == 0 ? 0 : (border ? 1 : 0); uint32_t c = pass == 0 ? border : fill;
+            for (int j = in; j < H - in; j++) for (int i = in; i < W - in; i++) {
+                int rr = std::max(0, r - in);
+                double dx = i < in + rr ? in + rr - i - 0.5 : i >= W - in - rr ? i - (W - in - rr) + 0.5 : 0;
+                double dy = j < in + rr ? in + rr - j - 0.5 : j >= H - in - rr ? j - (H - in - rr) + 0.5 : 0;
+                double cov = rr ? std::min(1.0, std::max(0.0, rr - std::sqrt(dx * dx + dy * dy) + 0.5)) : 1.0;
+                blend(x + i, y + j, c, (int)(cov * 255));
+            }
+        }
+    }
+};
+
+FT_Library g_ft;
+FT_Face face(bool bold) {
+    static FT_Face cache[2];
+    if (cache[bold]) return cache[bold];
+    if (!g_ft && FT_Init_FreeType(&g_ft)) return nullptr;
+    FcPattern *p = FcPatternCreate();
+    FcPatternAddString(p, FC_FAMILY, (const FcChar8 *)"sans-serif");
+    FcPatternAddInteger(p, FC_WEIGHT, bold ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
+    FcConfigSubstitute(nullptr, p, FcMatchPattern); FcDefaultSubstitute(p);
+    FcResult r; FcPattern *m = FcFontMatch(nullptr, p, &r);
+    FcChar8 *file = nullptr; int index = 0;
+    if (m && FcPatternGetString(m, FC_FILE, 0, &file) == FcResultMatch) {
+        FcPatternGetInteger(m, FC_INDEX, 0, &index);
+        if (FT_New_Face(g_ft, (const char *)file, index, &cache[bold])) cache[bold] = nullptr;
+    }
+    if (m) FcPatternDestroy(m);
+    FcPatternDestroy(p);
+    return cache[bold];
+}
+int text_width(const std::string &s, int px, bool bold = false) {
+    FT_Face f = face(bold); if (!f) return (int)s.size() * px / 2;
+    FT_Set_Pixel_Sizes(f, 0, (FT_UInt)px);
+    int wd = 0;
+    for (const char *p = s.c_str(); *p;) if (!FT_Load_Char(f, next_cp(p), FT_LOAD_DEFAULT)) wd += (int)(f->glyph->advance.x >> 6);
+    return wd;
+}
+/* text with its left edge at x and its middle line at y */
+void text(Pic &pic, int x, int y, const std::string &s, int px, uint32_t color, bool bold = false) {
+    FT_Face f = face(bold); if (!f) return;
+    FT_Set_Pixel_Sizes(f, 0, (FT_UInt)px);
+    int base = y + px * 3 / 8;
+    for (const char *p = s.c_str(); *p;) {
+        if (FT_Load_Char(f, next_cp(p), FT_LOAD_RENDER)) continue;
+        FT_Bitmap &b = f->glyph->bitmap;
+        for (unsigned j = 0; j < b.rows; j++) for (unsigned i = 0; i < b.width; i++)
+            pic.blend(x + f->glyph->bitmap_left + (int)i, base - f->glyph->bitmap_top + (int)j, color, b.buffer[j * b.pitch + i]);
+        x += (int)(f->glyph->advance.x >> 6);
+    }
+}
+std::string ellipsize(std::string s, int px, int maxw, bool bold = false) {
+    if (text_width(s, px, bold) <= maxw) return s;
+    while (!s.empty()) {
+        do s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80);
+        if (text_width(s + "...", px, bold) <= maxw) break;
+    }
+    return s + "...";
+}
+std::vector<std::string> wrap(const std::string &s, int px, int maxw) {
+    std::vector<std::string> out; size_t p = 0;
+    while (p <= s.size()) {
+        size_t e = s.find('\n', p); if (e == std::string::npos) e = s.size();
+        std::string para = s.substr(p, e - p), line;
+        size_t q = 0;
+        while (q < para.size()) {
+            size_t sp = para.find(' ', q); if (sp == std::string::npos) sp = para.size();
+            std::string word = para.substr(q, sp - q), cand = line.empty() ? word : line + " " + word;
+            if (text_width(cand, px) <= maxw || line.empty()) {
+                if (line.empty() && text_width(word, px) > maxw) {   /* one word wider than the box (a path): cut it */
+                    std::string part;
+                    for (const char *c = word.c_str(); *c;) { const char *b = c; next_cp(c); std::string ch(b, c); if (text_width(part + ch, px) > maxw && !part.empty()) { out.push_back(part); part.clear(); } part += ch; }
+                    line = part;
+                } else line = cand;
+            } else { out.push_back(line); line = word; }
+            q = sp + 1;
+        }
+        out.push_back(line);
+        p = e + 1;
+    }
+    return out;
+}
+
+/* ------------------------------------------------------------------ icons */
+struct Icon { int w = 0, h = 0; std::vector<uint32_t> px; };   /* straight ARGB */
+bool load_png(const std::string &file, Icon &ic) {
+    png_image im{}; im.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&im, file.c_str())) return false;
+    im.format = PNG_FORMAT_BGRA;
+    ic.w = (int)im.width; ic.h = (int)im.height; ic.px.assign((size_t)ic.w * ic.h, 0);
+    if (!png_image_finish_read(&im, nullptr, ic.px.data(), 0, nullptr)) { png_image_free(&im); return false; }
+    return ic.w > 0 && ic.h > 0;
+}
+void draw_icon(Pic &pic, const Icon &ic, int x, int y, int size) {   /* scaled to size x size, averaging the source pixels under each one */
+    for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) {
+        int x0 = i * ic.w / size, x1 = std::max(x0 + 1, (i + 1) * ic.w / size), y0 = j * ic.h / size, y1 = std::max(y0 + 1, (j + 1) * ic.h / size);
+        uint64_t a = 0, r = 0, g = 0, b = 0, n = 0;
+        for (int sy = y0; sy < y1 && sy < ic.h; sy++) for (int sx = x0; sx < x1 && sx < ic.w; sx++) {
+            uint32_t c = ic.px[(size_t)sy * ic.w + sx], ca = c >> 24;
+            a += ca; r += (c >> 16 & 255) * ca; g += (c >> 8 & 255) * ca; b += (c & 255) * ca; n++;
+        }
+        if (!n || !a) continue;
+        pic.blend(x + i, y + j, (uint32_t)(r / a) << 16 | (uint32_t)(g / a) << 8 | (uint32_t)(b / a), (int)(a / n));
+    }
+}
+
+/* ------------------------------------------------------------------ the window's state */
+struct Entry { MwLibApp app; Icon icon; bool has_icon = false; };
+struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; };
+struct Child { pid_t pid; time_t start; std::string log; };
+
+std::vector<Entry> g_apps;
+int g_sel = 0, g_scroll = 0, g_hover_btn = -1, g_hover_tile = -1;
+std::unique_ptr<Dlg> g_dlg;
+std::vector<Child> g_kids;
+double S = 1;
+int px_(double v) { return (int)(v * S + 0.5); }
+
+struct Update { std::atomic<int> state{0}; std::string tag; };   /* 0 idle, 1 asking, 2 answered (tag "" = could not) */
+Update g_upd;
+
+void ask(const std::string &t, std::vector<std::string> b, std::function<void(int)> done = nullptr, int def = 0, int cancel = -1) {
+    g_dlg.reset(new Dlg{t, std::move(b), def, cancel, std::move(done)});
+}
+void note(const std::string &t) { ask(t, {T("OK")}, nullptr, 0, 0); }
+
+void refresh(const std::string &select = "") {
+    std::vector<MwLibApp> apps = mw_lib_apps();
+    g_apps.clear(); g_sel = 0;
+    for (auto &a : apps) {
+        Entry e; e.app = a; e.has_icon = !a.icon.empty() && load_png(a.icon, e.icon);
+        if (a.id == select) g_sel = (int)g_apps.size();
+        g_apps.push_back(std::move(e));
+    }
+}
+
+/* ------------------------------------------------------------------ running apps */
+std::string slug(std::string s) { for (char &c : s) if (!isalnum((unsigned char)c) && c != '.' && c != '-') c = '_'; return s; }
+void run_app(const std::string &path) {
+    std::string dir = mw_state_dir() + "/logs";
+    for (size_t i = 1; i <= dir.size(); i++) if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
+    std::string leaf = path.substr(path.find_last_of('/') + 1), log = dir + "/" + slug(leaf) + ".log", self = mw_self_exe();
+    pid_t pid = fork();
+    if (pid < 0) { note(T("Scion could not start the app.")); return; }
+    if (pid == 0) {   /* the app: its own session, its output in the log, no terminal */
+        setsid();
+        int l = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644), n = open("/dev/null", O_RDONLY);
+        if (n >= 0) dup2(n, 0);
+        if (l >= 0) { dup2(l, 1); dup2(l, 2); }
+        execl(self.c_str(), self.c_str(), path.c_str(), (char *)nullptr);
+        _exit(127);
+    }
+    g_kids.push_back({pid, time(nullptr), log});
+}
+void reap() {   /* an app that stops within seconds with an error says why; the others are just collected */
+    for (size_t i = 0; i < g_kids.size();) {
+        int st; pid_t r = waitpid(g_kids[i].pid, &st, WNOHANG);
+        if (r == 0) { i++; continue; }
+        Child k = g_kids[i]; g_kids.erase(g_kids.begin() + (long)i);
+        bool failed = r < 0 || WIFSIGNALED(st) || (WIFEXITED(st) && WEXITSTATUS(st) != 0);
+        if (failed && time(nullptr) - k.start < 8 && !g_dlg) {
+            std::string t; if (FILE *f = fopen(k.log.c_str(), "rb")) { char b[1500]; size_t n = fread(b, 1, sizeof b, f); t.assign(b, n); fclose(f); }
+            while (!t.empty() && isspace((unsigned char)t.back())) t.pop_back();
+            note(Tf("The app stopped right after it started:\n\n%s", {t.empty() ? "(no output; see " + k.log + ")" : t}));
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ the buttons' actions */
+bool ends_with(const std::string &s, const char *e) { size_t n = strlen(e); return s.size() >= n && !strcasecmp(s.c_str() + s.size() - n, e); }
+void add_path(std::string p) {
+    if (p.empty()) return;
+    std::string app, err;
+    int u = mw_unpack_archive(p, app, err);
+    if (u < 0) { note(T("Scion could not add it:\n\n") + err); return; }
+    if (u > 0) p = app;
+    std::string id, why = mw_lib_add(p, id);
+    if (!why.empty()) { note(T("Scion could not add it:\n\n") + why); return; }
+    refresh(id);
+}
+void on_add() {
+    ask(T("What do you want to add?"), {T("An App.app folder"), T("A .zip or .pkg file"), T("Cancel")}, [](int i) {
+        if (i == 0) add_path(mw_choose_path(T("Choose an App.app folder to add to your apps").c_str(), true));
+        if (i == 1) add_path(mw_choose_path(T("Choose a .zip or .pkg that has an App.app, to add to your apps").c_str(), false));
+    }, 0, 2);
+}
+void on_file() {
+    ask(T("What do you want to run?"), {T("A program or a .zip or .pkg file"), T("An App.app folder"), T("Cancel")}, [](int i) {
+        std::string p;
+        if (i == 0) p = mw_choose_path(T("Choose a macOS program, or a .zip or .pkg that has an App.app, to run once").c_str(), false);
+        if (i == 1) p = mw_choose_path(T("Choose an App.app folder to run once").c_str(), true);
+        if (!p.empty()) run_app(p);
+    }, 0, 2);
+}
+void on_run() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) run_app(g_apps[g_sel].app.path); }
+void on_remove() {
+    if (g_sel < 0 || g_sel >= (int)g_apps.size()) return;
+    std::string id = g_apps[g_sel].app.id, name = g_apps[g_sel].app.name;
+    ask(Tf("Remove %s from your application menu?\n\nThe app itself stays in its folder.", {name}), {T("Remove"), T("Cancel")}, [id](int i) {
+        if (i == 0) { mw_lib_remove(id); refresh(); }
+    }, 1, 1);
+}
+size_t sink(char *p, size_t s, size_t n, void *u) { auto *b = (std::string *)u; if (b->size() < (1u << 20)) b->append(p, s * n); return s * n; }
+void ask_github() {   /* the newest release's tag, "" when GitHub cannot be reached; only on the user's click */
+    std::thread([] {
+        std::string body, tag;
+        if (CURL *c = curl_easy_init()) {
+            curl_easy_setopt(c, CURLOPT_URL, "https://api.github.com/repos/inigo99/scion/releases/latest");
+            curl_easy_setopt(c, CURLOPT_USERAGENT, "Scion");
+            curl_easy_setopt(c, CURLOPT_TIMEOUT, 12L); curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+            curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, sink); curl_easy_setopt(c, CURLOPT_WRITEDATA, &body);
+            if (curl_easy_perform(c) == CURLE_OK) {
+                size_t p = body.find("\"tag_name\"");
+                if (p != std::string::npos && (p = body.find('"', body.find(':', p) + 1)) != std::string::npos) {
+                    size_t q = body.find('"', p + 1);
+                    if (q != std::string::npos) tag = body.substr(p + 1, q - p - 1);
+                }
+            }
+            curl_easy_cleanup(c);
+        }
+        if (!tag.empty() && tag[0] == 'v') tag.erase(0, 1);
+        g_upd.tag = tag; g_upd.state = 2;
+    }).detach();
+}
+bool version_newer(const std::string &a, const std::string &b) {   /* "0.4.10" > "0.4.9": numbers, not text */
+    for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
+        long x = 0, y = 0;
+        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? a[i] - '0' : 0), i++;
+        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? b[j] - '0' : 0), j++;
+        i++; j++;
+        if (x != y) return x > y;
+    }
+    return false;
+}
+void on_update() {
+    if (g_upd.state == 1) return;
+    g_upd.state = 1; ask(T("Checking for updates..."), {});
+    ask_github();
+}
+void update_answer() {
+    std::string v = g_upd.tag; g_upd.state = 0; g_dlg.reset();
+    if (v.empty()) { note(T("Could not reach GitHub to look for a new version. Check your connection and try again.")); return; }
+    if (!version_newer(v, SCION_VERSION))
+        { note(Tf("Scion %s is up to date (the newest release is %s).", {SCION_VERSION, v})); return; }
+    ask(Tf("Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {v, SCION_VERSION}),
+        {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }, 0, 1);
+}
+void on_report() {
+    std::string p = mw_report_file(), all;
+    if (p.empty()) { note(T("Could not write the report.")); return; }
+    if (FILE *f = fopen(p.c_str(), "rb")) { char b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0 && all.size() < (1u << 20)) all.append(b, n); fclose(f); }
+    SDL_SetClipboardText(all.c_str());
+    ask(Tf("A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
+           "\n\nIt includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?", {p}),
+        {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/issues/new/choose"); }, 0, 1);
+}
+
+/* ------------------------------------------------------------------ layout and drawing */
+struct Btn { std::string label; int x, y, w, h; bool enabled; };
+const int NBTN = 6;
+int tile_w() { return px_(152); }
+int tile_h() { return px_(134); }
+int cols(int W) { return std::max(1, (W - px_(24)) / tile_w()); }
+int bar_h() { return px_(56); }
+int content_h(int H) { return H - bar_h(); }
+int max_scroll(int W, int H) {
+    int rows = ((int)g_apps.size() + cols(W) - 1) / cols(W);
+    return std::max(0, rows * tile_h() + px_(24) - content_h(H));
+}
+std::vector<Btn> buttons(int W, int H) {
+    const char *labels[NBTN] = {"Run", "Add an app...", "Run a file once...", "Remove", "Check for updates", "Report a problem"};
+    bool have = g_sel >= 0 && g_sel < (int)g_apps.size();
+    bool en[NBTN] = {have, true, true, have, true, true};
+    int m = px_(12), gap = px_(8), fs = px_(13), bh = px_(32), avail = W - 2 * m - (NBTN - 1) * gap;
+    int nat[NBTN], total = 0;
+    for (int i = 0; i < NBTN; i++) { nat[i] = text_width(T(labels[i]), fs, i == 0) + px_(28); total += nat[i]; }
+    std::vector<Btn> out; int x = m, y = H - bar_h() + (bar_h() - bh) / 2;
+    for (int i = 0; i < NBTN; i++) {
+        int w = total <= avail ? nat[i] + (avail - total) / NBTN : nat[i] * avail / total;
+        out.push_back({T(labels[i]), x, y, w, bh, en[i]});
+        x += w + gap;
+    }
+    return out;
+}
+void dlg_geometry(int W, int H, int &x, int &y, int &w, int &h, std::vector<std::string> &lines) {
+    w = std::min(W - px_(24), px_(460));
+    lines = wrap(g_dlg->text, px_(14), w - px_(48));
+    h = px_(48) + (int)lines.size() * px_(21) + (g_dlg->btn.empty() ? 0 : px_(64));
+    x = (W - w) / 2; y = std::max(px_(12), (H - h) / 2);
+}
+std::vector<Btn> dlg_buttons(int W, int H) {
+    std::vector<Btn> out; if (!g_dlg || g_dlg->btn.empty()) return out;
+    int x, y, w, h; std::vector<std::string> l; dlg_geometry(W, H, x, y, w, h, l);
+    int fs = px_(13), gap = px_(8), bh = px_(32), n = (int)g_dlg->btn.size(), tot = 0, nat[8];
+    for (int i = 0; i < n && i < 8; i++) { nat[i] = std::max(px_(88), text_width(g_dlg->btn[i], fs) + px_(32)); tot += nat[i]; }
+    tot += (n - 1) * gap;
+    if (tot > w - px_(32)) { int k = (w - px_(32) - (n - 1) * gap); for (int i = 0; i < n; i++) nat[i] = nat[i] * k / (tot - (n - 1) * gap); tot = w - px_(32); }
+    int bx = x + w - px_(16) - tot, by = y + h - px_(16) - bh;
+    for (int i = 0; i < n && i < 8; i++) { out.push_back({g_dlg->btn[i], bx, by, nat[i], bh, true}); bx += nat[i] + gap; }
+    return out;
+}
+bool inside(const Btn &b, int mx, int my) { return mx >= b.x && my >= b.y && mx < b.x + b.w && my < b.y + b.h; }
+int tile_at(int W, int H, int mx, int my) {
+    if (my >= content_h(H)) return -1;
+    int c = cols(W), tx = (mx - px_(12)) / tile_w(), ty = (my + g_scroll - px_(12)) / tile_h();
+    if (mx < px_(12) || my + g_scroll < px_(12) || tx >= c) return -1;
+    int i = ty * c + tx; return i >= 0 && i < (int)g_apps.size() ? i : -1;
+}
+void button(Pic &pic, const Btn &b, bool hot, bool primary) {
+    uint32_t fill = !b.enabled ? 0xFFE8EDEA : primary ? (hot ? 0xFF178A5D : GREEN) : hot ? HOVER : WHITE;
+    pic.round(b.x, b.y, b.w, b.h, px_(7), fill, primary && b.enabled ? GREEN : LINE);
+    int fs = px_(13);
+    std::string l = ellipsize(b.label, fs, b.w - px_(12), primary);
+    text(pic, b.x + (b.w - text_width(l, fs, primary)) / 2, b.y + b.h / 2, l, fs, !b.enabled ? GREY : primary ? WHITE : INK, primary);
+}
+void draw(Pic &pic) {
+    pic.resize(pic.w, pic.h);
+    int W = pic.w, H = pic.h, c = cols(W), ch = content_h(H);
+    g_scroll = std::max(0, std::min(g_scroll, max_scroll(W, H)));
+    if (g_apps.empty()) {
+        auto lines = wrap(T("No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder (or a .zip or .pkg): it gets an application menu entry and shows up here.\n"
+                            "Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window."), px_(15), std::min(W - px_(48), px_(560)));
+        int y = std::max(px_(24), (ch - (int)lines.size() * px_(24)) / 2);
+        for (auto &l : lines) { text(pic, (W - text_width(l, px_(15))) / 2, y, l, px_(15), SOFT); y += px_(24); }
+    }
+    for (int i = 0; i < (int)g_apps.size(); i++) {
+        int x = px_(12) + (i % c) * tile_w(), y = px_(12) + (i / c) * tile_h() - g_scroll;
+        if (y + tile_h() < 0 || y > ch) continue;
+        if (i == g_sel) pic.round(x + px_(4), y + px_(4), tile_w() - px_(8), tile_h() - px_(8), px_(10), GREEN_LIGHT, GREEN);
+        else if (i == g_hover_tile) pic.round(x + px_(4), y + px_(4), tile_w() - px_(8), tile_h() - px_(8), px_(10), HOVER);
+        Entry &e = g_apps[i];
+        int is = px_(64), ix = x + (tile_w() - is) / 2, iy = y + px_(14);
+        if (e.has_icon) draw_icon(pic, e.icon, ix, iy, is);
+        else {   /* no icon in the bundle: a green square with the app's first letter */
+            pic.round(ix, iy, is, is, px_(14), GREEN);
+            std::string ini = e.app.name.empty() ? "?" : e.app.name.substr(0, 1);
+            while (ini.size() < e.app.name.size() && ((unsigned char)e.app.name[ini.size()] & 0xC0) == 0x80) ini += e.app.name[ini.size()];
+            text(pic, ix + (is - text_width(ini, px_(30), true)) / 2, iy + is / 2, ini, px_(30), WHITE, true);
+        }
+        std::string nm = ellipsize(e.app.name, px_(14), tile_w() - px_(24), true);
+        text(pic, x + (tile_w() - text_width(nm, px_(14), true)) / 2, y + px_(98), nm, px_(14), INK, true);
+        if (!e.app.version.empty()) { std::string v = ellipsize(e.app.version, px_(12), tile_w() - px_(24)); text(pic, x + (tile_w() - text_width(v, px_(12))) / 2, y + px_(117), v, px_(12), SOFT); }
+    }
+    if (int ms = max_scroll(W, H)) {   /* a slim scroll bar */
+        int th = std::max(px_(30), ch * ch / (ch + ms)), ty = (ch - th) * g_scroll / ms;
+        pic.round(W - px_(8), ty + px_(2), px_(5), th - px_(4), px_(2), GREY);
+    }
+    pic.rect(0, ch, W, 1, LINE);
+    auto bs = buttons(W, H);
+    for (int i = 0; i < NBTN; i++) button(pic, bs[i], i == g_hover_btn && !g_dlg, i == 0);
+    if (g_dlg) {
+        for (auto &p : pic.px) { uint32_t r = (p >> 16 & 255) * 3 / 5, g = (p >> 8 & 255) * 3 / 5, b = (p & 255) * 3 / 5; p = 0xFF000000 | r << 16 | g << 8 | b; }
+        int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
+        pic.round(x, y, w, h, px_(12), WHITE, LINE);
+        int ty = y + px_(34); for (auto &l : lines) { text(pic, x + px_(24), ty, l, px_(14), INK); ty += px_(21); }
+        auto db = dlg_buttons(W, H);
+        for (int i = 0; i < (int)db.size(); i++) button(pic, db[i], i == g_hover_btn, i == g_dlg->def);
+    }
+}
+
+/* ------------------------------------------------------------------ the event loop */
+void present(SDL_Window *win, Pic &pic) {
+    SDL_Surface *s = SDL_GetWindowSurface(win); if (!s) return;
+    if (s->w != pic.w || s->h != pic.h) pic.resize(s->w, s->h);
+    draw(pic);
+    SDL_ConvertPixels(pic.w, pic.h, SDL_PIXELFORMAT_ARGB8888, pic.px.data(), pic.w * 4, s->format->format, s->pixels, s->pitch);
+    SDL_UpdateWindowSurface(win);
+}
+void choose(int i) {   /* a dialog button */
+    if (!g_dlg) return;
+    auto done = std::move(g_dlg->done); g_dlg.reset();
+    if (done) done(i);
+}
+void move_sel(int dx, int dy, int W) {
+    if (g_apps.empty()) return;
+    int c = cols(W), n = (int)g_apps.size(), i = std::max(0, std::min(n - 1, g_sel + dx + dy * c));
+    g_sel = i;
+}
+void scroll_to_sel(int W, int H) {
+    int c = cols(W), y = px_(12) + (g_sel / c) * tile_h();
+    if (y < g_scroll) g_scroll = y - px_(12);
+    else if (y + tile_h() > g_scroll + content_h(H)) g_scroll = y + tile_h() + px_(12) - content_h(H);
+}
+int save_and_check(Pic &pic, const char *file) {   /* SCION_LIBRARY_SHOT: draw once, save as BMP, say whether it looks drawn */
+    draw(pic);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(pic.px.data(), pic.w, pic.h, 32, pic.w * 4, SDL_PIXELFORMAT_ARGB8888);
+    bool saved = s && SDL_SaveBMP(s, file) == 0;
+    if (s) SDL_FreeSurface(s);
+    size_t ink = 0; for (uint32_t p : pic.px) if (p != BG) ink++;
+    if (!saved || ink < 1000) { fprintf(stderr, "scion: the library window was not drawn (saved %d, %zu pixels)\n", (int)saved, ink); return 1; }
+    printf("LIBRARY WINDOW OK %zu app%s, %dx%d\n", g_apps.size(), g_apps.size() == 1 ? "" : "s", pic.w, pic.h);
+    return 0;
+}
+
+}  // namespace
+
+int mw_library_window() {
+    setenv("SDL_VIDEO_X11_WMCLASS", "scion", 0); setenv("SDL_VIDEO_WAYLAND_WMCLASS", "scion", 0);   /* the desktop groups the window under Scion */
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+    if (SDL_Init(SDL_INIT_VIDEO)) {
+        fprintf(stderr, "scion: cannot open a window (%s). Is there a desktop? \"scion library --list\" prints your apps.\n", SDL_GetError());
+        return 1;
+    }
+    float ddpi = 96;
+    if (SDL_GetDisplayDPI(0, &ddpi, nullptr, nullptr)) ddpi = 96;
+    S = std::max(1.0, std::min(3.0, std::round((double)ddpi / 96 * 4) / 4));
+    if (const char *e = getenv("SCION_SCALE"); e && atof(e) >= 1 && atof(e) <= 4) S = atof(e);
+    const char *shot = getenv("SCION_LIBRARY_SHOT");
+    refresh();
+    std::string title = std::string("Scion ") + SCION_VERSION + T(" - your macOS apps");
+    SDL_Window *win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, px_(860), px_(480), SDL_WINDOW_RESIZABLE | (shot ? SDL_WINDOW_HIDDEN : 0));
+    if (!win) { fprintf(stderr, "scion: cannot open a window (%s)\n", SDL_GetError()); SDL_Quit(); return 1; }
+    SDL_SetWindowMinimumSize(win, px_(640), px_(300));
+    Pic pic;
+    if (shot) {
+        pic.resize(px_(860), px_(480)); int rc = save_and_check(pic, shot);
+        SDL_DestroyWindow(win); SDL_Quit(); return rc;
+    }
+    {   /* the first words a new user hears: what is missing, and (once) what only Metal apps need */
+        char self[4096]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        std::string s = self, dir = s.substr(0, s.find_last_of('/')), p = doctor::first_run_problem(dir), flag = mw_state_dir() + "/vulkan-noticed";
+        if (!p.empty()) note(T(p.c_str()));
+        else if (access(flag.c_str(), F_OK)) {
+            std::string v = doctor::first_run_vulkan_note();
+            if (!v.empty()) note(T(v.c_str()));
+            for (size_t i = 1; i < mw_state_dir().size(); i++) if (mw_state_dir()[i] == '/') mkdir(mw_state_dir().substr(0, i).c_str(), 0755);
+            mkdir(mw_state_dir().c_str(), 0755);
+            if (FILE *f = fopen(flag.c_str(), "w")) fclose(f);
+        }
+    }
+    bool quit = false, dirty = true;
+    SDL_Surface *s0 = SDL_GetWindowSurface(win); if (s0) pic.resize(s0->w, s0->h);
+    while (!quit) {
+        SDL_Event ev;
+        if (SDL_WaitEventTimeout(&ev, 150)) {
+            do {
+                int W = pic.w, H = pic.h;
+                switch (ev.type) {
+                case SDL_QUIT: quit = true; break;
+                case SDL_WINDOWEVENT: dirty = true; break;
+                case SDL_DROPFILE: if (ev.drop.file) { run_app(ev.drop.file); SDL_free(ev.drop.file); } dirty = true; break;
+                case SDL_MOUSEWHEEL: if (!g_dlg) { g_scroll -= ev.wheel.y * px_(60); dirty = true; } break;
+                case SDL_MOUSEMOTION: {
+                    int hb = -1, ht = -1;
+                    auto bs = g_dlg ? dlg_buttons(W, H) : buttons(W, H);
+                    for (int i = 0; i < (int)bs.size(); i++) if (inside(bs[i], ev.motion.x, ev.motion.y) && bs[i].enabled) hb = i;
+                    if (!g_dlg) ht = tile_at(W, H, ev.motion.x, ev.motion.y);
+                    if (hb != g_hover_btn || ht != g_hover_tile) { g_hover_btn = hb; g_hover_tile = ht; dirty = true; }
+                    break; }
+                case SDL_MOUSEBUTTONDOWN:
+                    if (ev.button.button != SDL_BUTTON_LEFT) break;
+                    dirty = true;
+                    if (g_dlg) {
+                        auto bs = dlg_buttons(W, H);
+                        for (int i = 0; i < (int)bs.size(); i++) if (inside(bs[i], ev.button.x, ev.button.y)) { choose(i); break; }
+                    } else {
+                        auto bs = buttons(W, H); bool hit = false;
+                        for (int i = 0; i < NBTN; i++) if (bs[i].enabled && inside(bs[i], ev.button.x, ev.button.y)) {
+                            hit = true;
+                            switch (i) { case 0: on_run(); break; case 1: on_add(); break; case 2: on_file(); break; case 3: on_remove(); break; case 4: on_update(); break; case 5: on_report(); break; }
+                        }
+                        int t = tile_at(W, H, ev.button.x, ev.button.y);
+                        if (!hit && t >= 0) { g_sel = t; if (ev.button.clicks >= 2) on_run(); }
+                    }
+                    break;
+                case SDL_KEYDOWN: {
+                    SDL_Keycode k = ev.key.keysym.sym; dirty = true;
+                    if (g_dlg) {
+                        int n = (int)g_dlg->btn.size();
+                        if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && n) choose(g_dlg->def);
+                        else if (k == SDLK_ESCAPE && g_dlg->cancel >= 0) choose(g_dlg->cancel);
+                        else if ((k == SDLK_LEFT || k == SDLK_TAB) && n) g_dlg->def = (g_dlg->def + n - 1) % n;
+                        else if (k == SDLK_RIGHT && n) g_dlg->def = (g_dlg->def + 1) % n;
+                        break;
+                    }
+                    if ((ev.key.keysym.mod & KMOD_CTRL) && (k == SDLK_q || k == SDLK_w)) quit = true;
+                    else if (k == SDLK_LEFT) move_sel(-1, 0, W); else if (k == SDLK_RIGHT) move_sel(1, 0, W);
+                    else if (k == SDLK_UP) move_sel(0, -1, W); else if (k == SDLK_DOWN) move_sel(0, 1, W);
+                    else if (k == SDLK_HOME) g_sel = 0; else if (k == SDLK_END) g_sel = std::max(0, (int)g_apps.size() - 1);
+                    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) on_run();
+                    else if (k == SDLK_DELETE) on_remove();
+                    else if (k == SDLK_F5) refresh();
+                    scroll_to_sel(W, H);
+                    break; }
+                }
+            } while (SDL_PollEvent(&ev));
+        }
+        { bool had = (bool)g_dlg; reap(); if (!had && g_dlg) dirty = true; }
+        if (g_upd.state == 2) { update_answer(); dirty = true; }
+        if (dirty) { present(win, pic); dirty = false; }
+    }
+    SDL_DestroyWindow(win); SDL_Quit();
+    return 0;
+}

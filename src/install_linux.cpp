@@ -10,6 +10,7 @@
 #include "makebundle.h"
 #include "doctor.h"
 #include "unpack.h"
+#include "explain.h"
 #if __has_include("version.h")
 #include "version.h"
 #endif
@@ -231,42 +232,82 @@ static int uninstall(const std::string &arg) {
     return 0;
 }
 
-/* scion library --list: the installed apps, "Name (bundle id)" per line (Windows has a window for them: install.cpp) */
-static int library_list() {
+/* the icon of an installed app, a PNG of the hicolor theme the entry names: the size nearest 64 (smaller sizes only if nothing bigger) */
+static std::string theme_icon(const std::string &name) {
+    if (name.empty()) return "";
+    std::string best; int bs = 0;
+    for (int sz : {64, 48, 128, 32, 256, 24, 512, 16, 1024}) {
+        std::string p = data_home() + "/icons/hicolor/" + std::to_string(sz) + "x" + std::to_string(sz) + "/apps/" + name + ".png";
+        if (!exists(p)) continue;
+        if (!bs || (bs < 64 && sz > bs) || (bs >= 64 && sz >= 64 && sz < bs)) { best = p; bs = sz; }
+    }
+    return best;
+}
+/* the apps `scion install` made entries for, by name */
+std::vector<MwLibApp> mw_lib_apps() {
     std::string dir = data_home() + "/applications";
-    std::vector<std::string> out;
+    std::vector<MwLibApp> out;
     if (DIR *d = opendir(dir.c_str())) {
         while (dirent *e = readdir(d)) {
             std::string f = dir + "/" + e->d_name, id = desktop_value(f, "X-Scion-Bundle");
-            if (!id.empty()) out.push_back(desktop_value(f, "Name") + " (" + id + ")");
+            if (id.empty()) continue;
+            MwLibApp a; a.id = id; a.name = desktop_value(f, "Name"); if (a.name.empty()) a.name = id;
+            a.path = desktop_value(f, "X-Scion-Path"); a.version = desktop_value(f, "X-Scion-Version");
+            a.icon = theme_icon(desktop_value(f, "Icon"));
+            out.push_back(a);
         }
         closedir(d);
     }
-    std::sort(out.begin(), out.end());
-    for (auto &l : out) printf("%s\n", l.c_str());
+    std::sort(out.begin(), out.end(), [](const MwLibApp &x, const MwLibApp &y) {
+        int c = strcasecmp(x.name.c_str(), y.name.c_str()); return c ? c < 0 : x.id < y.id; });
+    return out;
+}
+/* scion library --list: "Name (bundle id)" per line (the window is library_linux.cpp) */
+static int library_list() {
+    for (auto &a : mw_lib_apps()) printf("%s (%s)\n", a.name.c_str(), a.id.c_str());
     return 0;
+}
+std::string mw_lib_add(const std::string &path, std::string &id) {
+    App a;
+    if (!load_app(path, a) || install(path)) return mw_why_not(path);
+    id = a.id;
+    return "";
+}
+void mw_lib_remove(const std::string &id) { uninstall(id); }
+std::string mw_self_exe() { return exe_path(); }
+std::string mw_state_dir() {
+    if (const char *x = getenv("XDG_STATE_HOME"); x && *x && !in_flatpak()) return std::string(x) + "/scion";
+    const char *h = getenv("HOME");
+    return std::string(h ? h : "/tmp") + "/.local/state/scion";
 }
 
 /* scion report: what a bug report needs (version, the checks of doctor, the installed apps), in a file */
-static int report() {
+/* returns the path of the report, "" if it could not be written */
+std::string mw_report_file() {
     const char *t = getenv("TMPDIR"); std::string path = std::string(t && *t ? t : "/tmp") + "/scion-report.txt";
     char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
     std::string s = self, dir = s.substr(0, s.find_last_of('/'));
     fflush(stdout);
     int saved = dup(1);
-    if (!freopen(path.c_str(), "w", stdout)) { fprintf(stderr, "scion: could not write %s\n", path.c_str()); return 1; }
+    if (!freopen(path.c_str(), "w", stdout)) { dup2(saved, 1); close(saved); return ""; }
     printf("Scion %s\n\n", SCION_VERSION);
     doctor::run(dir);
     printf("\n== Installed apps\n");
     library_list();
     fflush(stdout); dup2(saved, 1); close(saved);
+    return path;
+}
+static int report() {
+    std::string path = mw_report_file();
+    if (path.empty()) { fprintf(stderr, "scion: could not write the report\n"); return 1; }
     printf("Report saved as %s. It includes folder paths (and your user name): read it before you post it.\n", path.c_str());
     return 0;
 }
 
 /* scion install|uninstall ...: handled before any guest is loaded */
-/* ui_linux.cpp asks with a dialog; hosts without it (Android) have none */
+/* ui_linux.cpp asks with a dialog and library_linux.cpp has the window; hosts without them (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
+__attribute__((weak)) int mw_library_window() { return -1; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
@@ -275,6 +316,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         return true;
     }
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
+        if (argc < 3 && mw_library_window() >= 0) { *rc = 0; return true; }   /* the menu entry: the window of apps */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
@@ -286,7 +328,12 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     }
     if (!strcmp(argv[1], "report")) { *rc = report(); return true; }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
-    if (!strcmp(argv[1], "library") && argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
+    if (!strcmp(argv[1], "library")) {
+        if (argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
+        *rc = mw_library_window();
+        if (*rc < 0) { fprintf(stderr, "scion: this build has no window of apps; \"scion library --list\" prints them\n"); *rc = 1; }
+        return true;
+    }
     if (!strcmp(argv[1], "bundle")) { *rc = mw_make_bundle(std::vector<std::string>(argv + 2, argv + argc)); return true; }
     bool ins = !strcmp(argv[1], "install"), des = !strcmp(argv[1], "uninstall");
     if (!ins && !des) return false;

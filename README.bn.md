@@ -27,7 +27,7 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 | **Swift** | Swift-এর runtime ও standard library, Darwin/Dispatch/Foundation overlay, Swift Concurrency, এবং Scion-এর নিজস্ব Combine ও SwiftUI। |
 | **Windows-এর মতোই লাগে** | আসল Win32 উইন্ডো, মেনু, file dialog, notification-area আইকন, কীবোর্ড, মাউস, rumble-সহ XInput gamepad, WASAPI অডিও। `scion install` একটি অ্যাপকে তার আইকন ও file type-সহ Start menu-তে যোগ করে। |
 
-| **Linux-এ native** | Wine নেই: SDL2 উইন্ডো, menu bar, D-Bus মেনুসহ ডেস্কটপের tray-তে status item, স্ক্রিনপ্রতি scale-সহ HiDPI, notification, `scion install` মেনু এন্ট্রি। x86_64 ও aarch64 (Raspberry Pi, ARM ল্যাপটপ), tarball বা AppImage হিসেবে। [Linux-এ](#linux-এ) দেখুন। |
+| **Linux-এ native** | Wine নেই: SDL2 উইন্ডো, আপনার অ্যাপের উইন্ডো (যোগ, চালানো, সরানো), menu bar, D-Bus মেনুসহ ডেস্কটপের tray-তে status item, স্ক্রিনপ্রতি scale-সহ HiDPI, notification, `scion install` মেনু এন্ট্রি। x86_64 ও aarch64 (Raspberry Pi, ARM ল্যাপটপ), tarball বা AppImage হিসেবে। [Linux-এ](#linux-এ) দেখুন। |
 
 ## দ্রুত শুরু
 
@@ -93,7 +93,7 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # universal বাইনার
 
 Open ও save dialog ডেস্কটপের নিজের (xdg-desktop-portal), অথবা portal না থাকলে zenity-র; notification
 ডেস্কটপে যায় (notification service না থাকলে libnotify-bin-এর notify-send), এবং xdg-utils অ্যাপের দেওয়া লিংক ও
-ডকুমেন্ট ডেস্কটপে খোলে। `scion open` চালানোর জন্য একটি অ্যাপ চায়। Command-line প্রোগ্রাম, AppKit ও SwiftUI
+ডকুমেন্ট ডেস্কটপে খোলে। `scion library` (বা অ্যাপ্লিকেশন মেনু থেকে Scion, বা AppImage-এ ডাবল-ক্লিক) আপনার install করা macOS অ্যাপগুলোর একটি উইন্ডো খোলে: ডাবল-ক্লিকে অ্যাপ চলে, **Add an app...** দিয়ে আরেকটি যোগ করা যায় (একটি App.app, বা তা ধারণকারী `.zip` / `.pkg`), অথবা একটি App.app উইন্ডোর ওপর ছেড়ে দিন। Command-line প্রোগ্রাম, AppKit ও SwiftUI
 অ্যাপ এবং Metal চলে, Intel ও Apple Silicon দুটোই, এবং পুরো test suite Linux host-এ পাস করে; Whisky ও PureMac-এর মতো
 বাস্তব অ্যাপ তাদের menu bar, ডেস্কটপের tray-তে status item ও HiDPI-সহ উইন্ডো খোলে।
 

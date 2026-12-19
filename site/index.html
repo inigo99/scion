@@ -164,12 +164,12 @@ footer p { max-width: 60em; margin: 0 0 10px; }
   <section id="easy">
     <div class="wrap">
       <h2>Easy to install, easy to use</h2>
-      <p class="lede">On Windows, Scion is an installer and a window. No terminal, no setup, nothing to unpack by hand.</p>
+      <p class="lede">Scion is an installer and a window. No terminal, no setup, nothing to unpack by hand. The window is the same on Windows and on Linux.</p>
       <div class="ways">
-        <div><h3>One installer</h3><p>Run <code>setup.exe</code>. It installs for you alone, with no administrator, adds a Start menu entry, and removes itself cleanly.</p></div>
+        <div><h3>One installer, or one file</h3><p>On Windows, run <code>setup.exe</code>: it installs for you alone, with no administrator, and removes itself cleanly. On Linux, one AppImage or Flatpak.</p></div>
         <div><h3>Your Mac apps in a window</h3><p>Open Scion and see your macOS apps with their icons. Double-click one to run it.</p></div>
         <div><h3>Drop it in</h3><p>Drag an <code>App.app</code> onto the window, or onto <code>scion.exe</code>. A <code>.zip</code> or <code>.pkg</code> that holds one works too.</p></div>
-        <div><h3>A real Windows app</h3><p>Each app you add gets a Start menu entry with its own icon and file types, and a right-click <b>Run with Scion</b> on any <code>.app</code> folder.</p></div>
+        <div><h3>A real desktop app</h3><p>Each app you add gets a Start menu or application menu entry with its own icon and file types. On Windows, a right-click <b>Run with Scion</b> on any <code>.app</code> folder too.</p></div>
         <div><h3>Errors in plain words</h3><p>If a file is not a program, a library is missing or there is no Vulkan driver, Scion says so and what to do, instead of failing silently. <code>scion doctor</code> checks it all.</p></div>
         <div><h3>Help is one click away</h3><p><b>Check for updates</b> and <b>Report a problem</b>, which copies the version, checks and logs ready for an issue. In Spanish when Windows is.</p></div>
       </div>
@@ -210,7 +210,7 @@ footer p { max-width: 60em; margin: 0 0 10px; }
         <button role="tab" id="t-arm" aria-controls="p-arm" aria-selected="false" tabindex="-1">ARM Linux</button>
       </div>
       <div class="panel" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
-        <p>One AppImage carries everything except glibc and your Vulkan driver.</p>
+        <p>One AppImage carries everything except glibc and your Vulkan driver. Double-click it, or Scion in your application menu, for the window of your apps.</p>
 <pre><code>chmod +x scion-<span class="v">0.5.1</span>-x86_64.AppImage
 ./scion-<span class="v">0.5.1</span>-x86_64.AppImage "Some App.app"           <span class="c"># run an app</span>
 ./scion-<span class="v">0.5.1</span>-x86_64.AppImage install "Some App.app"   <span class="c"># add it to your application menu</span></code></pre>

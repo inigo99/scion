@@ -29,7 +29,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 | **Swift** | El runtime y la biblioteca estándar de Swift, los overlays de Darwin, Dispatch y Foundation, Swift Concurrency, y Combine y SwiftUI propios de Scion. |
 | **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. Un instalador de un solo archivo, una ventana con tus apps de Mac (para añadir una, suéltala), accesos en el menú Inicio con el icono y los tipos de archivo de cada app, y errores en palabras claras. |
 
-| **Nativo en Linux** | Sin Wine: ventanas SDL2, barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
+| **Nativo en Linux** | Sin Wine: ventanas SDL2, una ventana con tus apps (añadir, ejecutar, quitar), barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
 
 ## Empezar
 
@@ -101,7 +101,7 @@ SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un b
 
 Los diálogos de abrir y guardar son los del escritorio (xdg-desktop-portal), o los de zenity si no tiene portal; las
 notificaciones van al escritorio (con notify-send de libnotify-bin si no tiene servicio de notificaciones) y xdg-utils
-abre los enlaces y documentos que las apps pasan al escritorio. `scion open` pide una app para ejecutarla; también abre un `.zip` o un `.pkg` instalador que contenga una App.app. Funcionan
+abre los enlaces y documentos que las apps pasan al escritorio. `scion library` (o Scion desde el menú de aplicaciones, o un doble clic en el AppImage) abre una ventana con tus apps de macOS instaladas: doble clic para ejecutar una, **Añadir una app...** para instalar otra (una App.app, o un `.zip` o `.pkg` que la contenga), o suelta una App.app sobre ella. Un `.zip` o un `.pkg` instalador que contenga una App.app también se abre desde la línea de comandos. Funcionan
 programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel y de Apple Silicon, y toda la batería de
 pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus ventanas, con su barra de menús, sus
 iconos en la bandeja del escritorio y HiDPI.

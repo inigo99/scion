@@ -877,12 +877,15 @@ __attribute__((constructor(101))) static void untagged_heap() {
 #endif
 
 int main(int argc, char **argv) {
+    /* started from a menu or a file manager (no terminal): the window of installed apps, as double-clicking scion.exe does */
+    if (argc < 2 && !isatty(0) && !isatty(1) && !isatty(2) && mw_library_window() >= 0) return 0;
     if (argc < 2) {
         fprintf(stderr, "usage: scion <macOS program | App.app> [args...]\n"
                         "       scion install <App.app>      menu entry, icon and file types (freedesktop.org)\n"
                         "       scion uninstall <App.app | bundle id>\n"
                         "       scion bundle <executable> [--name N] [--id ID] [--icon icon.png] [-o dir]   an App.app around it\n"
-                        "       scion open [App.app]           runs the app, or asks for one\n"
+                        "       scion library                the window of your installed apps (scion library --list prints them)\n"
+                        "       scion open [App.app]           runs the app, or opens that window\n"
                         "       scion version / report       the version / what a bug report needs (version, checks, apps), saved in a file\n"
                         "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan)\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary.\n"

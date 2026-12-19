@@ -39,6 +39,18 @@ void die(const char *m);
 bool mw_subcommand(int argc, wchar_t **argv, int *rc); /* install.cpp */
 int mw_unpack_archive(const std::string &path, std::string &app, std::string &err); /* install.cpp, install_linux.cpp */
 int mw_library();                                       /* install.cpp: the window of installed apps */
+#ifndef _WIN32
+/* install_linux.cpp: what the library window (library_linux.cpp) needs of the installed apps */
+struct MwLibApp { std::string id, name, version, path, icon; };   /* icon: the PNG of the .desktop entry's theme icon, "" if none */
+std::vector<MwLibApp> mw_lib_apps();
+std::string mw_lib_add(const std::string &path, std::string &id);   /* install; "" or why not */
+void mw_lib_remove(const std::string &id);
+std::string mw_self_exe();                                          /* what menu entries start: the AppImage, or scion itself */
+std::string mw_report_file();                                       /* scion report's file, "" if it could not be written */
+std::string mw_state_dir();                                         /* $XDG_STATE_HOME/scion, for logs */
+int mw_library_window();                                            /* library_linux.cpp (weak default: none, -1) */
+std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */
+#endif
 std::string mw_bundle_executable(const std::string &app);
 
 typedef int64_t A;

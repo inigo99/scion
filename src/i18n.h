@@ -40,6 +40,25 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Choose an App.app folder, or a .zip or .pkg that has one, to add to your apps", L"Elige una carpeta App.app, o un .zip o .pkg que la contenga, para añadirla a tus apps"},
         {L"Choose a macOS program or App.app to run once", L"Elige un programa de macOS o un App.app para ejecutarlo una vez"},
         {L"Scion could not add it:\n\n", L"Scion no pudo añadirla:\n\n"},
+        /* the Linux window (library_linux.cpp) */
+        {L"OK", L"Aceptar"}, {L"Cancel", L"Cancelar"}, {L"Close", L"Cerrar"}, {L"Open the page", L"Abrir la página"},
+        {L"What do you want to add?", L"¿Qué quieres añadir?"}, {L"An App.app folder", L"Una carpeta App.app"}, {L"A .zip or .pkg file", L"Un archivo .zip o .pkg"},
+        {L"What do you want to run?", L"¿Qué quieres ejecutar?"}, {L"A program or a .zip or .pkg file", L"Un programa o un archivo .zip o .pkg"},
+        {L"Choose an App.app folder to add to your apps", L"Elige una carpeta App.app para añadirla a tus apps"},
+        {L"Choose a .zip or .pkg that has an App.app, to add to your apps", L"Elige un .zip o .pkg que tenga una App.app, para añadirla a tus apps"},
+        {L"Choose a macOS program, or a .zip or .pkg that has an App.app, to run once", L"Elige un programa de macOS, o un .zip o .pkg que tenga una App.app, para ejecutarlo una vez"},
+        {L"Choose an App.app folder to run once", L"Elige una carpeta App.app para ejecutarla una vez"},
+        {L"Remove %s from your application menu?\n\nThe app itself stays in its folder.", L"¿Quitar %s del menú de aplicaciones?\n\nLa app en sí se queda en su carpeta."},
+        {L"Checking for updates...", L"Buscando actualizaciones..."},
+        {L"The app stopped right after it started:\n\n%s", L"La app se detuvo nada más empezar:\n\n%s"},
+        {L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
+         L"\n\nIt includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?",
+         L"Se ha copiado al portapapeles, y guardado como\n%s\nun informe con la versión de Scion, las comprobaciones de \"scion doctor\", tus apps y los últimos registros."
+         L"\n\nIncluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para informar del problema y pegarlo allí?"},
+        {L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder (or a .zip or .pkg): it gets an application menu entry and shows up here.\n"
+         L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.",
+         L"Todavía no hay apps.\n\nElige \"Añadir una app...\" y selecciona una carpeta App.app (o un .zip o .pkg): tendrá una entrada en el menú de aplicaciones y aparecerá aquí.\n"
+         L"O \"Ejecutar un archivo una vez...\" para ejecutar un programa sin añadirlo.\nTambién puedes soltar un App.app sobre esta ventana."},
         {L"Remove %s from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.",
          L"¿Quitar %s del menú Inicio y de las aplicaciones instaladas de Windows?\n\nLa app en sí se queda en su carpeta."},
         {L"Could not reach GitHub to look for a new version. Check your connection and try again.",

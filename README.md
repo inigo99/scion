@@ -29,7 +29,7 @@ work today, for a growing set of programs.
 | **Swift** | Swift's runtime and standard library, the Darwin/Dispatch/Foundation overlays, Swift Concurrency, and Scion's own Combine and SwiftUI. |
 | **Feels like Windows** | Real Win32 windows, menus, file dialogs, notification-area icons, keyboard, mouse, XInput gamepads with rumble, WASAPI audio. A one-file installer, a window with your Mac apps (add one by dropping it), Start menu entries with each app's icon and file types, and plain-words errors. |
 
-| **Native on Linux** | No Wine: SDL2 windows, a menu bar, status items in the desktop's tray with D-Bus menus, HiDPI with a scale per screen, notifications, `scion install` menu entries. x86_64 and aarch64 (Raspberry Pi, ARM laptops), as a tarball or an AppImage. See [On Linux](#on-linux). |
+| **Native on Linux** | No Wine: SDL2 windows, a window with your apps (add, run, remove), a menu bar, status items in the desktop's tray with D-Bus menus, HiDPI with a scale per screen, notifications, `scion install` menu entries. x86_64 and aarch64 (Raspberry Pi, ARM laptops), as a tarball or an AppImage. See [On Linux](#on-linux). |
 
 ## Quick start
 
@@ -101,7 +101,9 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 
 Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
-documents apps hand to the desktop. `scion open` asks for an app to run; a `.zip` or installer `.pkg` that holds an App.app opens too. Command-line programs, AppKit and SwiftUI
+documents apps hand to the desktop. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
+with your installed macOS apps: double click one to run it, **Add an app...** to install another (an App.app, or a `.zip` or `.pkg` that holds one), or drop an
+App.app on it. A `.zip` or installer `.pkg` that holds an App.app opens from the command line too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
 Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.
 

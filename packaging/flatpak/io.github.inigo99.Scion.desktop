@@ -2,7 +2,7 @@
 Type=Application
 Name=Scion
 GenericName=macOS App Runner
-Comment=Run macOS apps on Linux
+Comment=Your macOS apps in a window; run one, add one or open an App.app
 Exec=scion open %F
 Icon=io.github.inigo99.Scion
 Terminal=false

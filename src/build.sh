@@ -23,7 +23,7 @@ rust_lib() {  # rust target, "" for this machine: prints the library's path
 if [ -n "$HOST_ONLY" ]; then
   DI="-I$D/src -I$D/externals/mcl/include -I$D/externals/fmt/include"
   T=$(mktemp -d); trap 'rm -rf $T' EXIT
-  for f in host_linux ui_linux install_linux dyld arm64 net http proc; do
+  for f in host_linux ui_linux install_linux library_linux dyld arm64 net http proc; do
     g++ -std=c++20 -O2 -Wall -Wno-unused-parameter $DI $(pkg-config --cflags sdl2 freetype2 fontconfig libpng libcurl) -c $f.cpp -o $T/lin_$f.o &
   done
   RL=$(rust_lib); wait
@@ -103,7 +103,7 @@ for f in host dyld arm64 ui install net http proc; do job x86_64-w64-mingw32-g++
 LINUX=
 if [ -f $L/src/dynarmic/libdynarmic.a ] && pkg-config --exists sdl2 freetype2 fontconfig libpng libcurl; then
   LINUX=1
-  for f in host_linux ui_linux install_linux dyld arm64 net http proc; do
+  for f in host_linux ui_linux install_linux library_linux dyld arm64 net http proc; do
     job g++ -std=c++20 -O2 $W $DI $(pkg-config --cflags sdl2 freetype2 fontconfig libpng libcurl) -c $f.cpp -o $T/lin_$f.o
   done
 else echo "note: dynarmic for Linux (scripts/build-dynarmic.sh --linux) or SDL2/FreeType/fontconfig/libpng/libcurl are missing: skipping bin/scion"; fi

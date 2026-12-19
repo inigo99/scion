@@ -520,6 +520,13 @@ std::string mw_choose_app() {
     std::string s = r ? r : ""; free(r);
     return s.substr(0, s.find('\n'));
 }
+/* the library window's file dialog: a folder (an App.app) or a file, "" when cancelled */
+std::string mw_choose_path(const char *title, bool dirs) {
+    MwFileDialog d = {}; d.flags = dirs ? UI_FD_DIRS : UI_FD_FILES; d.title = title; d.button = "Open";
+    char *r = (char *)file_dialog(&d);
+    std::string s = r ? r : ""; free(r);
+    return s.substr(0, s.find('\n'));
+}
 /* tests drive windows with Win32 messages (UI_INJECT): the ones they use, as ui.cpp's window procedure sees them */
 static A inject(Win *w, unsigned msg, uint64_t wp, uint64_t lp) {
     int x = (int16_t)(lp & 0xFFFF), y = (int16_t)(lp >> 16 & 0xFFFF);

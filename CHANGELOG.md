@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Linux: `scion library` opens a window with your installed macOS apps and their icons, as on Windows: double click (or
+  Enter) runs one, **Add an app...** installs an App.app (or a `.zip` or `.pkg` that holds one) with its application menu
+  entry, **Remove** undoes it, an App.app dropped on the window runs, and **Check for updates** and **Report a problem**
+  work as on Windows. If an app stops right after it starts, the window shows why. It is drawn by Scion itself (SDL2),
+  so it needs nothing from the desktop but a window; Spanish with `SCION_LANG=es`. It is also what the application menu
+  entry of Scion opens (the Flatpak's, `scion open` without an app, and a double click on the AppImage or on `scion`
+  from a file manager); from a terminal, `scion` with no arguments still prints the usage.
+- The icon of the AppImage and the AUR package (`packaging/scion.png`) was a broken-image placeholder; it is the sprout now.
+
 ## 0.5.1 (2026-12-18)
 
 - CoreLocation: heading is reported as on a Mac without a compass: `+headingAvailable` is NO, `heading` is nil and `startUpdatingHeading`
