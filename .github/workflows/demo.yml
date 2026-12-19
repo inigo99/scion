@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 
 # Records the README's demo (scripts/demo.sh): real macOS apps (tests/apps/fetch.sh) and a Metal window on the native
-# Linux host, with the build of the latest successful CI run on main. The GIF, the MP4 and the screenshot are kept as
+# Linux host, with the build of the latest successful CI run on main. The GIF, the MP4, the screenshot and the window of apps are kept as
 # the "demo" artifact; run on a branch other than main (gh workflow run demo.yml --ref BRANCH), they are also committed to
 # that branch (docs/images/), to be reviewed in its pull request.
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - name: Commit the demo to the branch
         if: github.ref_name != 'main'
         run: |
-          cp out/demo/demo.gif out/demo/demo.mp4 docs/images/ && cp out/demo/screenshot.png docs/images/screenshot-linux.png
+          cp out/demo/demo.gif out/demo/demo.mp4 out/demo/library-linux.png docs/images/ && cp out/demo/screenshot.png docs/images/screenshot-linux.png
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/images/demo.gif docs/images/demo.mp4 docs/images/screenshot-linux.png
+          git add docs/images/demo.gif docs/images/demo.mp4 docs/images/screenshot-linux.png docs/images/library-linux.png
           git commit -m "docs/images: the demo, recorded by demo.yml" && git push origin HEAD:${{ github.ref_name }}
