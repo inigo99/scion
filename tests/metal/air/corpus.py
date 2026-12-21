@@ -15,6 +15,7 @@ for r in csv.DictReader(open(tsv), delimiter='\t'):
 work = tempfile.mkdtemp()
 bc, ml, spv = (os.path.join(work, n) for n in ('m.bc', 'e.metallib', 'e.spv'))
 rows = []
+unstable = []   # entries whose SPIR-V differs between two runs (every 10th ok entry is run twice)
 for fx, entries in sorted(by_fixture.items()):
     src = os.path.join(fixtures, fx)
     if os.path.exists(src[:-3] + '.air.ll'):  # the module as Apple's compiler wrote it
@@ -35,6 +36,11 @@ for fx, entries in sorted(by_fixture.items()):
                 v = subprocess.run(['spirv-val', '--target-env', 'vulkan1.3', '--scalar-block-layout', spv],
                                    capture_output=True, text=True)
                 res = 'ok' if v.returncode == 0 else 'invalid'
+                if res == 'ok' and len(rows) % 10 == 0:   # the translator must not depend on addresses (ASLR) or on timing
+                    first = open(spv, 'rb').read()
+                    subprocess.run([air2spv, ml, spv], capture_output=True, timeout=120)
+                    if open(spv, 'rb').read() != first:
+                        unstable.append(f'{fx} {r["entry"]}')
                 why = '' if v.returncode == 0 else (v.stderr or v.stdout).strip().splitlines()[0]
         rows.append((fx, r['entry'], m2v, res, why.replace('\t', ' ')[:200]))
 with open(out, 'w') as f:
@@ -42,5 +48,8 @@ with open(out, 'w') as f:
     f.writelines('\t'.join(r) + '\n' for r in rows)
 c = collections.Counter(r[3] for r in rows)
 both = sum(1 for r in rows if r[2] == 'ok')
+if unstable:
+    print('NOT DETERMINISTIC (different SPIR-V on a second run):\n  ' + '\n  '.join(unstable))
 print(f'{len(rows)} entries: ' + ', '.join(f'{n} {k}' for k, n in c.most_common()) +
       f'; air2spv translates {sum(1 for r in rows if r[2] == "ok" and r[3] == "ok")} of the {both} metal2vulkan does')
+sys.exit(1 if unstable else 0)

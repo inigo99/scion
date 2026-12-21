@@ -16,6 +16,7 @@ void *malloc(size_t); void *calloc(size_t, size_t); void *realloc(void *, size_t
 void *memset(void *, int, size_t); void *memcpy(void *, const void *, size_t); size_t strlen(const char *);
 int strcmp(const char *, const char *); int strncmp(const char *, const char *, size_t);
 long write(int, const void *, size_t); void abort(void);
+int open(const char *, int, ...); long read(int, void *, size_t); int close(int);
 typedef uint64_t pthread_mutex_t[8];
 int pthread_mutex_lock(void *); int pthread_mutex_unlock(void *);
 void *pthread_self(void);
@@ -311,6 +312,104 @@ IMP _scion_objc_lookup(id self, SEL sel, Class cls) {
     cache_fill(cls, sel, imp);
     return imp;
 }
+/* ===================================================================== shims
+ * SCION_SHIMS lists files (separated by '|') whose lines `shim -[Class selector] = value` (or `+[` for a class method;
+ * Class may be `*`) say what a message nothing implements returns: nil, NO, YES, 0 or an integer. They fill gaps only:
+ * a method that exists is never replaced. The host sets SCION_SHIMS from the user's shims.conf and the app's profile
+ * (src/profile.h); docs/shims.md describes the format. Parsed on the first unknown message. */
+struct shim { char meta; char *cls, *sel; uint64_t val; };
+static struct shim *shims; static size_t nshims, capshims; static int shims_loaded;
+static void shim_add(char meta, const char *c, size_t cn, const char *s, size_t sn, uint64_t v) {
+    if (nshims == capshims) { capshims = capshims ? capshims * 2 : 16; shims = realloc(shims, capshims * sizeof *shims); }
+    struct shim *h = &shims[nshims++];
+    h->meta = meta; h->cls = malloc(cn + 1); memcpy(h->cls, c, cn); h->cls[cn] = 0;
+    h->sel = malloc(sn + 1); memcpy(h->sel, s, sn); h->sel[sn] = 0; h->val = v;
+}
+static int shim_value(const char *v, size_t n, uint64_t *out) {
+    #define IS(w) (n == sizeof(w) - 1 && !strncmp(v, w, n))
+    if (IS("nil") || IS("NO") || IS("false") || IS("NULL")) { *out = 0; return 1; }
+    if (IS("YES") || IS("true")) { *out = 1; return 1; }
+    #undef IS
+    size_t i = 0; int neg = 0; uint64_t r = 0;
+    if (i < n && (v[i] == '-' || v[i] == '+')) neg = v[i++] == '-';
+    unsigned base = 10;
+    if (i + 1 < n && v[i] == '0' && (v[i + 1] == 'x' || v[i + 1] == 'X')) { base = 16; i += 2; }
+    if (i >= n) return 0;
+    for (; i < n; i++) {
+        unsigned d = v[i] >= '0' && v[i] <= '9' ? (unsigned)(v[i] - '0') : v[i] >= 'a' && v[i] <= 'f' ? (unsigned)(v[i] - 'a' + 10) : v[i] >= 'A' && v[i] <= 'F' ? (unsigned)(v[i] - 'A' + 10) : 99;
+        if (d >= base) return 0;
+        r = r * base + d;
+    }
+    *out = neg ? (uint64_t)0 - r : r; return 1;
+}
+static void shim_line(char *l, size_t n, const char *file) {
+    char *line0 = l; size_t n0 = n; char *e = l + n;
+    while (l < e && (*l == ' ' || *l == '\t')) l++;
+    if (e - l < 5 || strncmp(l, "shim", 4) || (l[4] != ' ' && l[4] != '\t')) return;   /* comments, `env` lines, blanks */
+    l += 4; while (l < e && (*l == ' ' || *l == '\t')) l++;
+    if (e - l < 4 || (*l != '-' && *l != '+') || l[1] != '[') goto bad;
+    char meta = *l; l += 2;
+    char *c = l; while (l < e && *l != ' ' && *l != '\t' && *l != ']') l++;
+    size_t cn = (size_t)(l - c);
+    while (l < e && (*l == ' ' || *l == '\t')) l++;
+    char *s = l; while (l < e && *l != ']' && *l != ' ' && *l != '\t') l++;
+    size_t sn = (size_t)(l - s);
+    if (l >= e || *l != ']' || !cn || !sn) goto bad;
+    l++; while (l < e && (*l == ' ' || *l == '\t')) l++;
+    if (l >= e || *l != '=') goto bad;
+    l++; while (l < e && (*l == ' ' || *l == '\t')) l++;
+    char *v = l; while (l < e && *l != ' ' && *l != '\t' && *l != '#' && *l != '\r') l++;
+    uint64_t val;
+    if (!shim_value(v, (size_t)(l - v), &val)) goto bad;
+    shim_add(meta, c, cn, s, sn, val); return;
+bad: say("[shim] "); say(file); say(": cannot read `"); write(2, line0, n0); say("` (expected: shim -[Class selector] = nil|NO|YES|<integer>)\n");
+}
+static void shim_load(void) {
+    shims_loaded = 1;
+    const char *list = getenv("SCION_SHIMS");
+    while (list && *list) {
+        const char *end = list; while (*end && *end != '|') end++;
+        size_t pn = (size_t)(end - list);
+        if (pn && pn < 1024) {
+            char path[1024]; memcpy(path, list, pn); path[pn] = 0;
+            int fd = open(path, 0);
+            if (fd >= 0) {
+                size_t cap = 0, len = 0; char *buf = 0; long r;
+                for (;;) {
+                    if (len + 4096 > cap) { cap = cap ? cap * 2 : 8192; buf = realloc(buf, cap); }
+                    r = read(fd, buf + len, cap - len); if (r <= 0) break; len += (size_t)r;
+                }
+                close(fd);
+                size_t a = 0;
+                for (size_t i = 0; i <= len; i++) if (i == len || buf[i] == '\n') { if (i > a) shim_line(buf + a, i - a, path); a = i + 1; }
+                free(buf);
+            } else { say("[shim] cannot open "); say(path); say("\n"); }
+        }
+        list = *end ? end + 1 : end;
+    }
+}
+/* an unknown message `sel` to self: when a shim covers it (the class or one of its superclasses), set the returned
+ * registers (rax/rdx or x0/x1; the float registers 0) and report it handled */
+static int shim_lookup(id self, SEL sel, void *frame) {
+    if (!shims_loaded) shim_load();
+    if (!nshims) return 0;
+    char meta = IS_META(self->isa) ? '+' : '-';
+    for (size_t i = 0; i < nshims; i++) {
+        struct shim *h = &shims[i];
+        if (h->meta != meta || strcmp(h->sel, sel)) continue;
+        int hit = h->cls[0] == '*' && !h->cls[1];
+        for (Class c = self->isa; !hit && c; c = c->superclass) hit = !strcmp(RO(c)->name, h->cls);
+        if (!hit) continue;
+        static int trace = -1;
+        if (trace < 0) trace = getenv("SCION_TRACE_MSG") != 0;
+        if (trace) { say("[shim] "); say(meta == '+' ? "+" : "-"); say(sel); say(" to "); say(RO(self->isa)->name); say("\n"); }
+        uint64_t *r = (uint64_t *)frame;
+        r[0] = h->val; r[1] = 0;
+        memset((char *)frame + 48, 0, 64);
+        return 1;
+    }
+    return 0;
+}
 /* message forwarding: -forwardingTargetForSelector:, else -forwardInvocation: through Foundation's hook (which makes an
  * NSInvocation from the registers the forwarding stub saved in frame; it returns 0 when the class gives no method
  * signature), else -doesNotRecognizeSelector:. A NULL result tells the stub the call is done. */
@@ -320,12 +419,13 @@ id _scion_objc_forward_target(id self, SEL sel, void *frame) {
     IMP fi = find_method(self->isa, f);
     if (fi && sel != f) { id t = ((id (*)(id, SEL, SEL))fi)(self, f, sel); if (t && t != self) return t; }
     if (_scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;
+    if (shim_lookup(self, sel, frame)) return 0;
     /* SCION_TOLERANT=1: an unknown message logs and returns 0 instead of raising, to list what an app is missing in
        one run (diagnosis only: the app may misbehave) */
     static int tolerant = -1;
     if (tolerant < 0) tolerant = getenv("SCION_TOLERANT") != 0;
     if (tolerant) {
-        say("[tolerant] -"); say(sel); say(" to "); say(RO(self->isa)->name); say("\n");
+        say(IS_META(self->isa) ? "[tolerant] +" : "[tolerant] -"); say(sel); say(" to "); say(RO(self->isa)->name); say("\n");
         uint64_t *r = (uint64_t *)frame;
         r[0] = r[1] = 0;   /* the returned registers: rax/rdx (x86_64) or x0/x1 (arm64) */
         memset((char *)frame + 48, 0, 64);   /* xmm0-3 (x86_64, from 48) or q0/q1 (arm64, from 80) */

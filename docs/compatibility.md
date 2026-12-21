@@ -97,7 +97,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Location:** CoreLocation (`CLLocationManager`: authorization, one-shot and continuous updates, the distance filter;
   `CLLocation`), with the host's location: GeoClue on Linux, Windows' location service (when Settings > Privacy > Location lets
-  desktop apps use it), or `SCION_LOCATION` (see [environment.md](environment.md)). Not there yet: geocoding (`CLGeocoder` finds nothing), heading, regions and visits.
+  desktop apps use it), or `SCION_LOCATION` (see [environment.md](environment.md)). Geocoding (`CLGeocoder`) is opt-in with `SCION_GEOCODER` and finds nothing without it; heading is reported as on a Mac without a compass. Not there yet: regions and visits.
 - **Input and sound:** keyboard, mouse, XInput controllers with rumble (GameController, CoreHaptics), raw input
   (`GCKeyboard`, `GCMouse`), audio output (AudioUnit, AudioQueue), `NSSound` with WAV files (no AIFF, MP3 or AAC
   yet, nor the system's named sounds).

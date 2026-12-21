@@ -26,4 +26,7 @@ with tempfile.TemporaryDirectory() as d:        # running an app: a fake scion t
     os.chmod(fake, 0o755)
     r = run('--scion', fake, '--seconds', '5', '--', 'Some.app')
     assert 'Exit status: `3`' in r.stdout and 'App error: something broke' in r.stdout, r.stdout
+r = run('--parse', '-', '--shims', input=LOG)
+assert 'shim -[NSFoo bar] = 0' in r.stdout and 'shim +[NSBar baz] = 0' in r.stdout, r.stdout
+assert 'shim' not in run('--parse', '-', input=LOG).stdout.replace('shims.conf', '')   # only on request
 print('ok')

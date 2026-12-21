@@ -31,11 +31,21 @@ The script runs the app with the diagnosing switches on (`SCION_TOLERANT=1`, `SC
 - the imports no library exports;
 - the last lines of output, if the app ended with an error.
 
+`scion diagnose "Some App.app"` prints the same report from an installed Scion (Linux; the script also works on Windows),
+with a `shims.conf` to try. ``scripts/wanted.py`` ranks, across many reports, what is wanted most.
+
 Tolerant mode makes an unknown method return 0 instead of raising, so one run shows many gaps; the app may misbehave
 after the first one, so treat the list as a map and not as a verdict. To analyze a log you saved, use
 `--parse app.log` (or `--parse -` for standard input).
 
-## 3. Implement the most wanted piece
+## 3. Try the app without the gap
+
+Before writing code, see whether the app only needs an answer: put `shim -[Class selector] = value` lines in
+`~/.config/scion/shims.conf` ([shims.md](shims.md)) and run again. If it needs real behavior, a [plugin](plugins.md)
+adds it from a library you build yourself, without rebuilding Scion. Either way you learn what the app really uses
+before you write it into Scion.
+
+## 4. Implement the most wanted piece
 
 Pick the item at the top of the report that a real app needs, not the one that looks easiest.
 
@@ -48,19 +58,22 @@ Pick the item at the top of the report that a real app needs, not the one that l
 | libc, Mach, GCD | `src/libsystem.c`, `src/libc.c`, `src/dispatch.c` |
 | A host service (windows, files, audio) | `src/hostcalls.h` and the host files (`src/host.cpp`, `src/host_linux.cpp`) |
 
+`scripts/new-api.py "-[NSFoo bar:]" --returns BOOL` adds the stub of a missing method to the file that implements the class.
+
 Two rules from [CONTRIBUTING.md](../CONTRIBUTING.md) matter most here. **Write from public information only**: Apple's
 documentation, the behavior you observe, never the disassembly of Apple's closed-source code. And **implement what real
 programs use**: a short, correct version of the common case beats a large one nobody calls.
 
-## 4. Test it
+## 5. Test it
 
 Add a small test under `tests/` and a line in `tests/cases.txt` for the behavior you added ([testing.md](testing.md)),
 then run the suite for the architectures you touched. If the app can be downloaded from an official release, add it
 to `tests/apps/fetch.sh` and `tests/cases.txt` too, so it stays working.
 
-## 5. Tell people
+## 6. Tell people
 
-- Add the app to the table in [compatibility.md](compatibility.md#known-to-work).
+- Add the app to the table in [compatibility.md](compatibility.md#known-to-work). If it needed shims or env switches, put them in
+  `profiles/<bundle id>.conf` ([profiles/README.md](../profiles/README.md)): Scion applies it when the app opens.
 - Run `python3 scripts/api-surface.py` to refresh [api-surface.md](api-surface.md).
 - Open the pull request with the app's name and version, the architecture and what now works.
 

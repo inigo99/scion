@@ -18,6 +18,7 @@ for f in $FILES; do cp bin/$f $S/; done
 if [ "$2" = --linux ]; then (cd $S && strip $FILES); else (cd $S && x86_64-w64-mingw32-strip $FILES); fi
 cp -R bin/lib $S/
 cp -R README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md licenses $S/
+cp -R profiles $S/   # app profiles (profiles/README.md): Scion reads <exe dir>/profiles/<bundle id>.conf
 if [ "$2" = --linux ]; then
   (cd out/package && rm -f ../$N.tar.xz && tar cf - $N | xz -9 -T0 > ../$N.tar.xz)
   echo "out/$N.tar.xz"

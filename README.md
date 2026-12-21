@@ -166,6 +166,8 @@ each app joins your desktop.
 - [FAQ](docs/faq.md): is it legal, is it safe, how it differs from Wine and Darling, what never runs
 - [Compatibility](docs/compatibility.md): what works, what does not, and how to find out why an app fails
 - [Making an app work](docs/porting-an-app.md): the loop for taking an app that stops and making it run
+- [Shims and profiles](docs/shims.md): make an app run by answering what it asks and Scion lacks, in a text file
+- [Plugins](docs/plugins.md): add the classes and methods an app needs from a library you build, without rebuilding Scion
 - [API surface](docs/api-surface.md): how much each library implements, counted from the sources
 - [Environment variables](docs/environment.md): switches for running, tracing and profiling
 - [Performance](docs/performance.md): measuring Scion, where it stands, what is left to speed up
