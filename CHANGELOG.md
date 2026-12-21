@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Linux: in the library window, **Report a problem** with an app selected offers **This app does not work**: Scion runs the app for 20
+  seconds with the diagnosing switches on (`scion diagnose`), copies the report (what the app asks for and Scion lacks, and a `shims.conf` to
+  try) and opens the compatibility form with the app's name. Spanish with `SCION_LANG=es`.
 - Security: `scion install` and `scion uninstall` no longer trust the app. A `CFBundleIdentifier` outside `[A-Za-z0-9._-]` (or with `..`) is
   refused; `CFBundleExecutable` and `CFBundleIconFile` must resolve inside the bundle; names and paths cannot inject lines into the
   `.desktop` entry; values in the MIME XML are escaped; and the Linux helpers (`update-mime-database` and the like) run without a

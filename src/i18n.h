@@ -67,6 +67,15 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.",
          L"Ya está Scion %s (tienes la %s).\n\n¿Abrir la página de descarga? Descarga solo desde ahí y comprueba el archivo con SHA256SUMS."},
         {L"Could not write the report.", L"No se pudo escribir el informe."},
+        {L"What do you want to report?\n\nIf %s does not work, Scion can run it for a few seconds and list what it is missing.",
+         L"¿Qué quieres comunicar?\n\nSi %s no funciona, Scion puede ejecutarla unos segundos y listar lo que le falta."},
+        {L"This app does not work", L"Esta app no funciona"}, {L"Something else", L"Otra cosa"},
+        {L"Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.",
+         L"Ejecutando %s durante 20 segundos para ver qué le falta...\n\nLa app se abre sola y se cierra después."},
+        {L"The report is copied to the clipboard and saved as\n%s\n\nIt lists what the app asks for and Scion lacks, and a shims.conf to try (docs/shims.md). "
+         L"It includes folder paths: read it before you post it.\n\nOpen the page to tell how it went, to paste it there?",
+         L"El informe se ha copiado al portapapeles y guardado como\n%s\n\nLista lo que la app pide y Scion no tiene, y un shims.conf para probar (docs/shims.md). "
+         L"Incluye rutas de carpetas: léelo antes de publicarlo.\n\n¿Abrir la página para contar cómo ha ido y pegarlo allí?"},
         {L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
          L"\n\nIt includes folder paths (and so your Windows user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?",
          L"Se ha copiado al portapapeles, y guardado como\n%s\nun informe con la versión de Scion, las comprobaciones de \"scion doctor\", tus apps y los últimos registros."

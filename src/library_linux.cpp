@@ -6,6 +6,7 @@
  * SCION_LIBRARY_SHOT=file.bmp draws one frame, saves it and exits (tests, screenshots). */
 #include "scion.h"
 #include "doctor.h"
+#include "diagnose.h"
 #include "i18n.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -211,6 +212,8 @@ int px_(double v) { return (int)(v * S + 0.5); }
 
 struct Update { std::atomic<int> state{0}; std::string tag; };   /* 0 idle, 1 asking, 2 answered (tag "" = could not) */
 Update g_upd;
+struct Diag { std::atomic<int> state{0}; std::string report, app; };   /* 0 idle, 1 running the app, 2 report ready */
+Diag g_diag;
 
 void ask(const std::string &t, std::vector<std::string> b, std::function<void(int)> done = nullptr, int def = 0, int cancel = -1) {
     g_dlg.reset(new Dlg{t, std::move(b), def, cancel, std::move(done)});
@@ -338,7 +341,30 @@ void update_answer() {
     ask(Tf("Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {v, SCION_VERSION}),
         {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }, 0, 1);
 }
-void on_report() {
+void on_diagnose() {   /* run the selected app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
+    if (g_diag.state == 1 || g_sel < 0 || g_sel >= (int)g_apps.size()) return;
+    std::string path = g_apps[g_sel].app.path, name = g_apps[g_sel].app.name, self = mw_self_exe();
+    g_diag.state = 1; g_diag.app = name;
+    ask(Tf("Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {name}), {});
+    std::thread([path, self] {
+        diagnose::Result r = diagnose::run(self, {path}, 20, nullptr);
+        g_diag.report = diagnose::report(r, path);
+        g_diag.state = 2;
+    }).detach();
+}
+void diagnose_answer() {
+    g_diag.state = 0; g_dlg.reset();
+    std::string dir = mw_state_dir() + "/logs", p = dir + "/diagnose-" + slug(g_diag.app) + ".md", url = "https://github.com/inigo99/scion/issues/new?template=app_compatibility.yml";
+    size_t u = g_diag.report.rfind("Report how it went: ");
+    if (u != std::string::npos) { url = g_diag.report.substr(u + 20); while (!url.empty() && isspace((unsigned char)url.back())) url.pop_back(); }
+    for (size_t i = 1; i <= dir.size(); i++) if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
+    if (FILE *f = fopen(p.c_str(), "wb")) { fwrite(g_diag.report.data(), 1, g_diag.report.size(), f); fclose(f); }
+    SDL_SetClipboardText(g_diag.report.c_str());
+    ask(Tf("The report is copied to the clipboard and saved as\n%s\n\nIt lists what the app asks for and Scion lacks, and a shims.conf to try (docs/shims.md). "
+           "It includes folder paths: read it before you post it.\n\nOpen the page to tell how it went, to paste it there?", {p}),
+        {T("Open the page"), T("Close")}, [url](int i) { if (i == 0) SDL_OpenURL(url.c_str()); }, 0, 1);
+}
+void on_report_system() {
     std::string p = mw_report_file(), all;
     if (p.empty()) { note(T("Could not write the report.")); return; }
     if (FILE *f = fopen(p.c_str(), "rb")) { char b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0 && all.size() < (1u << 20)) all.append(b, n); fclose(f); }
@@ -346,6 +372,11 @@ void on_report() {
     ask(Tf("A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
            "\n\nIt includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?", {p}),
         {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/issues/new/choose"); }, 0, 1);
+}
+void on_report() {   /* with an app selected: that app, or the system */
+    if (g_sel < 0 || g_sel >= (int)g_apps.size()) { on_report_system(); return; }
+    ask(Tf("What do you want to report?\n\nIf %s does not work, Scion can run it for a few seconds and list what it is missing.", {g_apps[g_sel].app.name}),
+        {T("This app does not work"), T("Something else"), T("Cancel")}, [](int i) { if (i == 0) on_diagnose(); if (i == 1) on_report_system(); }, 0, 2);
 }
 
 /* ------------------------------------------------------------------ layout and drawing */
@@ -580,6 +611,7 @@ int mw_library_window() {
         }
         { bool had = (bool)g_dlg; reap(); if (!had && g_dlg) dirty = true; }
         if (g_upd.state == 2) { update_answer(); dirty = true; }
+        if (g_diag.state == 2) { diagnose_answer(); dirty = true; }
         if (dirty) { present(win, pic); dirty = false; }
     }
     SDL_DestroyWindow(win); SDL_Quit();
