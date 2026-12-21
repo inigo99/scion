@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- SwiftUI: `MenuBarExtra(_:isInserted:content:)` (and the `systemImage:` and `StringProtocol` forms) exist; the item is only inserted while the binding is true. Apps that
+  use it (Maccy 2.8, #137) crashed on the missing import with a call to address 0.
 - Linux: in the library window, **Report a problem** with an app selected offers **This app does not work**: Scion runs the app for 20
   seconds with the diagnosing switches on (`scion diagnose`), copies the report (what the app asks for and Scion lacks, and a `shims.conf` to
   try) and opens the compatibility form with the app's name. Spanish with `SCION_LANG=es`.

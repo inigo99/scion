@@ -88,9 +88,11 @@ public struct Settings<Content>: Scene, _MWScene where Content: View {
 
 public struct MenuBarExtra<Label, Content>: Scene, _MWScene where Label: View, Content: View {
     let title: String, image: String?, content: () -> Content
+    var isInserted: Binding<Bool>? = nil
     public typealias Body = Never
     public var body: Never { _primitive("MenuBarExtra") }
     func _mwCollect(_ l: _MWSceneList) {
+        if let b = isInserted, !b.wrappedValue { return }   // the item is only inserted while the binding is true
         let item = NSStatusBar.system.statusItem(withLength: -1)
         if let i = image { item.button?.image = NSImage(systemSymbolName: i, accessibilityDescription: title) } else { item.button?.title = title }
         let c = content
@@ -108,6 +110,10 @@ extension MenuBarExtra where Label == Text {
     public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content }
     public init<S>(_ title: S, systemImage: String, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content }
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = nil; self.content = content }
+    public init(_ titleKey: LocalizedStringKey, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = nil; self.content = content; self.isInserted = isInserted }
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content; self.isInserted = isInserted }
+    public init<S>(_ title: S, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = nil; self.content = content; self.isInserted = isInserted }
+    public init<S>(_ title: S, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content; self.isInserted = isInserted }
 }
 nonisolated(unsafe) var _mwKeepAlive: [AnyObject] = []
 
