@@ -578,31 +578,40 @@ static bool msl_load(std::string &why) {
     why = error;
     return g_msl.compile != nullptr;
 }
+/* where a cached file lives: <cache dir>/scion/<sub>/<hash><ext> (Windows: %LOCALAPPDATA%\\scion\\<sub>, else
+ * $XDG_CACHE_HOME or ~/.cache). Empty when there is no cache dir or `off` is set. Deleting the folder is always safe. */
+static std::string cache_file(const char *sub, uint64_t h, const char *ext, const char *off) {
+#ifdef _WIN32
+    const std::string base = u8env(L"LOCALAPPDATA");
+    if (base.empty() || getenv(off)) return "";
+    std::string dir = base + "\\scion";
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
+    dir += std::string("\\") + sub;
+    CreateDirectoryW(u8w(dir).c_str(), nullptr);
+    char name[40];
+    snprintf(name, sizeof name, "\\%016llx", (unsigned long long)h);
+#else
+    const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+    if ((!xdg && !home) || getenv(off)) return "";
+    std::string dir = xdg ? xdg : std::string(home) + "/.cache";
+    mkdir(dir.c_str(), 0755); dir += "/scion"; mkdir(dir.c_str(), 0755); dir += std::string("/") + sub; mkdir(dir.c_str(), 0755);
+    char name[40];
+    snprintf(name, sizeof name, "/%016llx", (unsigned long long)h);
+#endif
+    return dir + name + ext;
+}
 static std::string msl_cache_path(const std::string &src, const std::string &macros) {
     uint64_t h = 1469598103934665603ull;
     auto mix = [&](const std::string &x) { for (unsigned char ch : x) { h ^= ch; h *= 1099511628211ull; } h ^= 0xff; h *= 1099511628211ull; };
     mix(g_msl.version());
     mix(macros);
     mix(src);
-#ifdef _WIN32
-    const std::string base = u8env(L"LOCALAPPDATA");
-    if (base.empty() || getenv("SCION_MSL_NOCACHE")) return "";
-    std::string dir = base + "\\scion";
-    CreateDirectoryW(u8w(dir).c_str(), nullptr);
-    dir += "\\msl";
-    CreateDirectoryW(u8w(dir).c_str(), nullptr);
-    char name[32];
-    snprintf(name, sizeof name, "\\%016llx.metallib", (unsigned long long)h);
-#else   /* $XDG_CACHE_HOME/scion/msl */
-    const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-    if ((!xdg && !home) || getenv("SCION_MSL_NOCACHE")) return "";
-    std::string dir = xdg ? xdg : std::string(home) + "/.cache";
-    mkdir(dir.c_str(), 0755); dir += "/scion"; mkdir(dir.c_str(), 0755); dir += "/msl"; mkdir(dir.c_str(), 0755);
-    char name[32];
-    snprintf(name, sizeof name, "/%016llx.metallib", (unsigned long long)h);
-#endif
-    return dir + name;
+    return cache_file("msl", h, ".metallib", "SCION_MSL_NOCACHE");
 }
+/* AIR -> SPIR-V translations (air2spv.cpp keeps them): the same metallib is translated once, not at every launch.
+ * SCION_AIR_NOCACHE=1 turns it off; SCION_METAL_INFO=1 reports each hit and miss. */
+extern std::string (*g_a2s_cache_file)(uint64_t key);
+static const bool g_a2s_hook = (g_a2s_cache_file = [](uint64_t key) { return cache_file("air2spv", key, ".spv", "SCION_AIR_NOCACHE"); }, true);
 static int64_t compile_source(const char *src, const char *macros, char *err, size_t errsz, uint64_t *len) {
     std::string why;
     if (!msl_load(why)) {

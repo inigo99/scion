@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Metal: the translation of a `.metallib` from AIR to SPIR-V is kept on disk (`~/.cache/scion/air2spv`, `%LOCALAPPDATA%\scion\air2spv`), so an app that
+  loads the same shaders at every launch translates them once. A translation is read back only for the same bytes and the same
+  translator (a hash of its sources goes into the key); a damaged file is translated again. `SCION_AIR_NOCACHE=1` turns it off,
+  `SCION_METAL_INFO=1` reports each hit and miss. Builds made outside `src/build_metal.sh` keep nothing.
 - Linux: `scion library` opens a window with your installed macOS apps and their icons, as on Windows: double click (or
   Enter) runs one, **Add an app...** installs an App.app (or a `.zip` or `.pkg` that holds one) with its application menu
   entry, **Remove** undoes it, an App.app dropped on the window runs, and **Check for updates** and **Report a problem**

@@ -84,6 +84,12 @@ Findings stay in `out/fuzz/<target>/` (`crash-*`, `timeout-*`, `oom-*`); `out/fu
 fuzzes for 1 minute per target. The Foundation readers (property lists, JSON, keyed archives) run inside the guest and
 are not fuzzed this way.
 
+## The shader cache format
+
+`tests/host/a2s_cache.cpp` checks that a translation survives the trip to disk and that a damaged, cut or foreign file
+is a miss, not a result. It runs on the build machine, not through Scion; the command is in the file (it needs Indium
+fetched and patched, `scripts/fetch-deps.sh`).
+
 ## The AIR corpus
 
 `scripts/air-corpus.sh` measures the AIR → SPIR-V translator (`src/metal/air2spv`) on a corpus of real shaders:

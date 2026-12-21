@@ -10,6 +10,7 @@
  *  - thread-private (alloca), threadgroup and program-scope constant memory are uint arrays addressed by byte offset.
  *  - air.* intrinsics map to SPIR-V / GLSL.std.450 by name. */
 #include "spv.h"
+#include "cache.h"
 #include "../../readers.h"
 #include <cstdint>
 #include <cmath>
@@ -2655,7 +2656,7 @@ std::vector<MtlFunc> readMetallib(const uint8_t *d, size_t n) {
 bool Iridium::init() { return true; }
 void Iridium::finit() {}
 
-void *Iridium::translate(const void *inputData, size_t inputSize, size_t &outputSize, OutputInfo &outputInfo) {
+static void *translateUncached(const void *inputData, size_t inputSize, size_t &outputSize, Iridium::OutputInfo &outputInfo) {
     try {
         a2s::Module m;
         m.cap(spv::Capability::Shader);
@@ -2693,4 +2694,54 @@ void *Iridium::translate(const void *inputData, size_t inputSize, size_t &output
         fprintf(stderr, "air2spv: %s\n", e.what());
         return nullptr;
     }
+}
+
+/* The translation of a metallib is kept on disk, so an app that loads the same shaders at every launch pays for them
+ * once. The host (host_metal.cpp) says where the files go by setting g_a2s_cache_file; without it (the corpus tool) or
+ * without a build stamp (a build outside build_metal.sh) nothing is cached. The stamp is a hash of this translator's
+ * sources: a new translator never reads an old translation. A damaged file is a miss. */
+#define A2S_STR2(x) #x
+#define A2S_STR(x) A2S_STR2(x)
+#ifdef A2S_STAMP
+static const char kStamp[] = A2S_STR(A2S_STAMP);
+#else
+static const char kStamp[] = "";
+#endif
+std::string (*g_a2s_cache_file)(uint64_t key) = nullptr;
+
+void *Iridium::translate(const void *inputData, size_t inputSize, size_t &outputSize, OutputInfo &outputInfo) {
+    std::string path;
+    if (g_a2s_cache_file && kStamp[0] && !getenv("AIR2SPV_SPV"))
+        path = g_a2s_cache_file(a2s_cache::fnv(inputData, inputSize, a2s_cache::fnv(kStamp, sizeof kStamp)));
+    if (!path.empty()) {
+        if (FILE *f = fopen(path.c_str(), "rb")) {
+            std::string file;
+            char buf[65536];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof buf, f)) > 0) file.append(buf, n);
+            fclose(f);
+            std::string spv;
+            OutputInfo info;
+            if (a2s_cache::decode(file, inputData, inputSize, spv, info)) {
+                outputInfo = std::move(info);
+                outputSize = spv.size();
+                void *out = malloc(outputSize);
+                memcpy(out, spv.data(), outputSize);
+                if (getenv("SCION_METAL_INFO")) fprintf(stderr, "scion-metal: shader cache hit %s\n", path.c_str());
+                return out;
+            }
+        }
+    }
+    void *out = translateUncached(inputData, inputSize, outputSize, outputInfo);
+    if (out && !path.empty()) {
+        std::string file = a2s_cache::encode(inputData, inputSize, out, outputSize, outputInfo);
+        std::string tmp = a2s_cache::tmpName(path);
+        if (FILE *f = fopen(tmp.c_str(), "wb")) {
+            bool ok = fwrite(file.data(), 1, file.size(), f) == file.size();
+            ok = fclose(f) == 0 && ok;
+            if (!ok || !a2s_cache::publish(tmp, path)) remove(tmp.c_str());
+            else if (getenv("SCION_METAL_INFO")) fprintf(stderr, "scion-metal: shader cache miss, kept %s\n", path.c_str());
+        }
+    }
+    return out;
 }

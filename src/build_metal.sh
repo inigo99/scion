@@ -11,17 +11,23 @@
 set -e
 cd "$(dirname "$0")"
 DEPS=${DEPS:-../deps}
+# air2spv keeps its translations on disk under a stamp of its own sources (metal/air2spv/cache.h): a changed translator,
+# or a changed patch to Indium (the data it hands over), gets a new stamp, so it never reads what an older one wrote; air2spv.o is rebuilt when the stamp changes
+a2s_stamp() { # $1 = the object folder
+  A2S_ID=$(cat metal/air2spv/air2spv.cpp metal/air2spv/cache.h metal/air2spv/spv.h readers.h ../patches/indium-scion.patch | sha256sum | cut -c1-16)
+  [ "$(cat $1/a2s.stamp 2>/dev/null)" = "$A2S_ID" ] || { rm -f $1/air2spv.o; echo $A2S_ID > $1/a2s.stamp; }
+}
 # scion-readers (src/readers, Rust): air2spv reads metallib containers with it (see build.sh)
 command -v cargo >/dev/null 2>&1 || PATH=$HOME/.cargo/bin:$PATH
 rust_lib() { cargo build -q --release --locked --manifest-path readers/Cargo.toml --target-dir ../out/rust ${1:+--target $1} >&2; echo ../out/rust/${1:+$1/}release/libscion_readers.a; }
 if [ "$1" = --linux ]; then
-  INDIUM=${INDIUM:-$DEPS/indium}; OUT=${OUT:-../bin}; O=../out/metal-linux; mkdir -p $O $OUT
+  INDIUM=${INDIUM:-$DEPS/indium}; OUT=${OUT:-../bin}; O=../out/metal-linux; mkdir -p $O $OUT; a2s_stamp $O
   LC=${LLVM_CONFIG:-llvm-config-20}
   CXX="g++ -std=c++17 -O2 -w -fPIC -I$INDIUM/include -I$INDIUM/private-include -include cstdint -include stdexcept -include string"
   for f in $INDIUM/src/indium/*.cpp $INDIUM/src/indium-kit/*.cpp metal/host_metal.cpp metal/air2spv/air2spv.cpp; do
     o=$O/$(basename $f .cpp).o
     [ -f $o ] && [ $o -nt $f ] && [ $o -nt metal/mtlbridge.h ] && continue
-    case $f in *air2spv.cpp) C="$CXX $($LC --cxxflags) -fno-rtti -fexceptions";; *) C=$CXX;; esac
+    case $f in *air2spv.cpp) C="$CXX $($LC --cxxflags) -fno-rtti -fexceptions -DA2S_STAMP=$A2S_ID";; *) C=$CXX;; esac
     ($C -c $f -o $o || { rm -f $o; touch $O/FAILED; }) &
   done; wait; [ ! -f $O/FAILED ] || { rm $O/FAILED; echo "compilation failed"; exit 1; }
   g++ -shared -o $OUT/scion-metal.so $(ls $O/*.o | grep -v '/msl.o$') $(rust_lib) -L$($LC --libdir) -lLLVM-20 -Wl,-rpath,$($LC --libdir) -ldl -lpthread
@@ -47,12 +53,13 @@ CXX_NG="$GXX -I$LLVM_SRC/include -I$LLVM20/build-win/include -fno-rtti" # LLVM i
 CXX_MSL="$CXX_NG -I$O -I$LLVM_SRC/../clang/include -I$LLVM20/build-win/tools/clang/include"
 { echo 'R"__mw('; cat metal/msl/metal_stdlib.h; echo ')__mw"'; } > $O/metal_stdlib.inc.new
 cmp -s $O/metal_stdlib.inc.new $O/metal_stdlib.inc || mv $O/metal_stdlib.inc.new $O/metal_stdlib.inc
+a2s_stamp $O
 rm -f $O/air.o $O/dynamic-llvm.o $O/iridium.o $O/spirv.o # old Iridium (LLVM 14) objects
 HDR=$(ls -t $INDIUM/include/*/*.hpp $INDIUM/private-include/*/*.hpp metal/mtlbridge.h metal/air2spv/spv.h metal/msl/msl.h $O/metal_stdlib.inc ../compat/win/dlfcn.h | head -1) # newest header
 for f in $INDIUM/src/indium/*.cpp $INDIUM/src/indium-kit/*.cpp metal/host_metal.cpp metal/air2spv/air2spv.cpp metal/msl/msl.cpp; do
   o=$O/$(basename $f .cpp).o
   [ -f $o ] && [ $o -nt $f ] && [ $o -nt $HDR ] && continue
-  case $f in *air2spv.cpp) C=$CXX_NG;; *msl.cpp) C=$CXX_MSL;; *) C=$CXX;; esac
+  case $f in *air2spv.cpp) C="$CXX_NG -DA2S_STAMP=$A2S_ID";; *msl.cpp) C=$CXX_MSL;; *) C=$CXX;; esac
   ($C -c $f -o $o || { rm -f $o; touch $O/FAILED; }) &
 done; wait; [ ! -f $O/FAILED ] || { rm $O/FAILED; echo "compilation failed"; exit 1; }
 LIBS="-Wl,--start-group $L/*.a -Wl,--end-group -static -luser32 -lole32 -luuid -lpsapi -lshell32 -ladvapi32 -lntdll -lversion"

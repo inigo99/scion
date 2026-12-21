@@ -37,6 +37,7 @@ own (`HOME` points to your user profile).
 | `SCION_METAL_TRACE=1` | Log every Metal call that crosses into the host. |
 | `SCION_METAL_NOCOPY=0` | Always copy `newBufferWithBytesNoCopy` buffers instead of importing the app's memory (for comparisons). |
 | `SCION_MSL_NOCACHE=1` | Do not use the on-disk cache of compiled MSL. |
+| `SCION_AIR_NOCACHE=1` | Do not use the on-disk cache of AIR → SPIR-V translations (`~/.cache/scion/air2spv`, `%LOCALAPPDATA%\scion\air2spv`). With `SCION_METAL_INFO=1` each hit and miss is reported. |
 | `SCION_MSL_DUMP=1` | Print the MSL source and the LLVM IR it compiles to. |
 | `AIR2SPV_DUMP=1` | Print each shader function's LLVM IR as the AIR → SPIR-V translator sees it. |
 | `AIR2SPV_SPV=<dir>` | Write every translated SPIR-V module to `<dir>` (for `spirv-val` and `spirv-dis`). |
