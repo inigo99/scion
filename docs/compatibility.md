@@ -133,7 +133,9 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 2. **List what is missing** before running anything: `python3 tests/missing_symbols.py "Some App.app" arm64` (on
    Linux, with `llvm-nm-18`) prints the functions the app and its frameworks import that Scion's libraries do not
    export, grouped by library. Zero means dyld can bind everything.
-3. **Trace:** `SCION_TRACE=1` logs loading, binding and every host call; `SCION_TRACE_MSG=1` logs the first send of
+3. **One report:** `python3 scripts/trace-report.py -- bin/scion "Some App.app"` runs the app with the switches below and
+   ranks the missing methods and imports ([porting-an-app.md](porting-an-app.md)).
+   **Trace by hand:** `SCION_TRACE=1` logs loading, binding and every host call; `SCION_TRACE_MSG=1` logs the first send of
    each Objective-C selector to each class. `SCION_TOLERANT=1` turns unknown Objective-C messages into a log line and a
    zero result instead of an exception, to see how far the app gets.
 4. **Metal:** `SCION_METAL_INFO=1` shows the GPU and shader compilation details; `SCION_METAL_VALIDATION=1` enables the

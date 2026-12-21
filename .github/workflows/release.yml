@@ -18,6 +18,8 @@ on:
 permissions:
   contents: write
   actions: read
+  id-token: write       # build provenance (the checksums job)
+  attestations: write
 
 jobs:
   release:
@@ -242,3 +244,9 @@ jobs:
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS
+      # a signed statement of where each file came from (GitHub's artifact attestations), checked with
+      # `gh attestation verify FILE --repo inigo99/scion`; it must never fail a release, so it cannot stop it
+      - uses: actions/attest-build-provenance@v3
+        continue-on-error: true
+        with:
+          subject-path: 'sums/*'

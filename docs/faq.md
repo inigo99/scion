@@ -1,0 +1,95 @@
+# Frequently asked questions
+
+Short answers, with links to where each one is explained. Scion's authors are not lawyers: nothing here is legal advice.
+
+## Is this legal?
+
+Scion is a compatibility layer, like [Wine](https://www.winehq.org/) (Windows apps on Linux) and
+[Darling](https://www.darlinghq.org/) (macOS command-line programs on Linux). It reimplements the interfaces macOS
+programs call, so those programs can run somewhere else. It does not contain, ship or need macOS.
+
+What keeps it that way:
+
+- **Nothing from Apple's closed-source software is in the repository or in a release.** The only Apple material is code
+  Apple publishes as open source, under its open licenses (mostly headers, under the APSL), listed in
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+- **The clean-room rule.** Contributions are written from public information (Apple's documentation, books, the
+  behavior of a program you run), never from the disassembly of Apple's closed-source code. The full rule is in
+  [CONTRIBUTING.md](../CONTRIBUTING.md#the-clean-room-rule); a pull request that breaks it is not accepted.
+- **No Apple SDK, no macOS install.** The libraries are built with open-source clang against headers in `sdk/`, and the
+  [Swift SDK](swift-sdk.md) builds Mac apps without Xcode.
+- **Scion does not hand out other people's software.** The apps you run are yours, under their own licenses. Scion does
+  not download or redistribute them (the test suite fetches open-source apps from their official releases).
+
+Two things stay with you: the license of each program you run, and the laws where you live. Apple's trademarks are used
+only to say what Scion is compatible with (see the disclaimer in the [README](../README.md#disclaimer)).
+
+## Do I need a Mac, Xcode or macOS?
+
+No. Not to run apps, not to build Scion, not to build Mac apps with the Swift SDK.
+
+## Which apps run?
+
+A growing, short list: [compatibility.md](compatibility.md#known-to-work). Most apps still stop at something Scion does
+not have yet, usually one missing method or function. Expect Scion in the state Wine was in its first years: it grows
+app by app, and each fix helps the next app.
+
+Not supported, and not planned:
+
+- **Apple's own apps** (Safari, Xcode, Photos...) and anything that needs Apple's services (iCloud, Keychain,
+  StoreKit, Find My): they need Apple's servers or a real Apple device's identity.
+- **Mac App Store builds.** Apple encrypts them and Scion does not decrypt them. Use a build from the developer's
+  website, or build the app yourself.
+- **iOS and iPadOS apps.** Scion targets macOS apps.
+
+## Is it a virtual machine or an emulator?
+
+Neither, mostly. Scion loads the app's Mach-O file into a normal Windows or Linux process and links it against its own
+macOS libraries. Intel (x86_64) programs run natively on the CPU. Apple Silicon (arm64) programs are translated to x86_64
+as they run, with [dynarmic](https://github.com/azahar-emu/dynarmic), on x86_64 machines; on arm64 Linux they run natively. What
+the program asks of the system (windows, GPU, files, audio) goes through one table of host calls
+([architecture.md](architecture.md)).
+
+## How is it different from Darling, Wine or XNULinux?
+
+[A comparison table is in the README](../README.md#scion-darling-and-xnulinux). In one line each: Darling runs
+macOS's open-source userland with its own kernel server, mostly command-line; XNULinux runs Apple's own kernel and
+needs your macOS installation; Scion implements its own AppKit, SwiftUI and Metal, so apps become windows of your
+desktop. Wine is the model for the way Scion grows, not an alternative: it runs Windows programs. (Scion's test suite
+runs on Wine too, for the Windows build.)
+
+## How fast is it?
+
+x86_64 programs run at native CPU speed, and the cost is in what Scion implements itself (its Objective-C runtime,
+Foundation and GCD); arm64 programs are around 2 to 3 times slower than native for plain CPU work, and the first run is
+the slowest because translations are kept on disk for the next one. Numbers and how to measure them are in
+[performance.md](performance.md). Metal runs on Vulkan, so a GPU with Vulkan 1.3 is needed for Metal apps.
+
+## Is it safe to run apps with it?
+
+Scion is **not a sandbox**: an app runs with your user's rights, as a native program would, and code signing and
+the hardened runtime are ignored. Run only what you would trust as a normal Linux or Windows program. The
+[Flatpak build](../packaging/README.md) does add a sandbox of its own (your home folder, network, GPU and sound; nothing
+else). See [SECURITY.md](../SECURITY.md) for reporting a vulnerability and for how to check that a download is genuine.
+
+## Does it send anything anywhere?
+
+No telemetry, no analytics, no account. The two network features are both off by default or user-triggered:
+**Check for updates** only opens the releases page in your browser, and CoreLocation's geocoding asks a server only if
+you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they
+please.
+
+## Why Windows and Linux, and not macOS?
+
+Macs already run macOS apps. Scion is for people who do not have one, or who want one app from the Mac world on their
+own machine. Windows came first; Linux (x86_64 and ARM) has its own native host with no Wine.
+
+## Why MIT?
+
+So that anyone can use it, ship it with their own project and contribute without friction. Parts that come from other
+projects keep their own licenses ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+
+## How can I help?
+
+Try an app and [report what happens](../../../issues/new?template=app_compatibility.yml), or pick the next missing method
+with [Making an app work](porting-an-app.md). [CONTRIBUTING.md](../CONTRIBUTING.md) covers the rest.

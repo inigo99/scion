@@ -6,8 +6,8 @@ better error message, a test, a fix in the docs.
 ## Ways to help
 
 - **Try an app** and report what happens ([app compatibility issue](.github/ISSUE_TEMPLATE/app_compatibility.yml)).
-- **Implement what an app is missing.** `tests/missing_symbols.py` and `SCION_TOLERANT=1` tell you what that is
-  ([docs/compatibility.md](docs/compatibility.md)).
+- **Implement what an app is missing.** `scripts/trace-report.py` and `tests/missing_symbols.py` tell you what that is,
+  most wanted first ([docs/porting-an-app.md](docs/porting-an-app.md) is the whole loop).
 - **Fix a bug** you can reproduce, ideally with a test that fails before your change.
 - **Take a roadmap item** ([docs/roadmap.md](docs/roadmap.md)); open an issue first so others know.
 - **Improve the build, CI or docs.** Building every layer from scratch on a clean machine is especially valuable.

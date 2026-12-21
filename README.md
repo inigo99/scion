@@ -163,9 +163,13 @@ each app joins your desktop.
 - [Architecture](docs/architecture.md): how a macOS program ends up running on Windows and Linux
 - [Building](docs/building.md): building everything from source on Linux
 - [Testing](docs/testing.md): the regression suite, on the Linux host, on Windows and under Wine
+- [FAQ](docs/faq.md): is it legal, is it safe, how it differs from Wine and Darling, what never runs
 - [Compatibility](docs/compatibility.md): what works, what does not, and how to find out why an app fails
+- [Making an app work](docs/porting-an-app.md): the loop for taking an app that stops and making it run
+- [API surface](docs/api-surface.md): how much each library implements, counted from the sources
 - [Environment variables](docs/environment.md): switches for running, tracing and profiling
 - [Performance](docs/performance.md): measuring Scion, where it stands, what is left to speed up
+- [For developers](docs/for-developers.md): build and test your Swift Mac app on Linux and Windows
 - [Swift SDK](docs/swift-sdk.md): build Mac apps on Linux with SwiftPM and Scion's libraries, no Apple SDK
 - [Building with xtool](docs/xtool.md): build a Mac app on Linux with xtool and run it with Scion
 - [Roadmap](docs/roadmap.md): where the project is going
@@ -173,7 +177,8 @@ each app joins your desktop.
 ## Contributing
 
 Bug reports with a reproducible case, fixes and new APIs are all welcome. The easiest way in is an app that almost
-works: run it with `SCION_TRACE=1`, see what is missing, implement it and add a test. Please read
+works: `python3 scripts/trace-report.py -- bin/scion "Some App.app"` lists what it is missing, most wanted first; implement the
+top item and add a test ([Making an app work](docs/porting-an-app.md)). Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) first; it explains the clean-room rule that keeps the project legally safe.
 
 ## License

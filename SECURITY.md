@@ -9,3 +9,30 @@ If you find a way for a program run by Scion to do more than the same program co
 problem in how Scion handles files it installs (`scion install`), please report it privately through
 [GitHub's private vulnerability reporting](../../security/advisories/new) instead of a public issue. You will get an
 answer within a few days.
+
+## Checking a download
+
+Download only from the [Releases](../../releases) page. Each release has a `SHA256SUMS` file with the SHA-256 of every
+file in it:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing        # Linux
+Get-FileHash scion-<version>-windows-x64.zip    # Windows (PowerShell): compare with the line in SHA256SUMS
+```
+
+Releases built after provenance was added carry a signed statement from GitHub, which says that the
+file was built by this repository's release workflow from a given tag, and not uploaded by hand:
+
+```sh
+gh attestation verify scion-<version>-linux-x86_64.tar.xz --repo inigo99/scion
+```
+
+A checksum proves the file is the one the release lists; the attestation proves who built it. Neither says anything about
+the apps you run with Scion.
+
+## Isolating the apps you run
+
+Because Scion is not a sandbox, the way to limit what an app can reach is the system's: the
+[Flatpak build](packaging/README.md) restricts it to your home folder, the network, the GPU and sound; a separate user
+account or a virtual machine goes further. Code signing, entitlements and the hardened runtime inside a macOS app are
+ignored, so an app's own permission requests are not a protection.

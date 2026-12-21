@@ -45,6 +45,9 @@ These are the areas where work has the most effect. Each is self-contained enoug
   transitions, custom layouts and toolbars are there.
 
 **Graphics**
+- A pipeline cache kept on disk: Indium's compute pipelines are created with no Vulkan pipeline cache
+  (`patches/indium-scion.patch`; the graphics path needs checking), so shaders are likely compiled again at each start. Saving the driver's cache next to the arm64 translation cache would cut
+  start-up of Metal apps.
 - Metal ray tracing (`VK_KHR_ray_tracing_pipeline`), mesh shaders (`VK_EXT_mesh_shader`), `simdgroup_matrix` on
   cooperative matrices.
 - Tile shaders and imageblocks emulated on desktop GPUs; programmable blending ordered within a draw
