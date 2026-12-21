@@ -49,6 +49,8 @@ int main(void) {
 #endif
     CHECK(f.forwarded >= 4);
     NSUndoManager *u = [NSUndoManager new]; [u setGroupsByEvent:NO];
+    CHECK(![u canUndo] && [[u undoActionName] isEqualToString:@""] && [[u redoActionName] isEqualToString:@""]);   /* nothing recorded yet (Hex Fiend's Edit menu) */
+    CHECK([[u undoMenuItemTitle] isEqualToString:@"Undo"] && [[u redoMenuItemTitle] isEqualToString:@"Redo"]);
     [u beginUndoGrouping]; [[u prepareWithInvocationTarget:c] setS:@"before"]; [u setActionName:@"Typing"]; [u endUndoGrouping];
     CHECK([u canUndo]); CHECK([[u undoMenuItemTitle] isEqualToString:@"Undo Typing"]);
     [u undo]; CHECK([c.s isEqualToString:@"before"]);

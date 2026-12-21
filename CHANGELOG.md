@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Foundation: `-[NSUndoManager undoActionName]` and `redoActionName` return "" when there is nothing to undo or redo, instead of crashing. Every
+  menu click in Hex Fiend (and any app that validates its Undo/Redo items before the first edit) stopped Scion on Windows and Linux (#136).
 - Linux: in the library window, **Report a problem** with an app selected offers **This app does not work**: Scion runs the app for 20
   seconds with the diagnosing switches on (`scion diagnose`), copies the report (what the app asks for and Scion lacks, and a `shims.conf` to
   try) and opens the compatibility form with the app's name. Spanish with `SCION_LANG=es`.

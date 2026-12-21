@@ -522,8 +522,8 @@ static void strip_target(NSMutableArray *stack, id t) {
 }
 - (void)removeAllActionsWithTarget:(id)t { strip_target(_undo, t); strip_target(_redo, t); }
 - (void)setActionName:(NSString *)n { [_pendingName release]; _pendingName = [n copy]; if (_open) { [_open->name release]; _open->name = [n copy]; } }
-- (NSString *)undoActionName { _MWUndoGroup *g = _open && _autoGroup ? _open : [_undo lastObject]; return g->name ?: @""; }
-- (NSString *)redoActionName { return ((_MWUndoGroup *)[_redo lastObject])->name ?: @""; }
+- (NSString *)undoActionName { _MWUndoGroup *g = _open && _autoGroup ? _open : [_undo lastObject]; return g ? g->name ?: @"" : @""; }   /* nothing to undo: "" */
+- (NSString *)redoActionName { _MWUndoGroup *g = [_redo lastObject]; return g ? g->name ?: @"" : @""; }
 - (NSString *)undoMenuTitleForUndoActionName:(NSString *)n { return [n length] ? [@"Undo " stringByAppendingString:n] : @"Undo"; }
 - (NSString *)redoMenuTitleForUndoActionName:(NSString *)n { return [n length] ? [@"Redo " stringByAppendingString:n] : @"Redo"; }
 - (NSString *)undoMenuItemTitle { return [self undoMenuTitleForUndoActionName:[self undoActionName]]; }
