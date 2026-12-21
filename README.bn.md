@@ -156,6 +156,8 @@ XNULinux Apple-এর নিজের সিস্টেম চালায়, 
 - [FAQ](docs/faq.md): এটি কি বৈধ, কতটা নিরাপদ, Wine ও Darling থেকে কীভাবে আলাদা, কোন অ্যাপ কখনো চলবে না
 - [Compatibility](docs/compatibility.md): কী কাজ করে, কী করে না, এবং একটি অ্যাপ কেন ব্যর্থ হয় তা কীভাবে বের করবেন
 - [Making an app work](docs/porting-an-app.md): যে অ্যাপ মাঝপথে থেমে যায় তাকে চালু করার ধাপ
+- [Shims and profiles](docs/shims.md): একটি টেক্সট ফাইলে অ্যাপ যা চায় অথচ Scion-এ নেই তার উত্তর দিয়ে অ্যাপ চালু করা
+- [Plugins](docs/plugins.md): Scion আবার বিল্ড না করে নিজের তৈরি লাইব্রেরি থেকে অ্যাপের দরকারি ক্লাস ও মেথড যোগ করা
 - [API surface](docs/api-surface.md): প্রতিটি লাইব্রেরি কতটুকু বাস্তবায়ন করেছে, সোর্স থেকে গোনা
 - [Environment variables](docs/environment.md): চালানো, tracing ও profiling-এর switch
 - [Performance](docs/performance.md): Scion মাপা, এটি কোথায় আছে, কী দ্রুত করা বাকি

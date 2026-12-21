@@ -167,6 +167,8 @@ La documentación técnica está en inglés:
 - [Preguntas frecuentes](docs/faq.md): si es legal, si es seguro, en qué se diferencia de Wine y Darling, qué no se ejecutará nunca
 - [Compatibilidad](docs/compatibility.md): qué funciona, qué no y cómo averiguar por qué falla una app
 - [Hacer funcionar una app](docs/porting-an-app.md): el ciclo para llevar una app que se detiene hasta que se ejecute
+- [Shims y perfiles](docs/shims.md): hacer que una app funcione respondiendo en un archivo de texto lo que pide y Scion no tiene
+- [Plugins](docs/plugins.md): añadir las clases y métodos que una app necesita desde una biblioteca tuya, sin recompilar Scion
 - [Superficie de API](docs/api-surface.md): cuánto implementa cada biblioteca, contado desde el código fuente
 - [Variables de entorno](docs/environment.md): opciones para ejecutar, trazar y perfilar
 - [Rendimiento](docs/performance.md): medir Scion, dónde está y qué falta por acelerar
