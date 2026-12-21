@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- SwiftUI: `onGeometryChange(for:of:action:)` (the action runs once, when the view appears), `background(_:in:fillStyle:)` of any `Shape`, `Text.LineStyle`, `Color.cgColor` and
+  `ShapeStyle.fill` (#137).
 - SwiftUI: more of the API that apps import (Maccy 2.8, #137): `onKeyPress(phases:action:)`, `onDrop`, `onDrag(_:preview:)` and `DropDelegate`, `ControlGroup`, `contentMargins`,
   `confirmationDialog` without a message, `fileImporter`, `UnevenRoundedRectangle`, `CoordinateSpaceProtocol` (`.local`, `.global`), `imageScale`, accessibility actions and others. The
   ones that need the host (key presses, drag and drop, file importers) are accepted and do nothing yet.

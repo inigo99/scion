@@ -153,11 +153,65 @@ public struct UnevenRoundedRectangle: Shape {
         return p
     }
 }
-extension View {
-    public func background<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S: ShapeStyle, T: Shape {
-        background(shape.fill(style, style: fillStyle))
+/// background(_:in:) of any shape (the one of an InsettableShape is _InsettableBackgroundShapeModifier); apps inline it, so the type has to exist
+@frozen public struct _BackgroundShapeModifier<Style, Bounds>: ViewModifier, _MWModifier where Style: ShapeStyle, Bounds: Shape {
+    public var style: Style
+    public var shape: Bounds
+    public var fillStyle: FillStyle
+    @inlinable public init(style: Style, shape: Bounds, fillStyle: FillStyle) { self.style = style; self.shape = shape; self.fillStyle = fillStyle }
+    public typealias Body = Never
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
+        let bg = _ShapeView(shape: shape, style: style, fillStyle: fillStyle)
+        return content(c).enumerated().map { i, n in _MWDecorNode(n, below: _mwResolve(bg, c.child("bs\(i)")), above: [], alignment: .center) }
     }
 }
+extension View {
+    @inlinable public func background<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S: ShapeStyle, T: Shape {
+        modifier(_BackgroundShapeModifier(style: style, shape: shape, fillStyle: fillStyle))
+    }
+}
+
+// MARK: - geometry changes
+
+/// onGeometryChange(for:of:action:). ponytail: the action runs once, when the view appears, with its first geometry (not on later size changes)
+@frozen public struct _GeometryActionModifier<Value>: ViewModifier, _MWModifier {
+    public var value: (GeometryProxy) -> Value
+    public var action: (Value) -> Void
+    @inlinable public init(value: @escaping (GeometryProxy) -> Value, action: @escaping (Value) -> Void) { self.value = value; self.action = action }
+    public typealias Body = Never
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
+        let v = value, a = action
+        let bg = GeometryReader { p in Color.clear.onAppear { a(v(p)) } }
+        return content(c).enumerated().map { i, n in _MWDecorNode(n, below: _mwResolve(bg, c.child("ga\(i)")), above: [], alignment: .center) }
+    }
+}
+extension View {
+    @inlinable public func onGeometryChange<T>(for type: T.Type, of transform: @escaping (GeometryProxy) -> T, action: @escaping (T) -> Void) -> some View where T: Equatable {
+        modifier(_GeometryActionModifier(value: transform, action: action))
+    }
+}
+
+// MARK: - styles and colors
+
+extension Text {
+    public struct LineStyle: Hashable {
+        public enum Pattern: Hashable, Sendable { case solid, dot, dash, dashDot, dashDotDot }
+        public var pattern: Pattern
+        public var color: Color?
+        public init(pattern: Pattern = .solid, color: Color? = nil) { self.pattern = pattern; self.color = color }
+        public static var single: LineStyle { LineStyle() }
+        public static func single(pattern: Pattern = .solid, color: Color? = nil) -> LineStyle { LineStyle(pattern: pattern, color: color) }
+    }
+}
+extension Color {
+    public var cgColor: CGColor? { nsColor.cgColor }
+}
+/// ShapeStyle.fill: the faint fill of controls
+@frozen public struct FillShapeStyle: ShapeStyle, _MWPaint {
+    public init() {}
+    func _mwColor(_ env: EnvironmentValues) -> NSColor { NSColor.labelColor.withAlphaComponent(0.1) }
+}
+extension ShapeStyle where Self == FillShapeStyle { public static var fill: FillShapeStyle { FillShapeStyle() } }
 
 // MARK: - accessibility actions
 
