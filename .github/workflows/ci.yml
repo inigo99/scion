@@ -141,6 +141,7 @@ jobs:
             wineboot -i >/dev/null 2>&1 || true
           else
             export SCION="$PWD/bin/scion"
+            sh tests/test_runner.sh
           fi
           tests/run.sh
 
