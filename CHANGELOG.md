@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SwiftUI: more of the API that apps import (Maccy 2.8, #137): `onKeyPress(phases:action:)`, `onDrop`, `onDrag(_:preview:)` and `DropDelegate`, `ControlGroup`, `contentMargins`,
+  `confirmationDialog` without a message, `fileImporter`, `UnevenRoundedRectangle`, `CoordinateSpaceProtocol` (`.local`, `.global`), `imageScale`, accessibility actions and others. The
+  ones that need the host (key presses, drag and drop, file importers) are accepted and do nothing yet.
 - SwiftUI: `MenuBarExtra(_:isInserted:content:)` (and the `systemImage:` and `StringProtocol` forms) exist; the item is only inserted while the binding is true. Apps that
   use it (Maccy 2.8, #137) crashed on the missing import with a call to address 0.
 - Foundation: `-[NSUndoManager undoActionName]` and `redoActionName` return "" when there is nothing to undo or redo, instead of crashing. Every
