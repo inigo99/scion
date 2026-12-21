@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- AppKit: `NSBezierPath relativeCurveToPoint:controlPoint1:controlPoint2:` and the `NSViewController` child hierarchy
+  (`childViewControllers`, `setChildViewControllers:`, `insertChildViewController:atIndex:`, `removeChildViewControllerAtIndex:`,
+  `transitionFromViewController:...`), plus `NSWindow layoutIfNeeded`; Itsycal's drawing and its preferences window need them (#135).
+  Based on work by samuelrubiodev.
 - Metal: the translation of a `.metallib` from AIR to SPIR-V is kept on disk (`~/.cache/scion/air2spv`, `%LOCALAPPDATA%\scion\air2spv`), so an app that
   loads the same shaders at every launch translates them once. A translation is read back only for the same bytes and the same
   translator (a hash of its sources goes into the key); a damaged file is translated again. `SCION_AIR_NOCACHE=1` turns it off,
