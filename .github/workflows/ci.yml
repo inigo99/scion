@@ -107,10 +107,10 @@ jobs:
       - name: .deb and .rpm
         run: |
           sudo apt-get install -y rpm
-          scripts/deb-rpm.sh ci0
-          sudo apt-get install -y ./out/scion_ci0_amd64.deb
+          scripts/deb-rpm.sh 0.0.0
+          sudo apt-get install -y ./out/scion_0.0.0_amd64.deb
           scion out/tests/hello_x86_64 | grep -q "fib(49) = 7778742049"
-          rpm -qpl out/scion-ci0-1.x86_64.rpm | grep -q /usr/bin/scion
+          rpm -qpl out/scion-0.0.0-1.x86_64.rpm | grep -q /usr/bin/scion
 
       # artifacts do not keep file modes: the archive does
       - name: Pack the build and the tests
