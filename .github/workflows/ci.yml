@@ -249,7 +249,9 @@ jobs:
         run: chmod +x bin/scion-android && SCION="$PWD/bin/scion-android" tests/run.sh
 
   # Scion's AIR -> SPIR-V translator on metal2vulkan's corpus of Apple-compiled shaders (scripts/air-corpus.sh): fails
-  # when an entry of tests/metal/air/corpus-baseline.txt stops translating to valid SPIR-V
+  # when an entry of tests/metal/air/corpus-baseline.txt stops translating to valid SPIR-V, or when a sample of them
+  # translates differently on a second run; also the host tests that need no build (shader cache format, trace-report)
+  # and that docs/api-surface.md is up to date
   air-corpus:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -265,6 +267,12 @@ jobs:
         run: |
           mkdir -p out; scripts/air-corpus.sh | tee out/air-corpus.log
           { echo '### AIR corpus'; tail -2 out/air-corpus.log; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Shader cache format, generated docs and the diagnosing script
+        run: |
+          python3 scripts/api-surface.py --check
+          python3 tests/test_trace_report.py
+          g++ -std=c++17 -include cstdint -I deps/indium/include -I src/metal/air2spv tests/host/a2s_cache.cpp -o out/a2s_cache
+          out/a2s_cache
       - uses: actions/upload-artifact@v7
         if: always()
         with:

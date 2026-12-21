@@ -21,6 +21,7 @@
 #include <llvm/IR/IRBuilder.h>
 
 #include <llvm/ADT/PostOrderIterator.h>
+#include <llvm/ADT/SetVector.h>
 #include <llvm/Analysis/AssumptionCache.h>
 #include <llvm/Analysis/CFG.h>
 #include <llvm/Analysis/LoopInfo.h>
@@ -2047,7 +2048,7 @@ void serialize(const Constant *C, const DataLayout &DL, uint8_t *dst) {
     fail("unsupported constant initializer");
 }
 
-void collectGlobals(const Value *v, SmallPtrSetImpl<const GlobalVariable *> &out) {
+void collectGlobals(const Value *v, SetVector<const GlobalVariable *> &out) {
     if (auto g = dyn_cast<GlobalVariable>(v)) { out.insert(g); return; }
     if (auto ce = dyn_cast<ConstantExpr>(v))
         for (auto &o : ce->operands()) collectGlobals(o, out);
@@ -2509,7 +2510,7 @@ void Fn::run() {
     if (getenv("AIR2SPV_DUMP")) F.print(errs());
 
     /* memory layout: allocas (private), threadgroup globals, program-scope constants */
-    SmallPtrSet<const GlobalVariable *, 8> globals;
+    SetVector<const GlobalVariable *> globals;   /* in the order the module uses them: a pointer set would lay them out in address order, a different SPIR-V on every run */
     for (auto &BB : F)
         for (auto &I : BB) {
             if (auto *a = dyn_cast<AllocaInst>(&I)) {

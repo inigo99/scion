@@ -164,8 +164,13 @@ La documentación técnica está en inglés:
 - [Arquitectura](docs/architecture.md): cómo un programa de macOS acaba ejecutándose en Windows y Linux
 - [Compilación](docs/building.md): compilar todo desde el código fuente en Linux
 - [Pruebas](docs/testing.md): la batería de pruebas, en el host de Linux, en Windows y con Wine
+- [Preguntas frecuentes](docs/faq.md): si es legal, si es seguro, en qué se diferencia de Wine y Darling, qué no se ejecutará nunca
 - [Compatibilidad](docs/compatibility.md): qué funciona, qué no y cómo averiguar por qué falla una app
+- [Hacer funcionar una app](docs/porting-an-app.md): el ciclo para llevar una app que se detiene hasta que se ejecute
+- [Superficie de API](docs/api-surface.md): cuánto implementa cada biblioteca, contado desde el código fuente
 - [Variables de entorno](docs/environment.md): opciones para ejecutar, trazar y perfilar
+- [Rendimiento](docs/performance.md): medir Scion, dónde está y qué falta por acelerar
+- [Para desarrolladores](docs/for-developers.md): compilar y probar tu app Swift de Mac en Linux y Windows
 - [Swift SDK](docs/swift-sdk.md): compilar apps de Mac en Linux con SwiftPM y las bibliotecas de Scion, sin el SDK de Apple
 - [Compilar con xtool](docs/xtool.md): compilar una app de Mac en Linux con xtool y ejecutarla con Scion
 - [Hoja de ruta](docs/roadmap.md): hacia dónde va el proyecto
@@ -173,7 +178,7 @@ La documentación técnica está en inglés:
 ## Contribuir
 
 Son bienvenidos los informes de errores con un caso reproducible, las correcciones y las API nuevas. La forma más fácil
-de empezar es una app que casi funciona: ejecútala con `SCION_TRACE=1`, mira qué falta, impleméntalo y añade una prueba.
+de empezar es una app que casi funciona: `python3 scripts/trace-report.py -- bin/scion "Some App.app"` lista lo que le falta, lo más pedido primero; implementa lo primero y añade una prueba ([Hacer funcionar una app](docs/porting-an-app.md)).
 Antes, lee [CONTRIBUTING.md](CONTRIBUTING.md): explica la regla de "sala limpia" que mantiene el proyecto seguro desde el
 punto de vista legal.
 
