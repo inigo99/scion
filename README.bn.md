@@ -153,9 +153,13 @@ XNULinux Apple-এর নিজের সিস্টেম চালায়, 
 - [Architecture](docs/architecture.md): একটি macOS প্রোগ্রাম কীভাবে Windows ও Linux-এ চলতে থাকে
 - [Building](docs/building.md): Linux-এ সোর্স থেকে সবকিছু build করা
 - [Testing](docs/testing.md): regression suite, Linux host-এ, Windows-এ ও Wine-এর অধীনে
+- [FAQ](docs/faq.md): এটি কি বৈধ, কতটা নিরাপদ, Wine ও Darling থেকে কীভাবে আলাদা, কোন অ্যাপ কখনো চলবে না
 - [Compatibility](docs/compatibility.md): কী কাজ করে, কী করে না, এবং একটি অ্যাপ কেন ব্যর্থ হয় তা কীভাবে বের করবেন
+- [Making an app work](docs/porting-an-app.md): যে অ্যাপ মাঝপথে থেমে যায় তাকে চালু করার ধাপ
+- [API surface](docs/api-surface.md): প্রতিটি লাইব্রেরি কতটুকু বাস্তবায়ন করেছে, সোর্স থেকে গোনা
 - [Environment variables](docs/environment.md): চালানো, tracing ও profiling-এর switch
 - [Performance](docs/performance.md): Scion মাপা, এটি কোথায় আছে, কী দ্রুত করা বাকি
+- [For developers](docs/for-developers.md): আপনার Swift Mac অ্যাপ Linux ও Windows-এ build ও test করুন
 - [Swift SDK](docs/swift-sdk.md): SwiftPM ও Scion-এর লাইব্রেরি দিয়ে Linux-এ Mac অ্যাপ build করুন, Apple SDK ছাড়াই
 - [Building with xtool](docs/xtool.md): xtool দিয়ে Linux-এ একটি Mac অ্যাপ build করে Scion দিয়ে চালান
 - [Roadmap](docs/roadmap.md): প্রজেক্টটি কোথায় যাচ্ছে
@@ -163,7 +167,7 @@ XNULinux Apple-এর নিজের সিস্টেম চালায়, 
 ## অবদান রাখা
 
 পুনরাবৃত্তিযোগ্য case-সহ bug report, fix ও নতুন API — সবই স্বাগত। ঢোকার সবচেয়ে সহজ পথ এমন একটি অ্যাপ যা প্রায়
-কাজ করে: `SCION_TRACE=1` দিয়ে চালান, কী অনুপস্থিত দেখুন, তা বাস্তবায়ন করুন এবং একটি test যোগ করুন। অনুগ্রহ করে আগে
+কাজ করে: `python3 scripts/trace-report.py -- bin/scion "Some App.app"` চালান, সবচেয়ে বেশি দরকারি অনুপস্থিত অংশ বাস্তবায়ন করুন এবং একটি test যোগ করুন ([Making an app work](docs/porting-an-app.md))। অনুগ্রহ করে আগে
 [CONTRIBUTING.md](CONTRIBUTING.md) পড়ুন; এটি সেই clean-room নিয়ম ব্যাখ্যা করে যা প্রজেক্টটিকে আইনগতভাবে নিরাপদ রাখে।
 
 ## লাইসেন্স

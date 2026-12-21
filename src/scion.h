@@ -52,6 +52,7 @@ int mw_library_window();                                            /* library_l
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */
 #endif
 std::string mw_bundle_executable(const std::string &app);
+extern std::string g_bundle_id;   /* the bundle identifier of the App.app being run, if any (install*.cpp) */
 
 typedef int64_t A;
 typedef A (HCABI *hostfn)(A, A, A, A, A, A);

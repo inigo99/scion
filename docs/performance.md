@@ -81,8 +81,8 @@ What is not cached is the driver's own step, SPIR-V to GPU code. Mesa and the NV
 disk caches for that. On 300 shaders of the AIR corpus (one entry per metallib, small ones), translating them took 212 ms the first time and
 14 ms from the cache, with byte-identical results; real apps load larger libraries, and nobody has timed one yet:
 `SCION_METAL_INFO=1` on two runs of the same Metal app shows the miss and then the hit, and the time between the app's
-start and its first frame tells the gain. A side effect: the translator is not deterministic (4 of those 300 shaders
-come out differently on two runs, with no cache involved), and a cached translation is at least the same one every time.
+start and its first frame tells the gain.
+
 
 ## What is left
 

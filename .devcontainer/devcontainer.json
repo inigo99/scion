@@ -1,0 +1,7 @@
+{
+  "name": "Scion",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "customizations": { "vscode": { "extensions": ["llvm-vs-code-extensions.vscode-clangd", "ms-python.python"] } },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" }
+}

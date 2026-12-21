@@ -7,6 +7,7 @@
  */
 #include "scion.h"
 #include "explain.h"
+#include "profile.h"
 #include "backtrace.h"
 #include "metal/mtlbridge.h"
 #include <bcrypt.h>
@@ -1264,6 +1265,7 @@ int wmain(int wargc, wchar_t **wargv) {
     std::string mainpath = from_unix(narrow(wargv[1]));
     { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
+    profile::apply(g_bundle_id, exe_dir());   /* the user's and the app's profile: env, shims, plugins (profile.h) */
     g_lib_dir = exe_dir() + "\\lib";
     Image *main = load_all(mainpath);
     if (!main) die(mw_why_not(mainpath).c_str());

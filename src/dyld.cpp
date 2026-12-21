@@ -201,6 +201,18 @@ Image *load_all(const std::string &main_path) {
         if (!d && !main->dep_weak[k]) d = g_libsys;
         main->deps.push_back(d);
     }
+    /* SCION_PLUGINS=a.dylib|b.dylib: libraries loaded before the program, as if it linked them (their Objective-C
+     * categories fill in what Scion lacks, docs/plugins.md). Appended after the real dependencies, so no binding changes. */
+    if (const char *list = getenv("SCION_PLUGINS")) {
+        std::string l = list;
+        for (size_t a = 0; a < l.size();) {
+            size_t b = l.find('|', a); if (b == std::string::npos) b = l.size();
+            std::string p = l.substr(a, b - a); a = b + 1;
+            if (p.empty()) continue;
+            Image *d = load_rec(p, cpu);   /* stops with the loader's reason when the file is missing or has no slice for this CPU */
+            main->deps.push_back(d); main->dep_weak.push_back(false); main->dep_reexport.push_back(false);
+        }
+    }
     return main;
 }
 

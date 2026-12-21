@@ -11,6 +11,8 @@ to pick the next thing to implement. It only reads Scion's logs: it changes noth
   --seconds N      stop the app after N seconds (default 20; the app is closed with SIGTERM, then killed)
   --parse LOG      do not run anything: read a log saved earlier ('-' is standard input)
   --top N          show N rows per section (default 40)
+  --shims          also print a shims.conf that answers every missing method with 0/nil (docs/shims.md), to try the app
+                   without them: edit the lines whose value matters (YES, a number)
 """
 import argparse, collections, os, re, shutil, signal, subprocess, sys, time
 
@@ -104,6 +106,7 @@ def main():
     ap.add_argument('--seconds', type=float, default=20)
     ap.add_argument('--parse')
     ap.add_argument('--top', type=int, default=40)
+    ap.add_argument('--shims', action='store_true')
     ap.add_argument('app', nargs=argparse.REMAINDER)
     a = ap.parse_args()
     if a.parse:
@@ -123,6 +126,11 @@ def main():
     quiet = [l.rstrip('\n') for l in lines if not l.startswith(('[msg]', '[scion]', '[tolerant]', '[trace]'))]
     tail = quiet[-15:] if status not in (None, 0, -signal.SIGTERM) else []
     print(report(sels, imports, tail, status, a.top))
+    if a.shims and sels:
+        print('### shims.conf to try\n\n```')
+        for (kind, cls, sel), _ in sorted(sels.items(), key=lambda kv: (-kv[1], kv[0]))[:a.top]:
+            print(f'shim {kind}[{cls} {sel}] = 0')
+        print('```')
 
 
 if __name__ == '__main__':
