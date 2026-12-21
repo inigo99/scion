@@ -6,6 +6,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 
 /* ======================================================================= NSGraphicsContext */
 /* NSCompositingOperation -> CGBlendMode (Clear..XOR are 0..10, the separable ones start at 14) */
@@ -194,18 +195,35 @@ static MwText text_desc(NSFont *f, const char *utf8, CGFloat scale) {
     return t;
 }
 /* width, ascent, descent in points at the primary screen's scale (cached: layout asks for the same strings often) */
+static pthread_mutex_t g_measure_mu = PTHREAD_MUTEX_INITIALIZER;
+static NSMutableDictionary *g_measure_cache;
+static uint64_t g_measure_gen;
+void mw_draw_invalidate_measure_cache(void) {
+    pthread_mutex_lock(&g_measure_mu);
+    g_measure_gen++;
+    [g_measure_cache removeAllObjects];
+    pthread_mutex_unlock(&g_measure_mu);
+}
 static void measure(NSString *s, NSFont *f, CGFloat out[3]) {
-    static NSMutableDictionary *cache;
     f = font_or_default(f);
     NSString *k = [NSString stringWithFormat:@"%@\x1f%g\x1f%u\x1f%@", f.fontName, f.pointSize, css_weight(f), s];
-    NSArray *hit = cache[k];
-    if (hit) { for (int i = 0; i < 3; i++) out[i] = [hit[i] doubleValue]; return; }
+    pthread_mutex_lock(&g_measure_mu);
+    uint64_t gen = g_measure_gen;
+    NSArray *hit = [g_measure_cache[k] retain];
+    pthread_mutex_unlock(&g_measure_mu);
+    if (hit) { for (int i = 0; i < 3; i++) out[i] = [hit[i] doubleValue]; [hit release]; return; }
     CGFloat sc = mw_scale0();
     MwText t = text_desc(f, [s UTF8String], sc);
     if (ui(UI_TEXT, U(&t), 0, 0, 0, 0) != 1) { out[0] = [s length] * f.pointSize * 0.55; out[1] = f.pointSize * 0.95; out[2] = f.pointSize * 0.25; }
     else { out[0] = t.width / sc; out[1] = t.ascent / sc; out[2] = t.descent / sc; }
-    if (!cache || [cache count] > 4000) { [cache release]; cache = [[NSMutableDictionary alloc] init]; }
-    cache[k] = @[@(out[0]), @(out[1]), @(out[2])];
+    NSArray *val = @[@(out[0]), @(out[1]), @(out[2])];
+    pthread_mutex_lock(&g_measure_mu);
+    if (g_measure_gen == gen) {
+        if (!g_measure_cache) g_measure_cache = [[NSMutableDictionary alloc] init];
+        else if ([g_measure_cache count] > 4000) [g_measure_cache removeAllObjects];
+        g_measure_cache[k] = val;
+    }
+    pthread_mutex_unlock(&g_measure_mu);
 }
 static CGFloat width_of(NSString *s, NSFont *f) { CGFloat m[3]; measure(s, f, m); return m[0]; }
 void mw_font_metrics(NSFont *f, CGFloat *ascent, CGFloat *descent) {
