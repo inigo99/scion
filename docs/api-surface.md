@@ -10,7 +10,7 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | Library (source folder) | Classes | Categories | Methods | Files |
 |---|---:|---:|---:|---:|
 | Foundation (`src/foundation`) | 162 | 50 | 2436 | 18 |
-| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 189 | 57 | 2326 | 20 |
+| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 189 | 58 | 2333 | 20 |
 | Metal, Metal 4, MetalFX (`src/metal`) | 74 | 7 | 621 | 3 |
 | GameController (`src/gamecontroller`) | 23 | 0 | 131 | 1 |
 | Objective-C runtime (`src/objc`) | 8 | 0 | 88 | 1 |

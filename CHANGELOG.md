@@ -6,6 +6,10 @@
   refused; `CFBundleExecutable` and `CFBundleIconFile` must resolve inside the bundle; names and paths cannot inject lines into the
   `.desktop` entry; values in the MIME XML are escaped; and the Linux helpers (`update-mime-database` and the like) run without a
   shell, so a quote in `XDG_DATA_HOME` can no longer run a command. Windows got the same checks. Found by samuelrubiodev's audit.
+- AppKit: `NSBezierPath relativeCurveToPoint:controlPoint1:controlPoint2:` and the `NSViewController` child hierarchy
+  (`childViewControllers`, `setChildViewControllers:`, `insertChildViewController:atIndex:`, `removeChildViewControllerAtIndex:`,
+  `transitionFromViewController:...`), plus `NSWindow layoutIfNeeded`; Itsycal's drawing and its preferences window need them (#135).
+  Based on work by samuelrubiodev.
 - Making an app work without rebuilding Scion: **shims** (`shim -[Class selector] = value` in `~/.config/scion/shims.conf`: what a
   message nothing implements returns, docs/shims.md), **app profiles** (`profiles/<bundle id>.conf`, yours or shipped with
   Scion: env switches, shims and plugins, applied when the app opens) and **plugins** (Mach-O libraries loaded before the

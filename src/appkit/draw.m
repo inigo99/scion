@@ -102,6 +102,10 @@ static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)+
 - (void)lineToPoint:(NSPoint)p { CGPathAddLineToPoint(_p, NULL, p.x, p.y); }
 - (void)curveToPoint:(NSPoint)p controlPoint1:(NSPoint)a controlPoint2:(NSPoint)b { CGPathAddCurveToPoint(_p, NULL, a.x, a.y, b.x, b.y, p.x, p.y); }
 - (void)relativeMoveToPoint:(NSPoint)p { NSPoint c = self.currentPoint; [self moveToPoint:NSMakePoint(c.x + p.x, c.y + p.y)]; }
+- (void)relativeCurveToPoint:(NSPoint)p controlPoint1:(NSPoint)a controlPoint2:(NSPoint)b {
+    NSPoint c = self.currentPoint;
+    [self curveToPoint:NSMakePoint(c.x + p.x, c.y + p.y) controlPoint1:NSMakePoint(c.x + a.x, c.y + a.y) controlPoint2:NSMakePoint(c.x + b.x, c.y + b.y)];
+}
 - (void)relativeLineToPoint:(NSPoint)p { NSPoint c = self.currentPoint; [self lineToPoint:NSMakePoint(c.x + p.x, c.y + p.y)]; }
 - (void)closePath { CGPathCloseSubpath(_p); }
 - (void)removeAllPoints { CGPathRelease(_p); _p = CGPathCreateMutable(); }

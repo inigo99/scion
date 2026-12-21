@@ -428,10 +428,6 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 }
 - (void)viewDidLoad { } - (void)viewWillAppear { } - (void)viewDidAppear { } - (void)viewWillDisappear { } - (void)viewDidDisappear { }
 - (void)viewWillLayout { } - (void)viewDidLayout { } - (void)updateViewConstraints { }
-- (void)addChildViewController:(NSViewController *)c { }
-- (void)removeFromParentViewController { }
-- (NSArray *)childViewControllers { return @[]; }
-- (NSViewController *)parentViewController { return nil; }
 - (void)presentViewControllerAsSheet:(NSViewController *)vc { [[NSWindow windowWithContentViewController:vc] makeKeyAndOrderFront:nil]; }
 - (void)presentViewControllerAsModalWindow:(NSViewController *)vc { [self presentViewControllerAsSheet:vc]; }
 - (void)dismissViewController:(NSViewController *)vc { [vc.view.window close]; }

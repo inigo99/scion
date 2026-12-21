@@ -272,6 +272,22 @@ static void offscreen(void) {
     NSBezierPath *o = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(0, 0, 10, 10)];
     CHECK([o containsPoint:NSMakePoint(5, 5)] && ![o containsPoint:NSMakePoint(0.5, 0.5)], "NSBezierPath containsPoint");
     CHECK(o.elementCount == 6, "oval elements (%ld)", (long)o.elementCount);
+    NSBezierPath *rc = [NSBezierPath bezierPath];
+    [rc moveToPoint:NSMakePoint(10, 20)];
+    [rc relativeCurveToPoint:NSMakePoint(30, 40) controlPoint1:NSMakePoint(5, 0) controlPoint2:NSMakePoint(30, 10)];
+    CHECK(rc.elementCount == 2 && fabs(rc.currentPoint.x - 40) < 1e-6 && fabs(rc.currentPoint.y - 60) < 1e-6,
+          "relativeCurveToPoint (%g, %g)", rc.currentPoint.x, rc.currentPoint.y);
+    // NSViewController child hierarchy
+    {
+        NSViewController *par = [NSViewController new], *c1 = [NSViewController new], *c2 = [NSViewController new], *c3 = [NSViewController new];
+        [par addChildViewController:c1];
+        [par insertChildViewController:c2 atIndex:0];
+        CHECK(par.childViewControllers.count == 2 && par.childViewControllers[0] == c2 && c1.parentViewController == par, "addChild / insertChild");
+        [par setChildViewControllers:@[c3, c1]];
+        CHECK(par.childViewControllers.count == 2 && par.childViewControllers[0] == c3 && c2.parentViewController == nil, "setChildViewControllers replaces");
+        [c1 removeFromParentViewController];
+        CHECK(par.childViewControllers.count == 1 && c1.parentViewController == nil, "removeFromParentViewController");
+    }
     // controls draw
     NSView *panel = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 200, 40)];
     NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[@"30", @"60", @"90"] trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
