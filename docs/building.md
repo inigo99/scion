@@ -162,3 +162,8 @@ tarball on an ARM runner, with the guest libraries of the x86_64 build.
 from the system (not glibc or the Vulkan driver). It uses linuxdeploy 1-alpha-20251107-1 (`LINUXDEPLOY=path`, or it
 downloads that release to `out/` and checks its SHA-256). CI builds both AppImages and runs a test program with each;
 releases add them.
+`scripts/deb-rpm.sh 0.1.0` makes `out/scion_0.1.0_<amd64|arm64>.deb` and `out/scion-0.1.0-1.<arch>.rpm` instead: the files go to
+`/usr/lib/scion` with `/usr/bin/scion` linked to the host, and the libraries it loads from the system are dependencies of the
+package (the .deb's are those of the distribution that builds it, Ubuntu 24.04 in CI; the .rpm's are sonames, so it fits any RPM
+distribution). It needs `dpkg-deb` and `dpkg-shlibdeps` for the .deb and `rpmbuild` for the .rpm. CI installs the .deb with `apt`
+and runs a test program with it.

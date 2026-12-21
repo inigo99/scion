@@ -103,6 +103,15 @@ jobs:
           path: out/scion-ci-x86_64.AppImage
           retention-days: 7
 
+      # the .deb and .rpm (scripts/deb-rpm.sh): the .deb is installed with apt, which also checks its dependencies, and runs a test program
+      - name: .deb and .rpm
+        run: |
+          sudo apt-get install -y rpm
+          scripts/deb-rpm.sh 0.0.0
+          sudo apt-get install -y ./out/scion_0.0.0_amd64.deb
+          scion out/tests/hello_x86_64 | grep -q "fib(49) = 7778742049"
+          rpm -qpl out/scion-0.0.0-1.x86_64.rpm | grep -q /usr/bin/scion
+
       # artifacts do not keep file modes: the archive does
       - name: Pack the build and the tests
         run: tar cf build.tar bin out/tests
