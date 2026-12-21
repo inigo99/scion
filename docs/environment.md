@@ -23,6 +23,9 @@ own (`HOME` points to your user profile).
 | Variable | Effect |
 |---|---|
 | `SCION_TRACE=1` | Log image loading, binding and every host call to stderr. Verbose. |
+| `SCION_SHIMS=<file>[\|<file>]` | Files of `shim -[Class selector] = value` lines: what an Objective-C message nothing implements returns ([shims.md](shims.md)). Scion sets it from your `shims.conf` and the app's profile; setting it yourself adds files. |
+| `SCION_PLUGINS=<lib>[\|<lib>]` | Mach-O libraries loaded before the program, to add classes and methods ([plugins.md](plugins.md)). |
+| `SCION_CONFIG_DIR=<dir>` | Where `shims.conf` and `profiles/` are read from (default `%APPDATA%\scion`, `~/.config/scion`). |
 | `SCION_TRACE_MSG=1` | Log the first time each Objective-C selector is sent to each class, and whether it was found. |
 | `SCION_TOLERANT=1` | An unrecognized Objective-C message logs `[tolerant]` and returns 0 instead of raising, to see how far an app gets without the missing methods. |
 | `SCION_SWIFTUI_TRACE=1` | Log every SwiftUI view the engine resolves (path and type). |

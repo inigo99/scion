@@ -143,6 +143,9 @@ jobs:
             export SCION="$PWD/bin/scion"
           fi
           tests/run.sh
+          if [ ${{ matrix.host }} = native ]; then sh tests/test_diagnose.sh; fi
+          python3 tests/test_trace_report.py
+          python3 tests/test_wanted.py
 
   # The native Linux host on an ARM (aarch64) machine: it builds bin/scion, scion-metal.so and scion-msl.so for itself
   # and runs the arm64 tests with the guest libraries and test programs of the build job (Mach-O files, the same on any

@@ -55,6 +55,25 @@ done
 CXX="-std=c++20 -nostdinc++ -isystem sdk/libcxx-config -isystem $DEPS/llvm-runtimes/libcxx/include"   # libc++ headers: scripts/fetch-deps.sh
 prog cxx cpp/cxx.cpp "$CXX" "$L/libc++.1.dylib"
 prog threads cpp/threads.cpp "$CXX" "$L/libc++.1.dylib"
+# plugins and shims (docs/plugins.md, docs/shims.md): the program, the plugin as a universal library, and the files that point to them
+prog plugins_app plugins/app.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"
+mkdir -p $O/plugins/cfg; cp $T/plugins/shims.conf $O/plugins/shims.conf
+cp $T/plugins/profile.conf $O/plugins/cfg/shims.conf
+for a in x86_64 arm64; do
+  clang -target $a-apple-macos11 $C $OBJC -fobjc-arc -c $T/plugins/plugin.m -o $W/plugin_$a.o
+  $LD -arch $a -platform_version macos 11.0 11.0 -dylib -install_name @rpath/plugin.dylib -o $W/plugin_$a.dylib $W/plugin_$a.o "$L/Foundation.dylib" "$L/libobjc.A.dylib" $L/libSystem.B.dylib
+done
+$(command -v llvm-lipo-18 || command -v llvm-lipo) -create $W/plugin_x86_64.dylib $W/plugin_arm64.dylib -output $O/plugins/plugin.dylib
+cp $O/plugins/plugin.dylib $O/plugins/cfg/plugin.dylib
+# the same program as an App.app with a bundle identifier, and the user's profile for that identifier
+mkdir -p $O/plugins/Demo.app/Contents/MacOS $O/plugins/cfg2/profiles
+$(command -v llvm-lipo-18 || command -v llvm-lipo) -create $O/plugins_app_x86_64 $O/plugins_app_arm64 -output $O/plugins/Demo.app/Contents/MacOS/demo
+cat > $O/plugins/Demo.app/Contents/Info.plist <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.scion-profile-test</string>
+<key>CFBundleExecutable</key><string>demo</string><key>CFBundleName</key><string>Demo</string></dict></plist>
+PL
+cp $T/plugins/bundle-profile.conf $O/plugins/cfg2/profiles/com.example.scion-profile-test.conf
 # Objective-C: the runtime without Foundation, Foundation, exceptions, regex, AppKit pieces
 prog runtime objc/runtime.m "$OBJC -fobjc-arc" "$L/libobjc.A.dylib"
 for t in foundation foundation2 exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done

@@ -9,6 +9,7 @@
 #include "bundle.h"
 #include "makebundle.h"
 #include "doctor.h"
+#include "diagnose.h"
 #include "unpack.h"
 #include "explain.h"
 #if __has_include("version.h")
@@ -327,6 +328,10 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         perror("scion"); *rc = 1; return true;
     }
     if (!strcmp(argv[1], "report")) { *rc = report(); return true; }
+    if (!strcmp(argv[1], "diagnose")) {   /* run an app a while and list what it is missing (diagnose.h) */
+        char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        *rc = diagnose::main_cmd(self, argc - 2, argv + 2); return true;
+    }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library")) {
         if (argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
