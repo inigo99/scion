@@ -187,7 +187,7 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
         if (!_isMain && next > 1e299 && ![_blocks count]) break;           /* no sources: return immediately (NO) */
         if (t >= deadline || _stop) break;
         NSTimeInterval wait = (next < deadline ? next : deadline) - t;
-        if (_isMain && _scion_ui_pump && wait > 0.05) wait = 0.05;          /* AppKit: fallback poll for window events */
+        if (_isMain && _scion_ui_pump && wait > 0.001) wait = 0.001;        /* AppKit: poll window events */
         if (wait > 3600) wait = 3600;
         if (wait > 0) {
             struct timespec ts = {(int64_t)wait, (int64_t)((wait - (int64_t)wait) * 1e9)};
