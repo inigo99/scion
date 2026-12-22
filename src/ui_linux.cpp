@@ -9,6 +9,7 @@
  * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images. */
 #include "scion.h"
 #include "uibridge.h"
+#include "pixelcopy.h"
 #include "fontnames.h"
 #include "metal/mtlbridge.h"
 #include <SDL2/SDL.h>
@@ -314,6 +315,13 @@ static void bar_click(Win *w, int t);
 static int want_mb(Win *w);
 static void set_mb(Win *w, bool resize);
 static void apply_limits(Win *w);
+/* a titled window's top, y (its menu bar's), not above the top of its screen: its title bar must be reachable */
+static int reachable_top(uint32_t style, int x, int y, int w) {
+    SDL_Rect row{x, y, std::max(1, w), 1}, u;
+    int i = SDL_GetRectDisplayIndex(&row);
+    if (!(style & UI_STYLE_TITLED) || i < 0 || SDL_GetDisplayUsableBounds(i, &u)) return y;
+    return std::max(y, u.y);
+}
 static void place_content(Win *w);
 static void check_dpi(Win *w);
 static A menu_set(const MwMenuItem *items, A n);
@@ -566,7 +574,7 @@ static A ui_thread_op(Req *q) {
         SDL_Rect want{center ? 0 : d->x, center ? 0 : d->y, std::max(1, d->w), std::max(1, d->h)};
         w->dpi = screen_dpi(center ? 0 : std::max(0, SDL_GetRectDisplayIndex(&want)));
         w->mb = want_mb(w);
-        int x = center ? (int)SDL_WINDOWPOS_CENTERED : d->x, y = center ? (int)SDL_WINDOWPOS_CENTERED : d->y - w->mb;
+        int x = center ? (int)SDL_WINDOWPOS_CENTERED : d->x, y = center ? (int)SDL_WINDOWPOS_CENTERED : reachable_top(d->style, d->x, d->y - w->mb, d->w);
         SDL_Window *sw = SDL_CreateWindow(d->title ? d->title : "", x, y, d->w > 0 ? d->w : 1, (d->h > 0 ? d->h : 1) + w->mb, fl);
         if (!sw) { TRACE("SDL_CreateWindow: %s\n", SDL_GetError()); delete w; return 0; }
         w->sw = sw;
@@ -870,6 +878,37 @@ static uint32_t next_cp(const unsigned char *&s) {
     while (n-- && (*s & 0xC0) == 0x80) c = c << 6 | (*s++ & 0x3F);
     return c;
 }
+/* f, or if it has no glyph for c another installed font that does (arrows, symbols, other scripts), at the same size.
+ * ponytail: outline fonts only, so no color emoji */
+static FT_Face glyph_face(FT_Face f, uint32_t c, int px) {
+    if (FT_Get_Char_Index(f, c)) return f;
+    static std::map<uint32_t, FT_Face> cache;
+    static std::map<std::string, FT_Face> files;
+    auto known = cache.find(c);
+    FT_Face o = known == cache.end() ? nullptr : known->second;
+    if (known == cache.end()) {
+        FcPattern *p = FcPatternCreate(); FcCharSet *cs = FcCharSetCreate();
+        FcCharSetAddChar(cs, c); FcPatternAddCharSet(p, FC_CHARSET, cs);
+        FcPatternAddString(p, FC_FAMILY, (const FcChar8 *)"sans-serif");
+        FcPatternAddBool(p, FC_SCALABLE, FcTrue); FcPatternAddBool(p, FC_COLOR, FcFalse);
+        FcConfigSubstitute(nullptr, p, FcMatchPattern); FcDefaultSubstitute(p);
+        FcResult r; FcPattern *m = FcFontMatch(nullptr, p, &r);
+        FcChar8 *file = nullptr; int index = 0;
+        if (m && FcPatternGetString(m, FC_FILE, 0, &file) == FcResultMatch) {
+            FcPatternGetInteger(m, FC_INDEX, 0, &index);
+            std::string key = std::string((const char *)file) + ":" + std::to_string(index);
+            if (!files.count(key) && FT_New_Face(g_ft, (const char *)file, index, &files[key])) files[key] = nullptr;
+            o = files[key];
+            if (o && (!FT_IS_SCALABLE(o) || !FT_Get_Char_Index(o, c))) o = nullptr;
+        }
+        if (m) FcPatternDestroy(m);
+        FcCharSetDestroy(cs); FcPatternDestroy(p);
+        cache[c] = o;
+    }
+    if (!o) return f;
+    FT_Set_Pixel_Sizes(o, 0, (FT_UInt)px);
+    return o;
+}
 static A text_op(MwText *t) {
     std::lock_guard<std::mutex> l(g_tmu);
     int px = std::max(1, (int)(t->size + 0.5f));
@@ -878,7 +917,9 @@ static A text_op(MwText *t) {
     int asc = (int)(f->size->metrics.ascender >> 6), desc = (int)(-f->size->metrics.descender >> 6);
     long width = 0;   /* 26.6 */
     for (const unsigned char *s = (const unsigned char *)t->text; s && *s;) {
-        if (!FT_Load_Char(f, next_cp(s), FT_LOAD_DEFAULT)) width += f->glyph->advance.x;
+        uint32_t cp = next_cp(s);
+        FT_Face g = glyph_face(f, cp, px);
+        if (!FT_Load_Char(g, cp, FT_LOAD_DEFAULT)) width += g->glyph->advance.x;
     }
     t->width = (float)width / 64; t->ascent = (float)asc; t->descent = (float)desc;
     t->pad = (uint32_t)(px / 4 + 2);
@@ -887,16 +928,18 @@ static A text_op(MwText *t) {
         memset(t->mask, 0, (size_t)t->w * t->h);
         long pen = (long)t->pad << 6;
         for (const unsigned char *s = (const unsigned char *)t->text; *s;) {
-            if (FT_Load_Char(f, next_cp(s), FT_LOAD_RENDER)) continue;
-            FT_Bitmap &b = f->glyph->bitmap;
-            int x0 = (int)(pen >> 6) + f->glyph->bitmap_left, y0 = asc - f->glyph->bitmap_top;
+            uint32_t cp = next_cp(s);
+            FT_Face g = glyph_face(f, cp, px);
+            if (FT_Load_Char(g, cp, FT_LOAD_RENDER)) continue;
+            FT_Bitmap &b = g->glyph->bitmap;
+            int x0 = (int)(pen >> 6) + g->glyph->bitmap_left, y0 = asc - g->glyph->bitmap_top;
             for (unsigned r = 0; r < b.rows; r++) for (unsigned c = 0; c < b.width; c++) {
                 int x = x0 + (int)c, y = y0 + (int)r;
                 if (x < 0 || y < 0 || x >= (int)t->w || y >= (int)t->h) continue;
                 uint8_t v = b.buffer[r * b.pitch + c], &d = t->mask[(size_t)y * t->w + x];
                 if (v > d) d = v;
             }
-            pen += f->glyph->advance.x;
+            pen += g->glyph->advance.x;
         }
     }
     return 1;
@@ -966,13 +1009,15 @@ static int menu_text(Canvas *c, int x, int top, int bh, const std::string &s, ui
     int asc = (int)(f->size->metrics.ascender >> 6), desc = (int)(-f->size->metrics.descender >> 6), base = top + (bh + asc - desc) / 2;
     long pen = (long)x << 6;
     for (const unsigned char *p = (const unsigned char *)s.c_str(); *p;) {
-        if (FT_Load_Char(f, next_cp(p), c ? FT_LOAD_RENDER : FT_LOAD_DEFAULT)) continue;
+        uint32_t cp = next_cp(p);
+        FT_Face g = glyph_face(f, cp, MENU_PX);
+        if (FT_Load_Char(g, cp, c ? FT_LOAD_RENDER : FT_LOAD_DEFAULT)) continue;
         if (c) {
-            FT_Bitmap &b = f->glyph->bitmap;
-            int x0 = (int)(pen >> 6) + f->glyph->bitmap_left, y0 = base - f->glyph->bitmap_top;
+            FT_Bitmap &b = g->glyph->bitmap;
+            int x0 = (int)(pen >> 6) + g->glyph->bitmap_left, y0 = base - g->glyph->bitmap_top;
             for (unsigned r = 0; r < b.rows; r++) for (unsigned k = 0; k < b.width; k++) c->blend(x0 + (int)k, y0 + (int)r, color, b.buffer[r * b.pitch + k]);
         }
-        pen += f->glyph->advance.x;
+        pen += g->glyph->advance.x;
     }
     return (int)((pen + 63) >> 6) - x;
 }
@@ -1199,7 +1244,7 @@ static void set_mb(Win *w, bool resize) {
     int x, y, cw, ch;
     SDL_GetWindowPosition(w->sw, &x, &y); SDL_GetWindowSize(w->sw, &cw, &ch);
     w->mb = want;
-    if (resize) { apply_limits(w); SDL_SetWindowSize(w->sw, cw, ch + d); SDL_SetWindowPosition(w->sw, x, y - d); }
+    if (resize) { apply_limits(w); SDL_SetWindowSize(w->sw, cw, ch + d); SDL_SetWindowPosition(w->sw, x, reachable_top(w->style, x, y - d, cw)); }
     place_content(w);
     redraw(w);
 }
@@ -1853,6 +1898,8 @@ bool ui_native_window(uint64_t sdl_window, uint32_t w, uint32_t h, const char *t
 
 /* ======================================================================= the hostcall */
 HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
+    if (op == MW_PIXEL_FILL && a) { mw_fill_pixels((const mw_pixel_fill *)a); return 1; }
+    if (op == MW_PIXEL_COPY && a) { mw_copy_opaque_pixels((const mw_pixel_copy *)a); return 1; }
     switch (op) {
     case UI_NEXT_EVENT: ui_start(); return next_event((MwEvent *)a, (int64_t)b);
     case UI_WAKE: { std::lock_guard<std::mutex> l(g_qmu); g_woken = true; } g_qcv.notify_all(); return 0;

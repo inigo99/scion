@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 #import <UserNotifications/UserNotifications.h>
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 @protocol MWKeyframes   /* SpriteKit's SKKeyframeSequence, without its header */
 - (id)initWithKeyframeValues:(NSArray *)v times:(NSArray *)t;
@@ -23,6 +24,22 @@ static uint32_t px(CGContextRef c, int x, int y) {
 static int near(uint32_t a, uint32_t b, int tol) {
     for (int s = 0; s < 32; s += 8) if (abs((int)((a >> s) & 255) - (int)((b >> s) & 255)) > tol) return 0;
     return 1;
+}
+/* a window template of a nib with this style mask (-1: none) */
+@interface WindowCoder : NSCoder { @public NSInteger style; } @end
+@implementation WindowCoder
+- (BOOL)containsValueForKey:(NSString *)k { return [k isEqual:@"NSWindowStyleMask"] && style >= 0; }
+- (NSInteger)decodeIntegerForKey:(NSString *)k { return [k isEqual:@"NSWindowStyleMask"] ? style : 0; }
+- (int64_t)decodeInt64ForKey:(NSString *)k { return 0x20000000; }   /* not released when closed */
+- (id)decodeObjectForKey:(NSString *)k { return nil; }
+- (NSRect)decodeRectForKey:(NSString *)k { return NSMakeRect(20, 20, 100, 80); }
+@end
+static NSWindowStyleMask nib_style(NSInteger mask) {
+    WindowCoder *c = [WindowCoder new]; c->style = mask;
+    NSWindow *w = (NSWindow *)[(id<NSCoding>)[NSClassFromString(@"NSWindowTemplate") alloc] initWithCoder:c];
+    NSWindowStyleMask s = w.styleMask;
+    [w close];
+    return s;
 }
 static double alpha_sum(CGContextRef c) {
     double t = 0;
@@ -411,12 +428,35 @@ static uint32_t shown(NSWindow *w, NSPoint p) { /* BGRA of what the window shows
 }
 @end
 
+/* A bottom-up RGBA viewport clipped to two rows of a 2x BGRA bitmap. */
+static int check_flipped_image(void) {
+    const unsigned char rgba[] = {1,2,3,0, 4,5,6,0, 7,8,9,0};
+    unsigned char bgra[12] = {0};
+    const unsigned char expected[] = {0,0,0,0, 6,5,4,255, 3,2,1,255};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGDataProviderRef data = CGDataProviderCreateWithData(NULL, rgba, sizeof rgba, NULL);
+    CGImageRef image = CGImageCreate(1, 3, 8, 32, 4, space, kCGImageAlphaNoneSkipLast, data, NULL, false, 0);
+    CGContextRef ctx = CGBitmapContextCreate(bgra, 1, 3, 8, 4, space,
+        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGContextScaleCTM(ctx, 2, 2);
+    CGContextClipToRect(ctx, CGRectMake(0, 0, 0.5, 1));
+    CGContextDrawImage(ctx, CGRectMake(0, 1.5, 0.5, -1.5), image);
+    CGContextRelease(ctx);
+    CGImageRelease(image);
+    CGDataProviderRelease(data);
+    CGColorSpaceRelease(space);
+    return memcmp(bgra, expected, sizeof expected) == 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     @autoreleasepool {
         cg();
+        CHECK(check_flipped_image(), "clipped bottom-up RGBA image at double scale");
         offscreen();
         [NSApplication sharedApplication];
+        CHECK(nib_style(-1) == 15 && nib_style(0) == 0 && nib_style(8) == 8, "nib windows without a style, borderless and resizable only");
+        CHECK(nib_style(14) == 15, "a nib window with a close button has a title bar (is %lu)", (unsigned long)nib_style(14));
         App *a = [App new];
         NSApp.delegate = a;
         [NSApp run];
