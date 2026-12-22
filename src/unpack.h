@@ -3,14 +3,20 @@
  *   .zip   stored and deflate entries (the usual way an app is shipped); symlinks and, on Linux, permissions are kept.
  *   .pkg   xar archive whose Payload files are gzip-compressed cpio (odc or newc), installer packages, also nested ones.
  *          The newer "pbzx" payload (xz) and .dmg disk images (HFS+/APFS) are not read.
- * Names that would leave the destination (.., absolute, drive letters) are refused. */
+ * Names that would leave the destination (.., absolute, drive letters, Windows device names) are refused; a symlink
+ * whose target is absolute or leads out of the destination (a .dmg's "Applications -> /Applications") is left out.
+ * The format is told by the file's first bytes, so a renamed archive opens too; the extension is the fallback.
+ * open_archive() is what the hosts call: it keeps one unpacked copy per archive content and lists every App.app in it. */
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <ctype.h>
 #include <string>
 #include <vector>
 #include <map>
+#include <algorithm>
+#include <functional>
 #include <fstream>
 #include <filesystem>
 #include <system_error>
@@ -19,6 +25,12 @@ namespace unpack {
 namespace fs = std::filesystem;
 struct Err { std::string what; };
 [[noreturn]] inline void fail(const std::string &m) { throw Err{m}; }
+/* the most one compressed stream may inflate to, and the most an archive may write in all (files and the copies that
+   stand for symlinks on Windows): a "bomb" stops here instead of filling the memory or the disk. Tests lower them. */
+inline uint64_t max_inflate = (uint64_t)4 << 30;
+inline uint64_t max_total = (uint64_t)16 << 30;
+/* what extraction reports as it goes: bytes written so far and the total when the archive says it (0 when it does not) */
+using Progress = std::function<void(uint64_t done, uint64_t total)>;
 
 /* ---------------------------------------------------------------- inflate (RFC 1951), after zlib's puff.c */
 struct Huff { short count[16]; short symbol[288]; };
@@ -50,7 +62,7 @@ inline int decode(Bits &s, const Huff &h) {
     }
     fail("bad compressed data (code)");
 }
-inline void codes(Bits &s, std::string &out, const Huff &lc, const Huff &dc) {
+inline void codes(Bits &s, std::string &out, const Huff &lc, const Huff &dc, uint64_t lim) {
     static const short lens[29] = {3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258};
     static const short lext[29] = {0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0};
     static const short dists[30] = {1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577};
@@ -67,13 +79,15 @@ inline void codes(Bits &s, std::string &out, const Huff &lc, const Huff &dc) {
             if (dist > out.size()) fail("bad compressed data (distance too far)");
             size_t from = out.size() - dist;
             for (int i = 0; i < len; i++) out.push_back(out[from + i]);
+            if (out.size() > lim) fail("the data is larger than it says");
         }
     }
 }
-/* raw deflate stream -> bytes (expected: the size it must have, to stop at once on a bomb) */
+/* raw deflate stream -> bytes (expected: the size it must have, to stop at once on a bomb; else max_inflate) */
 inline std::string inflate(const uint8_t *p, size_t n, uint64_t expected = 0) {
     Bits s{p, p + n}; std::string out;
-    if (expected) out.reserve((size_t)expected);
+    const uint64_t lim = expected && expected + (1 << 16) < max_inflate ? expected + (1 << 16) : max_inflate;
+    if (expected) out.reserve((size_t)std::min<uint64_t>(expected, (uint64_t)64 << 20));   /* a size the header only claims */
     int last;
     do {
         last = getbits(s, 1);
@@ -85,6 +99,7 @@ inline std::string inflate(const uint8_t *p, size_t n, uint64_t expected = 0) {
             if (len != (~nlen & 0xffff)) fail("bad stored block");
             if ((size_t)(s.end - s.in) < len) fail("the compressed data ends too soon");
             out.append((const char *)s.in, len); s.in += len;
+            if (out.size() > lim) fail("the data is larger than it says");
         } else if (type == 1) {
             static Huff lc, dc; static bool made = false;
             if (!made) {
@@ -97,7 +112,7 @@ inline std::string inflate(const uint8_t *p, size_t n, uint64_t expected = 0) {
                 short d[30]; for (i = 0; i < 30; i++) d[i] = 5;
                 build(dc, d, 30); made = true;
             }
-            codes(s, out, lc, dc);
+            codes(s, out, lc, dc, lim);
         } else if (type == 2) {
             static const short order[19] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
             int nlen = getbits(s, 5) + 257, ndist = getbits(s, 5) + 1, ncode = getbits(s, 4) + 4;
@@ -121,9 +136,8 @@ inline std::string inflate(const uint8_t *p, size_t n, uint64_t expected = 0) {
             }
             if (l2[256] == 0) fail("no end-of-block code");
             if (build(lc, l2, nlen) < 0 || build(dc, l2 + nlen, ndist) < 0) fail("bad dynamic block");
-            codes(s, out, lc, dc);
+            codes(s, out, lc, dc, lim);
         } else fail("bad block type");
-        if (expected && out.size() > expected + (1 << 16)) fail("the data is larger than it says");
     } while (!last);
     return out;
 }
@@ -145,26 +159,78 @@ inline std::string gunzip(const std::string &d) {
 
 /* ---------------------------------------------------------------- writing files under dest */
 inline fs::path upath(const std::string &s) { return fs::path(std::u8string(s.begin(), s.end())); }
-struct Sink {
-    fs::path root; uint64_t total = 0;
-    std::vector<std::pair<std::string, std::string>> links;   /* name -> target, resolved at the end */
-    explicit Sink(const std::string &dest) : root(upath(dest)) { fs::create_directories(root); }
-    fs::path target(std::string name) {
-        for (char &c : name) if (c == '\\') c = '/';
-        while (name.rfind("./", 0) == 0) name = name.substr(2);
-        while (!name.empty() && name.back() == '/') name.pop_back();
-        if (name.empty() || name[0] == '/' || name.find(':') != std::string::npos) fail("refusing the name \"" + name + "\"");
-        for (size_t p = 0; p <= name.size();) {
-            size_t q = name.find('/', p); if (q == std::string::npos) q = name.size();
-            if (name.compare(p, q - p, "..") == 0) fail("refusing the name \"" + name + "\"");
-            p = q + 1;
-        }
-        return root / upath(name);
+/* the size of what is at p: a file, or everything in a folder */
+inline uint64_t tree_size(const fs::path &p) {
+    std::error_code ec; uint64_t n = 0;
+    if (!fs::is_directory(p, ec)) { uint64_t s = fs::file_size(p, ec); return ec ? 0 : s; }
+    for (auto it = fs::recursive_directory_iterator(p, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        if (it->is_regular_file(ec)) { uint64_t s = it->file_size(ec); if (!ec) n += s; }
+    return n;
+}
+/* "CON", "nul.", "COM1"...: a file by such a name is a device on Windows, not a file */
+inline bool windows_device(std::string c) {
+    while (!c.empty() && (c.back() == '.' || c.back() == ' ')) c.pop_back();
+    for (char &ch : c) ch = (char)toupper((unsigned char)ch);
+    if (c == "CON" || c == "PRN" || c == "AUX" || c == "NUL" || c == "CONIN$" || c == "CONOUT$") return true;
+    return c.size() == 4 && (!c.compare(0, 3, "COM") || !c.compare(0, 3, "LPT")) && c[3] >= '1' && c[3] <= '9';
+}
+/* an entry's name made relative and checked: "a/b/c", or a failure for one that would leave the destination */
+inline std::string norm_name(std::string name) {
+    for (char &c : name) if (c == '\\') c = '/';
+    while (name.rfind("./", 0) == 0) name = name.substr(2);
+    while (!name.empty() && name.back() == '/') name.pop_back();
+    if (name.empty() || name[0] == '/' || name.find(':') != std::string::npos) fail("refusing the name \"" + name + "\"");
+    for (size_t p = 0; p <= name.size();) {
+        size_t q = name.find('/', p); if (q == std::string::npos) q = name.size();
+        std::string c = name.substr(p, q - p);
+        if (c == "..") fail("refusing the name \"" + name + "\"");
+#ifdef _WIN32
+        if (windows_device(c)) fail("refusing the name \"" + name + "\" (a device on Windows)");
+#endif
+        p = q + 1;
     }
-    void dir(const std::string &name) { fs::create_directories(target(name)); }
+    return name;
+}
+/* where the symlink `name` -> `to` lands, relative to the destination; "" when it leads out of it (an absolute target,
+   a drive, more ".." than folders) or onto the link itself or a folder that holds it (a copy of it would hold itself) */
+inline std::string link_target(const std::string &name, std::string to) {
+    for (char &c : to) if (c == '\\') c = '/';
+    if (to.empty() || to[0] == '/' || to.find(':') != std::string::npos) return "";
+    std::vector<std::string> parts;
+    auto walk = [&](const std::string &s, bool last_too) {
+        for (size_t p = 0; p <= s.size();) {
+            size_t q = s.find('/', p); if (q == std::string::npos) q = s.size();
+            std::string c = s.substr(p, q - p);
+            p = q + 1;
+            if (!last_too && q == s.size()) break;
+            if (c.empty() || c == ".") continue;
+            if (c == "..") { if (parts.empty()) return false; parts.pop_back(); } else parts.push_back(c);
+        }
+        return true;
+    };
+    if (!walk(name, false) || !walk(to, true) || parts.empty()) return "";
+    std::string r;
+    for (auto &c : parts) r += (r.empty() ? "" : "/") + c;
+    if (name == r || name.rfind(r + "/", 0) == 0) return "";
+    return r;
+}
+struct Sink {
+    fs::path root; uint64_t total = 0, expected = 0;
+    bool dry;              /* names are checked and sizes counted, nothing is written (the fuzzer) */
+    Progress progress;
+    std::vector<std::pair<std::string, std::string>> links;   /* name -> target inside the destination, made at the end */
+    int links_left_out = 0;
+    explicit Sink(const std::string &dest, bool dry_run = false) : root(upath(dest)), dry(dry_run) { if (!dry) fs::create_directories(root); }
+    fs::path target(const std::string &name) { return root / upath(norm_name(name)); }
+    void count(uint64_t n) {
+        total += n; if (total > max_total) fail("the archive is too large");
+        if (progress) progress(total, expected);
+    }
+    void dir(const std::string &name) { fs::path t = target(name); if (!dry) fs::create_directories(t); }
     void file(const std::string &name, const std::string &data, unsigned mode) {
         fs::path t = target(name);
-        total += data.size(); if (total > (uint64_t)16 << 30) fail("the archive is too large");
+        count(data.size());
+        if (dry) return;
         fs::create_directories(t.parent_path());
         { std::ofstream o(t, std::ios::binary | std::ios::trunc); if (!o) fail("cannot write " + name); o.write(data.data(), (std::streamsize)data.size()); if (!o) fail("cannot write " + name); }
 #ifndef _WIN32
@@ -173,21 +239,27 @@ struct Sink {
         (void)mode;
 #endif
     }
-    void link(const std::string &name, const std::string &to) { target(name); links.push_back({name, to}); }
-    /* a symlink becomes a real one on Linux; on Windows (no right to make them) a copy of what it points at */
+    void link(const std::string &name, const std::string &to) {
+        std::string n = norm_name(name), r = link_target(n, to);
+        if (r.empty()) { links_left_out++; return; }   /* out of the destination: left out, the app does not need it */
+        links.push_back({n, r});
+    }
+    /* a symlink becomes a real one on Linux (relative, to where it was checked to land); on Windows (no right to make
+       them) a copy of what it points at, counted against max_total like any file */
     void finish() {
+        if (dry) return;
         for (int round = 0; round < 3; round++)   /* links to links */
             for (auto &[name, to] : links) {
-                fs::path t = target(name);
-                fs::path src = t.parent_path() / upath(to);
+                fs::path t = root / upath(name), src = root / upath(to);
                 std::error_code ec;
                 if (fs::exists(t, ec) || fs::is_symlink(t, ec)) continue;
+                if (!fs::exists(src, ec)) continue;
                 fs::create_directories(t.parent_path(), ec);
 #ifdef _WIN32
-                if (!fs::exists(src, ec)) continue;
+                count(tree_size(src));
                 if (fs::is_directory(src, ec)) fs::copy(src, t, fs::copy_options::recursive, ec); else fs::copy_file(src, t, ec);
 #else
-                fs::create_symlink(upath(to), t, ec);
+                fs::create_symlink(upath(to).lexically_relative(upath(name).parent_path()), t, ec);
 #endif
             }
     }
@@ -205,13 +277,19 @@ inline std::string slurp(const std::string &path) {
 inline void unzip(const std::string &data, Sink &out) {
     const uint8_t *d = (const uint8_t *)data.data(); size_t n = data.size();
     size_t e = std::string::npos;
+    if (n < 22) fail("not a zip file (too short)");
     for (size_t i = n >= 22 ? n - 22 : 0, lim = n > 65557 ? n - 65557 : 0;; i--) { if (le32(d + i) == 0x06054b50) { e = i; break; } if (i == lim || i == 0) break; }
     if (e == std::string::npos) fail("not a zip file (no end record)");
     unsigned count = le16(d + e + 10); size_t cd = le32(d + e + 16);
     if (count == 0xffff || cd == 0xffffffffu) fail("zip64 archives are not supported yet");
+    /* the total the entries will make, for the progress report: the directory alone, before anything is unpacked */
+    for (size_t k = 0, c = cd; k < count && c + 46 <= n && le32(d + c) == 0x02014b50; k++) {
+        out.expected += le32(d + c + 24);
+        c += 46 + le16(d + c + 28) + le16(d + c + 30) + le16(d + c + 32);
+    }
     for (unsigned k = 0; k < count; k++) {
         if (cd + 46 > n || le32(d + cd) != 0x02014b50) fail("bad zip directory");
-        unsigned made = le16(d + cd + 4), method = le16(d + cd + 10), nl = le16(d + cd + 28), el = le16(d + cd + 30), cl = le16(d + cd + 32);
+        unsigned made = le16(d + cd + 4), flags = le16(d + cd + 8), method = le16(d + cd + 10), nl = le16(d + cd + 28), el = le16(d + cd + 30), cl = le16(d + cd + 32);
         uint32_t csize = le32(d + cd + 20), usize = le32(d + cd + 24), attr = le32(d + cd + 38), lh = le32(d + cd + 42);
         if (csize == 0xffffffffu || usize == 0xffffffffu || lh == 0xffffffffu) fail("zip64 entries are not supported yet");
         if (cd + 46 + nl > n) fail("bad zip directory");
@@ -220,6 +298,7 @@ inline void unzip(const std::string &data, Sink &out) {
         if (name.empty() || name.rfind("__MACOSX/", 0) == 0) continue;
         unsigned mode = (made >> 8) == 3 ? attr >> 16 : 0;
         if (name.back() == '/') { out.dir(name); continue; }
+        if (flags & 1) fail(name + " is encrypted (a zip with a password): unpack it with its password first");
         if ((size_t)lh + 30 > n || le32(d + lh) != 0x04034b50) fail("bad zip entry " + name);
         size_t start = (size_t)lh + 30 + le16(d + lh + 26) + le16(d + lh + 28);
         if (start + csize > n) fail("the zip is cut short at " + name);
@@ -236,8 +315,21 @@ inline void unzip(const std::string &data, Sink &out) {
 /* ---------------------------------------------------------------- .pkg (xar) with gzip cpio payloads */
 inline void cpio(const std::string &data, Sink &out) {
     const char *d = data.data(); size_t n = data.size(), i = 0;
-    auto oct = [&](size_t off, int len) { uint64_t v = 0; for (int k = 0; k < len; k++) v = v * 8 + (uint64_t)(d[off + k] - '0'); return v; };
-    auto hex = [&](size_t off) { uint64_t v = 0; for (int k = 0; k < 8; k++) { char c = d[off + k]; v = v * 16 + (uint64_t)(c <= '9' ? c - '0' : (c | 32) - 'a' + 10); } return v; };
+    /* the header's numbers are text: anything but digits is a bad entry (a stray character must not make a huge size) */
+    auto oct = [&](size_t off, int len) {
+        uint64_t v = 0;
+        for (int k = 0; k < len; k++) { char c = d[off + k]; if (c < '0' || c > '7') fail("bad cpio entry"); v = v * 8 + (uint64_t)(c - '0'); }
+        return v;
+    };
+    auto hex = [&](size_t off) {
+        uint64_t v = 0;
+        for (int k = 0; k < 8; k++) {
+            char c = d[off + k]; int x = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
+            if (x < 0) fail("bad cpio entry");
+            v = v * 16 + (uint64_t)x;
+        }
+        return v;
+    };
     while (i + 6 <= n) {
         bool newc = !data.compare(i, 6, "070701") || !data.compare(i, 6, "070702");
         if (!newc && data.compare(i, 6, "070707")) fail("unknown cpio format");
@@ -245,10 +337,10 @@ inline void cpio(const std::string &data, Sink &out) {
         if (i + hdr > n) fail("the cpio data ends too soon");
         uint64_t mode = newc ? hex(i + 14) : oct(i + 18, 6), nsz = newc ? hex(i + 94) : oct(i + 59, 6), fsz = newc ? hex(i + 54) : oct(i + 65, 11);
         size_t np = i + hdr;
-        if (np + nsz > n || nsz == 0) fail("bad cpio entry");
+        if (nsz > n - np || nsz == 0) fail("bad cpio entry");
         std::string name(d + np, nsz - 1);
         size_t dp = np + nsz; if (newc) dp = (dp + 3) & ~(size_t)3;
-        if (dp + fsz > n) fail("the cpio data ends too soon");
+        if (dp > n || fsz > n - dp) fail("the cpio data ends too soon");
         if (name == "TRAILER!!!") return;
         std::string body(d + dp, fsz);
         i = dp + fsz; if (newc) i = (i + 3) & ~(size_t)3;
@@ -265,7 +357,7 @@ inline void unxar(const std::string &data, Sink &out) {
     const uint8_t *d = (const uint8_t *)data.data(); size_t n = data.size();
     if (n < 28 || be32(d) != 0x78617221) fail("not a .pkg (xar) file");
     size_t hs = (d[4] << 8) | d[5]; uint64_t clen = be64(d + 8), ulen = be64(d + 16);
-    if (hs + clen > n || ulen > (64 << 20)) fail("bad .pkg header");
+    if (hs < 28 || hs > n || clen > n - hs || ulen > (64 << 20)) fail("bad .pkg header");
     std::string toc = unzlib(std::string((const char *)d + hs, (size_t)clen), ulen);
     size_t heap = hs + (size_t)clen;
     /* the table of contents is XML: <file><name>..</name><type>..</type><data><offset>..</offset><length>..</length><encoding style=".."/></data> ..nested files.. </file> */
@@ -302,13 +394,16 @@ inline void unxar(const std::string &data, Sink &out) {
         for (size_t p = 0; (p = toc.find('<', p)) != std::string::npos;) {
             size_t q = toc.find('>', p); if (q == std::string::npos) break;
             std::string tag = toc.substr(p + 1, q - p - 1); p = q + 1;
-            if (tag == "file" || tag.rfind("file ", 0) == 0) { par[fi] = open.empty() ? -1 : open.back(); open.push_back((int)fi); fi++; }
+            if (tag == "file" || tag.rfind("file ", 0) == 0) {
+                if (fi >= files.size()) fail("bad .pkg table of contents");
+                par[fi] = open.empty() ? -1 : open.back(); open.push_back((int)fi); fi++;
+            }
             else if (tag == "/file" && !open.empty()) open.pop_back();
         }
         for (size_t k = 0; k < files.size(); k++) full[k] = par[k] < 0 ? files[k].path : full[par[k]] + "/" + files[k].path;
     }
     auto content = [&](const F &f) {
-        if (heap + f.off + f.len > n) fail("the .pkg is cut short");
+        if (f.off > n - heap || f.len > n - heap - f.off) fail("the .pkg is cut short");
         std::string raw((const char *)d + heap + f.off, (size_t)f.len);
         if (f.enc.find("gzip") != std::string::npos) return unzlib(raw, f.size);
         if (f.enc.find("bzip2") != std::string::npos || f.enc.find("lzma") != std::string::npos || f.enc.find("xz") != std::string::npos) fail("this .pkg uses a compression Scion cannot read yet (" + f.enc + ")");
@@ -333,38 +428,135 @@ inline bool ends(const std::string &s, const char *e) {
     for (size_t i = 0; i < n; i++) if (tolower((unsigned char)s[s.size() - n + i]) != e[i]) return false;
     return true;
 }
-inline bool is_archive(const std::string &path) { return ends(path, ".zip") || ends(path, ".pkg"); }
-/* the first X.app (with Contents/Info.plist) at most four folders deep under dir; "" if none */
-inline std::string find_app(const std::string &dir) {
+/* a path as UTF-8 */
+inline std::string u8(const fs::path &p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+
+enum Format { NONE, ZIP, XAR };
+/* what path holds, by its first bytes ("PK\3\4" a zip, "xar!" a .pkg), else by its extension; NONE for a folder, a
+   missing file or anything else (a Mach-O program, a .dmg) */
+inline Format detect(const std::string &path) {
+    std::error_code ec;
+    if (!fs::is_regular_file(upath(path), ec)) return NONE;
+    char m[4] = {};
+    { std::ifstream f(upath(path), std::ios::binary); f.read(m, 4); }
+    if (!memcmp(m, "PK\3\4", 4) || !memcmp(m, "PK\5\6", 4)) return ZIP;
+    if (!memcmp(m, "xar!", 4)) return XAR;
+    if (ends(path, ".zip")) return ZIP;   /* named as one: its reader says what is wrong with it */
+    if (ends(path, ".pkg")) return XAR;
+    return NONE;
+}
+inline bool is_archive(const std::string &path) { return detect(path) != NONE; }
+
+/* every X.app (with Contents/Info.plist) up to five folders deep under dir: the shallowest first, by name within a
+   level. An app's own insides are not searched (the helper apps in it are its own), nor symlinked folders. */
+inline std::vector<std::string> find_apps(const std::string &dir) {
+    std::vector<std::string> out;
     std::vector<fs::path> level{upath(dir)};
     for (int depth = 0; depth < 5 && !level.empty(); depth++) {
-        std::vector<fs::path> next;
+        std::vector<fs::path> next; std::vector<std::string> found;
         for (auto &p : level) {
             std::error_code ec;
-            for (auto &e : fs::directory_iterator(p, ec)) {
-                if (!e.is_directory(ec)) continue;
-                std::string nm = e.path().filename().u8string().empty() ? "" : std::string((const char *)e.path().filename().u8string().c_str());
-                if (ends(nm, ".app") && fs::exists(e.path() / "Contents" / "Info.plist", ec)) return std::string((const char *)e.path().u8string().c_str());
-                next.push_back(e.path());
+            for (auto it = fs::directory_iterator(p, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+                std::error_code e2;
+                if (it->is_symlink(e2) || !it->is_directory(e2)) continue;
+                if (ends(u8(it->path().filename()), ".app") && fs::exists(it->path() / "Contents" / "Info.plist", e2)) found.push_back(u8(it->path()));
+                else next.push_back(it->path());
             }
         }
+        std::sort(found.begin(), found.end());
+        out.insert(out.end(), found.begin(), found.end());
+        std::sort(next.begin(), next.end());
         level = next;
     }
-    return "";
+    return out;
 }
-/* extracts archive into dest (made if needed) and returns the App.app inside; false with err set on failure */
-inline bool extract(const std::string &archive, const std::string &dest, std::string &app, std::string &err) {
+/* the first of them; "" if none */
+inline std::string find_app(const std::string &dir) { auto v = find_apps(dir); return v.empty() ? "" : v[0]; }
+
+/* extracts archive into dest (made if needed) and lists the App.apps inside; false with err set on failure */
+inline bool extract(const std::string &archive, const std::string &dest, std::vector<std::string> &apps, std::string &err,
+                    const Progress &progress = nullptr) {
     try {
+        Format f = detect(archive);
+        if (f == NONE) fail("not a .zip or .pkg");
         std::string data = slurp(archive);
         Sink out(dest);
-        if (ends(archive, ".zip")) unzip(data, out); else unxar(data, out);
+        out.progress = progress;
+        if (f == ZIP) unzip(data, out); else unxar(data, out);
         out.finish();
-        app = find_app(dest);
-        if (app.empty()) fail("there is no App.app inside");
+        apps = find_apps(dest);
+        if (apps.empty()) fail("there is no App.app inside");
         return true;
     } catch (const Err &e) { err = e.what; }
     catch (const std::exception &e) { err = e.what(); }
     return false;
+}
+inline bool extract(const std::string &archive, const std::string &dest, std::string &app, std::string &err) {
+    std::vector<std::string> apps;
+    if (!extract(archive, dest, apps, err)) return false;
+    app = apps[0];
+    return true;
+}
+
+/* the folder name of an archive's unpacked copy: its file name and a fingerprint of its size and its first and last MiB.
+   A zip's directory, with every entry's CRC, is at its end and a .pkg's table of contents, with checksums, at its start,
+   so another archive by the same name (a new version, even of the same size) is unpacked again, and a copy is not. */
+inline std::string cache_name(const std::string &path) {
+    std::error_code ec;
+    const uint64_t size = fs::file_size(upath(path), ec);
+    if (ec) fail("cannot read " + path);
+    uint64_t h = 1469598103934665603ull;   /* FNV-1a */
+    auto mix = [&](const char *p, size_t n) { for (size_t i = 0; i < n; i++) { h ^= (uint8_t)p[i]; h *= 1099511628211ull; } };
+    for (int i = 0; i < 8; i++) { char c = (char)(size >> (8 * i)); mix(&c, 1); }
+    std::ifstream f(upath(path), std::ios::binary);
+    if (!f) fail("cannot read " + path);
+    const uint64_t chunk = 1 << 20;
+    std::string buf(chunk, '\0');
+    f.read(&buf[0], (std::streamsize)chunk); mix(buf.data(), (size_t)f.gcount());
+    if (size > chunk) {
+        f.clear(); f.seekg((std::streamoff)std::max(chunk, size - chunk));
+        f.read(&buf[0], (std::streamsize)chunk); mix(buf.data(), (size_t)f.gcount());
+    }
+    std::string leaf = u8(upath(path).filename());
+    for (char &c : leaf) if ((unsigned char)c < 0x20 || c == 0x7f || strchr("<>:\"/\\|?*", c)) c = '_';
+    if (leaf.size() > 64) {   /* short enough for Windows' paths; cut between UTF-8 characters */
+        size_t k = 64; while (k && ((unsigned char)leaf[k] & 0xc0) == 0x80) k--;
+        leaf.resize(k);
+    }
+    char hex[17]; snprintf(hex, sizeof hex, "%016llx", (unsigned long long)h);
+    return leaf + "-" + hex;
+}
+
+/* `scion Foo.zip` and the library's "Add an app" (both hosts): unpacks path once into cache_root/<cache_name> (a marker
+   says the copy is complete) and lists the App.apps in it, the one to run first.
+   0 when path is not an archive, 1 with apps set, -1 with err set. */
+inline int open_archive(const std::string &path, const std::string &cache_root, std::vector<std::string> &apps, std::string &err,
+                        const Progress &progress = nullptr) {
+    if (!is_archive(path)) return 0;
+    try {
+        const std::string dest = u8(upath(cache_root) / upath(cache_name(path)));
+        const fs::path marker = upath(dest) / ".scion-ok";
+        std::error_code ec;
+        if (!fs::exists(marker, ec)) {
+            fprintf(stderr, "scion: unpacking %s (once)...\n", u8(upath(path).filename()).c_str());
+            fs::remove_all(upath(dest), ec);
+            std::string why;
+            if (!extract(path, dest, apps, why, progress)) { fs::remove_all(upath(dest), ec); err = path + ": " + why; return -1; }
+            std::ofstream(marker) << "ok\n";
+        }
+        apps = find_apps(dest);
+        if (apps.empty()) { err = path + ": there is no App.app inside"; return -1; }
+        return 1;
+    } catch (const Err &e) { err = path + ": " + e.what; }
+    catch (const std::exception &e) { err = path + ": " + e.what(); }
+    return -1;
+}
+/* what `scion Foo.zip` says when the archive holds more than one app ("" for one) */
+inline std::string many_apps_note(const std::string &path, const std::vector<std::string> &apps) {
+    if (apps.size() < 2) return "";
+    std::string s = u8(upath(path).filename()) + " holds " + std::to_string(apps.size()) + " apps; running the first. To run another, give scion its folder:";
+    for (auto &a : apps) s += "\n  " + a;
+    return s;
 }
 
 }   // namespace unpack

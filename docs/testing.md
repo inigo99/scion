@@ -80,6 +80,7 @@ that reads files an app brings with it, and runs each for the given time (60 s b
 | `fuzz_bundle.cpp` | `Info.plist` (XML and binary) and `.icns`, read by `scion install` (`src/bundle.h` on top of `src/readers`, in Rust) |
 | `fuzz_lzfse.cpp` | the LZFSE decoder of compiled asset catalogs (`src/appkit/lzfse.m`) |
 | `fuzz_metallib.cpp` | the `.metallib` container reader air2spv takes its functions from (`src/readers`, in Rust) |
+| `fuzz_unpack.cpp` | the `.zip` and `.pkg` reader of `scion Foo.zip` (`src/unpack.h`): zip directories, xar tables of contents, gzip, cpio and inflate, with nothing written |
 
 Findings stay in `out/fuzz/<target>/` (`crash-*`, `timeout-*`, `oom-*`); `out/fuzz/<target>/fuzz FILE` replays one. CI
 fuzzes for 1 minute per target. The Foundation readers (property lists, JSON, keyed archives) run inside the guest and
@@ -90,6 +91,15 @@ are not fuzzed this way.
 `tests/host/a2s_cache.cpp` checks that a translation survives the trip to disk and that a damaged, cut or foreign file
 is a miss, not a result. It runs on the build machine, not through Scion; the command is in the file (it needs Indium
 fetched and patched, `scripts/fetch-deps.sh`).
+
+## The archive reader
+
+`tests/host/unpack_test.cpp` checks `src/unpack.h` on archives it makes itself: symlinks that lead out of the
+destination (absolute, a drive, too many `..`) or onto themselves are left out while the ones inside the app work,
+every App.app is found (the shallowest first, not an app's own helpers), the format is told by content, the unpacked
+copy is reused only for the same archive, and bad names, Windows device names, encrypted, cut and oversized archives
+fail with a reason. It runs on the build machine; build it for Windows with MinGW too, since symlinks become copies
+there (the commands are in the file).
 
 ## The AIR corpus
 

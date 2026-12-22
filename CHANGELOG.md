@@ -14,6 +14,11 @@
     and `CFStringCreateWithCStringNoCopy`: Rust's standard library reads the macOS version with them in every Rust program;
   - `-[NSFileManager containerURLForSecurityApplicationGroupIdentifier:]` (`~/Library/Group Containers/<group>`) and
     IOSurface's property keys and alignment functions.
+- Archives: the format is told by content (a renamed `.zip` opens), every App.app in an archive is found (**Add an app...**
+  adds each), and an archive is unpacked again when its content changes, not only its size. Symlinks that lead out of the
+  unpacked folder (`Applications -> /Applications`, absolute or `../..` targets) are left out; on Windows they used to copy
+  what they pointed at. Windows device names, encrypted zips and compression bombs are refused with a reason, and bounds
+  checks in the `.pkg` and cpio readers that could overflow were fixed (one found by the new `fuzz_unpack` target).
 
 ## 0.5.4 (2026-12-23)
 

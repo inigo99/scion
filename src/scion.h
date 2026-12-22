@@ -38,7 +38,8 @@ extern bool g_trace;
 void die(const char *m);
 void frame_trace(const char *format, ...) __attribute__((format(printf, 1, 2)));   /* frametrace.h: a diagnostic that does not wait for stderr */
 bool mw_subcommand(int argc, wchar_t **argv, int *rc); /* install.cpp */
-int mw_unpack_archive(const std::string &path, std::string &app, std::string &err); /* install.cpp, install_linux.cpp */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err,
+                      std::vector<std::string> *all = nullptr); /* install.cpp, install_linux.cpp: unpack.h's open_archive */
 int mw_library();                                       /* install.cpp: the window of installed apps */
 #ifndef _WIN32
 /* install_linux.cpp: what the library window (library_linux.cpp) needs of the installed apps */

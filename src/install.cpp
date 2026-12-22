@@ -163,26 +163,13 @@ static std::wstring safe_name(std::string s) {
     return widen(s);
 }
 
-/* scion Foo.zip / Foo.pkg: unpacked once into %LOCALAPPDATA%\scion\apps\<name>-<size>, and the App.app inside is what runs.
- * 0 when path is not an archive, 1 with app set, -1 with err set. */
-int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
-    if (!unpack::is_archive(path)) return 0;
-    std::error_code ec;
-    uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
-    if (ec) { err = "cannot read " + path; return -1; }
-    std::string leaf = path.substr(path.find_last_of("\\/") + 1);
-    for (char &c : leaf) if (strchr("<>:\"/\\|?*", c)) c = '_';
-    std::string dest = utf8(data_dir(L"apps")) + "\\" + leaf + "-" + std::to_string(size);
-    const std::string marker = dest + "\\.scion-ok";
-    if (!unpack::fs::exists(unpack::upath(marker), ec)) {
-        fprintf(stderr, "scion: unpacking %s (once)...\n", leaf.c_str());
-        unpack::fs::remove_all(unpack::upath(dest), ec);
-        if (!unpack::extract(path, dest, app, err)) { unpack::fs::remove_all(unpack::upath(dest), ec); err = path + ": " + err; return -1; }
-        std::ofstream(unpack::upath(marker)) << "ok\n";
-    }
-    app = unpack::find_app(dest);
-    if (app.empty()) { err = path + ": there is no App.app inside"; return -1; }
-    return 1;
+/* scion Foo.zip / Foo.pkg: unpacked once into %LOCALAPPDATA%\scion\apps\<name>-<fingerprint> (unpack.h), and the first App.app
+ * inside is what runs; all of them in *all. 0 when path is not an archive, 1 with app set, -1 with err set. */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err, std::vector<std::string> *all) {
+    std::vector<std::string> apps;
+    int u = unpack::open_archive(path, utf8(data_dir(L"apps")), apps, err);
+    if (u > 0) { app = apps[0]; if (all) *all = apps; }
+    return u;
 }
 
 /* scion App.app: the executable to run, and what the run needs from the bundle */
@@ -505,18 +492,20 @@ static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) r
 static void on_add(HWND w) {
     std::wstring p = browse(w, tr(L"Choose an App.app folder, or a .zip or .pkg that has one, to add to your apps").c_str(), true);
     if (p.empty()) return;
-    {   /* a .zip or .pkg: unpack it, and add the App.app inside */
-        std::string app, err; int u = mw_unpack_archive(utf8(p), app, err);
+    std::vector<std::wstring> paths{p};
+    {   /* a .zip or .pkg: unpack it, and add every App.app inside */
+        std::string app, err; std::vector<std::string> all; int u = mw_unpack_archive(utf8(p), app, err, &all);
         if (u < 0) { MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(err)).c_str(), L"Scion", MB_ICONERROR); return; }
-        if (u > 0) p = widen(app);
+        if (u > 0) { paths.clear(); for (auto &x : all) paths.push_back(widen(x)); }
     }
-    App a;
-    if (!load_app(p, a) || install(p)) {
-        std::string why = mw_why_not(utf8(p));
-        MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(why)).c_str(), L"Scion", MB_ICONERROR);
-        return;
+    std::wstring added; std::string why;
+    for (auto &q : paths) {
+        App a;
+        if (!load_app(q, a) || install(q)) { why += mw_why_not(utf8(q)) + "\n"; continue; }
+        added = widen(a.id);
     }
-    fill(widen(a.id));
+    if (!why.empty()) MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(why)).c_str(), L"Scion", MB_ICONERROR);
+    if (!added.empty()) fill(added);
 }
 static void on_remove(HWND w) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;

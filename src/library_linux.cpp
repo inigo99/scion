@@ -266,13 +266,16 @@ void reap() {   /* an app that stops within seconds with an error says why; the 
 bool ends_with(const std::string &s, const char *e) { size_t n = strlen(e); return s.size() >= n && !strcasecmp(s.c_str() + s.size() - n, e); }
 void add_path(std::string p) {
     if (p.empty()) return;
-    std::string app, err;
-    int u = mw_unpack_archive(p, app, err);
+    std::string app, err; std::vector<std::string> paths{p};
+    int u = mw_unpack_archive(p, app, err, &paths);   /* a .zip or .pkg: every App.app in it */
     if (u < 0) { note(T("Scion could not add it:\n\n") + err); return; }
-    if (u > 0) p = app;
-    std::string id, why = mw_lib_add(p, id);
-    if (!why.empty()) { note(T("Scion could not add it:\n\n") + why); return; }
-    refresh(id);
+    std::string added, whys;
+    for (auto &q : paths) {
+        std::string id, why = mw_lib_add(q, id);
+        if (!why.empty()) whys += why + "\n"; else added = id;
+    }
+    if (!whys.empty()) note(T("Scion could not add it:\n\n") + whys);
+    if (!added.empty()) refresh(added);
 }
 void on_add() {
     ask(T("What do you want to add?"), {T("An App.app folder"), T("A .zip or .pkg file"), T("Cancel")}, [](int i) {

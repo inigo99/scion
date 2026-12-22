@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fuzzes the readers of files that come with an app (libFuzzer with ASan and UBSan, clang 18): the Mach-O loader
 # (src/dyld.cpp), Info.plist and .icns (src/bundle.h, read by `scion install`), the LZFSE decoder of asset catalogs
-# (src/appkit/lzfse.m) and air2spv's .metallib container reader. The Mach-O, plist, icns and metallib readers are Rust
+# (src/appkit/lzfse.m), air2spv's .metallib container reader and the .zip/.pkg reader of `scion Foo.zip` (src/unpack.h). The Mach-O, plist, icns and metallib readers are Rust
 # (src/readers).
 # Usage: tests/fuzz/run.sh [SECONDS per target, default 60]
 # Needs clang-18, libclang-rt-18-dev and cargo; seeds come from out/tests (tests/build.sh, and tests/apps/fetch.sh for asset
@@ -10,7 +10,7 @@ set -e
 cd "$(dirname "$0")/../.."
 T=${1:-60}; O=out/fuzz; CXX=${CXX:-clang++-18}; CC=${CC:-clang-18}
 F="-g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined"
-for t in macho bundle lzfse metallib; do mkdir -p $O/$t/seeds $O/$t/corpus; done
+for t in macho bundle lzfse metallib unpack; do mkdir -p $O/$t/seeds $O/$t/corpus; done
 # scion-readers (src/readers, Rust), linked by the Mach-O, bundle and metallib targets, with libFuzzer's coverage instrumentation
 # (as cargo-fuzz builds it)
 SANCOV="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters \
@@ -21,6 +21,9 @@ $CXX $F -std=c++17 tests/fuzz/fuzz_bundle.cpp $O/rust/release/libscion_readers.a
 $CXX $F -std=c++17 tests/fuzz/fuzz_metallib.cpp $O/rust/release/libscion_readers.a -o $O/metallib/fuzz
 $CC $F -x c -c src/appkit/lzfse.m -o $O/lzfse/lzfse.o
 $CXX $F tests/fuzz/fuzz_lzfse.cpp $O/lzfse/lzfse.o -o $O/lzfse/fuzz
+$CXX $F -std=c++20 tests/fuzz/fuzz_unpack.cpp -o $O/unpack/fuzz
+# seeds for the archive reader: the tests' Hello.zip and Hello.pkg (tests/mkarchives.py)
+for f in Hello.zip Hello.pkg; do [ -f out/tests/$f ] && cp out/tests/$f $O/unpack/seeds/; done
 
 # seeds: small Mach-O files (thin, chained fixups, a dylib, Go, universal), the bundles' plists (also as binary plists)
 # and icons, LZFSE blocks cut out of asset catalogs, the tests' metallibs
@@ -56,7 +59,7 @@ for f in glob.glob('out/tests/**/*.metallib', recursive=True):
 EOF
 
 fail=0
-for t in macho:3000000 bundle:65536 lzfse:262144 metallib:1048576; do
+for t in macho:3000000 bundle:65536 lzfse:262144 metallib:1048576 unpack:1048576; do
   name=${t%%:*}; echo "== $name ($T s)"
   (cd $O/$name && ./fuzz -max_total_time=$T -timeout=10 -rss_limit_mb=2560 -max_len=${t#*:} corpus seeds > log 2>&1) || fail=1
   grep -E "^Done|ERROR|SUMMARY|runtime error|Test unit written" $O/$name/log || true
