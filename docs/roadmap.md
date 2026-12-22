@@ -28,7 +28,8 @@ furthest.
 These are the areas where work has the most effect. Each is self-contained enough for one contributor to own.
 
 **Linux** (`src/host_linux.cpp`, `src/ui_linux.cpp`)
-- More distributions' packages (Fedora, Debian, Nix). The menu bar, menus, the tray (with D-Bus menus), HiDPI (a scale
+- Publishing packages in distributions (Fedora, Debian, Nix); `scripts/deb-rpm.sh` already builds a `.deb` and an
+  `.rpm`. The menu bar, menus, the tray (with D-Bus menus), HiDPI (a scale
   per screen), portal dialogs, an AppImage and a Flatpak are there.
 - Android (on hold): an APK around the command-line host (SDL2 for windows, the phone's location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
 
