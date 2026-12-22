@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- From samuelrubiodev's fork: the GCD overcommit watchdog starts only when the pool is saturated and sleeps while there is nothing queued (less idle CPU); the run loop no longer copies its timers and blocks on every pass, and notification centers drop observers whose object is gone.
 - SwiftUI: `onGeometryChange(for:of:action:)` (the action runs once, when the view appears), `background(_:in:fillStyle:)` of any `Shape`, `Text.LineStyle`, `Color.cgColor` and
   `ShapeStyle.fill` (#137).
 - SwiftUI: more of the API that apps import (Maccy 2.8, #137): `onKeyPress(phases:action:)`, `onDrop`, `onDrag(_:preview:)` and `DropDelegate`, `ControlGroup`, `contentMargins`,
