@@ -49,7 +49,9 @@ When something is missing, Scion says so in plain words instead of failing silen
 not an App.app, a library or the Vulkan driver is absent. The library window checks this when it opens, and `scion doctor`
 does it from a terminal. **Check for updates** opens the newest release page (it never downloads anything), and
 **Report a problem** (`scion report`) writes and copies one text file with the version, the doctor's findings, your
-installed apps and the last log lines, ready to paste into an issue. The window speaks Spanish when Windows does
+installed apps and the last log lines, ready to paste into an issue. On Linux, with an app selected it also offers **This app
+does not work**, which runs the app for 20 seconds, notes what it asks for and Scion lacks, and opens the compatibility
+form. The window speaks Spanish when Windows does
 (`SCION_LANG=es` or `en` forces one).
 
 Download only from [Releases](../../releases), never from other sites or repackaged builds: each release has a `SHA256SUMS`
@@ -112,6 +114,9 @@ Whisky and PureMac open their windows, with their menu bar, status items in the 
 Or take `scion-<version>-x86_64.AppImage` (from 0.3.0 on): one file that carries SDL2, FreeType, LLVM
 and the rest, so only glibc and the Vulkan driver come from the system. `chmod +x` it and run it as `scion`
 (`./scion-<version>-x86_64.AppImage "Some App.app"`); `install` makes menu entries that start the AppImage.
+
+On Debian, Ubuntu or an RPM distribution you can also build a `.deb` or an `.rpm` with `scripts/deb-rpm.sh`
+([docs/building.md](docs/building.md)); releases do not carry them yet.
 
 Or the Flatpak (from 0.4.1 on): `flatpak install --user scion-<version>-x86_64.flatpak` (it fetches
 its runtime from Flathub), then `flatpak run io.github.inigo99.Scion "Some App.app"`, or Scion from the application

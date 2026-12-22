@@ -1,5 +1,5 @@
 # Publishes a release when a tag v* is pushed: builds the core (Windows and the native Linux host), adds the Metal DLLs
-# and the Swift libraries from the latest successful heavy.yml run (or, failing that, from the previous release), builds
+# and the Swift libraries from the latest successful heavy.yml run on main (it fails if their sources changed since), builds
 # the Linux Metal libraries, packages and uploads the Windows zip, the Linux tarball and the AppImage. A second job, on an ARM runner,
 # builds the aarch64 host and its Metal libraries, packages them with the same guest libraries and adds that tarball and its AppImage.
 # The Flatpak of each AppImage (packaging/flatpak) is built in Flathub's container and added as scion-VERSION-ARCH.flatpak.
@@ -61,22 +61,19 @@ jobs:
         run: |
           if [ ! -f deps/llvm20/build-linux/lib/libclangCodeGen.a ]; then scripts/fetch-deps.sh --metal; scripts/build-clang-linux.sh; fi
           src/build_metal.sh --linux
+      # From the latest successful heavy.yml run, which is started by hand: fail if their sources changed since it,
+      # rather than publish old libraries (0.5.2 did)
       - name: Metal and Swift libraries
         run: |
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
-          if [ -n "$run" ]; then
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir /tmp/heavy
-            cp /tmp/heavy/scion-metal/*.dll bin/ || true
-            cp --update=none /tmp/heavy/scion-swift/*.dylib bin/lib/ || true
+          read -r run sha <<<"$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch main --status success --limit 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')"
+          git fetch -q --depth=1 origin "$sha"
+          if ! git diff --stat --exit-code "$sha" HEAD -- src/metal src/build_metal.sh src/readers src/readers.h src/swift 'src/build_swift*' \
+              'patches/swift-*' patches/indium-scion.patch patches/clang-msl.patch scripts/build-llvm-mingw.sh scripts/swift-sdk.sh scripts/build-macros.sh sdk/darwin; then
+            echo "::error::heavy.yml run $run is older than these sources: run Heavy build on main, then this workflow again"; exit 1
           fi
-          if [ ! -f bin/scion-metal.dll ] || [ ! -f bin/lib/libswiftCore.dylib ]; then
-            # the newest other release (this one may exist already, without files)
-            prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --json tagName -q '.[].tagName' | grep -vxF "$TAG" | head -1)
-            gh release download "$prev" --repo "$GITHUB_REPOSITORY" --pattern '*windows-x64.zip' --dir /tmp/release
-            unzip -q /tmp/release/*.zip -d /tmp/release/x
-            cp --update=none /tmp/release/x/*/scion-metal.dll /tmp/release/x/*/scion-msl.dll bin/
-            cp --update=none /tmp/release/x/*/lib/*.dylib bin/lib/
-          fi
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir /tmp/heavy
+          cp /tmp/heavy/scion-metal/*.dll bin/
+          cp --update=none /tmp/heavy/scion-swift/*.dylib bin/lib/
       - name: Package and publish
         run: |
           v=${TAG#v}
