@@ -12,6 +12,10 @@ static int fails;
 - (NSString *)description { return [NSString stringWithFormat:@"<Vec %@ (%ld,%ld)>", self.name, (long)self.x, (long)self.y]; }
 @end
 
+@interface Echo : NSObject { @public int calls; } @end
+@implementation Echo
+- (void)observeValueForKeyPath:(NSString *)p ofObject:(id)o change:(NSDictionary *)c context:(void *)x { if (++calls < 100) [o setObject:@{} forKey:p]; }
+@end
 int main(int argc, char **argv) {
     @autoreleasepool {
         /* NSString */
@@ -104,6 +108,12 @@ int main(int argc, char **argv) {
         CHECK([[NSDate date] timeIntervalSinceDate:t0] >= 0.04);
         [[NSUserDefaults standardUserDefaults] setInteger:9 forKey:@"n"];
         CHECK([[NSUserDefaults standardUserDefaults] integerForKey:@"n"] == 9);
+        Echo *echo = [Echo new];   /* writing the value back from its observer must end */
+        [[NSUserDefaults standardUserDefaults] addObserver:echo forKeyPath:@"echo" options:0 context:NULL];
+        [[NSUserDefaults standardUserDefaults] setObject:@{} forKey:@"echo"];
+        CHECK(echo->calls == 1);
+        [[NSUserDefaults standardUserDefaults] removeObserver:echo forKeyPath:@"echo"];
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"echo"];
 
         /* ARC + weak */
         __weak NSObject *weakref;

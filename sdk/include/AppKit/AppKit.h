@@ -1817,6 +1817,7 @@ enum { NSNoCellMask = 0, NSContentsCellMask = 1, NSPushInCellMask = 2, NSChangeG
 @property BOOL usesPredominantAxisScrolling; @end
 
 typedef NS_ENUM(NSInteger, NSScrollerStyle) { NSScrollerStyleLegacy = 0, NSScrollerStyleOverlay = 1 };
+@interface NSScrollView (MWStyle) @property NSScrollerStyle scrollerStyle; @end
 typedef NS_ENUM(NSInteger, NSScrollerKnobStyle) { NSScrollerKnobStyleDefault = 0, NSScrollerKnobStyleDark = 1, NSScrollerKnobStyleLight = 2 };
 typedef NS_ENUM(NSUInteger, NSScrollerPart) { NSScrollerNoPart = 0, NSScrollerDecrementPage = 1, NSScrollerKnob = 2, NSScrollerIncrementPage = 3,
     NSScrollerDecrementLine = 4, NSScrollerIncrementLine = 5, NSScrollerKnobSlot = 6 };
@@ -1846,7 +1847,13 @@ typedef NS_ENUM(NSUInteger, NSUsableScrollerParts) { NSNoScrollerParts = 0, NSOn
 - (void)mouseEntered:(NSEvent *)event NS_SWIFT_NAME(mouseEntered(with:)); - (void)mouseExited:(NSEvent *)event NS_SWIFT_NAME(mouseExited(with:));
 @end
 @interface NSPopUpButtonCell : NSButtonCell @property BOOL pullsDown, autoenablesItems, usesItemFromMenu, altersStateOfSelectedItem;
-@property NSInteger preferredEdge, arrowPosition; - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p; @end
+@property NSInteger preferredEdge, arrowPosition; - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p;
+@property(readonly, copy) NSArray<NSMenuItem *> *itemArray; @property(readonly) NSInteger numberOfItems, indexOfSelectedItem;
+@property(nullable, readonly, strong) NSMenuItem *selectedItem; @property(nullable, readonly, copy) NSString *titleOfSelectedItem;
+- (nullable NSMenuItem *)itemAtIndex:(NSInteger)i; - (nullable NSMenuItem *)itemWithTitle:(NSString *)t; - (NSString *)itemTitleAtIndex:(NSInteger)i;
+- (NSInteger)indexOfItem:(NSMenuItem *)i; - (NSInteger)indexOfItemWithTitle:(NSString *)t; - (NSInteger)indexOfItemWithTag:(NSInteger)t;
+- (void)selectItemAtIndex:(NSInteger)i; - (void)selectItem:(nullable NSMenuItem *)i; - (void)selectItemWithTitle:(NSString *)t;
+- (void)addItemWithTitle:(NSString *)t; - (void)addItemsWithTitles:(NSArray<NSString *> *)t; - (void)removeAllItems; @end
 @interface NSSearchFieldCell : NSTextFieldCell @end
 @interface NSSecureTextFieldCell : NSTextFieldCell @end
 @interface NSTableHeaderCell : NSTextFieldCell @end

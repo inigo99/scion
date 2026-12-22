@@ -77,6 +77,23 @@ static void popups(void) {
     CHECK(o.look == 2 && o.seen == 2 && p.indexOfSelectedItem == 2, "a choice reaches the bound object before the action (%ld, %ld)", (long)o.look, (long)o.seen);
 }
 
+@interface CellRows : NSObject <NSTableViewDataSource, NSTableViewDelegate> { @public NSString *title; } @end
+@implementation CellRows
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return 1; }
+- (id)tableView:(NSTableView *)t objectValueForTableColumn:(NSTableColumn *)c row:(NSInteger)r { return @1; }
+- (void)tableView:(NSTableView *)t willDisplayCell:(id)cell forTableColumn:(NSTableColumn *)c row:(NSInteger)r { title = [[cell itemAtIndex:1] title]; }
+@end
+/* a pop-up cell as a table column's data cell: the delegate asks it for its items (Hex Fiend's data inspector) */
+static void popup_cells(void) {
+    NSPopUpButtonCell *cell = [[NSPopUpButtonCell alloc] initTextCell:@"" pullsDown:NO];
+    [cell addItemsWithTitles:@[@"One", @"Two"]];
+    NSTableView *t = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 100, 40)];
+    NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"c"]; col.dataCell = cell; [t addTableColumn:col];
+    CellRows *d = [CellRows new]; t.dataSource = d; t.delegate = d;
+    NSCell *p = [t preparedCellAtColumn:0 row:0];
+    CHECK([d->title isEqual:@"Two"] && [[(NSPopUpButtonCell *)p titleOfSelectedItem] isEqual:@"Two"], "a pop-up cell has items and shows the value's");
+}
+
 @interface Table : NSTableView { @public int ended, movement; } @end
 @implementation Table
 - (void)textDidEndEditing:(NSNotification *)n { ended++; movement = [n.userInfo[@"NSTextMovement"] intValue]; [super textDidEndEditing:n]; }
@@ -188,7 +205,7 @@ int main(void) {
         NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 100) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         [w makeKeyAndOrderFront:nil];
         CHECK(nib_scroll_view(), "a nib's scroll view shows its document");
-        images(); popups(); editing(w); abandoned(w); sheets(w); drags(w);
+        images(); popups(); popup_cells(); editing(w); abandoned(w); sheets(w); drags(w);
         printf(fails ? "OLDER CALLS FAIL (%d)\n" : "OLDER CALLS OK\n", fails);
     }
     return fails != 0;

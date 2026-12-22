@@ -36,6 +36,7 @@
 - (void)viewFrameChanged:(NSNotification *)n { [self scrollToPoint:self.bounds.origin]; }
 @end
 @implementation NSScrollView (MWScrolling)
+- (NSScrollerStyle)scrollerStyle { return NSScrollerStyleLegacy; } - (void)setScrollerStyle:(NSScrollerStyle)s {}   /* ours are always legacy */
 - (void)reflectScrolledClipView:(NSClipView *)c {
     for (NSView *v in self.subviews) /* the table header follows the horizontal scroll */
         if (v != c && [v isKindOfClass:[NSClipView class]]) { NSRect b = v.bounds; b.origin.x = c.bounds.origin.x; [v setBoundsOrigin:b.origin]; v.needsDisplay = YES; }
@@ -467,6 +468,7 @@
 }
 - (NSString *)_mwText:(id)v cell:(NSCell *)cell {
     if (!v) return nil;
+    if ([cell isKindOfClass:[NSPopUpButtonCell class]]) return [(NSPopUpButtonCell *)cell titleOfSelectedItem];
     id f = [cell respondsToSelector:@selector(formatter)] ? [(id)cell formatter] : nil;
     if (f && [f respondsToSelector:@selector(stringForObjectValue:)]) return [f stringForObjectValue:v];
     if ([v isKindOfClass:[NSAttributedString class]]) return [v string];

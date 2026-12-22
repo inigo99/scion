@@ -19,6 +19,8 @@
   the standard frame; the notification of a new backing scale carries the previous scale also when a move or resize comes first.
 - AppKit: pop-up buttons keep the enabled state of each menu item. A selection updates the bound index or tag before the button sends its action.
 - AppKit: an application can reopen a closed window when `releasedWhenClosed` is `NO`.
+- AppKit: the pop-up cell of a table column has its items (Hex Fiend 2.18.1 quit on opening a file, #165); `-[NSScrollView setScrollerStyle:]`.
+- Foundation: `NSUserDefaults` tells key-value observers about new values only (Itsycal's About ran out of stack, #164).
 - Foundation: empty dictionary literals link with recent Clang versions (`__NSDictionary0__struct`).
 - Build: the Linux host compiles with GCC 16.
 - Thanks to HenkPoley for most of these changes.
