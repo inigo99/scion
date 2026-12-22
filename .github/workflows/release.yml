@@ -68,7 +68,7 @@ jobs:
           read -r run sha <<<"$(gh run list --repo "$GITHUB_REPOSITORY" --workflow heavy.yml --branch main --status success --limit 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')"
           git fetch -q --depth=1 origin "$sha"
           if ! git diff --stat --exit-code "$sha" HEAD -- src/metal src/build_metal.sh src/readers src/readers.h src/swift 'src/build_swift*' \
-              'patches/swift-*' patches/indium-scion.patch patches/clang-msl.patch scripts/build-llvm-mingw.sh scripts/swift-sdk.sh scripts/build-macros.sh sdk; then
+              'patches/swift-*' patches/indium-scion.patch patches/clang-msl.patch scripts/build-llvm-mingw.sh scripts/swift-sdk.sh scripts/build-macros.sh sdk/darwin; then
             echo "::error::heavy.yml run $run is older than these sources: run Heavy build on main, then this workflow again"; exit 1
           fi
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir /tmp/heavy
