@@ -15,7 +15,7 @@ architectures unless noted.
 | [Biome](https://biomejs.dev/) 2.6.2 | Rust, command line | `--version`, formatting a file |
 | [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) 0.64.5 | Swift (built by Apple's toolchain), universal | linting clean and dirty files |
 | [class-dump](https://github.com/nygard/class-dump) 3.5 | Objective-C + Foundation, arm64 | dumping an Objective-C binary |
-| [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window (on Windows a click on a menu crashes, [#136](https://github.com/inigo99/scion/issues/136)) |
+| [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window |
 | [Itsycal](https://www.mowglii.com/itsycal/) 0.15.15 | AppKit, menu bar | status icon, its calendar popover, images from `Assets.car` |
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
