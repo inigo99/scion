@@ -205,6 +205,9 @@ pub enum Export<'a> {
     Reexport { name: &'a [u8], ordinal: i32, import: &'a [u8] },
 }
 
+/// the longest export name kept
+const MAX_EXPORT_NAME: usize = 1 << 16;
+
 /// Walks the export trie. Nodes are visited at most once each (a crafted trie could loop), names are capped; false
 /// when the trie is malformed (the exports visited so far stand).
 pub fn exports(trie: &[u8], mut visit: impl FnMut(Export)) -> bool {
@@ -212,7 +215,10 @@ pub fn exports(trie: &[u8], mut visit: impl FnMut(Export)) -> bool {
     let mut st: Vec<(usize, Vec<u8>)> = vec![(0, Vec::new())];
     let mut seen = vec![false; size];
     while let Some((off, prefix)) = st.pop() {
-        if off >= size || seen[off] || prefix.len() > 4096 { return false; }
+        if off >= size || seen[off] { return false; }
+        /* Swift's mangled names of deeply generic types run long (16 KB in Telegram's SharedCore): only a name past any
+           real one is left out, with what is below it, and the rest of the trie is still read */
+        if prefix.len() > MAX_EXPORT_NAME { continue; }
         seen[off] = true;
         let mut r = Rd::new(&trie[off..]);
         let term = r.uleb();

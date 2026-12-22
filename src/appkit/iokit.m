@@ -54,3 +54,33 @@ CFStringRef IOPSGetProvidingPowerSourceType(CFTypeRef blob) {
 /* the Swift overlay (libswiftIOKit): kIOReturnNotPrivileged as an Int32 getter (no arguments, so the C convention) */
 int32_t mw_kIOReturnNotPrivileged(void) __asm__("_$s5IOKit22kIOReturnNotPrivilegeds5Int32Vvg");
 int32_t mw_kIOReturnNotPrivileged(void) { return (int32_t)0xe00002c1; }
+
+/* ======================================================================= IOSurface (its property keys and limits)
+ * ponytail: there are no surfaces yet (IOSurfaceCreate and the rest), only what apps ask before making one: Telegram rounds
+ * its frame sizes with these at launch.
+ * The keys are the strings IOSurface's own are; rows align to 64 bytes, as on Apple Silicon (a multiple of Intel's 16). */
+typedef const struct __CFString *CFStringRef_;
+NSString *const kIOSurfaceAllocSize = @"IOSurfaceAllocSize", *const kIOSurfaceWidth = @"IOSurfaceWidth",
+    *const kIOSurfaceHeight = @"IOSurfaceHeight", *const kIOSurfaceBytesPerRow = @"IOSurfaceBytesPerRow",
+    *const kIOSurfaceBytesPerElement = @"IOSurfaceBytesPerElement", *const kIOSurfaceElementWidth = @"IOSurfaceElementWidth",
+    *const kIOSurfaceElementHeight = @"IOSurfaceElementHeight", *const kIOSurfaceOffset = @"IOSurfaceOffset",
+    *const kIOSurfacePlaneInfo = @"IOSurfacePlaneInfo", *const kIOSurfacePlaneWidth = @"IOSurfacePlaneWidth",
+    *const kIOSurfacePlaneHeight = @"IOSurfacePlaneHeight", *const kIOSurfacePlaneBytesPerRow = @"IOSurfacePlaneBytesPerRow",
+    *const kIOSurfacePlaneOffset = @"IOSurfacePlaneOffset", *const kIOSurfacePlaneSize = @"IOSurfacePlaneSize",
+    *const kIOSurfacePlaneBase = @"IOSurfacePlaneBase", *const kIOSurfacePlaneBytesPerElement = @"IOSurfacePlaneBytesPerElement",
+    *const kIOSurfacePlaneElementWidth = @"IOSurfacePlaneElementWidth", *const kIOSurfacePlaneElementHeight = @"IOSurfacePlaneElementHeight",
+    *const kIOSurfaceCacheMode = @"IOSurfaceCacheMode", *const kIOSurfaceIsGlobal = @"IOSurfaceIsGlobal",
+    *const kIOSurfacePixelFormat = @"IOSurfacePixelFormat", *const kIOSurfacePixelSizeCastingAllowed = @"IOSurfacePixelSizeCastingAllowed",
+    *const kIOSurfaceName = @"IOSurfaceName", *const kIOSurfaceColorSpace = @"IOSurfaceColorSpace";
+static BOOL is_row(NSString *p) { return [p isEqualToString:kIOSurfaceBytesPerRow] || [p isEqualToString:kIOSurfacePlaneBytesPerRow]; }
+size_t IOSurfaceGetPropertyAlignment(NSString *property) { return is_row(property) ? 64 : 1; }
+size_t IOSurfaceAlignProperty(NSString *property, size_t value) {
+    size_t a = IOSurfaceGetPropertyAlignment(property);
+    return value > SIZE_MAX - (a - 1) ? value : (value + a - 1) / a * a;
+}
+size_t IOSurfaceGetPropertyMaximum(NSString *property) {
+    if ([property isEqualToString:kIOSurfaceWidth] || [property isEqualToString:kIOSurfaceHeight] ||
+        [property isEqualToString:kIOSurfacePlaneWidth] || [property isEqualToString:kIOSurfacePlaneHeight]) return 16384;
+    if (is_row(property)) return 16384 * 16;
+    return SIZE_MAX;
+}

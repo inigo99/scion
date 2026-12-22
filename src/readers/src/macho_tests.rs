@@ -84,6 +84,44 @@ fn export_trie() {
     assert!(!exports(&[], |_| {}));
 }
 
+/// a root with two children: a symbol named `long` and one named "_short", each a terminal with value 1 and 2
+fn two_names(long: &[u8]) -> Vec<u8> {
+    fn uleb(mut v: usize, out: &mut Vec<u8>) { loop { let b = (v & 0x7f) as u8; v >>= 7; if v == 0 { out.push(b); break; } out.push(b | 0x80); } }
+    let mut head = vec![0u8, 2];
+    head.extend_from_slice(long); head.push(0);
+    let at_long = head.len();
+    head.extend_from_slice(&[0, 0, 0]);   /* placeholders for the child offsets (3-byte ulebs) */
+    head.extend_from_slice(b"_short\0");
+    let at_short = head.len();
+    head.extend_from_slice(&[0, 0, 0]);
+    let n1 = head.len();
+    let mut t = head;
+    t.extend_from_slice(&[2, 0, 1, 0]);   /* terminal: flags 0, value 1; no children */
+    let n2 = t.len();
+    t.extend_from_slice(&[2, 0, 2, 0]);
+    for (at, off) in [(at_long, n1), (at_short, n2)] {
+        let mut u = Vec::new(); uleb(off, &mut u);
+        while u.len() < 3 { let k = u.len(); u[k - 1] |= 0x80; u.push(0); }   /* padded to 3 bytes */
+        t[at..at + 3].copy_from_slice(&u);
+    }
+    t
+}
+
+#[test]
+fn export_trie_long_names() {
+    /* Swift's mangled names reach 16 KB (Telegram's SharedCore): read, with everything after them */
+    let long = vec![b'L'; 16_210];
+    let mut got = Vec::new();
+    assert!(exports(&two_names(&long), |e| if let Export::Symbol { name, value, .. } = e { got.push((name.len(), value)) }));
+    got.sort();
+    assert_eq!(got, vec![(6, 2), (16_210, 1)]);
+    /* past any real name: left out, and the other one is still found */
+    let huge = vec![b'H'; 70_000];
+    let mut got = Vec::new();
+    assert!(exports(&two_names(&huge), |e| if let Export::Symbol { name, .. } = e { got.push(name.to_vec()) }));
+    assert_eq!(got, vec![b"_short".to_vec()]);
+}
+
 fn image(mem: &mut [u8]) -> Image<'_> {
     let base = mem.as_ptr() as u64;
     Image { mem, base, slide: base as i64 - 0x1000, mh_rt: base, segs: vec![0x1000] }
