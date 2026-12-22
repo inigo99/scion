@@ -1,6 +1,6 @@
 pkgbase = scion-macos-bin
 	pkgdesc = Run macOS apps on Linux: a Wine-like compatibility layer for Mach-O programs (Intel and Apple Silicon)
-	pkgver = 0.5.2
+	pkgver = 0.5.3
 	pkgrel = 1
 	url = https://github.com/inigo99/scion
 	arch = x86_64
@@ -24,11 +24,11 @@ pkgbase = scion-macos-bin
 	conflicts = scion
 	options = !strip
 	options = !debug
-	source = LICENSE-0.5.2::https://raw.githubusercontent.com/inigo99/scion/v0.5.2/LICENSE
+	source = LICENSE-0.5.3::https://raw.githubusercontent.com/inigo99/scion/v0.5.3/LICENSE
 	sha256sums = SKIP
-	source_x86_64 = https://github.com/inigo99/scion/releases/download/v0.5.2/scion-0.5.2-x86_64.AppImage
-	sha256sums_x86_64 = 8554cbd0982282b0fe22a775a7328d2ff1e0068b8872374d9dd261098d18d667
-	source_aarch64 = https://github.com/inigo99/scion/releases/download/v0.5.2/scion-0.5.2-aarch64.AppImage
-	sha256sums_aarch64 = ee10cdd8ee0872ee88885ccdd717dca2d7e57c2353c569d6fd857bec112bf23b
+	source_x86_64 = https://github.com/inigo99/scion/releases/download/v0.5.3/scion-0.5.3-x86_64.AppImage
+	sha256sums_x86_64 = 5cdc480d00fa4b141dc19d2fd2ccc09940fe56f429c22190017b63659e5534da
+	source_aarch64 = https://github.com/inigo99/scion/releases/download/v0.5.3/scion-0.5.3-aarch64.AppImage
+	sha256sums_aarch64 = 6b3a1c1561f8b5fc992ec529bf180631cd03aac42394316950bff07bc6171687
 
 pkgname = scion-macos-bin
