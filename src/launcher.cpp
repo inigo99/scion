@@ -7,6 +7,7 @@
 #include <string>
 #include "explain.h"
 #include "i18n.h"
+#include "ask3.h"
 using i18n::tr; using i18n::trf;
 
 /* the "scion: ..." lines the host writes to the log when it cannot start (die() in host.cpp), as text for a message box */
@@ -27,22 +28,6 @@ static std::wstring startup_errors(const std::wstring &logfile) {
     return r;
 }
 
-/* a message box with buttons of our own: Windows only has its fixed sets, so theirs are renamed as the box opens */
-static const wchar_t *g_labels[3];
-static HHOOK g_hook;
-static LRESULT CALLBACK rename_buttons(int code, WPARAM w, LPARAM l) {
-    if (code == HCBT_ACTIVATE) {
-        const int id[3] = {IDYES, IDNO, IDCANCEL};
-        for (int i = 0; i < 3; i++) SetDlgItemTextW((HWND)w, id[i], g_labels[i]);
-        UnhookWindowsHookEx(g_hook);
-    }
-    return CallNextHookEx(nullptr, code, w, l);
-}
-static int ask3(const std::wstring &text, const wchar_t *a, const wchar_t *b, const wchar_t *c) {
-    std::wstring la = tr(a), lb = tr(b), lc = tr(c); g_labels[0] = la.c_str(); g_labels[1] = lb.c_str(); g_labels[2] = lc.c_str();
-    g_hook = SetWindowsHookExW(WH_CBT, rename_buttons, nullptr, GetCurrentThreadId());
-    return MessageBoxW(nullptr, text.c_str(), L"Scion", MB_YESNOCANCEL | MB_ICONWARNING | MB_SETFOREGROUND);
-}
 /* `scion report` (which copies it to the clipboard, the app's log included), then the page to tell what happened */
 static void report(const std::wstring &dir, const std::wstring &app) {
     std::wstring cmd = L"\"" + dir + L"\\scion.exe\" report"; STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
@@ -90,7 +75,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (why.empty()) why = tr(L"Scion stopped while starting.\n");
         MessageBoxW(nullptr, trf(L"Scion could not run %s:\n\n%s\nDetails: %s", {name, i18n::err(why), logfile}).c_str(), L"Scion", MB_ICONERROR);
     } else if (mw_crash_code(rc)) {   /* it was running, and died */
-        int b = ask3(trf(L"%s stopped unexpectedly.\n\nIt probably needs something Scion does not have yet. A report helps to add it.", {name}), L"Open again", L"Report...", L"Close");
+        int b = ask3(nullptr, trf(L"%s stopped unexpectedly.\n\nIt probably needs something Scion does not have yet. A report helps to add it.", {name}), L"Open again", L"Report...", L"Close", MB_ICONWARNING);
         if (b == IDYES) {   /* the same command line, in a launcher of its own */
             std::wstring again = GetCommandLineW(); STARTUPINFOW s2{sizeof s2}; PROCESS_INFORMATION p2;
             if (CreateProcessW(self, again.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s2, &p2)) { CloseHandle(p2.hProcess); CloseHandle(p2.hThread); }

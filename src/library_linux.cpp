@@ -8,6 +8,7 @@
 #include "doctor.h"
 #include "diagnose.h"
 #include "explain.h"
+#include "known.h"
 #include "i18n.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -77,7 +78,7 @@ uint32_t next_cp(const char *&p) {
 
 /* ------------------------------------------------------------------ the picture: one ARGB buffer, copied to the window */
 const uint32_t BG = 0xFFF2F6F3, INK = 0xFF1B2A24, SOFT = 0xFF5B6B63, GREEN = 0xFF1F9D6B, GREEN_LIGHT = 0xFFD3EFE0,
-               HOVER = 0xFFE4EEE8, WHITE = 0xFFFFFFFF, LINE = 0xFFC3D1C8, GREY = 0xFFA9B6AF;
+               HOVER = 0xFFE4EEE8, WHITE = 0xFFFFFFFF, LINE = 0xFFC3D1C8, GREY = 0xFFA9B6AF, AMBER = 0xFF9A6700, RED = 0xFFB3403A;
 
 struct Pic {
     int w = 0, h = 0; std::vector<uint32_t> px;
@@ -202,7 +203,7 @@ void draw_icon(Pic &pic, const Icon &ic, int x, int y, int size) {   /* scaled t
 
 /* ------------------------------------------------------------------ the window's state */
 struct Entry { MwLibApp app; Icon icon; bool has_icon = false; };
-struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; };
+struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; int mx = -1, my = 0; /* a menu at that point: its buttons are the items */ };
 struct Child { pid_t pid; time_t start; std::string log, path; };
 
 std::vector<Entry> g_apps;
@@ -214,7 +215,7 @@ int px_(double v) { return (int)(v * S + 0.5); }
 
 struct Update { std::atomic<int> state{0}; std::string tag; };   /* 0 idle, 1 asking, 2 answered (tag "" = could not) */
 Update g_upd;
-struct Diag { std::atomic<int> state{0}; std::string report, app; };   /* 0 idle, 1 running the app, 2 report ready */
+struct Diag { std::atomic<int> state{0}; std::string report, app, path, id; diagnose::Result r; };   /* 0 idle, 1 running the app, 2 report ready */
 Diag g_diag;
 
 void ask(const std::string &t, std::vector<std::string> b, std::function<void(int)> done = nullptr, int def = 0, int cancel = -1) {
@@ -234,7 +235,7 @@ void refresh(const std::string &select = "") {
 
 /* ------------------------------------------------------------------ running apps */
 std::string slug(std::string s) { for (char &c : s) if (!isalnum((unsigned char)c) && c != '.' && c != '-') c = '_'; return s; }
-void run_app(const std::string &path) {
+void run_app(const std::string &path, const char *arch = nullptr) {
     std::string dir = mw_state_dir() + "/logs";
     for (size_t i = 1; i <= dir.size(); i++) if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
     std::string leaf = path.substr(path.find_last_of('/') + 1), log = dir + "/" + slug(leaf) + ".log", self = mw_self_exe();
@@ -245,6 +246,7 @@ void run_app(const std::string &path) {
         int l = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644), n = open("/dev/null", O_RDONLY);
         if (n >= 0) dup2(n, 0);
         if (l >= 0) { dup2(l, 1); dup2(l, 2); }
+        if (arch) setenv("SCION_ARCH", arch, 1);
         execl(self.c_str(), self.c_str(), path.c_str(), (char *)nullptr);
         _exit(127);
     }
@@ -289,7 +291,9 @@ void on_drop(const std::string &p) {
     if (!ends_with(p, ".app") && !ends_with(p, ".app/") && !ends_with(p, ".dmg") && !ends_with(p, ".zip") && !ends_with(p, ".pkg")) { run_app(p); return; }
     if (!add_path(p) || g_sel >= (int)g_apps.size()) return;
     MwLibApp a = g_apps[g_sel].app;
-    ask(Tf("%s is in your apps now.\n\nOpen it?", {a.name}), {T("Open"), T("Not now")}, [a](int i) { if (i == 0) run_app(a.path); }, 0, 1);
+    const known::App *k = known::find(a.id);
+    std::string about = k && *k->note ? "\n\n" + T(k->note) : "";
+    ask(Tf("%s is in your apps now.\n\nOpen it?", {a.name}) + about, {T("Open"), T("Not now")}, [a](int i) { if (i == 0) run_app(a.path); }, 0, 1);
 }
 void on_add() {
     ask(T("What do you want to add?"), {T("An App.app folder"), T("A .dmg, .zip or .pkg file"), T("Cancel")}, [](int i) {
@@ -309,7 +313,8 @@ void on_run() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) run_app(g_apps[g_s
 void on_remove() {
     if (g_sel < 0 || g_sel >= (int)g_apps.size()) return;
     std::string id = g_apps[g_sel].app.id, name = g_apps[g_sel].app.name;
-    ask(Tf("Remove %s from your application menu?\n\nThe app itself stays in its folder.", {name}), {T("Remove"), T("Cancel")}, [id](int i) {
+    ask(Tf(mw_lib_is_copy(g_apps[g_sel].app.path) ? "Remove %s?\n\nScion's copy of the app is deleted. Its documents and settings stay."
+                                                  : "Remove %s from your application menu?\n\nThe app itself stays in its folder.", {name}), {T("Remove"), T("Cancel")}, [id](int i) {
         if (i == 0) { mw_lib_remove(id); refresh(); }
     }, 1, 1);
 }
@@ -362,12 +367,13 @@ void on_diagnose() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) report_app(g_
 void report_app(const std::string &path) {   /* run the app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
     if (g_diag.state == 1) return;
     std::string name = path.substr(path.find_last_of('/') + 1), self = mw_self_exe();
-    for (auto &e : g_apps) if (e.app.path == path) name = e.app.name;
+    g_diag.id = ""; g_diag.path = path;
+    for (auto &e : g_apps) if (e.app.path == path) { name = e.app.name; g_diag.id = e.app.id; }
     g_diag.state = 1; g_diag.app = name;
     ask(Tf("Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {name}), {});
     std::thread([path, self] {
-        diagnose::Result r = diagnose::run(self, {path}, 20, nullptr);
-        g_diag.report = diagnose::report(r, path);
+        g_diag.r = diagnose::run(self, {path}, 20, nullptr);
+        g_diag.report = diagnose::report(g_diag.r, path);
         g_diag.state = 2;
     }).detach();
 }
@@ -379,6 +385,15 @@ void diagnose_answer() {
     for (size_t i = 1; i <= dir.size(); i++) if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
     if (FILE *f = fopen(p.c_str(), "wb")) { fwrite(g_diag.report.data(), 1, g_diag.report.size(), f); fclose(f); }
     SDL_SetClipboardText(g_diag.report.c_str());
+    if (!g_diag.r.sels.empty() && !g_diag.id.empty() && (!profile::readable(diagnose::fixes_path(g_diag.id)) || diagnose::has_fixes(g_diag.id))) {
+        ask(Tf("%s asks for %s things Scion does not have.\n\nScion can start it telling it that they are not there, instead of stopping: it may work in part. Nothing in the app changes, and the fixes can be removed from this menu.\n\nThe report is copied to the clipboard and saved as\n%s",
+               {g_diag.app, std::to_string(g_diag.r.sels.size()), p}),
+            {T("Try with fixes"), T("Open the page"), T("Close")}, [url](int i) {
+                if (i == 0 && !diagnose::write_fixes(g_diag.id, g_diag.r).empty()) run_app(g_diag.path);
+                if (i == 1) SDL_OpenURL(url.c_str());
+            }, 0, 2);
+        return;
+    }
     ask(Tf("The report is copied to the clipboard and saved as\n%s\n\nIt lists what the app asks for and Scion lacks, and a shims.conf to try (docs/shims.md). "
            "It includes folder paths: read it before you post it.\n\nOpen the page to tell how it went, to paste it there?", {p}),
         {T("Open the page"), T("Close")}, [url](int i) { if (i == 0) SDL_OpenURL(url.c_str()); }, 0, 1);
@@ -396,6 +411,35 @@ void on_report() {   /* with an app selected: that app, or the system */
     if (g_sel < 0 || g_sel >= (int)g_apps.size()) { on_report_system(); return; }
     ask(Tf("What do you want to report?\n\nIf %s does not work, Scion can run it for a few seconds and list what it is missing.", {g_apps[g_sel].app.name}),
         {T("This app does not work"), T("Something else"), T("Cancel")}, [](int i) { if (i == 0) on_diagnose(); if (i == 1) on_report_system(); }, 0, 2);
+}
+
+/* the app's own menu: a right click on it, or the menu key */
+void app_menu(int x, int y) {
+    if (g_sel < 0 || g_sel >= (int)g_apps.size()) return;
+    MwLibApp a = g_apps[g_sel].app;
+    std::vector<std::string> items; std::vector<std::function<void()>> acts;
+    auto add = [&](const char *t, std::function<void()> f) { items.push_back(T(t)); acts.push_back(std::move(f)); };
+    add("Run", [a] { run_app(a.path); });
+#ifndef __aarch64__   /* (an ARM machine runs Apple Silicon programs only) */
+    if (mw_is_universal(mw_bundle_executable(a.path))) {
+        add("Open the Intel version", [a] { run_app(a.path, "x86_64"); });
+        add("Open the Apple Silicon version", [a] { run_app(a.path, "arm64"); });
+    }
+#endif
+    if (diagnose::has_fixes(a.id)) add("Remove the fixes", [a] { remove(diagnose::fixes_path(a.id).c_str()); });
+    add("Try with fixes...", [a] { report_app(a.path); });
+    add("Show its log", [a] {
+        std::string l = mw_state_dir() + "/logs/" + slug(a.path.substr(a.path.find_last_of('/') + 1)) + ".log";
+        if (access(l.c_str(), R_OK)) note(T("It has not been opened from Scion yet: there is no log.")); else SDL_OpenURL(("file://" + l).c_str());
+    });
+    add("Open its folder", [a] { SDL_OpenURL(("file://" + a.path.substr(0, a.path.find_last_of('/'))).c_str()); });
+    if (const char *h = getenv("HOME")) if (std::string p = std::string(h) + "/Library/Preferences/" + a.id + ".plist"; !access(p.c_str(), W_OK))
+        add("Reset its settings...", [a, p] {
+            ask(Tf("Reset the settings of %s?\n\nIt starts as if it were new. Close it first. Its documents stay.", {a.name}), {T("Reset"), T("Cancel")}, [p](int i) { if (i == 0) remove(p.c_str()); }, 1, 1);
+        });
+    add("Remove...", [] { on_remove(); });
+    ask("", items, [acts](int i) { if (i >= 0 && i < (int)acts.size()) acts[(size_t)i](); }, 0, -2);
+    g_dlg->mx = x; g_dlg->my = y;
 }
 
 /* ------------------------------------------------------------------ layout and drawing */
@@ -433,6 +477,13 @@ void dlg_geometry(int W, int H, int &x, int &y, int &w, int &h, std::vector<std:
 }
 std::vector<Btn> dlg_buttons(int W, int H) {
     std::vector<Btn> out; if (!g_dlg || g_dlg->btn.empty()) return out;
+    if (g_dlg->mx >= 0) {   /* a menu: one item under the other, inside the window */
+        int w = 0, bh = px_(30), n = (int)g_dlg->btn.size();
+        for (auto &b : g_dlg->btn) w = std::max(w, text_width(b, px_(13)) + px_(32));
+        int x = std::max(0, std::min(g_dlg->mx, W - w - px_(6))), y = std::max(0, std::min(g_dlg->my, H - n * bh - px_(6)));
+        for (int i = 0; i < n; i++) out.push_back({g_dlg->btn[(size_t)i], x, y + i * bh, w, bh, true});
+        return out;
+    }
     int x, y, w, h; std::vector<std::string> l; dlg_geometry(W, H, x, y, w, h, l);
     int fs = px_(13), gap = px_(8), bh = px_(32), n = (int)g_dlg->btn.size(), tot = 0, nat[8];
     for (int i = 0; i < n && i < 8; i++) { nat[i] = std::max(px_(88), text_width(g_dlg->btn[i], fs) + px_(32)); tot += nat[i]; }
@@ -481,7 +532,9 @@ void draw(Pic &pic) {
         }
         std::string nm = ellipsize(e.app.name, px_(14), tile_w() - px_(24), true);
         text(pic, x + (tile_w() - text_width(nm, px_(14), true)) / 2, y + px_(98), nm, px_(14), INK, true);
-        if (!e.app.version.empty()) { std::string v = ellipsize(e.app.version, px_(12), tile_w() - px_(24)); text(pic, x + (tile_w() - text_width(v, px_(12))) / 2, y + px_(117), v, px_(12), SOFT); }
+        const known::App *k = known::find(e.app.id);   /* what is known of it, or its version */
+        std::string v = ellipsize(k ? T(known::label(k->state)) : e.app.version, px_(12), tile_w() - px_(24));
+        if (!v.empty()) text(pic, x + (tile_w() - text_width(v, px_(12))) / 2, y + px_(117), v, px_(12), !k ? SOFT : k->state == known::WORKS ? GREEN : k->state == known::PROBLEMS ? AMBER : RED);
     }
     if (int ms = max_scroll(W, H)) {   /* a slim scroll bar */
         int th = std::max(px_(30), ch * ch / (ch + ms)), ty = (ch - th) * g_scroll / ms;
@@ -490,7 +543,15 @@ void draw(Pic &pic) {
     pic.rect(0, ch, W, 1, LINE);
     auto bs = buttons(W, H);
     for (int i = 0; i < NBTN; i++) button(pic, bs[i], i == g_hover_btn && !g_dlg, i == 0);
-    if (g_dlg) {
+    if (g_dlg && g_dlg->mx >= 0) {
+        auto db = dlg_buttons(W, H); if (db.empty()) return;
+        pic.round(db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(8), WHITE, LINE);
+        for (int i = 0; i < (int)db.size(); i++) {
+            bool on = g_hover_btn >= 0 ? i == g_hover_btn : i == g_dlg->def;
+            if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(5), GREEN_LIGHT);
+            text(pic, db[i].x + px_(12), db[i].y + db[i].h / 2, db[i].label, px_(13), INK);
+        }
+    } else if (g_dlg) {
         for (auto &p : pic.px) { uint32_t r = (p >> 16 & 255) * 3 / 5, g = (p >> 8 & 255) * 3 / 5, b = (p & 255) * 3 / 5; p = 0xFF000000 | r << 16 | g << 8 | b; }
         int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
         pic.round(x, y, w, h, px_(12), WHITE, LINE);
@@ -555,6 +616,7 @@ int mw_library_window(const std::string &add) {
     SDL_SetWindowMinimumSize(win, px_(640), px_(300));
     Pic pic;
     if (shot) {
+        if (!add.empty()) on_drop(add);
         pic.resize(px_(860), px_(480)); int rc = save_and_check(pic, shot);
         SDL_DestroyWindow(win); SDL_Quit(); return rc;
     }
@@ -591,6 +653,16 @@ int mw_library_window(const std::string &add) {
                     if (hb != g_hover_btn || ht != g_hover_tile) { g_hover_btn = hb; g_hover_tile = ht; dirty = true; }
                     break; }
                 case SDL_MOUSEBUTTONDOWN:
+                    if (g_dlg && g_dlg->mx >= 0) {   /* a menu: outside it, it closes */
+                        auto bs = dlg_buttons(W, H); bool in = false;
+                        for (int i = 0; i < (int)bs.size() && !in; i++) if (inside(bs[i], ev.button.x, ev.button.y)) { in = true; choose(i); }
+                        if (!in) g_dlg.reset();
+                        g_hover_btn = -1; dirty = true; break;
+                    }
+                    if (ev.button.button == SDL_BUTTON_RIGHT && !g_dlg) {
+                        int t = tile_at(W, H, ev.button.x, ev.button.y);
+                        if (t >= 0) { g_sel = t; app_menu(ev.button.x, ev.button.y); g_hover_btn = -1; dirty = true; }
+                    }
                     if (ev.button.button != SDL_BUTTON_LEFT) break;
                     dirty = true;
                     if (g_dlg) {
@@ -612,6 +684,9 @@ int mw_library_window(const std::string &add) {
                         int n = (int)g_dlg->btn.size();
                         if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && n) choose(g_dlg->def);
                         else if (k == SDLK_ESCAPE && g_dlg->cancel >= 0) choose(g_dlg->cancel);
+                        else if (k == SDLK_ESCAPE && g_dlg->mx >= 0) g_dlg.reset();
+                        else if (k == SDLK_UP && g_dlg->mx >= 0) { g_hover_btn = -1; g_dlg->def = (g_dlg->def + n - 1) % n; }
+                        else if (k == SDLK_DOWN && g_dlg->mx >= 0) { g_hover_btn = -1; g_dlg->def = (g_dlg->def + 1) % n; }
                         else if ((k == SDLK_LEFT || k == SDLK_TAB) && n) g_dlg->def = (g_dlg->def + n - 1) % n;
                         else if (k == SDLK_RIGHT && n) g_dlg->def = (g_dlg->def + 1) % n;
                         break;
@@ -622,6 +697,7 @@ int mw_library_window(const std::string &add) {
                     else if (k == SDLK_HOME) g_sel = 0; else if (k == SDLK_END) g_sel = std::max(0, (int)g_apps.size() - 1);
                     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) on_run();
                     else if (k == SDLK_DELETE) on_remove();
+                    else if (k == SDLK_APPLICATION || k == SDLK_MENU || (k == SDLK_F10 && (ev.key.keysym.mod & KMOD_SHIFT))) app_menu(px_(12) + (g_sel % cols(W)) * tile_w() + tile_w() / 2, px_(12) + (g_sel / cols(W)) * tile_h() - g_scroll + tile_h() / 2);
                     else if (k == SDLK_F5) refresh();
                     scroll_to_sel(W, H);
                     break; }

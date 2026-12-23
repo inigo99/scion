@@ -18,6 +18,18 @@ inline bool mw_is_dir(const std::string &p) {
 #endif
 }
 
+/* whether a program has both an Intel and an Apple Silicon version (a universal Mach-O) */
+inline bool mw_is_universal(const std::string &program) {
+#ifdef _WIN32
+    FILE *f = _wfopen(u8w(program).c_str(), L"rb");
+#else
+    FILE *f = fopen(program.c_str(), "rb");
+#endif
+    unsigned char m[8] = {}; if (!f) return false;
+    size_t n = fread(m, 1, 8, f); fclose(f);
+    return n == 8 && m[0] == 0xCA && m[1] == 0xFE && m[2] == 0xBA && (m[3] == 0xBE || m[3] == 0xBF) && !m[4] && !m[5] && !m[6] && m[7] > 1 && m[7] < 8;   /* (a Java class starts the same: its version is 45 or more) */
+}
+
 inline std::string mw_why_not(const std::string &path, const std::string &detail = "") {
     auto ends = [&](const char *e) {
         size_t n = strlen(e);

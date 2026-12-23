@@ -22,6 +22,8 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <cctype>
+#include <atomic>
+#include <thread>
 #include "scion.h"
 
 std::string g_bundle_id;      /* the bundle being run, if any */
@@ -120,6 +122,9 @@ static bool resolve_inside_dir(const std::wstring &base_dir, const std::string &
 #include "explain.h"
 #include "unpack.h"
 #include "i18n.h"
+#include "ask3.h"
+#include "diagnose.h"
+#include "known.h"
 using i18n::tr; using i18n::trf;
 #if __has_include("version.h")
 #include "version.h"
@@ -165,6 +170,7 @@ static std::wstring safe_name(std::string s) {
 
 /* scion Foo.zip / Foo.pkg: unpacked once into %LOCALAPPDATA%\scion\apps\<name>-<size>, and the App.app inside is what runs.
  * 0 when path is not an archive, 1 with app set, -1 with err set. */
+static std::string apps_dir() { return utf8(data_dir(L"apps")); }
 int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
     if (!unpack::is_archive(path)) return 0;
     std::error_code ec;
@@ -172,7 +178,7 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
     if (ec) { err = "cannot read " + path; return -1; }
     std::string leaf = path.substr(path.find_last_of("\\/") + 1);
     for (char &c : leaf) if (strchr("<>:\"/\\|?*", c)) c = '_';
-    std::string dest = utf8(data_dir(L"apps")) + "\\" + leaf + "-" + std::to_string(size);
+    std::string dest = apps_dir() + "\\" + leaf + "-" + std::to_string(size);
     if (!unpack::extract_once(path, dest, app, err)) return -1;
     return 1;
 }
@@ -327,6 +333,8 @@ static int install(const std::wstring &arg) {
     reg_dword(HKEY_CURRENT_USER, un, L"NoModify", 1); reg_dword(HKEY_CURRENT_USER, un, L"NoRepair", 1);
     /* what uninstall needs */
     std::wstring rec = L"Software\\scion\\Apps\\" + widen(a.id);
+    std::string before = unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Path")), apps_dir());
+    if (before != unpack::own_folder(utf8(a.path), apps_dir())) unpack::drop_folder(before);   /* the older version of an app that was updated */
     reg_set(HKEY_CURRENT_USER, rec, L"Path", a.path); reg_set(HKEY_CURRENT_USER, rec, L"Shortcut", lnk);
     reg_set(HKEY_CURRENT_USER, rec, L"Icon", icon); reg_set(HKEY_CURRENT_USER, rec, L"Extensions", list);
     reg_set(HKEY_CURRENT_USER, rec, L"Name", safe_name(a.name));
@@ -343,7 +351,8 @@ static int uninstall(const std::wstring &arg) {
     std::wstring rec = L"Software\\scion\\Apps\\" + id, progid = L"scion." + id;
     std::wstring lnk = reg_get(HKEY_CURRENT_USER, rec, L"Shortcut");
     if (lnk.empty()) { fprintf(stderr, "scion: %s is not installed\n", id_u8.c_str()); return 1; }
-    DeleteFileW(lnk.c_str());
+    std::string own = unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Path")), apps_dir());
+    DeleteFileW(lnk.c_str()); unpack::drop_folder(own);
     /* under Wine the shortcut became a .desktop file (winemenubuilder), which Wine leaves behind: remove it too */
     if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) {
         std::wstring base; /* Wine hides HOME but gives it as WINEHOMEDIR (\??\Z:\home\user) */
@@ -363,7 +372,7 @@ static int uninstall(const std::wstring &arg) {
     RegDeleteTreeW(HKEY_CURRENT_USER, (L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + progid).c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER, rec.c_str());
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
-    printf("%s uninstalled (the app itself stays in its folder)\n", id_u8.c_str());
+    printf("%s uninstalled (%s)\n", id_u8.c_str(), own.empty() ? "the app itself stays in its folder" : "with Scion's copy of it");
     return 0;
 }
 
@@ -389,6 +398,13 @@ static std::vector<LibEntry> lib_apps() {
 static int lib_list() {   /* scion library --list: "Name (bundle id)" per line, for scripts and tests */
     for (auto &e : lib_apps()) printf("%s (%s)\n", utf8(e.name).c_str(), utf8(e.id).c_str());
     return 0;
+}
+static void to_clipboard(const std::wstring &w) {
+    if (!OpenClipboard(nullptr)) return;
+    EmptyClipboard();
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+    if (g) { memcpy(GlobalLock(g), w.c_str(), (w.size() + 1) * sizeof(wchar_t)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
+    CloseClipboard();
 }
 /* ======================================================================= scion report: what a bug report needs, in one file */
 static std::wstring make_report() {   /* returns the path of the report, saved in the temp folder and also copied to the clipboard */
@@ -417,13 +433,7 @@ static std::wstring make_report() {   /* returns the path of the report, saved i
     }
     fflush(stdout); _dup2(saved, 1); _close(saved);   /* stdout is the console (or pipe) again */
     std::string all; read_file(path, all);
-    std::wstring w = widen(all);
-    if (OpenClipboard(nullptr)) {
-        EmptyClipboard();
-        HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
-        if (g) { memcpy(GlobalLock(g), w.c_str(), (w.size() + 1) * sizeof(wchar_t)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
-        CloseClipboard();
-    }
+    to_clipboard(widen(all));
     return path;
 }
 
@@ -463,18 +473,20 @@ static HWND list, btn[6], hint;
 static HIMAGELIST images;
 static std::vector<LibEntry> apps;
 
+static std::wstring caption(const LibEntry &e);
 static void fill(const std::wstring &select = L"") {
     ListView_DeleteAllItems(list);
     if (images) ImageList_Destroy(images);
     images = ImageList_Create(32, 32, ILC_COLOR32 | ILC_MASK, 8, 8);
     ListView_SetImageList(list, images, LVSIL_NORMAL);
+    ListView_SetIconSpacing(list, GetSystemMetrics(SM_CXICONSPACING) * 3 / 2, GetSystemMetrics(SM_CYICONSPACING) + 14);   /* room for "Does not start yet" under the name */
     apps = lib_apps();
     int sel = 0;
     for (size_t i = 0; i < apps.size(); i++) {
         HICON ic = apps[i].icon.empty() ? nullptr : (HICON)LoadImageW(nullptr, apps[i].icon.c_str(), IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
         int img = ImageList_AddIcon(images, ic ? ic : LoadIconW(nullptr, MAKEINTRESOURCEW(32512)));
         if (ic) DestroyIcon(ic);
-        LVITEMW it{}; it.mask = LVIF_TEXT | LVIF_IMAGE; it.iItem = (int)i; it.iImage = img; it.pszText = (wchar_t *)apps[i].name.c_str();
+        LVITEMW it{}; it.mask = LVIF_TEXT | LVIF_IMAGE; it.iItem = (int)i; it.iImage = img; std::wstring cap = caption(apps[i]); it.pszText = cap.data();
         ListView_InsertItem(list, &it);
         if (apps[i].id == select) sel = (int)i;
     }
@@ -482,11 +494,19 @@ static void fill(const std::wstring &select = L"") {
     ShowWindow(hint, apps.empty() ? SW_SHOW : SW_HIDE);
     ShowWindow(list, apps.empty() ? SW_HIDE : SW_SHOW);
 }
+/* the text under an icon: the name, and what is known of the app */
+static std::wstring caption(const LibEntry &e) {
+    const known::App *k = known::find(utf8(e.id));
+    return k ? e.name + L"\n" + tr(widen(known::label(k->state))) : e.name;
+}
 static int selected() { return ListView_GetNextItem(list, -1, LVNI_SELECTED); }
-static void run(const std::wstring &path) {
+static void run(const std::wstring &path, const wchar_t *arch = nullptr) {
     std::wstring cmd = L"\"" + launcher() + L"\" \"" + path + L"\"";
     STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
-    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    if (arch) SetEnvironmentVariableW(L"SCION_ARCH", arch);
+    BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    if (arch) SetEnvironmentVariableW(L"SCION_ARCH", nullptr);
+    if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     else MessageBoxW(nullptr, tr(L"Scion could not start the app.").c_str(), L"Scion", MB_ICONERROR);
 }
 static std::wstring browse(HWND w, const wchar_t *title, bool files) {
@@ -504,17 +524,20 @@ static bool add_path(HWND w, std::wstring p, App &a) {
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass: a large image takes a few seconds */
     std::string app, err; int u = mw_unpack_archive(utf8(p), app, err);
     if (u > 0) p = widen(app);
+    std::string copy;
+    if (u >= 0 && load_app(p, a) && valid_bundle_id(a.id) && unpack::own_folder(utf8(a.path), apps_dir()).empty() && unpack::keep_copy(utf8(a.path), apps_dir(), a.id, copy)) p = widen(copy);
     if (u >= 0 && (!load_app(p, a) || install(p))) err = mw_why_not(utf8(p));
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
     if (!err.empty()) { MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + i18n::err(widen(err))).c_str(), L"Scion", MB_ICONERROR); return false; }
     fill(widen(a.id));
     return true;
 }
+static std::wstring about(const std::string &id) { const known::App *k = known::find(id); return k && *k->note ? L"\n\n" + tr(widen(k->note)) : L""; }
 /* something dropped on the window (or opened with Scion from the Explorer): an app is added, any other program just runs */
 static void on_drop(HWND w, const std::wstring &p) {
     App a; std::string s = utf8(p);
     if (!unpack::is_archive(s) && !load_app(p, a)) { run(p); return; }
-    if (add_path(w, p, a) && MessageBoxW(w, trf(L"%s is in your apps now.\n\nOpen it?", {widen(a.name)}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) == IDYES) run(a.path);
+    if (add_path(w, p, a) && MessageBoxW(w, (trf(L"%s is in your apps now.\n\nOpen it?", {widen(a.name)}) + about(a.id)).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) == IDYES) run(a.path);
 }
 static void on_add(HWND w) {
     std::wstring p = browse(w, tr(L"Choose an App.app folder, or a .dmg, .zip or .pkg that has one, to add to your apps").c_str(), true);
@@ -522,7 +545,9 @@ static void on_add(HWND w) {
 }
 static void on_remove(HWND w) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
-    if (MessageBoxW(w, trf(L"Remove %s from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.", {apps[i].name}).c_str(),
+    bool own = !unpack::own_folder(utf8(apps[i].path), apps_dir()).empty();
+    if (MessageBoxW(w, trf(own ? L"Remove %s?\n\nScion's copy of the app is deleted. Its documents and settings stay."
+                               : L"Remove %s from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.", {apps[i].name}).c_str(),
                     L"Scion", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     uninstall(apps[i].id);
     fill();
@@ -536,13 +561,74 @@ static void on_update(HWND w) {
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
+/* runs the selected app for a while to see what it is missing, and offers to go on without it */
+static void on_diagnose(HWND w, const LibEntry &e) {
+    if (MessageBoxW(w, trf(L"Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {e.name}).c_str(), L"Scion", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
+    std::string self = utf8(exe_path()), path = utf8(e.path), id = utf8(e.id); diagnose::Result r; std::atomic<bool> done{false};
+    std::thread t([&] { r = diagnose::run(self, {path}, 20, nullptr); done = true; });
+    EnableWindow(w, FALSE); SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));
+    while (!done) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) { TranslateMessage(&m); DispatchMessageW(&m); } }   /* the window keeps drawing */
+    t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
+    std::string text = diagnose::report(r, path), url = text.substr(text.rfind("https://")); while (!url.empty() && isspace((unsigned char)url.back())) url.pop_back();
+    std::wstring file = data_dir(L"logs") + L"\\diagnose-" + safe_name(utf8(e.name)) + L".md";
+    if (FILE *f = _wfopen(file.c_str(), L"wb")) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
+    to_clipboard(widen(text));
+    if (!r.sels.empty() && (!profile::readable(diagnose::fixes_path(id)) || diagnose::has_fixes(id))) {
+        int b = ask3(w, trf(L"%s asks for %s things Scion does not have.\n\nScion can start it telling it that they are not there, instead of stopping: it may work in part. Nothing in the app changes, and the fixes can be removed from this menu.\n\nThe report is copied to the clipboard and saved as\n%s",
+                               {e.name, std::to_wstring(r.sels.size()), file}), L"Try with fixes", L"Open the page", L"Close", MB_ICONINFORMATION);
+        if (b == IDYES && !diagnose::write_fixes(id, r).empty()) run(e.path);
+        if (b != IDNO) return;
+    } else if (MessageBoxW(w, trf(L"The report is copied to the clipboard and saved as\n%s\n\nIt lists what the app asks for and Scion lacks, and a shims.conf to try (docs/shims.md). "
+                                  L"It includes folder paths: read it before you post it.\n\nOpen the page to tell how it went, to paste it there?", {file}).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) != IDYES) return;
+    ShellExecuteW(w, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
 static void on_report(HWND w) {
+    if (int i = selected(); i >= 0 && i < (int)apps.size()) {   /* that app, or the system */
+        int b = ask3(w, trf(L"What do you want to report?\n\nIf %s does not work, Scion can run it for a few seconds and list what it is missing.", {apps[i].name}), L"This app does not work", L"Something else", L"Cancel", MB_ICONQUESTION);
+        if (b == IDYES) on_diagnose(w, apps[i]);
+        if (b != IDNO) return;
+    }
     std::wstring p = make_report();
     if (p.empty()) { MessageBoxW(w, tr(L"Could not write the report.").c_str(), L"Scion", MB_ICONERROR); return; }
     if (MessageBoxW(w, trf(L"A report with Scion's version, the checks of \"scion doctor\", your apps and the latest logs is copied to the clipboard and saved as\n%s"
                             L"\n\nIt includes folder paths (and so your Windows user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?", {p}).c_str(),
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/issues/new/choose", nullptr, nullptr, SW_SHOWNORMAL);
+}
+/* the app's own menu: a right click on it, or the menu key */
+static void app_menu(HWND w, int x, int y) {
+    int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
+    LibEntry e = apps[i]; std::string id = utf8(e.id); HMENU m = CreatePopupMenu();
+    enum { RUN = 1, INTEL, ARM, UNFIX, FIX, LOG, FOLDER, RESET, REMOVE };
+    const wchar_t *home = _wgetenv(L"USERPROFILE"); std::wstring prefs = (home ? home : L"") + (L"\\Library\\Preferences\\" + e.id + L".plist");
+    auto add = [&](UINT_PTR n, const wchar_t *t) { AppendMenuW(m, MF_STRING, n, tr(t).c_str()); };
+    add(RUN, L"Run"); SetMenuDefaultItem(m, RUN, FALSE);
+    if (mw_is_universal(mw_bundle_executable(utf8(e.path)))) { add(INTEL, L"Open the Intel version"); add(ARM, L"Open the Apple Silicon version"); }
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    if (diagnose::has_fixes(id)) add(UNFIX, L"Remove the fixes");
+    add(FIX, L"Try with fixes..."); add(LOG, L"Show its log"); add(FOLDER, L"Open its folder");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    if (GetFileAttributesW(prefs.c_str()) != INVALID_FILE_ATTRIBUTES) add(RESET, L"Reset its settings...");
+    add(REMOVE, L"Remove...");
+    if (x == -1 && y == -1) { RECT r{}; r.left = LVIR_BOUNDS; SendMessageW(list, LVM_GETITEMRECT, (WPARAM)i, (LPARAM)&r); POINT p{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; ClientToScreen(list, &p); x = p.x; y = p.y; }
+    int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, w, nullptr); DestroyMenu(m);
+    switch (c) {
+    case RUN: run(e.path); break;
+    case INTEL: run(e.path, L"x86_64"); break;
+    case ARM: run(e.path, L"arm64"); break;
+    case UNFIX: remove(diagnose::fixes_path(id).c_str()); break;   /* (written with fopen: the same narrow path) */
+    case FIX: on_diagnose(w, e); break;
+    case LOG: {
+        std::wstring l = data_dir(L"logs") + L"\\" + e.path.substr(e.path.find_last_of(L"\\/") + 1) + L".log";
+        if (GetFileAttributesW(l.c_str()) == INVALID_FILE_ATTRIBUTES) MessageBoxW(w, tr(L"It has not been opened from Scion yet: there is no log.").c_str(), L"Scion", MB_ICONINFORMATION);
+        else ShellExecuteW(w, nullptr, L"notepad.exe", (L"\"" + l + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+        break; }
+    case FOLDER: ShellExecuteW(w, nullptr, L"explorer.exe", (L"/select,\"" + e.path + L"\"").c_str(), nullptr, SW_SHOWNORMAL); break;
+    case RESET:
+        if (MessageBoxW(w, trf(L"Reset the settings of %s?\n\nIt starts as if it were new. Close it first. Its documents stay.", {e.name}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) DeleteFileW(prefs.c_str());
+        break;
+    case REMOVE: on_remove(w); break;
+    }
 }
 static void layout(HWND w) {
     RECT r; GetClientRect(w, &r);
@@ -570,6 +656,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_NOTIFY:
         if (((NMHDR *)lp)->idFrom == ID_LIST && ((NMHDR *)lp)->code == NM_DBLCLK) { on_run(); return 0; }
         break;
+    case WM_CONTEXTMENU: if ((HWND)wp == list) { app_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0; } break;
     case WM_SIZE: layout(w); return 0;
     case WM_DROPFILES: {
         std::vector<std::wstring> files;
@@ -643,6 +730,11 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         *rc = SetThreadExecutionState(st) ? 0 : 1;
         if (of) WaitForSingleObject(of, ms); else Sleep(ms);
         return true;
+    }
+    if (!wcscmp(argv[1], L"diagnose")) {   /* run an app a while and list what it is missing (diagnose.h) */
+        std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
+        std::vector<char *> p; for (auto &a : args) p.push_back(a.data());
+        *rc = diagnose::main_cmd(utf8(exe_path()), (int)p.size(), p.data()); return true;
     }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */

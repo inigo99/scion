@@ -13,8 +13,11 @@ $EDITOR ~/.config/scion/shims.conf     # paste the shim lines, change the values
 scion "Some App.app"
 ```
 
-`scion diagnose` is the same report as `scripts/trace-report.py --shims` (which also works from a source checkout and on
-Windows). Run it again after each change: the list shrinks.
+Run it again after each change: the list shrinks.
+
+Without a terminal: right-click the app in Scion's window, **Try with fixes...**. Scion runs the check and, if you agree,
+writes those lines as the app's profile (`profiles/<bundle id>.conf` in the same folder) and opens it. **Remove the fixes**, in the same menu, deletes
+the file. `scion diagnose --fix "Some App.app"` does the same. A profile you wrote is never changed.
 
 ## The file
 

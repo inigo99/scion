@@ -55,7 +55,6 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Easier still**
-- `scion diagnose` on Windows, and what is known of each app (works, with problems, does not start) in the window.
 - Light windows when the system is light; files dragged from the desktop into an app.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 
