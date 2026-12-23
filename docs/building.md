@@ -143,9 +143,7 @@ src/build_swift_overlays.sh && src/build_swiftui.sh      # or ONLY=SwiftUI ARCHS
 > please open an issue with the log. A release takes the Metal DLLs and the Swift libraries from the latest successful
 > `heavy.yml` run on `main` (run it first: the release fails if the Swift or Metal sources changed since). `release.yml` can
 > also be run by hand for an existing tag: it builds that tag and adds the files to its release, keeping a release made
-> on GitHub's site with its title and notes. `.github/workflows/swift.yml` runs steps 1 and 2 of this section when it is
-> started by hand, keeps the runtime and overlays in GitHub's cache and rebuilds only Combine and SwiftUI on top of them; its
-> artifact (`scion-swift-test`) has the built `SwiftUI.dylib`, `Combine.dylib` and the Swift test programs.
+> on GitHub's site with its title and notes. The Swift tests run locally only, not on GitHub ([testing.md](testing.md)).
 
 > `.github/workflows/demo.yml` records the README's demo (`scripts/demo.sh`: real apps and a Metal window on the Linux
 > host, in a virtual X display) with the latest CI build of main. Run by hand on a branch
@@ -153,7 +151,7 @@ src/build_swift_overlays.sh && src/build_swiftui.sh      # or ONLY=SwiftUI ARCHS
 > Scoop, winget and AUR packages.
 
 > `scripts/swift-sdk.sh` packs the built Swift libraries as a Swift SDK (`out/scion-sdk.artifactbundle.zip`,
-> [swift-sdk.md](swift-sdk.md)); `swift.yml` builds `examples/hello-swiftui` with it, and `heavy.yml` keeps it for the
+> [swift-sdk.md](swift-sdk.md)); `heavy.yml` keeps it for the
 > release.
 
 ## Release layout
