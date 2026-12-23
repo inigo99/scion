@@ -1252,6 +1252,26 @@ int wmain(int wargc, wchar_t **wargv) {
     if (!la.empty()) { g_root = la + "\\scion"; CreateDirectoryW(widen(g_root).c_str(), nullptr); g_root += "\\root"; }
     else g_root = exe_dir() + "\\root";
     CreateDirectoryW(widen(g_root).c_str(), nullptr);
+    {   /* /System/Library/CoreServices/SystemVersion.plist: the macOS version, as the file programs read it from (Rust's
+           standard library does, in every Rust program; Telegram's stopped without it). The same 14.6 as
+           -[NSProcessInfo operatingSystemVersion]. Written once; a copy edited by hand is kept. */
+        std::string d = g_root;
+        for (const char *part : {"\\System", "\\Library", "\\CoreServices"}) { d += part; CreateDirectoryW(widen(d).c_str(), nullptr); }
+        std::wstring f = widen(d + "\\SystemVersion.plist");
+        HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            static const char plist[] =
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                "<plist version=\"1.0\">\n<dict>\n"
+                "\t<key>ProductBuildVersion</key>\n\t<string>23G80</string>\n"
+                "\t<key>ProductName</key>\n\t<string>macOS</string>\n"
+                "\t<key>ProductUserVisibleVersion</key>\n\t<string>14.6</string>\n"
+                "\t<key>ProductVersion</key>\n\t<string>14.6</string>\n"
+                "</dict>\n</plist>\n";
+            DWORD n = 0; WriteFile(h, plist, sizeof plist - 1, &n, nullptr); CloseHandle(h);
+        }
+    }
     g_fds.resize(3);
     DWORD stdh[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     for (int i = 0; i < 3; i++) { g_fds[i].kind = FD_FILE; g_fds[i].h = GetStdHandle(stdh[i]); }

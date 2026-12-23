@@ -163,6 +163,27 @@ CFStringRef CFStringCreateWithBytes(CFAllocatorRef a, const UInt8 *bytes, CFInde
 CFStringRef CFStringCreateWithCString(CFAllocatorRef a, const char *s, CFStringEncoding e) {
     return (CFStringRef)[[NSString alloc] initWithBytes:s length:strlen(s) encoding:ns_encoding(e)];
 }
+/* the string is copied: the same content, whatever the caller does with its bytes afterwards */
+CFStringRef CFStringCreateWithCStringNoCopy(CFAllocatorRef a, const char *s, CFStringEncoding e, CFAllocatorRef dealloc) {
+    return CFStringCreateWithCString(a, s, e);
+}
+/* data, and property lists read from it: what Rust's standard library uses to read the macOS version (every Rust program
+   on macOS does it; Telegram's Rust parts stopped without these) */
+CFDataRef CFDataCreate(CFAllocatorRef a, const UInt8 *bytes, CFIndex n) { return (CFDataRef)[[NSData alloc] initWithBytes:bytes length:(NSUInteger)n]; }
+/* ponytail: kCFAllocatorNull and the default allocator are the same 0 here, so the bytes are never freed by the data (a
+   leak at worst, never a free of memory the caller still owns); distinct allocator values would lift it */
+CFDataRef CFDataCreateWithBytesNoCopy(CFAllocatorRef a, const UInt8 *bytes, CFIndex n, CFAllocatorRef dealloc) {
+    return (CFDataRef)[[NSData alloc] initWithBytesNoCopy:(void *)bytes length:(NSUInteger)n freeWhenDone:NO];
+}
+const UInt8 *CFDataGetBytePtr(CFDataRef d) { return (const UInt8 *)[(NSData *)d bytes]; }
+CFIndex CFDataGetLength(CFDataRef d) { return (CFIndex)[(NSData *)d length]; }
+CFTypeRef CFPropertyListCreateWithData(CFAllocatorRef a, CFDataRef d, CFOptionFlags options, CFIndex *format, CFErrorRef *error) {
+    NSError *e = nil; NSPropertyListFormat f = 0;
+    id r = [NSPropertyListSerialization propertyListWithData:(NSData *)d options:(NSPropertyListReadOptions)options format:&f error:&e];
+    if (format) *format = (CFIndex)f;
+    if (!r && error) *error = (CFErrorRef)[e retain];
+    return (CFTypeRef)[r retain];
+}
 CFIndex CFSetGetCount(CFSetRef s) { return (CFIndex)[(NSSet *)s count]; }
 void CFSetGetValues(CFSetRef s, const void **values) { NSUInteger i = 0; for (id o in (NSSet *)s) values[i++] = o; }
 CFSetRef CFSetCreateCopy(CFAllocatorRef a, CFSetRef s) { return (CFSetRef)[(NSSet *)s copy]; }
@@ -894,6 +915,15 @@ NSArray *NSSearchPathForDirectoriesInDomains(NSSearchPathDirectory d, NSSearchPa
 - (NSURL *)temporaryDirectory { return [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]; }
 - (NSURL *)homeDirectoryForCurrentUser { return [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES]; }
 - (NSURL *)homeDirectoryForUser:(NSString *)u { return [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES]; } /* (one user) */
+/* an app group's shared folder: ~/Library/Group Containers/<group>, made when first asked for, as macOS gives it to a
+   signed app of that group. Telegram keeps its data there and stopped (nil, unwrapped) without it. */
+- (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)g {
+    if (![g length] || [g rangeOfString:@"/"].location != NSNotFound || [g rangeOfString:@"\\"].location != NSNotFound ||
+        [g isEqualToString:@"."] || [g isEqualToString:@".."]) return nil;
+    NSString *p = [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Group Containers"] stringByAppendingPathComponent:g];
+    [self createDirectoryAtPath:p withIntermediateDirectories:YES attributes:nil error:NULL];
+    return [NSURL fileURLWithPath:p isDirectory:YES];
+}
 - (NSArray *)URLsForDirectory:(NSSearchPathDirectory)d inDomains:(NSSearchPathDomainMask)m {
     NSMutableArray *a = [NSMutableArray array];
     for (NSString *p in NSSearchPathForDirectoriesInDomains(d, m, YES)) [a addObject:[NSURL fileURLWithPath:p isDirectory:YES]];

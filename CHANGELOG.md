@@ -3,6 +3,17 @@
 ## Unreleased
 
 - From HenkPoley (#157, #177): opaque, window-wide OpenGL views are presented directly by the host, on Windows (buffer swaps) and on Linux (EGL); the OpenGL test is reported as skipped on hosts that cannot run it.
+- Loader and runtime fixes, found while trying Telegram 13.5 for macOS (which does not open yet):
+  - an rpath into Apple's system (`/usr/lib/swift`) now means Scion's own Swift runtime, in that rpath's turn. Apps that
+    also run on macOS 10.13 list it before their Frameworks, where they ship an old runtime that refuses newer systems
+    ("This copy of libswiftCore.dylib requires an OS version prior to 10.14.4");
+  - export names longer than 4096 bytes (Swift's mangled names of deep generics reach 16 KB) no longer stop the reading
+    of a library's exports: one long name had lost thousands of symbols after it;
+  - `/System/Library/CoreServices/SystemVersion.plist` exists (macOS 14.6, as `operatingSystemVersion` says), and
+    `CFDataCreate`, `CFDataCreateWithBytesNoCopy`, `CFDataGetBytePtr`, `CFDataGetLength`, `CFPropertyListCreateWithData`
+    and `CFStringCreateWithCStringNoCopy`: Rust's standard library reads the macOS version with them in every Rust program;
+  - `-[NSFileManager containerURLForSecurityApplicationGroupIdentifier:]` (`~/Library/Group Containers/<group>`) and
+    IOSurface's property keys and alignment functions.
 
 ## 0.5.4 (2026-12-23)
 

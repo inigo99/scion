@@ -135,7 +135,7 @@ static std::string expand(const std::string &p, Image *loader) {
 static std::string locate(const std::string &name, Image *loader) {
     static const std::map<std::string, std::string> alias = {
         {"CoreFoundation", "Foundation"}, {"QuartzCore", "Metal"}, {"MetalFX", "Metal"}, {"Cocoa", "AppKit"}, {"OpenGL", "AppKit"}, {"CoreGraphics", "AppKit"}, {"CoreText", "AppKit"}, {"ApplicationServices", "AppKit"},
-        {"CoreVideo", "AppKit"}, {"ImageIO", "AppKit"}, {"UserNotifications", "AppKit"}, {"MetalKit", "AppKit"}, {"IOKit", "AppKit"}, {"CoreBluetooth", "AppKit"}, {"IOBluetooth", "AppKit"}, {"SpriteKit", "AppKit"}, {"Intents", "AppKit"}, {"CoreLocation", "AppKit"}, {"CoreHaptics", "GameController"}, {"AudioUnit", "AudioToolbox"}, {"CoreAudio", "AudioToolbox"}, {"CoreServices", "Foundation"}, {"EventKit", "Foundation"}, {"ScriptingBridge", "Foundation"}, {"libSystem.B", "libSystem.B"},
+        {"CoreVideo", "AppKit"}, {"IOSurface", "AppKit"}, {"ImageIO", "AppKit"}, {"UserNotifications", "AppKit"}, {"MetalKit", "AppKit"}, {"IOKit", "AppKit"}, {"CoreBluetooth", "AppKit"}, {"IOBluetooth", "AppKit"}, {"SpriteKit", "AppKit"}, {"Intents", "AppKit"}, {"CoreLocation", "AppKit"}, {"CoreHaptics", "GameController"}, {"AudioUnit", "AudioToolbox"}, {"CoreAudio", "AudioToolbox"}, {"CoreServices", "Foundation"}, {"EventKit", "Foundation"}, {"ScriptingBridge", "Foundation"}, {"libSystem.B", "libSystem.B"},
         {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"},
         {"libswiftUniformTypeIdentifiers", "UniformTypeIdentifiers"},   /* the Swift overlay ships inside scion's framework */
         {"libswiftIOKit", "AppKit"},
@@ -143,10 +143,18 @@ static std::string locate(const std::string &name, Image *loader) {
     if (!name.rfind("@rpath/", 0)) {
         std::vector<std::string> rp = loader->rpaths;
         rp.insert(rp.end(), g_main->rpaths.begin(), g_main->rpaths.end());
-        for (auto &r : rp) { std::string c = expand(r, loader) + "/" + name.substr(7); if (file_exists(c)) return c; }
-        /* rpaths into Apple's system (/usr/lib/swift, Xcode toolchains) mean scion's own copy of the library */
-        std::string leaf = name.substr(name.find_last_of('/') + 1), c = g_lib_dir + "/" + leaf;
-        return leaf.find(".dylib") != std::string::npos && file_exists(c) ? c : "";
+        std::string leaf = name.substr(name.find_last_of('/') + 1), own = g_lib_dir + "/" + leaf;
+        bool dylib = leaf.find(".dylib") != std::string::npos;
+        for (auto &r : rp) {
+            /* an rpath into Apple's system (/usr/lib/swift, where macOS 10.14.4 and later keep the Swift runtime) means
+               scion's own copy, in that rpath's turn: apps that also run on older macOS ship the old runtime in their
+               Frameworks after it (Telegram), and that copy refuses to run on a newer system */
+            if (!r.rfind("/usr/lib/swift", 0) || !r.rfind("/System/", 0)) { if (dylib && file_exists(own)) return own; continue; }
+            std::string c = expand(r, loader) + "/" + name.substr(7);
+            if (file_exists(c)) return c;
+        }
+        /* other rpaths into Apple's system (Xcode toolchains) mean scion's own copy of the library too */
+        return dylib && file_exists(own) ? own : "";
     }
     if (name[0] == '@') { std::string c = expand(name, loader); return file_exists(c) ? c : ""; }
     std::string base = name.substr(name.find_last_of('/') + 1);
