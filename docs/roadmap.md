@@ -55,6 +55,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Easier still**
+- Screen readers: the menus Scion draws and its library window on Linux, `NSAccessibilityElement`, text by character on Windows (TextPattern).
 - Dark menus and a dark library window on Windows; views that light up while files are dragged over them.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 

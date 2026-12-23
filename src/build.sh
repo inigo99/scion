@@ -73,7 +73,7 @@ QUIET="-Wno-objc-protocol-method-implementation -Wno-nonnull -Wno-missing-noesca
 OBJC="-fobjc-runtime=macosx-11 -fno-objc-arc -fobjc-exceptions -funwind-tables -fconstant-cfstrings"
 KIT="-isysroot ../sdk/darwin -isystem ../sdk/include $W $QUIET -Wno-objc-property-no-attribute -Wno-objc-protocol-property-synthesis -Wno-protocol"
 FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc constlit"
-APPKIT="session app window menu widgets cg cgdraw draw coretext layout nib document table misc statusbar lzfse assets notify iokit kits location opengl"
+APPKIT="access session app window menu widgets cg cgdraw draw coretext layout nib document table misc statusbar lzfse assets notify iokit kits location opengl"
 
 # ---- 1. objects
 for a in x86_64 arm64; do
@@ -100,7 +100,7 @@ for a in x86_64 arm64; do
 done
 # the hosts: scion.exe (MinGW), scionw.exe and, with dynarmic for Linux and SDL2/FreeType/fontconfig/libpng/libjpeg/libcurl, scion
 DI="-I$D/src -I$D/externals/mcl/include -I$D/externals/fmt/include"
-for f in host dyld arm64 ui install net http proc; do job x86_64-w64-mingw32-g++-posix -std=c++20 -O2 $W -municode $DI -c $f.cpp -o $T/win_$f.o; done
+for f in host dyld arm64 ui uia install net http proc; do job x86_64-w64-mingw32-g++-posix -std=c++20 -O2 $W -municode $DI -c $f.cpp -o $T/win_$f.o; done
 LINUX=
 if [ -f $L/src/dynarmic/libdynarmic.a ] && pkg-config --exists sdl2 freetype2 fontconfig libpng libcurl; then
   LINUX=1
@@ -137,7 +137,7 @@ for l in ls:libSystem.B cxx:libc++.1 objc:libobjc.A fnd:Foundation mtl:Metal ak:
   llvm-lipo-18 -create $T/${l%%:*}_x86_64.dylib $T/${l%%:*}_arm64.dylib -output $OUT/lib/${l#*:}.dylib
 done
 x86_64-w64-mingw32-g++-posix -municode $T/win_*.o $(rust_lib x86_64-pc-windows-gnu) -o $OUT/scion.exe \
-  $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -luuid -lgdi32 -lopengl32 -lglu32 \
+  $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -loleaut32 -luuid -lgdi32 -lopengl32 -lglu32 \
   -lshell32 -lcomctl32 -lwindowscodecs -static -Wl,-Map=../out/scion.map
 # scion: the native Linux host (#10), sharing lib/ with scion.exe
 [ -z "$LINUX" ] || g++ $T/lin_*.o $(rust_lib) -o $OUT/scion $L/src/dynarmic/libdynarmic.a $(find $L/externals -name '*.a') \

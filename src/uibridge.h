@@ -67,6 +67,8 @@ enum {
                             an UI_EV_OPEN brought (paths and URLs; "" the app was only opened again) */
     UI_APPEARANCE,       /* -> 1 when the system is in its dark mode, 0 in the light one (SCION_APPEARANCE=dark|light says it instead) */
     UI_LOGIN_ITEM,       /* the app opens when the user logs in: 0 ask, 1 yes, 2 no -> 1 it does, 0 it does not, -1 it cannot (not an App.app) */
+    UI_AX,               /* what a screen reader is told of window a: UTF-8 text b, a line for each thing it shows (UI_AX_*, below), sent when
+                            it changes and only after UI_EV_AX asked for it; a = 0: say b */
     UI_OP_COUNT
 };
 
@@ -138,6 +140,8 @@ enum {
     UI_EV_STATUS,           /* a = status item id, button (0 left, 1 right; its UI_STATUS_MENU: 2 about to open (answer
                                with UI_STATUS_MENU), 3 item b chosen, 4 closed); x, y, dx, dy = the icon's rect, screen pixels */
     UI_EV_DROP,             /* files from another program were dropped at x, y: ask with UI_DROPPED */
+    UI_EV_AX,               /* a screen reader: a = UI_AX_WANT: is here, send UI_AX from now on; UI_AX_PRESS, UI_AX_FOCUS, UI_AX_SET (with the
+                               text of UI_DROPPED 2) the thing whose id is x | y << 32 */
     UI_EV_OPEN,             /* the app was opened again (scion.h, mw_open_running): ask with UI_DROPPED 1 */
     UI_EV_APPEARANCE,       /* the system went a = 1 dark, 0 light */
 };
@@ -145,6 +149,14 @@ enum {
 /* NSEventModifierFlags */
 enum { UI_MOD_CAPS = 1 << 16, UI_MOD_SHIFT = 1 << 17, UI_MOD_CONTROL = 1 << 18, UI_MOD_OPTION = 1 << 19, UI_MOD_COMMAND = 1 << 20,
        UI_MOD_NUMPAD = 1 << 21, UI_MOD_FUNCTION = 1 << 23 };
+
+/* a line of UI_AX: fields with \x1f between them: id, level (0: in the window), UI_AXR_* role, UI_AXF_* flags, x, y, w, h (content pixels,
+ * from the top left), name, value, help, minimum, maximum, caret, selection's length (characters of the value) */
+enum { UI_AXR_GROUP, UI_AXR_TEXT, UI_AXR_BUTTON, UI_AXR_CHECK, UI_AXR_RADIO, UI_AXR_EDIT, UI_AXR_SLIDER, UI_AXR_PROGRESS, UI_AXR_IMAGE, UI_AXR_POPUP,
+       UI_AXR_LIST, UI_AXR_ROW, UI_AXR_SWITCH, UI_AXR_LINK, UI_AXR_HEADING };
+enum { UI_AXF_FOCUSABLE = 1, UI_AXF_FOCUSED = 2, UI_AXF_DISABLED = 4, UI_AXF_ON = 8, UI_AXF_MIXED = 16, UI_AXF_SELECTED = 32, UI_AXF_SECRET = 64,
+       UI_AXF_READONLY = 128, UI_AXF_PRESS = 256, UI_AXF_LINES = 512 /* an edit of several lines */ };
+enum { UI_AX_WANT, UI_AX_PRESS, UI_AX_FOCUS, UI_AX_SET };
 
 typedef struct {
     uint32_t type, window;

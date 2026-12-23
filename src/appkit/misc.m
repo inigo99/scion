@@ -514,10 +514,6 @@ NSString *const NSFontFeatureSettingsAttribute = @"NSCTFontFeatureSettingsAttrib
     *const NSFontFeatureSelectorIdentifierKey = @"CTFeatureSelectorIdentifier";
 NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPlaceholder", *const NSNoSelectionPlaceholderBindingOption = @"NSNoSelectionPlaceholder",
     *const NSNotApplicablePlaceholderBindingOption = @"NSNotApplicablePlaceholder";
-/* accessibility: no screen reader bridge (ponytail: UI Automation) */
-NSString *const NSAccessibilityAnnouncementKey = @"AXAnnouncementKey", *const NSAccessibilityPriorityKey = @"AXPriorityKey",
-    *const NSAccessibilityAnnouncementRequestedNotification = @"AXAnnouncementRequested", *const NSAccessibilityButtonRole = @"AXButton";
-void NSAccessibilityPostNotificationWithUserInfo(id element, NSString *n, NSDictionary *info) {}
 
 /* NSDictionaryOfVariableBindings(a, b) -> @{@"a": a, @"b": b} */
 NSDictionary *_NSDictionaryOfVariableBindings(NSString *names, id first, ...) {

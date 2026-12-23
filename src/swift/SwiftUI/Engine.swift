@@ -211,6 +211,7 @@ class _MWNode {
     var help: String?
     var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
     var drop: _MWDrop?              // .onDrop
+    var ax: _MWAX?                  // .accessibilityLabel and the like
     var isHidden = false
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
     var alignment = Alignment.center
@@ -473,6 +474,7 @@ final class _MWDecorNode: _MWNode {
 
 /// a node that draws with a closure (shapes, colors, images, control chrome)
 class _MWDrawNode: _MWNode {
+    var progress: Double?
     var ideal: CGSize?            // nil: takes whatever is proposed (shapes, colors)
     var paint: ((CGContext, CGRect) -> Void)?
     init(ideal: CGSize?, paint: ((CGContext, CGRect) -> Void)?) { self.ideal = ideal; self.paint = paint; super.init() }
@@ -490,6 +492,7 @@ class _MWTapNode: _MWNode {
     var onPress: ((Bool) -> Void)?
     var onDrag: ((CGPoint, CGPoint, Bool) -> Void)?   // start, current, ended
     var requiredCount = 1
+    var range: (value: Double, low: Double, high: Double, set: (Double) -> Void)?   // a slider
     var enabled = true
     var pressed = false
     private var start = CGPoint.zero
@@ -597,6 +600,8 @@ final class _MWHostView: NSView {
         DispatchQueue.main.async { [weak self] in self?.update() }
     }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); setNeedsUpdate() }
+    /// what the last _mwAX() told, and what pressing each does (Access.swift)
+    var axNodes: [(_MWNode, ((Int) -> Void)?)] = []
     /// the .onOpenURL of the tree; AppKit tells the links of the app that no delegate took
     var onOpenURL: [String: (URL) -> Void] = [:]
     static let urls: NSObjectProtocol = NotificationCenter.default.addObserver(forName: NSNotification.Name("_MWOpenURLs"), object: nil, queue: nil) { n in

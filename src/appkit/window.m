@@ -575,6 +575,7 @@ void mw_windows_update(void) {
         [[w _mwRootView] layoutSubtreeIfNeeded];   /* the real root: apps may override -contentView */
         [w displayIfNeeded];
     }
+    mw_ax_update();
 }
 
 /* ======================================================================= tracking areas */

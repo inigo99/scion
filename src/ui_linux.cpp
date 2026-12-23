@@ -390,11 +390,12 @@ static void drain_reqs() {
 }
 static std::string g_drop;                /* the files of the drop SDL is telling */
 static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* for UI_DROPPED */
-static std::deque<std::string> g_opens;   /* the same, for UI_EV_OPEN */
+static std::deque<std::string> g_opens, g_ax_texts;   /* the same, for UI_EV_OPEN and UI_EV_AX */
 static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
     MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
 }
+namespace atspi { static void window_active(uint32_t win, bool on); static void changed(uint32_t win, const std::string &text); static void start(); }
 static void handle(const SDL_Event &e) {
     if (g_req_event != (Uint32)-1 && e.type == g_req_event) {
         drain_reqs();
@@ -405,7 +406,7 @@ static void handle(const SDL_Event &e) {
         Win *w = win_by_sdl(e.window.windowID); if (!w) return;
         switch (e.window.event) {
         case SDL_WINDOWEVENT_CLOSE: push(ev(w, UI_EV_CLOSE_REQUEST)); break;   /* the guest decides (windowShouldClose:) */
-        case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); break; }
+        case SDL_WINDOWEVENT_FOCUS_GAINED: case SDL_WINDOWEVENT_FOCUS_LOST: { MwEvent m = ev(w, UI_EV_FOCUS); m.a = e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED; push(m); atspi::window_active(w->id, m.a); break; }
         case SDL_WINDOWEVENT_SIZE_CHANGED: { MwEvent m = ev(w, UI_EV_RESIZE); m.x = e.window.data1; m.y = e.window.data2 - w->mb; m.a = (uint32_t)w->dpi; push(m); place_content(w); redraw(w); break; }
         case SDL_WINDOWEVENT_MOVED: push(ev(w, UI_EV_MOVE)); check_dpi(w); break;
         case SDL_WINDOWEVENT_DISPLAY_CHANGED: check_dpi(w); break;
@@ -678,7 +679,7 @@ static A ui_thread_op(Req *q) {
     case UI_WINDOW_CREATE: {
         const MwWindowDesc *d = (const MwWindowDesc *)q->a;
         Uint32 fl = SDL_WINDOW_HIDDEN | (d->style & UI_STYLE_RESIZABLE ? SDL_WINDOW_RESIZABLE : 0) | (d->style & UI_STYLE_TITLED ? 0 : SDL_WINDOW_BORDERLESS);
-        Win *w = new Win; w->style = d->style;
+        Win *w = new Win; w->style = d->style; atspi::start();
         bool center = d->x < -30000 || d->y < -30000;
         SDL_Rect want{center ? 0 : d->x, center ? 0 : d->y, std::max(1, d->w), std::max(1, d->h)};
         w->dpi = screen_dpi(center ? 0 : std::max(0, SDL_GetRectDisplayIndex(&want)));
@@ -706,6 +707,7 @@ static A ui_thread_op(Req *q) {
             else { SDL_ShowWindow(w->sw); if (q->c == 2) SDL_RaiseWindow(w->sw); redraw(w); }
             return 0;
         case UI_W_CLOSE: {
+            atspi::changed(w->id, "");
             SDL_Window *sw = nullptr;
             { std::lock_guard<std::mutex> l(g_wmu); sw = w->sw; w->sw = nullptr; }
             { std::lock_guard<std::mutex> l(w->pmu); w->px.clear(); w->px.shrink_to_fit(); w->pw = w->ph = 0; }
@@ -1553,6 +1555,11 @@ GF(ctx_unref, void (*)(void *));
 GF(vbytestr, void *(*)(const char *));
 GF(from_uri, char *(*)(const char *, char **, void **));
 GF(gfree, void (*)(void *));
+GF(bus_address, void *(*)(const char *, int, void *, void *, void **));
+GF(register_subtree, unsigned (*)(void *, const char *, const void *, int, void *, void *, void **));
+GF(iface_ref, void *(*)(void *));
+GF(g_malloc0_, void *(*)(size_t));
+GF(err_reply, void (*)(void *, const char *, const char *));
 GF(strfreev, void (*)(char **));
 GF(err_free, void (*)(void *));
 #undef GF
@@ -1582,13 +1589,15 @@ static bool load() {
     ctx_iter = (decltype(ctx_iter))f("g_main_context_iteration"); ctx_pop = (decltype(ctx_pop))f("g_main_context_pop_thread_default");
     ctx_unref = (decltype(ctx_unref))f("g_main_context_unref"); vbytestr = (decltype(vbytestr))f("g_variant_new_bytestring");
     from_uri = (decltype(from_uri))f("g_filename_from_uri"); gfree = (decltype(gfree))f("g_free");
+    bus_address = (decltype(bus_address))f("g_dbus_connection_new_for_address_sync"); register_subtree = (decltype(register_subtree))f("g_dbus_connection_register_subtree");
+    iface_ref = (decltype(iface_ref))f("g_dbus_interface_info_ref"); g_malloc0_ = (decltype(g_malloc0_))f("g_malloc0"); err_reply = (decltype(err_reply))f("g_dbus_method_invocation_return_dbus_error");
     strfreev = (decltype(strfreev))f("g_strfreev"); err_free = (decltype(err_free))f("g_error_free");
     void *all[] = {(void *)bus_get, (void *)node_new, (void *)node_iface, (void *)reg, (void *)unreg, (void *)emit, (void *)call, (void *)call_async, (void *)ret,
                    (void *)vnew, (void *)vget, (void *)vunref, (void *)vstring, (void *)vbool, (void *)vint, (void *)vobj, (void *)vbytes, (void *)vchild,
                    (void *)vnchild, (void *)vgetint, (void *)bnew, (void *)badd, (void *)bend, (void *)bunref, (void *)ctx_new, (void *)ctx_push,
                    (void *)loop_new, (void *)loop_run, (void *)invoke, (void *)watch, (void *)unique, (void *)lookup,
                    (void *)sub, (void *)unsub, (void *)ctx_iter, (void *)ctx_pop, (void *)ctx_unref, (void *)vbytestr, (void *)from_uri,
-                   (void *)gfree, (void *)strfreev, (void *)err_free};
+                   (void *)gfree, (void *)strfreev, (void *)err_free, (void *)bus_address, (void *)register_subtree, (void *)iface_ref, (void *)g_malloc0_, (void *)err_reply};
     for (void *p : all) if (!p) return (ok = 0);
     return (ok = 1);
 }
@@ -1692,6 +1701,9 @@ static bool system_dark() {
 }
 
 bool mw_system_dark() { return system_dark(); }
+
+#include "ax.h"
+#include "atspi.inc"
 
 /* org.freedesktop.Notifications, which a Flatpak may talk to; false without it */
 static bool dbus_notify(const std::string &app, const std::string &title, const std::string &text) {
@@ -2140,8 +2152,9 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
     case UI_APPEARANCE: return system_dark();
+    case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */

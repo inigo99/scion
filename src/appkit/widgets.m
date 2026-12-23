@@ -899,6 +899,7 @@ SET_VAL(LineBreakMode, _lineBreakMode, NSLineBreakMode)
     [_title release]; [_alternateTitle release]; [_keyEquivalent release]; [_attributedTitle release]; [_image release]; [_alternateImage release];
     [_bezelColor release]; [_contentTintColor release]; [super dealloc];
 }
+- (NSInteger)_mwButtonType { return (NSInteger)_type; }
 - (void)setButtonType:(NSButtonType)t { _type = t; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 - (void)setTitle:(NSString *)t { [_title release]; _title = [t ? t : @"" copy]; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 - (void)setAttributedTitle:(NSAttributedString *)t { [_attributedTitle release]; _attributedTitle = [t copy]; self.title = t.string; }

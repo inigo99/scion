@@ -145,7 +145,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 \
-            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 xdotool x11-xkb-utils ${{ matrix.host == 'wine' && 'wine64' || '' }}
+            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 xdotool x11-xkb-utils at-spi2-core python3-gi gir1.2-atspi-2.0 ${{ matrix.host == 'wine' && 'wine64' || '' }}
       - uses: actions/download-artifact@v8
         with:
           name: scion-build
@@ -165,7 +165,7 @@ jobs:
           SCION=${SCION:-bin/scion.exe} sh tests/test_diagnose.sh
           SCION=${SCION:-bin/scion.exe} sh tests/open.sh
           python3 tests/update.py ${SCION:-bin/scion.exe}
-          if [ ${{ matrix.host }} = native ]; then tests/keyboard.sh; fi
+          if [ ${{ matrix.host }} = native ]; then tests/keyboard.sh; /usr/bin/python3 tests/access.py bin/scion; fi
 
   # The native Linux host on an ARM (aarch64) machine: it builds bin/scion, scion-metal.so and scion-msl.so for itself
   # and runs the arm64 tests with the guest libraries and test programs of the build job (Mach-O files, the same on any
@@ -354,6 +354,11 @@ jobs:
         env:
           SCION_SKIP: Metal|MSL|AppKit|2D drawing|library window
         run: powershell -ExecutionPolicy Bypass -File tests\run.ps1
+      - name: What a screen reader gets (UI Automation)
+        run: |
+          $p = Start-Process bin\scion.exe -ArgumentList 'out\tests\access_x86_64', '60' -PassThru -NoNewWindow
+          out\tests\uia.exe; $rc = $LASTEXITCODE
+          Stop-Process $p -ErrorAction SilentlyContinue; exit $rc
 
   # The readers of files that come with an app (Mach-O, Info.plist, .icns, LZFSE), with libFuzzer, ASan and UBSan
   fuzz:

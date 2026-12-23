@@ -136,6 +136,8 @@ NSColor *mw_dynamic_color(const CGFloat *light, const CGFloat *dark);
 NSAppearance *mw_system_appearance(void);       /* app.m; for views of a program with no NSApp too */
 void mw_appearance_changed(NSWindow *w);        /* app.m: of that window, NULL all */
 void mw_drop_event(NSWindow *w, NSPoint at);    /* misc.m */
+void mw_ax_update(void);                        /* access.m: tells the screen reader, if there is one */
+void mw_ax_event(const MwEvent *e);
 void mw_open_again(void);                       /* document.m: UI_EV_OPEN */
 BOOL mw_apple_event_url(NSString *url);         /* session.m: YES when the app has a handler for them */
 BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */

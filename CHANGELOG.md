@@ -27,6 +27,10 @@
 - **Check for updates** updates Scion: the installed one on Windows and the AppImage on Linux (apps that are open go on with the old one). What is downloaded
   is checked against the SHA-256 GitHub has of it, and nothing changes if it is another file. Copies from a package manager or the `.zip` get the page, as before.
   Also `scion update`.
+- Screen readers: the windows of an app tell Narrator, NVDA and the rest (UI Automation, on Windows) or Orca (AT-SPI, on Linux) what is in them: texts, buttons,
+  boxes, fields, sliders, lists, with their names, values and state, in AppKit and SwiftUI; `accessibilityLabel`, `accessibilityHidden` and the like are respected.
+  They can press, focus and write. Nothing is gathered unless one is in use. A first version: menus, custom elements that are not views, and reading a field by
+  character on Windows are missing.
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.

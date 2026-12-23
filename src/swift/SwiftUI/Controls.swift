@@ -628,6 +628,7 @@ extension Slider: _MWResolvable {
             CGContextFillEllipseInRect(g, CGRect(x: f.minX + (f.width - 16) * frac, y: f.midY - 8, width: 16, height: 16))
         }
         let t = _MWTapNode([knob])
+        t.range = (v.wrappedValue, r.lowerBound, r.upperBound, { n in v.wrappedValue = min(max(n, r.lowerBound), r.upperBound); changed(false) })
         t.onDrag = { _, p, ended in
             var x = Double((p.x - t.frame.minX) / max(t.frame.width, 1))
             x = Swift.min(Swift.max(x, 0), 1)
@@ -685,7 +686,7 @@ extension ProgressView: _MWResolvable {
                 _mwRounded(g, CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6), 3, fill: _mwGray(0.3, 0.8))
                 _mwRounded(g, CGRect(x: r.minX, y: r.midY - 3, width: r.width * CGFloat(Swift.min(Swift.max(f, 0), 1)), height: 6), 3, fill: .controlAccentColor)
             }
-            let fn = _MWFrameNode(d, alignment: .center); fn.maxW = .infinity; fn.fixedH = 12; bar = fn
+            d.progress = f; let fn = _MWFrameNode(d, alignment: .center); fn.maxW = .infinity; fn.fixedH = 12; bar = fn
         } else {
             let size: CGFloat = c.env.controlSize == .small ? 16 : c.env.controlSize == .mini ? 12 : 28
             bar = _MWDrawNode(ideal: CGSize(width: size, height: size)) { g, r in
@@ -1251,7 +1252,7 @@ func _mwPerformShortcut(_ root: _MWNode?, _ e: NSEvent) -> Bool {
     return done
 }
 
-// MARK: - accessibility (stored nowhere)
+// MARK: - accessibility (Access.swift tells the screen reader)
 
 public struct AccessibilityChildBehavior: Hashable {
     let kind: Int
@@ -1260,8 +1261,12 @@ public struct AccessibilityChildBehavior: Hashable {
     public static let combine = AccessibilityChildBehavior(kind: 2)
 }
 public struct AccessibilityAttachmentModifier: ViewModifier, _MWModifier {
+    var set: (inout _MWAX) -> Void = { _ in }
     public typealias Body = Never
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
+        let n = content(c); for x in n { var a = x.ax ?? _MWAX(); set(&a); x.ax = a }; return n
+    }
+    func and(_ f: @escaping (inout _MWAX) -> Void) -> Self { let s = set; return Self { s(&$0); f(&$0) } }
 }
 public struct AccessibilityTraits: OptionSet {
     public let rawValue: UInt32
@@ -1269,23 +1274,23 @@ public struct AccessibilityTraits: OptionSet {
     public static let isButton = AccessibilityTraits(rawValue: 1), isHeader = AccessibilityTraits(rawValue: 2), isSelected = AccessibilityTraits(rawValue: 4)
 }
 extension View {
-    public func accessibilityLabel<S>(_ label: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S: StringProtocol { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityLabel(_ label: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { self }
-    public func accessibilityHidden(_ hidden: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityIdentifier(_ identifier: String) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityHint(_ hint: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityHint(_ hintKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
-    public func accessibilityValue(_ valueDescription: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { modifier(AccessibilityAttachmentModifier()) }
+    public func accessibilityLabel<S>(_ label: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S: StringProtocol { let t = String(label); return modifier(AccessibilityAttachmentModifier { $0.label = t }) }
+    public func accessibilityLabel(_ label: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { let t = _mwPlain(label); return modifier(AccessibilityAttachmentModifier { $0.label = t }) }
+    public func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { let t = _mwPlain(Text(labelKey)); return modifier(AccessibilityAttachmentModifier { $0.label = t }) }
+    public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { modifier(AccessibilityAttachmentModifier { $0.children = children.kind }) }
+    public func accessibilityHidden(_ hidden: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { return modifier(AccessibilityAttachmentModifier { $0.hidden = hidden }) }
+    public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { return modifier(AccessibilityAttachmentModifier { $0.traits.formUnion(traits) }) }
+    public func accessibilityIdentifier(_ identifier: String) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { return modifier(AccessibilityAttachmentModifier { _ = $0 }) }
+    public func accessibilityHint(_ hint: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { let t = _mwPlain(hint); return modifier(AccessibilityAttachmentModifier { $0.hint = t }) }
+    public func accessibilityHint(_ hintKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { let t = _mwPlain(Text(hintKey)); return modifier(AccessibilityAttachmentModifier { $0.hint = t }) }
+    public func accessibilityValue(_ valueDescription: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier> { let t = _mwPlain(valueDescription); return modifier(AccessibilityAttachmentModifier { $0.value = t }) }
 }
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
-    public func accessibilityValue<S>(_ valueDescription: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { self }
-    public func accessibilityValue(_ valueDescription: Text) -> ModifiedContent<Content, Modifier> { self }
-    public func accessibilityLabel<S>(_ label: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { self }
-    public func accessibilityHint<S>(_ hint: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { self }
-    public func accessibilityHint(_ hintKey: LocalizedStringKey) -> ModifiedContent<Content, Modifier> { self }
-    public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifiedContent<Content, Modifier> { self }
-    public func accessibilityIdentifier(_ identifier: String) -> ModifiedContent<Content, Modifier> { self }
+    public func accessibilityValue<S>(_ valueDescription: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { let t = String(valueDescription); return ModifiedContent(content: content, modifier: modifier.and { $0.value = t }) }
+    public func accessibilityValue(_ valueDescription: Text) -> ModifiedContent<Content, Modifier> { let t = _mwPlain(valueDescription); return ModifiedContent(content: content, modifier: modifier.and { $0.value = t }) }
+    public func accessibilityLabel<S>(_ label: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { let t = String(label); return ModifiedContent(content: content, modifier: modifier.and { $0.label = t }) }
+    public func accessibilityHint<S>(_ hint: S) -> ModifiedContent<Content, Modifier> where S: StringProtocol { let t = String(hint); return ModifiedContent(content: content, modifier: modifier.and { $0.hint = t }) }
+    public func accessibilityHint(_ hintKey: LocalizedStringKey) -> ModifiedContent<Content, Modifier> { let t = _mwPlain(Text(hintKey)); return ModifiedContent(content: content, modifier: modifier.and { $0.hint = t }) }
+    public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifiedContent<Content, Modifier> { return ModifiedContent(content: content, modifier: modifier.and { $0.traits.formUnion(traits) }) }
+    public func accessibilityIdentifier(_ identifier: String) -> ModifiedContent<Content, Modifier> { return ModifiedContent(content: content, modifier: modifier.and { _ = $0 }) }
 }
