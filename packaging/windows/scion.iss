@@ -32,6 +32,7 @@ WizardStyle=modern
 
 [Tasks]
 Name: contextmenu; Description: "Add ""Run with Scion"" to the right-click menu of .app folders"
+Name: openwith; Description: "Offer Scion to open Mac disk images (.dmg)"
 Name: addtopath; Description: "Add Scion to the PATH (to type ""scion"" in a terminal)"
 
 [Files]
@@ -47,6 +48,11 @@ Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: stri
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.FileName:""*.app"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\scionw.exe"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" ""%1"""; Tasks: contextmenu
+; a .dmg in "Open with": its app goes to Scion's window, which offers to open it
+Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage"; ValueType: string; ValueName: ""; ValueData: "Mac disk image"; Tasks: openwith; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"""; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" library --add ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\.dmg\OpenWithProgids"; ValueType: string; ValueName: "Scion.DiskImage"; ValueData: ""; Tasks: openwith; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Code]

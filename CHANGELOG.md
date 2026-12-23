@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Mac apps open as they are downloaded: a `.dmg` (HFS+ and APFS volumes; zlib, bzip2, LZFSE, xz and ADC blocks), as well as a `.zip` or a `.pkg`, now also with an
+  xz ("pbzx") payload. From the command line, `scion install`, **Add an app...** and a drop on the window. The reader is Rust (`scion-readers`) and fuzzed. An
+  image protected with a password is refused with that reason.
+- The library window: what you drop on it is added and Scion offers to open it (it only ran, whatever the README said); several files at once on Windows. The
+  installer can offer Scion for `.dmg` files, and so do the Linux packages. Buttons are as wide as their text in Spanish.
+- When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
+- Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
+- Two scions that open the same archive at once no longer see each other's half-unpacked copy.
 - Keyboard: text comes from the system's keyboard layout. Dead keys compose (´ then a is á), AltGr types its characters (@, #, €), and on Linux the shifted
   numbers and symbols are those of your layout, not of the US one. Text without a key of its own (an input method's, the emoji panel's) reaches the app too.
   What an input method is still composing is not shown in the field yet.

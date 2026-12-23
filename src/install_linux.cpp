@@ -233,19 +233,16 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
     if (ec) { err = "cannot read " + path; return -1; }
     std::string leaf = path.substr(path.find_last_of('/') + 1);
     std::string dest = data_home() + "/scion-apps/" + leaf + "-" + std::to_string(size);
-    const std::string marker = dest + "/.scion-ok";
-    if (!unpack::fs::exists(unpack::upath(marker), ec)) {
-        fprintf(stderr, "scion: unpacking %s (once)...\n", leaf.c_str());
-        unpack::fs::remove_all(unpack::upath(dest), ec);
-        if (!unpack::extract(path, dest, app, err)) { unpack::fs::remove_all(unpack::upath(dest), ec); err = path + ": " + err; return -1; }
-        std::ofstream(unpack::upath(marker)) << "ok\n";
-    }
-    app = unpack::find_app(dest);
-    if (app.empty()) { err = path + ": there is no App.app inside"; return -1; }
+    if (!unpack::extract_once(path, dest, app, err)) return -1;
     return 1;
 }
 
 static int install(const std::string &arg) {
+    {   /* a .dmg, .zip or .pkg: the app inside, unpacked into Scion's data folder */
+        std::string app, err; int u = mw_unpack_archive(arg, app, err);
+        if (u < 0) { fprintf(stderr, "scion: %s\n", err.c_str()); return 1; }
+        if (u > 0) return install(app);
+    }
     App a;
     if (!load_app(arg, a)) { fprintf(stderr, "scion: %s is not a macOS app (Contents/Info.plist is missing)\n", arg.c_str()); return 1; }
     if (!valid_bundle_id(a.id)) { fprintf(stderr, "scion: invalid CFBundleIdentifier: %s\n", desktop_sanitize(a.id).c_str()); return 1; }
@@ -400,7 +397,7 @@ static int report() {
 /* scion install|uninstall ...: handled before any guest is loaded */
 /* ui_linux.cpp asks with a dialog and library_linux.cpp has the window; hosts without them (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
-__attribute__((weak)) int mw_library_window() { return -1; }
+__attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
@@ -409,6 +406,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         return true;
     }
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
+        if (argc > 2 && unpack::is_archive(argv[2]) && mw_library_window(argv[2]) >= 0) { *rc = 0; return true; }   /* a .dmg from the file manager: added, and offered */
         if (argc < 3 && mw_library_window() >= 0) { *rc = 0; return true; }   /* the menu entry: the window of apps */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }
@@ -427,7 +425,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library")) {
         if (argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }
-        *rc = mw_library_window();
+        *rc = mw_library_window(argc > 3 && !strcmp(argv[2], "--add") ? argv[3] : "");
         if (*rc < 0) { fprintf(stderr, "scion: this build has no window of apps; \"scion library --list\" prints them\n"); *rc = 1; }
         return true;
     }

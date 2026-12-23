@@ -142,3 +142,30 @@ pub unsafe extern "C" fn scion_metallib_functions(d: *const u8, n: usize, ctx: *
         Err(e) => e.as_ptr(),
     }
 }
+
+/* ------------------------------------------------------------------ disk images and xz (src/unpack.h) */
+#[repr(C)]
+pub struct ScionDmgOut {
+    pub ctx: *mut c_void,
+    /// kind: 1 folder, 2 file, 3 executable file, 4 symbolic link (to `link`)
+    pub entry: extern "C" fn(*mut c_void, u32, *const u8, usize, *const u8, usize) -> bool,
+    pub data: extern "C" fn(*mut c_void, *const u8, usize) -> bool,
+}
+impl crate::dmg::Out for &ScionDmgOut {
+    fn dir(&mut self, p: &str) -> bool { (self.entry)(self.ctx, 1, p.as_ptr(), p.len(), core::ptr::null(), 0) }
+    fn file(&mut self, p: &str, exec: bool, _: u64) -> bool { (self.entry)(self.ctx, if exec { 3 } else { 2 }, p.as_ptr(), p.len(), core::ptr::null(), 0) }
+    fn data(&mut self, d: &[u8]) -> bool { (self.data)(self.ctx, d.as_ptr(), d.len()) }
+    fn link(&mut self, p: &str, to: &str) -> bool { (self.entry)(self.ctx, 4, p.as_ptr(), p.len(), to.as_ptr(), to.len()) }
+}
+/// See `dmg::extract`; an error, or null. # Safety: `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_dmg_extract(d: *const u8, n: usize, out: *const ScionDmgOut) -> *const c_char {
+    let mut o = unsafe { &*out };
+    match crate::dmg::extract(unsafe { bytes(d, n) }, &mut o) { Ok(()) => core::ptr::null(), Err(e) => e.as_ptr() }
+}
+/// One xz stream, given whole to `out(ctx, data, len)`; an error, or null. # Safety: `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_xz(d: *const u8, n: usize, limit: usize, ctx: *mut c_void, out: extern "C" fn(*mut c_void, *const u8, usize)) -> *const c_char {
+    let mut v = Vec::new();
+    match crate::unpack::xz(unsafe { bytes(d, n) }, &mut v, limit) { Ok(()) => { out(ctx, v.as_ptr(), v.len()); core::ptr::null() } Err(e) => e.as_ptr() }
+}

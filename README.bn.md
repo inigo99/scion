@@ -11,6 +11,8 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 
 [ওয়েবসাইট](https://inigo99.github.io/scion/) · [Read in English](README.md) · [Leer en español](README.es.md)
 
+<p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub><code>scion-&lt;version&gt;-windows-x64-setup.exe</code> (Windows), <code>.AppImage</code> (Linux)</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend ও ঘূর্ণায়মান একটি Metal cube Linux-এ Scion দিয়ে চলছে" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) ও একটি Metal উইন্ডো: অপরিবর্তিত macOS বাইনারি native Linux host-এ। রেকর্ড করেছে <a href=".github/workflows/demo.yml">একটি workflow</a>।</sub></p>
 
 > **অবস্থা: পরীক্ষামূলক (experimental)।** Scion বাস্তব third-party অ্যাপ চালায় (Hex Fiend, Itsycal, Whisky, PureMac, Reminders MenuBar,
@@ -37,12 +39,12 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
    (administrator লাগে না), Start menu-তে একটি এন্ট্রি যোগ করে এবং আপনি টিক দিলে PATH-এ Scion ও `.app` ফোল্ডারে right-click
    **Run with Scion** এন্ট্রি যোগ করে।
 2. Start menu থেকে **Scion** খুলুন (বা `scion.exe`-তে ডাবল-ক্লিক করুন)। একটি উইন্ডোতে আপনার macOS অ্যাপগুলো আইকনসহ দেখা যায়।
-3. **Add an app...** চেপে একটি `App.app` ফোল্ডার, অথবা তা ধারণকারী `.zip` বা `.pkg` বেছে নিন। বা অ্যাপটি উইন্ডোর ওপর ছেড়ে দিন (drag and drop)।
+3. **Add an app...** চেপে একটি `App.app` ফোল্ডার, অথবা তা ধারণকারী `.dmg`, `.zip` বা `.pkg` বেছে নিন। বা অ্যাপটি উইন্ডোর ওপর ছেড়ে দিন (drag and drop)।
    তালিকায় ডাবল-ক্লিক করলে সেটি চলে। **Run a file once...** কোনো প্রোগ্রাম যোগ না করেই চালায়, আর **Remove** install ফিরিয়ে নেয়।
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, একটি Metal 3D cube ও Itsycal Windows 11-এ Scion দিয়ে চলছে" width="760"><br><sub>Hex Fiend (AppKit), একটি Metal উইন্ডো (<code>CAMetalLayer</code>) ও Itsycal-এর menu bar ক্যালেন্ডার Windows 11-এ।</sub></p>
 
-কিছু না থাকলে Scion চুপচাপ ব্যর্থ না হয়ে সহজ ভাষায় বলে দেয়: `.dmg` প্রোগ্রাম নয়, ফোল্ডারটি App.app নয়, কোনো library বা Vulkan driver নেই।
+কিছু না থাকলে Scion চুপচাপ ব্যর্থ না হয়ে সহজ ভাষায় বলে দেয়: disk image নষ্ট, ফোল্ডারটি App.app নয়, কোনো library বা Vulkan driver নেই।
 উইন্ডো খোলার সময়ই এটি যাচাই করে, আর টার্মিনালে `scion doctor` সেটা করে। **Check for updates** সর্বশেষ release-এর পেজ খোলে (কিছুই ডাউনলোড করে না),
 আর **Report a problem** (`scion report`) version, doctor-এর ফলাফল, install করা অ্যাপ ও log-এর শেষ লাইনগুলো একটি টেক্সট ফাইলে লিখে copy করে দেয়, issue-তে paste করার জন্য।
 Windows স্প্যানিশ ভাষায় থাকলে উইন্ডো স্প্যানিশে কথা বলে (`SCION_LANG=es` বা `en` দিয়ে ভাষা বাধ্য করা যায়)।

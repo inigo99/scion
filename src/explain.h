@@ -4,6 +4,11 @@
 #include <ctype.h>
 #include "doctor.h"
 
+/* an exit code that means the program crashed: 128 and a (Darwin) signal, or a Windows exception. Not SIGTERM, SIGINT... */
+inline bool mw_crash_code(unsigned long rc) {
+    switch (rc) { case 128 + 4: case 128 + 5: case 128 + 6: case 128 + 8: case 128 + 10: case 128 + 11: case 128 + 12: return true; }
+    return rc >= 0xC0000000ul && rc != 0xC000013Aul /* Ctrl+C, logging off */;
+}
 inline bool mw_is_dir(const std::string &p) {
 #ifdef _WIN32
     DWORD a = GetFileAttributesW(u8w(p).c_str());
@@ -26,8 +31,8 @@ inline std::string mw_why_not(const std::string &path, const std::string &detail
         if (ends(".app")) return q + " has no program inside (Contents/MacOS is missing or empty). Is the app complete?";
         return q + " is a folder, not an App.app. Give scion the App.app folder itself.";
     }
-    if (ends(".dmg") || ends(".xip") || ends(".pkg") || ends(".zip"))
-        return q + " is a disk image or archive that Scion cannot open. A .zip or .pkg with an App.app works directly; for a .dmg, open it with 7-Zip and give scion the App.app inside.";
+    if (ends(".xip") || ends(".7z") || ends(".rar") || ends(".gz") || ends(".xz") || ends(".bz2") || ends(".tar"))
+        return q + " is an archive that Scion does not open. Unpack it and give scion the App.app inside; a .dmg, .zip or .pkg works as it is.";
     if (ends(".exe") || ends(".msi") || ends(".dll"))
         return q + " is a Windows program: run it directly. scion runs macOS programs.";
     if (!detail.empty()) return q + " cannot run here: " + detail + ".";

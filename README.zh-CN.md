@@ -12,6 +12,8 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 
 [官网](https://inigo99.github.io/scion/) · [Read in English](README.md) · [Leer en español](README.es.md) · [বাংলায় পড়ুন](README.bn.md)
 
+<p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>在 release 页面：Windows 选 <code>scion-&lt;version&gt;-windows-x64-setup.exe</code>，Linux 选 <code>.AppImage</code>。</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac、Hex Fiend 和一个旋转的 Metal 立方体在 Linux 上通过 Scion 运行" width="900"><br><sub>PureMac (SwiftUI)、Hex Fiend (AppKit) 和一个 Metal 窗口：未经修改的 macOS 二进制文件在原生 Linux 主机上运行。由<a href=".github/workflows/demo.yml">一条 workflow</a> 录制。</sub></p>
 
 > **状态：实验阶段。** Scion 能运行真实的第三方应用（Hex Fiend、Itsycal、Whisky、PureMac、Reminders MenuBar、
@@ -39,13 +41,13 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
    用户安装（无需管理员权限），添加开始菜单项，并（如果你勾选）把 Scion 加入 PATH，以及在 `.app` 文件夹的右键
    菜单中增加 **Run with Scion** 项。
 2. 从开始菜单打开 **Scion**（或双击 `scion.exe`）。一个窗口会列出你的 macOS 应用及其图标。
-3. 点击 **Add an app...** 并选择一个 `App.app` 文件夹，或包含它的 `.zip` / `.pkg`。也可以直接把应用
+3. 点击 **Add an app...** 并选择一个 `App.app` 文件夹，或包含它的 `.dmg` / `.zip` / `.pkg`。也可以直接把应用
    拖进窗口。在列表中双击即可运行。**Run a file once...** 不添加应用、直接运行一次程序，
    **Remove** 则撤销一次安装。
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend、一个 Metal 3D 立方体和 Itsycal 在 Windows 11 上通过 Scion 运行" width="760"><br><sub>Windows 11 上的 Hex Fiend (AppKit)、一个 Metal 窗口（<code>CAMetalLayer</code>）和 Itsycal 的菜单栏日历。</sub></p>
 
-缺少什么时，Scion 会用大白话说出来，而不是悄悄失败：`.dmg` 不是程序，文件夹不是 App.app，缺少某个库或缺少
+缺少什么时，Scion 会用大白话说出来，而不是悄悄失败：磁盘映像已损坏，文件夹不是 App.app，缺少某个库或缺少
 Vulkan 驱动。库窗口在打开时会检查这些，`scion doctor` 可以在终端里检查。**Check for updates** 打开最新的
 release 页面（它从不下载任何东西），**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
 版本号、doctor 的发现、你安装的应用和最近的日志行，可以直接粘贴到 issue 里。在 Linux 上，选中某个应用时还会

@@ -20,7 +20,7 @@ furthest.
 | Open source | Renamed Scion, MIT-licensed, English documentation, a reproducible build and test suite. |
 | CI and releases | Every pull request is built and tested on Wine, the Linux host and Windows, with the file readers fuzzed; `v*` tags publish releases. |
 | Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs, Metal included. On Android, a command-line host built with the NDK. |
-| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Run with Scion", `.zip` and `.pkg` opening, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
+| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Run with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 
 ## Next
@@ -55,7 +55,8 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Easier still**
-- Reading `.dmg` disk images, and `.pkg` payloads packed with xz or pbzx (scion says so today).
+- `scion diagnose` on Windows, and what is known of each app (works, with problems, does not start) in the window.
+- Light windows when the system is light; files dragged from the desktop into an app.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 
 **Developers**

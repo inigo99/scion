@@ -89,6 +89,16 @@ jobs:
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             notes=$(awk -v v="$v" '/^## /{p = index($0 " ", "## " v " ") == 1; next} p' CHANGELOG.md)
+            # what to download comes before what changed: most people need one file of the ten
+            u="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+            top="- **Windows:** [scion-$v-windows-x64-setup.exe]($u/scion-$v-windows-x64-setup.exe) (run it: no administrator, no terminal)
+          - **Linux:** [scion-$v-x86_64.AppImage]($u/scion-$v-x86_64.AppImage), or [aarch64]($u/scion-$v-aarch64.AppImage) for ARM machines
+
+          The other files are for package managers, scripts and developers.
+
+          "
+            notes="$(printf '%s' "$top" | sed 's/^          //')
+          ${notes:-See CHANGELOG.md.}"
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" --title "Scion $v" --notes "${notes:-See CHANGELOG.md.}"
           fi
       - uses: actions/upload-artifact@v7
