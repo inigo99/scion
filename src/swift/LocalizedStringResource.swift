@@ -17,3 +17,6 @@ extension String {
         self = resource.bundle.localizedString(forKey: resource.key, value: nil, table: resource.table)
     }
 }
+public protocol CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { get }
+}

@@ -10,6 +10,13 @@
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.
+- Maccy 2.8 works: its history of what you copy (text), search, preferences and global shortcut (#137). For it, and for the apps like it:
+  - SwiftData: models, relationships, predicates, sorting, saving and autosave, in a store of Scion's own. App Intents load, and are never run.
+  - Global shortcuts (`RegisterEventHotKey`), on Windows and X11. Command is the Windows (Super) key in them: Maccy's is Win+Shift+C.
+  - The clipboard tells when another program has copied something (`changeCount`), and has items and an app's own types.
+  - Foundation: `Predicate`, `SortDescriptor`, attributes in `AttributedString`, `URL.applicationSupportDirectory` and the like.
+  - SwiftUI: `.onKeyPress`, `$items` as a collection, one line of text ends in "..." instead of wrapping, a spacer only takes what is left, taps inside
+    a draggable view, materials behind the content. Nested stacks are laid out once, not 3 times per level: typing in Maccy took seconds.
 - KeepingYouAwake 1.6.8 works: `/usr/bin/caffeinate` keeps the computer awake, on Windows and on Linux (with systemd).
 - Menu bar utilities start further: the accessibility, event tap, keychain and window list functions exist and answer as a Mac does without the permission;
   `NSTabViewController`, `NSCache`, `NSCountedSet`, `NSDateComponentsFormatter`, `NSTouchBar`, `NSPathControl`, `NSHost`, `getpwuid`, `getfsstat`. An updater can

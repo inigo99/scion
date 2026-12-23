@@ -209,6 +209,15 @@ Image *load_all(const std::string &main_path) {
         if (!d && !main->dep_weak[k]) d = g_libsys;
         main->deps.push_back(d);
     }
+    /* Apple's newer SDKs have the Swift side of Foundation, AppKit and CoreGraphics in the frameworks themselves: a Swift
+     * program built with them does not name scion's libraries for it */
+    auto loaded = [](const char *leaf) { for (Image *i : g_images) if (i->path.substr(i->path.find_last_of("\\/") + 1) == leaf) return true; return false; };
+    if (loaded("libswiftCore.dylib"))
+        for (const char *n : {"Foundation", "AppKit", "CoreGraphics"}) {
+            std::string f = g_lib_dir + "/libswift" + n + ".dylib";
+            if (!loaded((std::string(n == std::string("CoreGraphics") ? "AppKit" : n) + ".dylib").c_str()) || !file_exists(f)) continue;
+            main->deps.push_back(load_rec(f, cpu)); main->dep_weak.push_back(false); main->dep_reexport.push_back(false);
+        }
     /* SCION_PLUGINS=a.dylib|b.dylib: libraries loaded before the program, as if it linked them (their Objective-C
      * categories fill in what Scion lacks, docs/plugins.md). Appended after the real dependencies, so no binding changes. */
     if (const char *list = getenv("SCION_PLUGINS")) {

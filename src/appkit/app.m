@@ -260,6 +260,7 @@ static void handle(const MwEvent *h) {
     if (h->type == UI_EV_MENU || h->type == UI_EV_MENU_OPEN) { mw_menu_event(h); return; }
     if (h->type == UI_EV_QUIT) { [NSApp terminate:nil]; return; }
     if (h->type == UI_EV_STATUS) { mw_status_event(h); return; }
+    if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;
     NSEvent *e = mw_event_from_host(h, w);
@@ -613,6 +614,14 @@ void NSBeep(void) { }
 - (int)processIdentifier { return getpid(); }
 - (NSString *)localizedName { return [NSProcessInfo processInfo].processName; }
 - (NSString *)bundleIdentifier { return [[NSBundle mainBundle] bundleIdentifier]; }
+- (NSURL *)bundleURL { return [[NSBundle mainBundle] bundleURL]; }
+- (NSURL *)executableURL { return [NSURL fileURLWithPath:[[NSBundle mainBundle] executablePath]]; }
+- (NSImage *)icon { return [NSApp applicationIconImage]; }
+- (NSDate *)launchDate { return nil; }
+- (BOOL)isTerminated { return NO; }
+- (BOOL)isFinishedLaunching { return YES; }
+- (BOOL)ownsMenuBar { return [NSApp isActive]; }
+- (NSApplicationActivationPolicy)activationPolicy { return [NSApp activationPolicy]; }
 - (BOOL)isActive { return [NSApp isActive]; }
 - (BOOL)isHidden { return [NSApp isHidden]; }
 - (BOOL)activateWithOptions:(NSApplicationActivationOptions)o { [NSApp activateIgnoringOtherApps:YES]; return YES; }

@@ -274,34 +274,10 @@ void _os_log_debug_impl(void *dso, void *log, uint8_t type, const char *fmt, uin
 void _os_log_fault_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
 char *xar_get_safe_path(void *f) { return 0; }
 
-/* ---------------- Carbon events and global hot keys: accepted, never fired
-   ponytail: map RegisterEventHotKey to the host's RegisterHotKey when an app's shortcut matters ---------------- */
-static char g_event_target[16];
-void *GetEventDispatcherTarget(void) { return g_event_target; }
-void *GetApplicationEventTarget(void) { return g_event_target; }
-int InstallEventHandler(void *target, void *handler, unsigned long n, const void *types, void *user, void **out) { if (out) *out = g_event_target; return 0; }
-int RemoveEventHandler(void *h) { return 0; }
-int AddEventTypesToHandler(void *h, unsigned long n, const void *types) { return 0; }
-int RemoveEventTypesFromHandler(void *h, unsigned long n, const void *types) { return 0; }
-
 /* ServiceManagement: login items cannot be set (SMCopyAllJobDictionaries, an empty list of jobs, is in Foundation) */
 unsigned char SMJobSubmit(const void *domain, const void *job, const void *auth, void **error) { if (error) *error = 0; return 0; }
 unsigned char SMLoginItemSetEnabled(const void *identifier, unsigned char enabled) { return 0; }
-int RegisterEventHotKey(uint32_t key, uint32_t mods, uint64_t id, void *target, uint32_t opts, void **out) { static char ref[16]; if (out) *out = ref; return 0; }
-int UnregisterEventHotKey(void *ref) { return 0; }
-uint32_t GetEventClass(void *e) { return 0; }
-uint32_t GetEventKind(void *e) { return 0; }
-int GetEventParameter(void *e, uint32_t name, uint32_t type, uint32_t *outType, unsigned long size, unsigned long *outSize, void *out) { return -9870; /* eventParameterNotFoundErr */ }
 int CopySymbolicHotKeys(const void **out) { if (out) *out = 0; return -50; }
-/* keyboard layouts (Text Input Sources): none, so key names come from the app's own fallback */
-void *TISCopyCurrentASCIICapableKeyboardLayoutInputSource(void) { return 0; }
-void *TISCopyCurrentKeyboardLayoutInputSource(void) { return 0; }
-void *TISCopyCurrentKeyboardInputSource(void) { return 0; }
-void *TISGetInputSourceProperty(void *src, const void *key) { return 0; }
-const void *kTISPropertyUnicodeKeyLayoutData = "TISPropertyUnicodeKeyLayoutData";
-const void *kTISPropertyInputSourceID = "TISPropertyInputSourceID";
-const void *kTISPropertyLocalizedName = "TISPropertyLocalizedName";
-int UCKeyTranslate(const void *layout, uint16_t code, uint16_t action, uint32_t mods, uint32_t kbd, uint32_t opts, uint32_t *dead, unsigned long max, unsigned long *len, uint16_t *out) { if (len) *len = 0; return -50; }
 uint8_t LMGetKbdType(void) { return 0; }
 /* CoreServices' UnsignedWide {lo, hi} travels as one 64-bit register; mach time is in ns here (mach_timebase_info 1/1) */
 uint64_t NanosecondsToAbsolute(uint64_t ns) { return ns; }

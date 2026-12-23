@@ -2,8 +2,15 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.md', 'docs/images/**', 'site/**', LICENSE, 'packaging/**/*.md']
   pull_request:
+    paths-ignore: ['*.md', 'docs/images/**', 'site/**', LICENSE, 'packaging/**/*.md']
   workflow_dispatch:
+
+# a new push to a pull request stops the run of the one before; main's runs are all kept
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 # One job builds everything; the test jobs (Wine, the native Linux host, Windows) and the fuzzers then run side by side
 # on its artifacts.
@@ -154,8 +161,6 @@ jobs:
           fi
           tests/run.sh
           if [ ${{ matrix.host }} = native ]; then sh tests/test_diagnose.sh; tests/keyboard.sh; fi
-          python3 tests/test_trace_report.py
-          python3 tests/test_wanted.py
 
   # The native Linux host on an ARM (aarch64) machine: it builds bin/scion, scion-metal.so and scion-msl.so for itself
   # and runs the arm64 tests with the guest libraries and test programs of the build job (Mach-O files, the same on any
@@ -284,6 +289,7 @@ jobs:
         run: |
           python3 scripts/api-surface.py --check
           python3 tests/test_trace_report.py
+          python3 tests/test_wanted.py
           g++ -std=c++17 -include cstdint -I deps/indium/include -I src/metal/air2spv tests/host/a2s_cache.cpp -o out/a2s_cache
           out/a2s_cache
       - uses: actions/upload-artifact@v7
@@ -293,8 +299,9 @@ jobs:
           path: out/air-corpus.tsv
 
   # The Flatpak (packaging/flatpak) around this build's AppImage, in Flathub's build container: built and run in its
-  # sandbox (packaging/flatpak/check.sh)
+  # sandbox (packaging/flatpak/check.sh). On main only: packages.yml tries a pull request that touches packaging/flatpak
   flatpak:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45

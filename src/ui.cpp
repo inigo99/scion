@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <atomic>
 #include <deque>
+#include <future>
 #include <mutex>
 #include <thread>
 
@@ -30,6 +31,42 @@ static void push(MwEvent e) {
     e.time_ns = now_ns();
     { std::lock_guard<std::mutex> l(g_qmu); g_queue.push_back(e); }
     SetEvent(g_qev);
+}
+/* global key combinations (RegisterHotKey), on a thread of their own: they belong to the thread that asked for them */
+struct HotKey { int id; UINT mods, vk; std::promise<bool> *done; };
+static uint8_t mac_key(UINT scan, bool ext);
+static A hotkey(int id, uint32_t key, uint32_t mods) {
+    static std::mutex mu; static DWORD tid = 0;
+    std::lock_guard<std::mutex> l(mu);
+    if (!tid) {
+        std::promise<DWORD> started; auto got = started.get_future();
+        std::thread([&started] {
+            MSG m; PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
+            started.set_value(GetCurrentThreadId());
+            while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+                if (m.message == WM_APP) {
+                    HotKey *h = (HotKey *)m.lParam;
+                    UnregisterHotKey(nullptr, h->id);
+                    h->done->set_value(!h->vk || RegisterHotKey(nullptr, h->id, h->mods | 0x4000 /* MOD_NOREPEAT */, h->vk));
+                } else if (m.message == WM_HOTKEY) {   /* Windows does not say when it is let go: right away */
+                    MwEvent e{}; e.type = UI_EV_HOTKEY; e.a = (int32_t)m.wParam; e.b = 1; push(e); e.b = 0; push(e);
+                }
+            }
+        }).detach();
+        tid = got.get();
+    }
+    std::promise<bool> done; auto ok = done.get_future();
+    HotKey h{id, 0, 0, &done};
+    if (key != ~0u) {
+        for (UINT sc = 1; sc < 0x59 && !h.vk; sc++) {
+            if (mac_key(sc, false) == key) h.vk = MapVirtualKeyW(sc, MAPVK_VSC_TO_VK);
+            else if (mac_key(sc, true) == key && mac_key(sc, false) != mac_key(sc, true)) h.vk = MapVirtualKeyW(0xE000 | sc, MAPVK_VSC_TO_VK_EX);
+        }
+        if (!h.vk) return 0;
+        h.mods = (mods & UI_MOD_COMMAND ? MOD_WIN : 0) | (mods & UI_MOD_SHIFT ? MOD_SHIFT : 0) | (mods & UI_MOD_CONTROL ? MOD_CONTROL : 0) | (mods & UI_MOD_OPTION ? MOD_ALT : 0);
+    }
+    if (!PostThreadMessageW(tid, WM_APP, 0, (LPARAM)&h)) return 0;
+    return ok.get();
 }
 static A next_event(MwEvent *out, int64_t timeout_ns) {
     uint64_t deadline = timeout_ns < 0 ? UINT64_MAX : now_ns() + (uint64_t)timeout_ns;
@@ -1621,7 +1658,11 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         int r = MessageBoxW(nullptr, wide((const char *)b).c_str(), wide((const char *)a).c_str(), t | MB_TASKMODAL);
         return r == IDOK || r == IDYES ? 0 : r == IDNO ? 1 : r == IDCANCEL ? (d >= 3 ? 2 : 1) : 0;
     }
+    case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {
+        static DWORD ours = 0;   /* the changes this program made: they are not another's */
+        DWORD before = GetClipboardSequenceNumber();
+        if (a == 2) return (A)(before - ours);
         if (!OpenClipboard(nullptr)) return 0;
         A r = 0;
         if (a == 0) {
@@ -1643,6 +1684,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
             SetClipboardData(CF_UNICODETEXT, g);
         }
         CloseClipboard();
+        if (a) ours += GetClipboardSequenceNumber() - before;
         return r;
     }
     case UI_FREE: free((void *)a); return 0;

@@ -209,6 +209,7 @@ class _MWNode {
     var tag: AnyHashable?           // .tag(_:) / ForEach id: Picker and TabView selection
     var priority: Double = 0        // .layoutPriority(_:)
     var help: String?
+    var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
     var isHidden = false
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
     var alignment = Alignment.center
@@ -292,7 +293,18 @@ final class _MWStackNode: _MWNode {
         if let s = spacing { return s }
         return a.isSpacer || b.isSpacer ? 0 : 8
     }
+    /// every child is measured three times to share out the space, so nested stacks would cost 3^depth: the answers are kept
+    /// for the layout pass (a host starts a new one each time it measures or places its tree)
+    nonisolated(unsafe) static var pass = 0
+    private var known: [(w: CGFloat?, h: CGFloat?, sizes: [CGSize])] = [], knownPass = -1
     private func sizes(_ p: _MWProposal) -> [CGSize] {
+        if knownPass != Self.pass { known.removeAll(keepingCapacity: true); knownPass = Self.pass }
+        if let k = known.first(where: { $0.w == p.width && $0.h == p.height }) { return k.sizes }
+        let s = measure(p)
+        known.append((p.width, p.height, s))
+        return s
+    }
+    private func measure(_ p: _MWProposal) -> [CGSize] {
         let ch = visible
         guard !ch.isEmpty else { return [] }
         var gaps: CGFloat = 0
@@ -304,11 +316,14 @@ final class _MWStackNode: _MWNode {
             let hi = $0.size(.along(axis, main: .infinity, cross: p.cross(axis))).main(axis)
             return hi - lo
         }
-        let order = ch.indices.sorted { ch[$0].priority != ch[$1].priority ? ch[$0].priority > ch[$1].priority : flex[$0] < flex[$1] }
+        let order = ch.indices.sorted { ch[$0].isSpacer != ch[$1].isSpacer ? ch[$1].isSpacer : ch[$0].priority != ch[$1].priority ? ch[$0].priority > ch[$1].priority : flex[$0] < flex[$1] }
         var out = [CGSize](repeating: .zero, count: ch.count)
         var left = max(0, total - gaps)
+        let least = ch.indices.map { ch[$0].isSpacer ? -.infinity : ch[$0].priority }   // a spacer only gets what the others leave
         for (k, i) in order.enumerated() {
-            let share = left / CGFloat(order.count - k)
+            let rest = order[k...].filter { least[$0] >= least[i] }, below = order[k...].filter { least[$0] < least[i] }
+            let kept = below.reduce(CGFloat(0)) { $0 + ch[$1].size(.along(axis, main: 0, cross: p.cross(axis))).main(axis) }
+            let share = max(0, left - kept) / CGFloat(rest.count)
             let s = ch[i].size(.along(axis, main: share, cross: p.cross(axis)))
             out[i] = s
             left = max(0, left - s.main(axis))
@@ -348,7 +363,8 @@ extension _MWNode {
     /// baseline for a size the node was given (before placing)
     func measuredBaseline(_ s: CGSize) -> CGFloat? {
         if let t = self as? _MWTextNode { return t.font.ascender + 1 }
-        return children.first?.measuredBaseline(s)
+        for ch in children where !ch.isHidden { if let b = ch.measuredBaseline(s) { return b } }   // (a checkbox's mark has none, its title does)
+        return nil
     }
 }
 
@@ -480,7 +496,10 @@ class _MWTapNode: _MWNode {
     override var handlesMouse: Bool { enabled }
     override func hit(_ p: CGPoint) -> _MWNode? {
         if isHidden { return nil }
-        if onDrag != nil, frame.contains(p) { return self }
+        if onDrag != nil, frame.contains(p) {   // what can be tapped inside comes first
+            if let h = super.hit(p) as? _MWTapNode, h !== self, h.onTap != nil { return h }
+            return self
+        }
         if let h = super.hit(p), h !== self, !(onTap != nil && h is _MWTapNode && (h as! _MWTapNode).onTap == nil) { return h }
         return enabled && frame.contains(p) ? self : nil
     }
@@ -503,7 +522,16 @@ class _MWTapNode: _MWNode {
 final class _MWAppKitNode: _MWNode {
     let view: NSView
     var sizer: ((_MWProposal) -> CGSize)?
-    init(_ v: NSView) { view = v; super.init() }
+    /// a material behind SwiftUI's content (VisualEffectView().background): drawn here, in its turn, since AppKit views are
+    /// above everything the host draws. ponytail: other AppKit views behind drawn content still cover it
+    private let material: NSVisualEffectView?
+    init(_ v: NSView) { view = v; material = v.subviews.isEmpty ? v as? NSVisualEffectView : nil; super.init(); if material != nil { v.isHidden = true } }
+    override func draw(_ g: CGContext) {
+        guard let m = material else { return super.draw(g) }
+        let r = min(m.layer?.cornerRadius ?? 0, min(frame.width, frame.height) / 2)
+        NSColor(white: 0.14, alpha: 0.94).setFill()
+        NSBezierPath(roundedRect: frame, xRadius: r, yRadius: r).fill()
+    }
     override func size(_ p: _MWProposal) -> CGSize {
         if let s = sizer { return s(p) }
         let fit = view.fittingSize
@@ -604,10 +632,11 @@ final class _MWHostView: NSView {
         if let e = observers[key], e.0 == id { return }
         observers[key] = (id, o.objectWillChange.sink { [weak self] _ in self?.setNeedsUpdate() })
     }
-    var idealSize: CGSize { root?.size(.ideal) ?? .zero }
-    func sizeThatFits(_ s: CGSize) -> CGSize { root?.size(_MWProposal(s)) ?? .zero }
+    var idealSize: CGSize { _MWStackNode.pass += 1; return root?.size(.ideal) ?? .zero }
+    func sizeThatFits(_ s: CGSize) -> CGSize { _MWStackNode.pass += 1; return root?.size(_MWProposal(s)) ?? .zero }
     private func placeNodes() {
         guard let root = root else { return }
+        _MWStackNode.pass += 1
         let s = root.size(_MWProposal(bounds.size))
         root.place(_mwAlign(CGSize(width: min(s.width, bounds.width), height: min(s.height, bounds.height)), in: bounds, .center))
     }
@@ -644,6 +673,7 @@ final class _MWHostView: NSView {
         _MWHostView.current = self
         let p = point(e)
         tracking = root?.hit(p)
+        if _mwDumpUpdates { print("-- click \(p) -> \(tracking.map { "\(type(of: $0)) \($0.frame) tap: \(($0 as? _MWTapNode)?.onTap != nil)" } ?? "nothing")") }
         tracking?.mouseDown(p, e)
         needsDisplay = true
     }
@@ -659,6 +689,19 @@ final class _MWHostView: NSView {
     }
     override func keyDown(with e: NSEvent) {
         if _mwPerformShortcut(root, e) { needsDisplay = true } else { super.keyDown(with: e) }
+    }
+    /// ponytail: every .onKeyPress of the host is asked, deepest first, wherever the focus is in it
+    @objc func _mwKeyPress(_ e: NSEvent) -> Bool {
+        guard let c = e.charactersIgnoringModifiers?.first else { return false }
+        var m = EventModifiers(); let f = e.modifierFlags
+        if f.contains(.shift) { m.insert(.shift) }; if f.contains(.control) { m.insert(.control) }; if f.contains(.option) { m.insert(.option) }
+        if f.contains(.command) { m.insert(.command) }; if f.contains(.capsLock) { m.insert(.capsLock) }
+        let press = KeyPress(phase: e.isARepeat ? .repeat : .down, key: KeyEquivalent(c), characters: e.characters ?? "", modifiers: m)
+        func ask(_ n: _MWNode) -> Bool {
+            for ch in n.children where !ch.isHidden { if ask(ch) { return true } }
+            return n.keyPress.contains { $0.0.contains(press.phase) && $0.1(press) == .handled }
+        }
+        return root.map(ask) ?? false
     }
     override func performKeyEquivalent(with e: NSEvent) -> Bool { _mwPerformShortcut(root, e) || super.performKeyEquivalent(with: e) }
 }

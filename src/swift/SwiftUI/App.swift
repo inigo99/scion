@@ -110,7 +110,7 @@ extension MenuBarExtra where Label == Text {
     public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content }
     public init<S>(_ title: S, systemImage: String, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content }
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = nil; self.content = content }
-    public init(_ titleKey: LocalizedStringKey, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = nil; self.content = content; self.isInserted = isInserted }
+    public init(_ titleKey: LocalizedStringKey, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = nil; let c = content(); self.content = { c }; self.isInserted = isInserted }
     public init(_ titleKey: LocalizedStringKey, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content; self.isInserted = isInserted }
     public init<S>(_ title: S, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = nil; self.content = content; self.isInserted = isInserted }
     public init<S>(_ title: S, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content; self.isInserted = isInserted }
@@ -358,6 +358,12 @@ func _mwInstallMenus(_ s: _MWSceneList) {
             self?.hosting.invalidateIntrinsicContentSize()
             self?.preferredContentSize = s
         }
+    }
+    public init?(coder: NSCoder, rootView: Content) {   // (a storyboard's: nothing of the archive is used)
+        hosting = NSHostingView(rootView: rootView)
+        super.init(nibName: nil, bundle: nil)
+        view = hosting
+        preferredContentSize = hosting.fittingSize
     }
     public func sizeThatFits(in size: CGSize) -> CGSize { hosting.sizeThatFits(in: size) }
 }

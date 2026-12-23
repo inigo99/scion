@@ -28,7 +28,8 @@ enum {
     UI_ALERT,            /* const char *title, const char *text, style (0 info, 1 warning, 2 critical), buttons (1-3) -> 0.. */
     UI_INJECT,           /* id, msg, wparam, lparam: posts a raw Win32 message to the window (tests); a key's text: its
                             UTF-16 character, plus 0x10000 when it is a dead key */
-    UI_CLIPBOARD,        /* op (0 get -> char* malloc'd by host, freed with UI_FREE; 1 set text) , text */
+    UI_CLIPBOARD,        /* op (0 get -> char* malloc'd by host, freed with UI_FREE; 1 set text; 2 how many times
+                          * other programs have changed it), text */
     UI_FREE,             /* pointer returned by the host */
     UI_FILE_DIALOG,      /* const MwFileDialog* -> char* (malloc'd, UI_FREE): chosen Darwin paths, one per line; 0 = cancelled */
     UI_POPUP_MENU,       /* window id, x, y (client pixels), const MwMenuItem *items, count -> chosen item id, 0 = none */
@@ -60,6 +61,8 @@ enum {
     UI_STATUS_MENU,      /* id, const MwMenuItem *items, count (0: none): status item id's menu, for the desktop to show
                             (Linux: com.canonical.dbusmenu on D-Bus; ids are the guest's) -> 1, 0 when the host shows none */
     MW_TRACE_LINE,       /* UTF-8 diagnostic and byte count. Return 1 if queued. */
+    UI_HOTKEY,           /* id, mac key code (~0: forget it), modifiers (UI_MOD_*): a key combination that comes back as UI_EV_HOTKEY
+                            whatever program is in front. Command is the Windows (Super) key here -> 1, 0 when it is taken */
     UI_OP_COUNT
 };
 
@@ -126,6 +129,7 @@ enum {
     UI_EV_MENU_OPEN,        /* a menu is about to show: answer with UI_MENU_STATE */
     UI_EV_DPI,              /* a = new dpi */
     UI_EV_QUIT,             /* system shutdown / logoff */
+    UI_EV_HOTKEY,           /* a = UI_HOTKEY id, b = 1 pressed, 0 released */
     UI_EV_STATUS,           /* a = status item id, button (0 left, 1 right; its UI_STATUS_MENU: 2 about to open (answer
                                with UI_STATUS_MENU), 3 item b chosen, 4 closed); x, y, dx, dy = the icon's rect, screen pixels */
 };

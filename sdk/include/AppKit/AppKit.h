@@ -1119,7 +1119,14 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 @end
 
 /* ============================================================================================ pasteboard, alerts, panels */
+@interface NSPasteboardItem : NSObject
+@property(readonly, copy) NSArray<NSPasteboardType> *types;
+- (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t; - (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t; - (BOOL)setPropertyList:(id)p forType:(NSPasteboardType)t;
+- (nullable NSString *)stringForType:(NSPasteboardType)t; - (nullable NSData *)dataForType:(NSPasteboardType)t; - (nullable id)propertyListForType:(NSPasteboardType)t;
+- (nullable NSPasteboardType)availableTypeFromArray:(NSArray<NSPasteboardType> *)t;
+@end
 @interface NSPasteboard : NSObject
+@property(nullable, readonly, copy) NSArray<NSPasteboardItem *> *pasteboardItems;
 @property(class, readonly) NSPasteboard *generalPasteboard;
 @property(readonly, copy) NSArray<NSPasteboardType> *types;
 @property(readonly) NSInteger changeCount;

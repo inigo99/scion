@@ -207,6 +207,16 @@ extension Color: ShapeStyle, _MWPaint {
         return level == 0 ? base : base.withAlphaComponent([1, 0.55, 0.3, 0.18][min(level, 3)])
     }
 }
+/// a style's secondary, tertiary... version (Color.red.secondary)
+@frozen public struct HierarchicalShapeStyleModifier<Base: ShapeStyle>: ShapeStyle, _MWPaint {
+    @usableFromInline internal var base: Base
+    @usableFromInline internal var level: Int
+    @inlinable init(base: Base, level: Int) { self.base = base; self.level = level }
+    func _mwColor(_ env: EnvironmentValues) -> NSColor {
+        let c = (base as? _MWPaint)?._mwColor(env) ?? .labelColor
+        return c.withAlphaComponent(c.alphaComponent * [1, 0.55, 0.3, 0.18][min(max(level, 0), 3)])
+    }
+}
 public struct Material: ShapeStyle, _MWPaint {
     let alpha: CGFloat
     public static let regular = Material(alpha: 0.85)
@@ -442,8 +452,29 @@ final class _MWAttributedStorage: _MWTextStorage {
     override func attributed(_ env: EnvironmentValues) -> NSAttributedString {
         let base = _mwAttr(ns.string, env)
         let m = NSMutableAttributedString(attributedString: base)
-        if ns.length > 0 { ns.enumerateAttributes(in: NSRange(location: 0, length: ns.length), options: 0) { a, r, _ in m.addAttributes(a, range: r) } }
+        if ns.length > 0 { ns.enumerateAttributes(in: NSRange(location: 0, length: ns.length), options: 0) { a, r, _ in m.addAttributes(_mwForAppKit(a), range: r) } }
         return m
+    }
+}
+/// SwiftUI's attributes of an AttributedString as AppKit's
+private func _mwForAppKit(_ a: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+    typealias S = AttributeScopes.SwiftUIAttributes
+    var out = a
+    func take<K: AttributedStringKey>(_ k: K.Type) -> K.Value? { out.removeValue(forKey: NSAttributedString.Key(rawValue: K.name)) as? K.Value }
+    if let f = take(S.FontAttribute.self) { out[.font] = f.nsFont }
+    if let c = take(S.ForegroundColorAttribute.self) { out[.foregroundColor] = c.nsColor }
+    if let c = take(S.BackgroundColorAttribute.self) { out[.backgroundColor] = c.nsColor }
+    if take(S.UnderlineStyleAttribute.self) != nil { out[.underlineStyle] = 1 }
+    if take(S.StrikethroughStyleAttribute.self) != nil { out[.strikethroughStyle] = 1 }
+    return out
+}
+extension AttributeScopes {
+    public struct SwiftUIAttributes: AttributeScope {
+        @frozen public enum FontAttribute: AttributedStringKey { public typealias Value = Font; public static let name = "SwiftUI.Font" }
+        @frozen public enum ForegroundColorAttribute: AttributedStringKey { public typealias Value = Color; public static let name = "SwiftUI.ForegroundColor" }
+        @frozen public enum BackgroundColorAttribute: AttributedStringKey { public typealias Value = Color; public static let name = "SwiftUI.BackgroundColor" }
+        @frozen public enum UnderlineStyleAttribute: AttributedStringKey { public typealias Value = Text.LineStyle; public static let name = "SwiftUI.UnderlineStyle" }
+        @frozen public enum StrikethroughStyleAttribute: AttributedStringKey { public typealias Value = Text.LineStyle; public static let name = "SwiftUI.StrikethroughStyle" }
     }
 }
 final class _MWImageTextStorage: _MWTextStorage {
@@ -484,6 +515,16 @@ final class _MWTextNode: _MWNode {
     }
     override func draw(_ g: CGContext) {
         guard !isHidden else { return }
+        if lineLimit == 1 || frame.height < single.height * 1.5 {   // one line: it never wraps, and ends in "..." where it does not fit
+            if frame.width >= single.width - 1 { return string.draw(at: frame.origin) }
+            let m = NSMutableAttributedString(attributedString: string), all = NSRange(location: 0, length: m.length)
+            if all.length > 0 {
+                let p = (m.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                p.lineBreakMode = .byTruncatingTail
+                m.addAttribute(.paragraphStyle, value: p, range: all)
+            }
+            return m.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
         string.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
     override var text: String? { string.string }

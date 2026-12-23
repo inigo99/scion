@@ -716,7 +716,7 @@ public protocol _ViewTraitKey {
 extension _TraitWritingModifier: _MWModifier {
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let nodes = content(c)
-        for n in nodes { (value as? _MWTagValue)?.apply(n); n.traits[String(describing: Trait.self)] = value }
+        for n in nodes { (value as? _MWTagValue)?.apply(n); n.traits[String(describing: Trait.self)] = value; if Trait.self == LayoutPriorityTraitKey.self { n.priority = value as! Double } }
         return nodes
     }
 }
@@ -736,6 +736,9 @@ extension View {
         func apply(_ n: _MWNode) { if case .tagged(let v) = self { n.tag = AnyHashable(v) } }
     }
     @inlinable static var defaultValue: TagValueTraitKey<V>.Value { .untagged }
+}
+@usableFromInline struct LayoutPriorityTraitKey: _ViewTraitKey {
+    @inlinable static var defaultValue: Double { 0 }
 }
 @usableFromInline struct ZIndexTraitKey: _ViewTraitKey {   /* ponytail: recorded, siblings still draw in order */
     @inlinable static var defaultValue: Double { 0.0 }

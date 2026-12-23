@@ -22,10 +22,11 @@ npm_bin() {  # npm_bin PACKAGE VERSION FILE-IN-PACKAGE OUT
 [ -d KeepingYouAwake.app ] || { get https://github.com/newmarcel/KeepingYouAwake/releases/download/1.6.8/KeepingYouAwake-1.6.8.zip kya.zip && unzip -oq kya.zip && rm -rf kya.zip __MACOSX; }
 # Reminders MenuBar 2.2.0 (GPL-3.0): SwiftUI menu bar app
 [ -d "Reminders MenuBar.app" ] || { get https://github.com/DamascenoRafael/reminders-menubar/releases/download/v2.2.0/reminders-menubar.zip rm.zip && unzip -oq rm.zip && rm -rf rm.zip __MACOSX; }
-# Whisky 2.3.5 (GPL-3.0) and PureMac 3.4.0 (MIT): SwiftUI window apps for macOS 14 and 13 (their cases run in
-# .github/workflows/swift.yml, which also reports the imports Scion still lacks for PureMac)
+# Whisky 2.3.5 (GPL-3.0) and PureMac 3.4.0 (MIT): SwiftUI window apps for macOS 14 and 13 (only with Scion's Swift libraries built)
 [ -d Whisky.app ] || { get https://github.com/Whisky-App/Whisky/releases/download/v2.3.5/Whisky.zip whisky.zip && unzip -oq whisky.zip && rm -rf whisky.zip __MACOSX; }
 [ -d PureMac.app ] || { get https://github.com/momenbasel/PureMac/releases/download/v3.4.0/PureMac-3.4.0.zip puremac.zip && unzip -oq puremac.zip && rm -rf puremac.zip __MACOSX; }
+# Maccy 2.8.0 (MIT): clipboard history, SwiftUI, SwiftData and App Intents (only with Scion's SwiftData built)
+[ ! -f ../../../bin/lib/SwiftData.dylib ] || [ -d Maccy.app ] || { get https://github.com/p0deje/Maccy/releases/download/2.8.0/Maccy.app.zip maccy.zip && unzip -oq maccy.zip && rm -rf maccy.zip __MACOSX; }
 # eul 1.6.2 (MIT): SwiftUI menu bar system monitor (CPU, memory, network, battery); the Swift workflow reports what
 # Scion still lacks for it
 [ -d eul.app ] || { get https://github.com/gao-sun/eul/releases/download/v1.6.2/eul.app.zip eul.zip && unzip -oq eul.zip && rm -rf eul.zip __MACOSX; }

@@ -129,3 +129,5 @@ id mw_document_controller_if_any(void);
 void mw_open_launch_documents(void);
 @interface NSWindow (MWRoot) - (NSView *)_mwRootView; - (BOOL)_mwTransparent; - (void)_mwSetTransparent:(BOOL)t; @end
 @interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; @end
+@interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
+void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */

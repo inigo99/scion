@@ -811,6 +811,9 @@ extension List where SelectionValue == Never {
 }
 extension List {
     public init(selection: Binding<SelectionValue?>?, @ViewBuilder content: () -> Content) { self.content = content(); self.selection = selection }
+    public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {   // one is always selected
+        self.init(selection: Binding<SelectionValue?>(get: { selection.wrappedValue }, set: { if let v = $0 { selection.wrappedValue = v } }), content: content)
+    }
     /// ponytail: a click selects one row (no shift or command-click ranges)
     public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) { self.content = content(); self.selection = nil; multi = selection }
 }
