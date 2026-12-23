@@ -53,6 +53,19 @@ void scion_icns_pngs(const uint8_t *f, size_t n, void *ctx, void (*png)(void *ct
 const char *scion_metallib_functions(const uint8_t *d, size_t n, void *ctx,
                                      void (*func)(void *ctx, const uint8_t *name, size_t len, size_t off, size_t size));
 
+/* ======================================================================= disk images and xz (src/unpack.h) */
+/* the apps of a .dmg (or its .pkg files when it has none), entry by entry; a file's data follows it. Both callbacks answer
+ * false to stop. An error, or NULL */
+enum { SCION_DMG_DIR = 1, SCION_DMG_FILE, SCION_DMG_EXEC, SCION_DMG_LINK };
+struct ScionDmgOut {
+    void *ctx;
+    bool (*entry)(void *ctx, uint32_t kind, const uint8_t *path, size_t len, const uint8_t *link, size_t link_len);
+    bool (*data)(void *ctx, const uint8_t *d, size_t n);
+};
+const char *scion_dmg_extract(const uint8_t *d, size_t n, const struct ScionDmgOut *out);
+/* one xz stream (LZMA2), at most `limit` bytes; an error, or NULL */
+const char *scion_xz(const uint8_t *d, size_t n, size_t limit, void *ctx, void (*out)(void *ctx, const uint8_t *d, size_t n));
+
 #ifdef __cplusplus
 }
 #endif

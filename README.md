@@ -12,6 +12,8 @@ work today, for a growing set of programs.
 
 [Website](https://inigo99.github.io/scion/) · [Leer en español](README.es.md) · [বাংলায় পড়ুন](README.bn.md) · [简体中文](README.zh-CN.md)
 
+<p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>On the release page: <code>scion-&lt;version&gt;-windows-x64-setup.exe</code> for Windows, <code>.AppImage</code> for Linux. The other files are for package managers and scripts.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
 > **Status: experimental.** Scion runs real third-party apps (Hex Fiend, Itsycal, Whisky, PureMac, Reminders MenuBar,
@@ -39,20 +41,20 @@ work today, for a growing set of programs.
    user (no administrator), adds a Start menu entry and, if you tick them, Scion on the PATH and a right-click
    **Run with Scion** entry on `.app` folders.
 2. Open **Scion** from the Start menu (or double-click `scion.exe`). A window lists your macOS apps with their icons.
-3. Click **Add an app...** and pick an `App.app` folder, or a `.zip` or `.pkg` that holds one. Or just drop the app on the
-   window. Double-click it in the list to run it. **Run a file once...** runs a program without adding it, and
+3. Drop your Mac app on the window, just as you downloaded it: a `.dmg`, a `.zip`, a `.pkg` or an `App.app` folder. Scion adds
+   it and offers to open it. (**Add an app...** does the same from a dialog.) Double-click it in the list to run it. **Run a file once...** runs a program without adding it, and
    **Remove** undoes an install.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, a Metal 3D cube and Itsycal running on Windows 11 with Scion" width="760"><br><sub>Hex Fiend (AppKit), a Metal window (<code>CAMetalLayer</code>) and Itsycal's menu bar calendar on Windows 11.</sub></p>
 
-When something is missing, Scion says so in plain words instead of failing silently: a `.dmg` is not a program, a folder is
-not an App.app, a library or the Vulkan driver is absent. The library window checks this when it opens, and `scion doctor`
+When something is missing, Scion says so in plain words instead of failing silently: a disk image is damaged, a folder is
+not an App.app, a library or the Vulkan driver is absent. When an app crashes, it offers to open it again or to report it. The library window checks this when it opens, and `scion doctor`
 does it from a terminal. **Check for updates** opens the newest release page (it never downloads anything), and
 **Report a problem** (`scion report`) writes and copies one text file with the version, the doctor's findings, your
 installed apps and the last log lines, ready to paste into an issue. On Linux, with an app selected it also offers **This app
 does not work**, which runs the app for 20 seconds, notes what it asks for and Scion lacks, and opens the compatibility
-form. The window speaks Spanish when Windows does
-(`SCION_LANG=es` or `en` forces one).
+form. Scion's windows and errors are in English, or in Spanish when your
+system is (`SCION_LANG=es` or `en` forces one).
 
 Download only from [Releases](../../releases), never from other sites or repackaged builds: each release has a `SHA256SUMS`
 file to check yours (`Get-FileHash file.zip` on Windows, `sha256sum -c SHA256SUMS --ignore-missing` on Linux). Metal apps
@@ -63,7 +65,7 @@ need a GPU driver with Vulkan 1.3 (current NVIDIA, AMD and Intel drivers have it
 ```powershell
 scion.exe path\to\tool --help             # a command-line program
 scion.exe "path\to\Some App.app"          # an app bundle (also: drop it on scion.exe)
-scion.exe "path\to\Some App.zip"          # a zip or installer .pkg that holds an App.app
+scion.exe "path\to\Some App.dmg"          # a .dmg, a zip or an installer .pkg that holds an App.app
 scion.exe install "path\to\Some App.app"  # Start menu shortcut, icon, "Open with" and an uninstall entry
 scion.exe uninstall "path\to\Some App.app"
 scion.exe library --list                   # the installed apps (also on Linux)
@@ -106,8 +108,8 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
 documents apps hand to the desktop. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
-with your installed macOS apps: double click one to run it, **Add an app...** to install another (an App.app, or a `.zip` or `.pkg` that holds one), or drop an
-App.app on it. A `.zip` or installer `.pkg` that holds an App.app opens from the command line too. Command-line programs, AppKit and SwiftUI
+with your installed macOS apps: double click one to run it, **Add an app...** to install another (an App.app, or a `.dmg`, `.zip` or `.pkg` that holds one), or drop it
+there. Those files open from the command line too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
 Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.
 

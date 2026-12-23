@@ -5,10 +5,12 @@
 #![cfg_attr(not(test), no_std)]
 extern crate alloc;
 
+pub mod dmg;
 pub mod icns;
 pub mod macho;
 pub mod metallib;
 pub mod plist;
+pub mod unpack;
 mod ffi;
 
 /* without std: the C library's allocator, and a panic (a bug here, never a bad file) stops the program */

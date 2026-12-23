@@ -1,8 +1,9 @@
-/* unpack.h — App.app out of a .zip or a .pkg, so `scion Foo.zip` / `scion Foo.pkg` (and "Add an app" in the library) work
+/* unpack.h — App.app out of a .dmg, a .zip or a .pkg, so `scion Foo.dmg` (and "Add an app" in the library) work
  * without another program. Header only, shared by the Windows and Linux hosts.
  *   .zip   stored and deflate entries (the usual way an app is shipped); symlinks and, on Linux, permissions are kept.
- *   .pkg   xar archive whose Payload files are gzip-compressed cpio (odc or newc), installer packages, also nested ones.
- *          The newer "pbzx" payload (xz) and .dmg disk images (HFS+/APFS) are not read.
+ *   .pkg   xar archive whose Payload files are cpio (odc or newc) packed with gzip or xz ("pbzx"), also nested ones.
+ *   .dmg   disk images with an HFS+ or APFS volume, read by scion-readers (src/readers/src/dmg.rs); the .pkg inside when
+ *          there is no app.
  * Names that would leave the destination (.., absolute, drive letters) are refused. */
 #pragma once
 #include <stdint.h>
@@ -12,8 +13,15 @@
 #include <vector>
 #include <map>
 #include <fstream>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 #include <filesystem>
 #include <system_error>
+#include <algorithm>
+#include "readers.h"
 
 namespace unpack {
 namespace fs = std::filesystem;
@@ -173,6 +181,18 @@ struct Sink {
         (void)mode;
 #endif
     }
+    /* a file in pieces: open_file, then write until the next entry */
+    std::ofstream cur; std::string cur_name;
+    void open_file(const std::string &name, unsigned mode) {
+        close_file(); file(name, "", mode);
+        cur.open(target(name), std::ios::binary | std::ios::app); cur_name = name;
+        if (!cur) fail("cannot write " + name);
+    }
+    void write(const uint8_t *d, size_t n) {
+        total += n; if (total > (uint64_t)16 << 30) fail("the archive is too large");
+        cur.write((const char *)d, (std::streamsize)n); if (!cur) fail("cannot write " + cur_name + " (is the disk full?)");
+    }
+    void close_file() { if (cur.is_open()) { cur.close(); if (!cur) fail("cannot write " + cur_name + " (is the disk full?)"); cur.clear(); } }
     void link(const std::string &name, const std::string &to) { target(name); links.push_back({name, to}); }
     /* a symlink becomes a real one on Linux; on Windows (no right to make them) a copy of what it points at */
     void finish() {
@@ -261,6 +281,25 @@ inline void cpio(const std::string &data, Sink &out) {
         }
     }
 }
+inline std::string unxz(const uint8_t *d, size_t n, size_t limit) {
+    std::string r;
+    if (const char *e = scion_xz(d, n, limit, &r, [](void *c, const uint8_t *p, size_t k) { ((std::string *)c)->assign((const char *)p, k); })) fail(e);
+    return r;
+}
+/* "pbzx": the size of a piece, then pieces (its flags, its packed size, an xz stream or the bytes as they are) */
+inline std::string unpbzx(const std::string &s) {
+    const uint8_t *d = (const uint8_t *)s.data(); size_t n = s.size(), i = 12; std::string out;
+    if (n < 12) fail("bad .pkg payload");
+    const uint64_t piece = be64(d + 4); if (piece > (64 << 20)) fail("bad .pkg payload");
+    while (i + 16 <= n) {
+        uint64_t len = be64(d + i + 8); i += 16;
+        if (len > n - i) fail("the .pkg is cut short");
+        if (len >= 6 && !memcmp(d + i, "\xfd" "7zXZ", 6)) out += unxz(d + i, (size_t)len, (size_t)piece); else out.append(s, i, (size_t)len);
+        if (out.size() > (uint64_t)16 << 30) fail("the archive is too large");
+        i += (size_t)len;
+    }
+    return out;
+}
 inline void unxar(const std::string &data, Sink &out) {
     const uint8_t *d = (const uint8_t *)data.data(); size_t n = data.size();
     if (n < 28 || be32(d) != 0x78617221) fail("not a .pkg (xar) file");
@@ -320,8 +359,8 @@ inline void unxar(const std::string &data, Sink &out) {
         std::string leaf = full[k].substr(full[k].find_last_of('/') == std::string::npos ? 0 : full[k].find_last_of('/') + 1);
         if (f.type != "file" || leaf != "Payload") continue;
         std::string pl = content(f);
-        if (pl.compare(0, 4, "pbzx") == 0) fail("this .pkg has a newer \"pbzx\" payload (xz), which Scion cannot read yet");
-        if (pl.size() > 2 && (uint8_t)pl[0] == 0x1f && (uint8_t)pl[1] == 0x8b) pl = gunzip(pl);
+        if (pl.compare(0, 4, "pbzx") == 0) pl = unpbzx(pl);
+        else if (pl.size() > 2 && (uint8_t)pl[0] == 0x1f && (uint8_t)pl[1] == 0x8b) pl = gunzip(pl);
         cpio(pl, out); any = true;
     }
     if (!any) fail("no Payload in this .pkg (is it a product archive that downloads its parts?)");
@@ -333,31 +372,63 @@ inline bool ends(const std::string &s, const char *e) {
     for (size_t i = 0; i < n; i++) if (tolower((unsigned char)s[s.size() - n + i]) != e[i]) return false;
     return true;
 }
-inline bool is_archive(const std::string &path) { return ends(path, ".zip") || ends(path, ".pkg"); }
-/* the first X.app (with Contents/Info.plist) at most four folders deep under dir; "" if none */
+inline bool is_archive(const std::string &path) { return ends(path, ".zip") || ends(path, ".pkg") || ends(path, ".dmg"); }
+/* the X.app (with Contents/Info.plist) nearest to dir, at most four folders under it; "" if none. Beside another app, its
+ * uninstaller is not the one meant; among several, the first by name */
 inline std::string find_app(const std::string &dir) {
     std::vector<fs::path> level{upath(dir)};
     for (int depth = 0; depth < 5 && !level.empty(); depth++) {
-        std::vector<fs::path> next;
+        std::vector<fs::path> next; std::vector<std::pair<bool, std::string>> apps;
         for (auto &p : level) {
             std::error_code ec;
             for (auto &e : fs::directory_iterator(p, ec)) {
                 if (!e.is_directory(ec)) continue;
                 std::string nm = e.path().filename().u8string().empty() ? "" : std::string((const char *)e.path().filename().u8string().c_str());
-                if (ends(nm, ".app") && fs::exists(e.path() / "Contents" / "Info.plist", ec)) return std::string((const char *)e.path().u8string().c_str());
-                next.push_back(e.path());
+                if (ends(nm, ".app") && fs::exists(e.path() / "Contents" / "Info.plist", ec)) {
+                    std::string low = nm; for (char &c : low) c = (char)tolower((unsigned char)c);
+                    apps.push_back({low.find("uninstall") != std::string::npos, std::string((const char *)e.path().u8string().c_str())});
+                } else next.push_back(e.path());
             }
         }
+        if (!apps.empty()) return std::min_element(apps.begin(), apps.end())->second;
         level = next;
     }
     return "";
+}
+/* the apps of a disk image; without any, what its installer packages hold */
+inline void undmg(const std::string &data, const std::string &dest, Sink &out) {
+    struct Ctx { Sink *out; std::string err; } c{&out, ""};
+    ScionDmgOut o{&c,
+        [](void *x, uint32_t kind, const uint8_t *p, size_t n, const uint8_t *l, size_t ln) {
+            Ctx *c = (Ctx *)x; std::string name((const char *)p, n);
+            try {
+                c->out->close_file();
+                if (kind == SCION_DMG_DIR) c->out->dir(name);
+                else if (kind == SCION_DMG_LINK) c->out->link(name, std::string((const char *)l, ln));
+                else c->out->open_file(name, kind == SCION_DMG_EXEC ? 0755 : 0644);
+                return true;
+            } catch (const Err &e) { c->err = e.what; } catch (const std::exception &e) { c->err = e.what(); }
+            return false;
+        },
+        [](void *x, const uint8_t *d, size_t n) {
+            Ctx *c = (Ctx *)x;
+            try { c->out->write(d, n); return true; } catch (const Err &e) { c->err = e.what; }
+            return false;
+        }};
+    const char *e = scion_dmg_extract((const uint8_t *)data.data(), data.size(), &o);
+    if (e) fail(c.err.empty() ? e : c.err);
+    out.close_file();
+    if (!find_app(dest).empty()) return;
+    std::vector<fs::path> pkgs;
+    for (auto &f : fs::recursive_directory_iterator(upath(dest))) if (f.is_regular_file() && ends(std::string((const char *)f.path().u8string().c_str()), ".pkg")) pkgs.push_back(f.path());
+    for (auto &p : pkgs) { unxar(slurp(std::string((const char *)p.u8string().c_str())), out); fs::remove(p); }
 }
 /* extracts archive into dest (made if needed) and returns the App.app inside; false with err set on failure */
 inline bool extract(const std::string &archive, const std::string &dest, std::string &app, std::string &err) {
     try {
         std::string data = slurp(archive);
         Sink out(dest);
-        if (ends(archive, ".zip")) unzip(data, out); else unxar(data, out);
+        if (ends(archive, ".zip")) unzip(data, out); else if (ends(archive, ".dmg")) undmg(data, dest, out); else unxar(data, out);
         out.finish();
         app = find_app(dest);
         if (app.empty()) fail("there is no App.app inside");
@@ -365,6 +436,28 @@ inline bool extract(const std::string &archive, const std::string &dest, std::st
     } catch (const Err &e) { err = e.what; }
     catch (const std::exception &e) { err = e.what(); }
     return false;
+}
+
+/* extract, once: dest is complete when it exists. Unpacked beside it and then renamed, so that two scions that open the same
+ * file at the same time do not see each other's halves */
+inline bool extract_once(const std::string &archive, const std::string &dest, std::string &app, std::string &err) {
+    std::error_code ec; const fs::path d = upath(dest);
+    if (!fs::exists(d / ".scion-ok", ec)) {
+        fprintf(stderr, "scion: unpacking %s (once)...\n", archive.substr(archive.find_last_of("\\/") + 1).c_str());
+#ifdef _WIN32
+        const std::string part = dest + ".part" + std::to_string(GetCurrentProcessId());
+#else
+        const std::string part = dest + ".part" + std::to_string(getpid());
+#endif
+        fs::remove_all(upath(part), ec);
+        if (!extract(archive, part, app, err)) { fs::remove_all(upath(part), ec); err = archive + ": " + err; return false; }
+        std::ofstream(upath(part) / ".scion-ok") << "ok\n";
+        if (!fs::exists(d / ".scion-ok", ec)) { fs::remove_all(d, ec); fs::rename(upath(part), d, ec); }   /* what is there without the mark is half of an older one */
+        fs::remove_all(upath(part), ec);
+    }
+    app = find_app(dest);
+    if (app.empty()) err = archive + ": there is no App.app inside";
+    return !app.empty();
 }
 
 }   // namespace unpack

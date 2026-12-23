@@ -1,10 +1,12 @@
 /* i18n.h — the texts of Scion's own windows and dialogs (the library, its message boxes) in Spanish.
- * tr(english) gives the Spanish text when the Windows display language is Spanish (or SCION_LANG=es), the English text
+ * tr(english) gives the Spanish text when the system's language is Spanish (or SCION_LANG=es), the English text
  * otherwise and for anything not in the table. "%s" in a text stands for a name, filled in by trf(). Everything the
  * host prints to a terminal, and what it logs, stays in English: those are what bug reports and searches are made of. */
 #pragma once
 #include <string>
 #include <map>
+#include <vector>
+#include <utility>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
@@ -21,7 +23,11 @@ inline bool spanish() {
 #ifdef _WIN32
         else s = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
 #else
-        else s = 0;
+        else {   /* the language of messages, as gettext finds it */
+            const char *l = nullptr;
+            for (const char *v : {"LC_ALL", "LC_MESSAGES", "LANG"}) if ((l = getenv(v)) && *l) break;
+            s = l && !strncmp(l, "es", 2);
+        }
 #endif
     }
     return s;
@@ -32,21 +38,12 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L" - your macOS apps", L" - tus apps de macOS"},
         {L"Run", L"Ejecutar"}, {L"Add an app...", L"Añadir una app..."}, {L"Run a file once...", L"Ejecutar un archivo una vez..."},
         {L"Remove", L"Quitar"}, {L"Check for updates", L"Buscar actualizaciones"}, {L"Report a problem", L"Informar de un problema"},
-        {L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
-         L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.",
-         L"Todavía no hay apps.\n\nElige \"Añadir una app...\" y selecciona una carpeta App.app: tendrá una entrada en el menú Inicio y aparecerá aquí.\n"
-         L"O \"Ejecutar un archivo una vez...\" para ejecutar un programa sin añadirlo.\nTambién puedes soltar un App.app sobre esta ventana."},
         {L"Scion could not start the app.", L"Scion no pudo iniciar la app."},
-        {L"Choose an App.app folder, or a .zip or .pkg that has one, to add to your apps", L"Elige una carpeta App.app, o un .zip o .pkg que la contenga, para añadirla a tus apps"},
         {L"Choose a macOS program or App.app to run once", L"Elige un programa de macOS o un App.app para ejecutarlo una vez"},
         {L"Scion could not add it:\n\n", L"Scion no pudo añadirla:\n\n"},
         /* the Linux window (library_linux.cpp) */
         {L"OK", L"Aceptar"}, {L"Cancel", L"Cancelar"}, {L"Close", L"Cerrar"}, {L"Open the page", L"Abrir la página"},
-        {L"What do you want to add?", L"¿Qué quieres añadir?"}, {L"An App.app folder", L"Una carpeta App.app"}, {L"A .zip or .pkg file", L"Un archivo .zip o .pkg"},
-        {L"What do you want to run?", L"¿Qué quieres ejecutar?"}, {L"A program or a .zip or .pkg file", L"Un programa o un archivo .zip o .pkg"},
-        {L"Choose an App.app folder to add to your apps", L"Elige una carpeta App.app para añadirla a tus apps"},
-        {L"Choose a .zip or .pkg that has an App.app, to add to your apps", L"Elige un .zip o .pkg que tenga una App.app, para añadirla a tus apps"},
-        {L"Choose a macOS program, or a .zip or .pkg that has an App.app, to run once", L"Elige un programa de macOS, o un .zip o .pkg que tenga una App.app, para ejecutarlo una vez"},
+        {L"What do you want to add?", L"¿Qué quieres añadir?"}, {L"An App.app folder", L"Una carpeta App.app"},        {L"What do you want to run?", L"¿Qué quieres ejecutar?"},        {L"Choose an App.app folder to add to your apps", L"Elige una carpeta App.app para añadirla a tus apps"},
         {L"Choose an App.app folder to run once", L"Elige una carpeta App.app para ejecutarla una vez"},
         {L"Remove %s from your application menu?\n\nThe app itself stays in its folder.", L"¿Quitar %s del menú de aplicaciones?\n\nLa app en sí se queda en su carpeta."},
         {L"Checking for updates...", L"Buscando actualizaciones..."},
@@ -55,10 +52,6 @@ inline const std::map<std::wstring, std::wstring> &table() {
          L"\n\nIt includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to report a problem, to paste it there?",
          L"Se ha copiado al portapapeles, y guardado como\n%s\nun informe con la versión de Scion, las comprobaciones de \"scion doctor\", tus apps y los últimos registros."
          L"\n\nIncluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para informar del problema y pegarlo allí?"},
-        {L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder (or a .zip or .pkg): it gets an application menu entry and shows up here.\n"
-         L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.",
-         L"Todavía no hay apps.\n\nElige \"Añadir una app...\" y selecciona una carpeta App.app (o un .zip o .pkg): tendrá una entrada en el menú de aplicaciones y aparecerá aquí.\n"
-         L"O \"Ejecutar un archivo una vez...\" para ejecutar un programa sin añadirlo.\nTambién puedes soltar un App.app sobre esta ventana."},
         {L"Remove %s from the Start menu and Windows' installed apps?\n\nThe app itself stays in its folder.",
          L"¿Quitar %s del menú Inicio y de las aplicaciones instaladas de Windows?\n\nLa app en sí se queda en su carpeta."},
         {L"Could not reach GitHub to look for a new version. Check your connection and try again.",
@@ -86,6 +79,70 @@ inline const std::map<std::wstring, std::wstring> &table() {
          L"No se encontró ningún controlador Vulkan que funcione. La mayoría de las apps funcionan sin él, pero las que usan Metal (juegos, 3D) lo necesitan.\n\nInstala o actualiza el controlador de tu GPU (NVIDIA, AMD o Intel) y ejecuta \"scion doctor\" para comprobarlo."},
         {L"Your GPU does not support Vulkan 1.3, which apps that use Metal need. Other apps are not affected.\n\nUpdate your GPU driver; older GPUs may not support it.",
          L"Tu GPU no admite Vulkan 1.3, que necesitan las apps que usan Metal. Las demás no se ven afectadas.\n\nActualiza el controlador de tu GPU; las GPU antiguas pueden no admitirlo."},
+        /* the notice of an app that stopped, and what a drop does */
+        {L"%s stopped unexpectedly.\n\nIt probably needs something Scion does not have yet. A report helps to add it.", L"%s se ha cerrado de forma inesperada.\n\nProbablemente necesita algo que Scion todavía no tiene. Un informe ayuda a añadirlo."},
+        {L"Open again", L"Reabrir"},
+        {L"Report...", L"Informar..."},
+        {L"Scion could not run %s:\n\n%s\nDetails: %s", L"Scion no pudo ejecutar %s:\n\n%s\nDetalles: %s"},
+        {L"Scion stopped while starting.\n", L"Scion se detuvo al arrancar.\n"},
+        {L"Scion could not start: scion.exe should be next to scionw.exe, in %s\n\nIf you moved scionw.exe, put it back or install Scion again.", L"Scion no pudo arrancar: scion.exe debería estar junto a scionw.exe, en %s\n\nSi moviste scionw.exe, devuélvelo a su sitio o vuelve a instalar Scion."},
+        {L"The report is copied to the clipboard. It includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to tell what happened, and paste it there?", L"El informe está en el portapapeles. Incluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para contar qué ha pasado y pegarlo allí?"},
+        {L"%s is in your apps now.\n\nOpen it?", L"%s ya está en tus apps.\n\n¿Abrirla?"},
+        {L"Open", L"Abrir"},
+        {L"Not now", L"Ahora no"},
+        {L"(no output; see %s)", L"(sin mensajes; mira %s)"},
+        {L"Choose an App.app folder, or a .dmg, .zip or .pkg that has one, to add to your apps", L"Elige una carpeta App.app, o un .dmg, .zip o .pkg que la contenga, para añadirla a tus apps"},
+        {L"A .dmg, .zip or .pkg file", L"Un archivo .dmg, .zip o .pkg"},
+        {L"A program or a .dmg, .zip or .pkg file", L"Un programa o un archivo .dmg, .zip o .pkg"},
+        {L"Choose a .dmg, .zip or .pkg that has an App.app, to add to your apps", L"Elige un .dmg, .zip o .pkg que tenga una App.app, para añadirla a tus apps"},
+        {L"Choose a macOS program, or a .dmg, .zip or .pkg that has an App.app, to run once", L"Elige un programa de macOS, o un .dmg, .zip o .pkg que tenga una App.app, para ejecutarlo una vez"},
+        {L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets a Start menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.", L"Todavía no hay apps.\n\nSuelta aquí una app de Mac: una carpeta App.app, o el .dmg, .zip o .pkg que hayas descargado.\nO elige \"Añadir una app...\". Tendrá una entrada en el menú Inicio y aparecerá aquí.\n\n\"Ejecutar un archivo una vez...\" ejecuta un programa sin añadirlo."},
+        {L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets an application menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.", L"Todavía no hay apps.\n\nSuelta aquí una app de Mac: una carpeta App.app, o el .dmg, .zip o .pkg que hayas descargado.\nO elige \"Añadir una app...\". Tendrá una entrada en el menú de aplicaciones y aparecerá aquí.\n\n\"Ejecutar un archivo una vez...\" ejecuta un programa sin añadirlo."},
+    };
+    return t;
+}
+
+/* Errors are written in English where they happen, and that is what a terminal and a log show. A window shows err(text):
+ * the Spanish of the pattern the text fits ("%s" is any text), and of the reason after a "file: ". */
+inline const std::vector<std::pair<std::wstring, std::wstring>> &errors() {
+    static const std::vector<std::pair<std::wstring, std::wstring>> t = {
+        {L"\"%s\" does not exist. Give scion a macOS program or an App.app folder.", L"\"%s\" no existe. Dale a Scion un programa de macOS o una carpeta App.app."},
+        {L"\"%s\" has no program inside (Contents/MacOS is missing or empty). Is the app complete?", L"\"%s\" no tiene ningún programa dentro (Contents/MacOS falta o está vacía). ¿Está completa la app?"},
+        {L"\"%s\" is a folder, not an App.app. Give scion the App.app folder itself.", L"\"%s\" es una carpeta, no una App.app. Dale a Scion la propia carpeta App.app."},
+        {L"\"%s\" is an archive that Scion does not open. Unpack it and give scion the App.app inside; a .dmg, .zip or .pkg works as it is.", L"\"%s\" es un archivo comprimido que Scion no abre. Descomprímelo y usa la App.app que contiene; los .dmg, .zip y .pkg sirven tal cual."},
+        {L"\"%s\" is a Windows program: run it directly. scion runs macOS programs.", L"\"%s\" es un programa de Windows: ejecútalo directamente. Scion ejecuta programas de macOS."},
+        {L"\"%s\" cannot run here: %s.", L"\"%s\" no se puede ejecutar aquí: %s."},
+        {L"\"%s\" is not a macOS program. scion runs 64-bit macOS programs (x86_64 or arm64, Mach-O) and App.app folders.", L"\"%s\" no es un programa de macOS. Scion ejecuta programas de macOS de 64 bits (x86_64 o arm64, Mach-O) y carpetas App.app."},
+        {L"%s (an ARM machine runs Apple Silicon programs, not Intel-only ones)", L"%s (un equipo ARM ejecuta programas para Apple Silicon, no los que son solo para Intel)"},
+        {L"x86_64 programs need an x86_64 machine: this one runs arm64 (Apple Silicon) programs", L"Los programas x86_64 necesitan un equipo x86_64: este ejecuta programas arm64 (Apple Silicon)"},
+        {L"lib/libSystem.B.dylib is missing next to scion", L"Falta lib/libSystem.B.dylib junto a Scion"},
+        {L"Library not loaded: %s", L"Falta una biblioteca: %s"},
+        {L"cannot read %s", L"no se puede leer %s"},
+        {L"cannot write %s (is the disk full?)", L"no se puede escribir %s (¿está lleno el disco?)"},
+        {L"cannot write %s", L"no se puede escribir %s"},
+        {L"there is no App.app inside", L"no contiene ninguna App.app"},
+        {L"this disk image has no HFS+ or APFS volume", L"esta imagen de disco no tiene ningún volumen HFS+ o APFS"},
+        {L"this disk image is damaged", L"esta imagen de disco está dañada"},
+        {L"this disk image is encrypted with a password", L"esta imagen de disco está cifrada con contraseña"},
+        {L"this disk image is in an old format Scion does not read", L"esta imagen de disco tiene un formato antiguo que Scion no lee"},
+        {L"this disk image is too large", L"esta imagen de disco es demasiado grande"},
+        {L"this disk image uses a compression Scion does not know", L"esta imagen de disco usa una compresión que Scion no conoce"},
+        {L"the archive is too large", L"el archivo es demasiado grande"},
+        {L"zip64 archives are not supported yet", L"Scion todavía no abre archivos zip64"},
+        {L"no Payload in this .pkg (is it a product archive that downloads its parts?)", L"este .pkg no contiene la app (¿es un instalador que la descarga?)"},
+        {L"damaged data (%s)", L"los datos están dañados (%s)"},
+        {L"the compressed data ends too soon", L"el archivo está incompleto"},
+        {L"the cpio data ends too soon", L"el archivo está incompleto"},
+        {L"the zip is cut short at %s", L"el zip está incompleto, a partir de %s"},
+        {L"the .pkg is cut short", L"el .pkg está incompleto"},
+        {L"not a zip file (no end record)", L"no es un archivo zip, o está incompleto"},
+        {L"not a .pkg (xar) file", L"no es un instalador .pkg, o está dañado"},
+        {L"unsupported compression in %s", L"%s usa una compresión que Scion no conoce"},
+        {L"this .pkg uses a compression Scion cannot read yet (%s)", L"este .pkg usa una compresión que Scion todavía no lee (%s)"},
+        {L"a file in this disk image is compressed in a way Scion does not know", L"un archivo de esta imagen de disco usa una compresión que Scion no conoce"},
+        {L"bad %s", L"el archivo está dañado (%s)"},
+        {L"truncated %s", L"el archivo está incompleto (%s)"},
+        {L"refusing the name \"%s\"", L"contiene un nombre de archivo que no es seguro: \"%s\""}
     };
     return t;
 }
@@ -100,6 +157,34 @@ inline std::wstring trf(const std::wstring &en, std::initializer_list<std::wstri
     std::wstring s = tr(en); auto a = args.begin();
     for (size_t p; a != args.end() && (p = s.find(L"%s")) != std::wstring::npos; ++a) s.replace(p, 2, *a);
     return s;
+}
+
+inline bool fits(const std::wstring &s, const std::wstring &pat, std::vector<std::wstring> &args) {
+    size_t at = 0, p = 0; args.clear();
+    for (;;) {
+        size_t q = pat.find(L"%s", p); const std::wstring lit = pat.substr(p, q == std::wstring::npos ? q : q - p);
+        if (q == std::wstring::npos) {   /* the end of the pattern is the end of the text */
+            if (args.empty()) return s == lit;
+            if (s.size() < at + lit.size() || s.compare(s.size() - lit.size(), lit.size(), lit)) return false;
+            args.back() = s.substr(at, s.size() - lit.size() - at); return true;
+        }
+        size_t f = args.empty() ? (s.compare(0, lit.size(), lit) ? std::wstring::npos : 0) : s.find(lit, at);
+        if (f == std::wstring::npos) return false;
+        if (!args.empty()) args.back() = s.substr(at, f - at);
+        args.push_back(L""); at = f + lit.size(); p = q + 2;
+    }
+}
+inline std::wstring err(const std::wstring &en) {
+    if (!spanish()) return en;
+    if (size_t nl = en.find(L'\n'); nl != std::wstring::npos) return err(en.substr(0, nl)) + L"\n" + (nl + 1 < en.size() ? err(en.substr(nl + 1)) : L"");
+    std::vector<std::wstring> a;
+    for (auto &[from, to] : errors()) if (fits(en, from, a)) {
+        std::wstring s = to; size_t p = 0;
+        for (auto &x : a) if ((p = s.find(L"%s", p)) != std::wstring::npos) { std::wstring v = err(x); s.replace(p, 2, v); p += v.size(); }
+        return s;
+    }
+    if (size_t c = en.rfind(L": "); c != std::wstring::npos) return en.substr(0, c + 2) + err(en.substr(c + 2));
+    return en;
 }
 
 }   // namespace i18n

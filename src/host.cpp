@@ -1286,7 +1286,7 @@ int wmain(int wargc, wchar_t **wargv) {
     for (int i = 1; i < 3; i++) { DWORD m; if (GetConsoleMode(g_fds[i].h, &m)) SetConsoleMode(g_fds[i].h, m | 0x4 /* VIRTUAL_TERMINAL_PROCESSING */); }
 
     std::string mainpath = from_unix(narrow(wargv[1]));
-    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.zip, Foo.pkg */
+    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.dmg, Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
     profile::apply(g_bundle_id, exe_dir());   /* the user's and the app's profile: env, shims, plugins (profile.h) */
     g_lib_dir = exe_dir() + "\\lib";

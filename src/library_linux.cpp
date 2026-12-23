@@ -1,12 +1,13 @@
 /* library_linux.cpp — `scion library` on the native Linux host: a window with your installed macOS apps (the same one
  * install.cpp has for Windows). It is what the application menu entry of Scion, `scion open` and a double click on the
  * AppImage open. Double click (or Enter) runs an app, **Add an app...** installs one (application menu entry, as
- * `scion install`), **Remove** undoes it, an App.app dropped on the window runs. Drawn with SDL2 into the window's own
+ * `scion install`), **Remove** undoes it, an app dropped on the window is added. Drawn with SDL2 into the window's own
  * pixels (FreeType text, libpng icons), so it needs nothing from the desktop but a window. Not in the Android host.
  * SCION_LIBRARY_SHOT=file.bmp draws one frame, saves it and exits (tests, screenshots). */
 #include "scion.h"
 #include "doctor.h"
 #include "diagnose.h"
+#include "explain.h"
 #include "i18n.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -58,6 +59,7 @@ std::string narrow(const std::wstring &w) {
     return s;
 }
 std::string T(const char *en) { return narrow(i18n::tr(widen(en))); }
+std::string E(const std::string &en) { return narrow(i18n::err(widen(en))); }   /* an error, in the window's language */
 std::string Tf(const char *en, std::initializer_list<std::string> args) {   /* each %s, in order */
     std::vector<std::wstring> w; for (auto &a : args) w.push_back(widen(a));
     std::wstring s = i18n::tr(widen(en)); size_t k = 0;
@@ -201,7 +203,7 @@ void draw_icon(Pic &pic, const Icon &ic, int x, int y, int size) {   /* scaled t
 /* ------------------------------------------------------------------ the window's state */
 struct Entry { MwLibApp app; Icon icon; bool has_icon = false; };
 struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; };
-struct Child { pid_t pid; time_t start; std::string log; };
+struct Child { pid_t pid; time_t start; std::string log, path; };
 
 std::vector<Entry> g_apps;
 int g_sel = 0, g_scroll = 0, g_hover_btn = -1, g_hover_tile = -1;
@@ -246,44 +248,59 @@ void run_app(const std::string &path) {
         execl(self.c_str(), self.c_str(), path.c_str(), (char *)nullptr);
         _exit(127);
     }
-    g_kids.push_back({pid, time(nullptr), log});
+    g_kids.push_back({pid, time(nullptr), log, path});
 }
-void reap() {   /* an app that stops within seconds with an error says why; the others are just collected */
+void report_app(const std::string &path);
+void reap() {   /* an app that crashes can be opened again or reported, one that stops within seconds with an error says why; the others are just collected */
     for (size_t i = 0; i < g_kids.size();) {
         int st; pid_t r = waitpid(g_kids[i].pid, &st, WNOHANG);
         if (r == 0) { i++; continue; }
         Child k = g_kids[i]; g_kids.erase(g_kids.begin() + (long)i);
         bool failed = r < 0 || WIFSIGNALED(st) || (WIFEXITED(st) && WEXITSTATUS(st) != 0);
-        if (failed && time(nullptr) - k.start < 8 && !g_dlg) {
+        if (!failed || g_dlg) continue;
+        if (r > 0 && ((WIFSIGNALED(st) && WTERMSIG(st) != SIGTERM && WTERMSIG(st) != SIGKILL && WTERMSIG(st) != SIGINT) || (WIFEXITED(st) && mw_crash_code(WEXITSTATUS(st))))) {
+            std::string leaf = k.path.substr(k.path.find_last_of('/') + 1);
+            ask(Tf("%s stopped unexpectedly.\n\nIt probably needs something Scion does not have yet. A report helps to add it.", {leaf}),
+                {T("Open again"), T("Report..."), T("Close")}, [k](int i) { if (i == 0) run_app(k.path); if (i == 1) report_app(k.path); }, 0, 2);
+        } else if (time(nullptr) - k.start < 8) {
             std::string t; if (FILE *f = fopen(k.log.c_str(), "rb")) { char b[1500]; size_t n = fread(b, 1, sizeof b, f); t.assign(b, n); fclose(f); }
             while (!t.empty() && isspace((unsigned char)t.back())) t.pop_back();
-            note(Tf("The app stopped right after it started:\n\n%s", {t.empty() ? "(no output; see " + k.log + ")" : t}));
+            if (t.compare(0, 7, "scion: ") == 0) t = E(t.substr(7));
+            note(Tf("The app stopped right after it started:\n\n%s", {t.empty() ? Tf("(no output; see %s)", {k.log}) : t}));
         }
     }
 }
 
 /* ------------------------------------------------------------------ the buttons' actions */
 bool ends_with(const std::string &s, const char *e) { size_t n = strlen(e); return s.size() >= n && !strcasecmp(s.c_str() + s.size() - n, e); }
-void add_path(std::string p) {
-    if (p.empty()) return;
+bool add_path(std::string p) {
+    if (p.empty()) return false;
     std::string app, err;
     int u = mw_unpack_archive(p, app, err);
-    if (u < 0) { note(T("Scion could not add it:\n\n") + err); return; }
+    if (u < 0) { note(T("Scion could not add it:\n\n") + E(err)); return false; }
     if (u > 0) p = app;
     std::string id, why = mw_lib_add(p, id);
-    if (!why.empty()) { note(T("Scion could not add it:\n\n") + why); return; }
+    if (!why.empty()) { note(T("Scion could not add it:\n\n") + E(why)); return false; }
     refresh(id);
+    return true;
+}
+/* something dropped on the window: an app is added, any other program just runs */
+void on_drop(const std::string &p) {
+    if (!ends_with(p, ".app") && !ends_with(p, ".app/") && !ends_with(p, ".dmg") && !ends_with(p, ".zip") && !ends_with(p, ".pkg")) { run_app(p); return; }
+    if (!add_path(p) || g_sel >= (int)g_apps.size()) return;
+    MwLibApp a = g_apps[g_sel].app;
+    ask(Tf("%s is in your apps now.\n\nOpen it?", {a.name}), {T("Open"), T("Not now")}, [a](int i) { if (i == 0) run_app(a.path); }, 0, 1);
 }
 void on_add() {
-    ask(T("What do you want to add?"), {T("An App.app folder"), T("A .zip or .pkg file"), T("Cancel")}, [](int i) {
+    ask(T("What do you want to add?"), {T("An App.app folder"), T("A .dmg, .zip or .pkg file"), T("Cancel")}, [](int i) {
         if (i == 0) add_path(mw_choose_path(T("Choose an App.app folder to add to your apps").c_str(), true));
-        if (i == 1) add_path(mw_choose_path(T("Choose a .zip or .pkg that has an App.app, to add to your apps").c_str(), false));
+        if (i == 1) add_path(mw_choose_path(T("Choose a .dmg, .zip or .pkg that has an App.app, to add to your apps").c_str(), false));
     }, 0, 2);
 }
 void on_file() {
-    ask(T("What do you want to run?"), {T("A program or a .zip or .pkg file"), T("An App.app folder"), T("Cancel")}, [](int i) {
+    ask(T("What do you want to run?"), {T("A program or a .dmg, .zip or .pkg file"), T("An App.app folder"), T("Cancel")}, [](int i) {
         std::string p;
-        if (i == 0) p = mw_choose_path(T("Choose a macOS program, or a .zip or .pkg that has an App.app, to run once").c_str(), false);
+        if (i == 0) p = mw_choose_path(T("Choose a macOS program, or a .dmg, .zip or .pkg that has an App.app, to run once").c_str(), false);
         if (i == 1) p = mw_choose_path(T("Choose an App.app folder to run once").c_str(), true);
         if (!p.empty()) run_app(p);
     }, 0, 2);
@@ -341,9 +358,11 @@ void update_answer() {
     ask(Tf("Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {v, SCION_VERSION}),
         {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }, 0, 1);
 }
-void on_diagnose() {   /* run the selected app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
-    if (g_diag.state == 1 || g_sel < 0 || g_sel >= (int)g_apps.size()) return;
-    std::string path = g_apps[g_sel].app.path, name = g_apps[g_sel].app.name, self = mw_self_exe();
+void on_diagnose() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) report_app(g_apps[g_sel].app.path); }
+void report_app(const std::string &path) {   /* run the app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
+    if (g_diag.state == 1) return;
+    std::string name = path.substr(path.find_last_of('/') + 1), self = mw_self_exe();
+    for (auto &e : g_apps) if (e.app.path == path) name = e.app.name;
     g_diag.state = 1; g_diag.app = name;
     ask(Tf("Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {name}), {});
     std::thread([path, self] {
@@ -442,8 +461,7 @@ void draw(Pic &pic) {
     int W = pic.w, H = pic.h, c = cols(W), ch = content_h(H);
     g_scroll = std::max(0, std::min(g_scroll, max_scroll(W, H)));
     if (g_apps.empty()) {
-        auto lines = wrap(T("No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder (or a .zip or .pkg): it gets an application menu entry and shows up here.\n"
-                            "Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window."), px_(15), std::min(W - px_(48), px_(560)));
+        auto lines = wrap(T("No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets an application menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it."), px_(15), std::min(W - px_(48), px_(560)));
         int y = std::max(px_(24), (ch - (int)lines.size() * px_(24)) / 2);
         for (auto &l : lines) { text(pic, (W - text_width(l, px_(15))) / 2, y, l, px_(15), SOFT); y += px_(24); }
     }
@@ -518,7 +536,7 @@ int save_and_check(Pic &pic, const char *file) {   /* SCION_LIBRARY_SHOT: draw o
 
 }  // namespace
 
-int mw_library_window() {
+int mw_library_window(const std::string &add) {
     setenv("SDL_VIDEO_X11_WMCLASS", "scion", 0); setenv("SDL_VIDEO_WAYLAND_WMCLASS", "scion", 0);   /* the desktop groups the window under Scion */
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     if (SDL_Init(SDL_INIT_VIDEO)) {
@@ -552,6 +570,7 @@ int mw_library_window() {
             if (FILE *f = fopen(flag.c_str(), "w")) fclose(f);
         }
     }
+    if (!add.empty()) on_drop(add);
     bool quit = false, dirty = true;
     SDL_Surface *s0 = SDL_GetWindowSurface(win); if (s0) pic.resize(s0->w, s0->h);
     while (!quit) {
@@ -562,7 +581,7 @@ int mw_library_window() {
                 switch (ev.type) {
                 case SDL_QUIT: quit = true; break;
                 case SDL_WINDOWEVENT: dirty = true; break;
-                case SDL_DROPFILE: if (ev.drop.file) { run_app(ev.drop.file); SDL_free(ev.drop.file); } dirty = true; break;
+                case SDL_DROPFILE: if (ev.drop.file) { on_drop(ev.drop.file); SDL_free(ev.drop.file); } dirty = true; break;
                 case SDL_MOUSEWHEEL: if (!g_dlg) { g_scroll -= ev.wheel.y * px_(60); dirty = true; } break;
                 case SDL_MOUSEMOTION: {
                     int hb = -1, ht = -1;

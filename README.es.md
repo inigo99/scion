@@ -12,6 +12,8 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 [Web](https://inigo99.github.io/scion/) · [Read in English](README.md) · [বাংলায় পড়ুন](README.bn.md) · [简体中文](README.zh-CN.md)
 
+<p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>En la página de la versión: <code>scion-&lt;versión&gt;-windows-x64-setup.exe</code> para Windows, <code>.AppImage</code> para Linux. Los demás archivos son para gestores de paquetes y scripts.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
 > **Estado: experimental.** Scion ejecuta apps reales de terceros (Hex Fiend, Itsycal, Whisky, PureMac, Reminders
@@ -39,14 +41,14 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
    tu usuario (sin administrador), añade una entrada al menú Inicio y, si lo marcas, Scion en el PATH y la entrada
    **Ejecutar con Scion** al hacer clic derecho en una carpeta `.app`.
 2. Abre **Scion** desde el menú Inicio (o haz doble clic en `scion.exe`). Una ventana muestra tus apps de macOS con sus iconos.
-3. Pulsa **Añadir una app...** y elige una carpeta `App.app`, o un `.zip` o `.pkg` que la contenga. O suelta la app sobre la
-   ventana. Haz doble clic en ella en la lista para ejecutarla. **Ejecutar un archivo una vez...** ejecuta un programa sin
+3. Suelta tu app de Mac sobre la ventana, tal como la descargaste: un `.dmg`, un `.zip`, un `.pkg` o una carpeta `App.app`. Scion
+   la añade y te ofrece abrirla. (**Añadir una app...** hace lo mismo desde un diálogo). Haz doble clic en ella en la lista para ejecutarla. **Ejecutar un archivo una vez...** ejecuta un programa sin
    añadirlo, y **Quitar** deshace una instalación.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
 
-Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: un `.dmg` no es un programa, una carpeta no
-es una App.app, falta una biblioteca o el driver de Vulkan. La ventana de la biblioteca lo comprueba al abrirse, y
+Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: una imagen de disco está dañada, una carpeta no
+es una App.app, falta una biblioteca o el driver de Vulkan. Si una app se cierra por un fallo, ofrece reabrirla o informar. La ventana de la biblioteca lo comprueba al abrirse, y
 `scion doctor` lo hace desde una terminal. **Buscar actualizaciones** abre la página de la última versión (nunca descarga
 nada), e **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
 encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. La ventana habla
@@ -61,7 +63,7 @@ en Linux). Las apps con Metal necesitan un driver de GPU con Vulkan 1.3 (los act
 ```powershell
 scion.exe ruta\a\herramienta --help          # un programa de línea de comandos
 scion.exe "ruta\a\Una App.app"               # una app (también: suéltala sobre scion.exe)
-scion.exe "ruta\a\Una App.zip"               # un zip o un .pkg instalador que contenga una App.app
+scion.exe "ruta\a\Una App.dmg"               # un .dmg, un zip o un .pkg instalador que contenga una App.app
 scion.exe install "ruta\a\Una App.app"       # acceso en el menú Inicio, icono, "Abrir con" y entrada para desinstalar
 scion.exe uninstall "ruta\a\Una App.app"
 scion.exe library --list                      # las apps instaladas (también en Linux)

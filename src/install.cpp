@@ -173,15 +173,7 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
     std::string leaf = path.substr(path.find_last_of("\\/") + 1);
     for (char &c : leaf) if (strchr("<>:\"/\\|?*", c)) c = '_';
     std::string dest = utf8(data_dir(L"apps")) + "\\" + leaf + "-" + std::to_string(size);
-    const std::string marker = dest + "\\.scion-ok";
-    if (!unpack::fs::exists(unpack::upath(marker), ec)) {
-        fprintf(stderr, "scion: unpacking %s (once)...\n", leaf.c_str());
-        unpack::fs::remove_all(unpack::upath(dest), ec);
-        if (!unpack::extract(path, dest, app, err)) { unpack::fs::remove_all(unpack::upath(dest), ec); err = path + ": " + err; return -1; }
-        std::ofstream(unpack::upath(marker)) << "ok\n";
-    }
-    app = unpack::find_app(dest);
-    if (app.empty()) { err = path + ": there is no App.app inside"; return -1; }
+    if (!unpack::extract_once(path, dest, app, err)) return -1;
     return 1;
 }
 
@@ -297,6 +289,11 @@ static bool make_shortcut(const std::wstring &lnk, const App &a, const std::wstr
 }
 
 static int install(const std::wstring &arg) {
+    {   /* a .dmg, .zip or .pkg: the app inside, unpacked into Scion's data folder */
+        std::string app, err; int u = mw_unpack_archive(utf8(arg), app, err);
+        if (u < 0) { fprintf(stderr, "scion: %s\n", err.c_str()); return 1; }
+        if (u > 0) return install(widen(app));
+    }
     App a;
     if (!load_app(arg, a)) { fprintf(stderr, "scion: %s is not a macOS app (Contents/Info.plist is missing)\n", utf8(arg).c_str()); return 1; }
     if (!valid_bundle_id(a.id)) { fprintf(stderr, "scion: invalid CFBundleIdentifier: %s\n", a.id.c_str()); return 1; }
@@ -502,21 +499,26 @@ static std::wstring browse(HWND w, const wchar_t *title, bool files) {
     return ok ? path : L"";
 }
 static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) run(apps[i].path); }
-static void on_add(HWND w) {
-    std::wstring p = browse(w, tr(L"Choose an App.app folder, or a .zip or .pkg that has one, to add to your apps").c_str(), true);
-    if (p.empty()) return;
-    {   /* a .zip or .pkg: unpack it, and add the App.app inside */
-        std::string app, err; int u = mw_unpack_archive(utf8(p), app, err);
-        if (u < 0) { MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(err)).c_str(), L"Scion", MB_ICONERROR); return; }
-        if (u > 0) p = widen(app);
-    }
-    App a;
-    if (!load_app(p, a) || install(p)) {
-        std::string why = mw_why_not(utf8(p));
-        MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + widen(why)).c_str(), L"Scion", MB_ICONERROR);
-        return;
-    }
+/* adds an App.app, or the one inside a .dmg, .zip or .pkg; false when it could not (and said why) */
+static bool add_path(HWND w, std::wstring p, App &a) {
+    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass: a large image takes a few seconds */
+    std::string app, err; int u = mw_unpack_archive(utf8(p), app, err);
+    if (u > 0) p = widen(app);
+    if (u >= 0 && (!load_app(p, a) || install(p))) err = mw_why_not(utf8(p));
+    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
+    if (!err.empty()) { MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + i18n::err(widen(err))).c_str(), L"Scion", MB_ICONERROR); return false; }
     fill(widen(a.id));
+    return true;
+}
+/* something dropped on the window (or opened with Scion from the Explorer): an app is added, any other program just runs */
+static void on_drop(HWND w, const std::wstring &p) {
+    App a; std::string s = utf8(p);
+    if (!unpack::is_archive(s) && !load_app(p, a)) { run(p); return; }
+    if (add_path(w, p, a) && MessageBoxW(w, trf(L"%s is in your apps now.\n\nOpen it?", {widen(a.name)}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) == IDYES) run(a.path);
+}
+static void on_add(HWND w) {
+    std::wstring p = browse(w, tr(L"Choose an App.app folder, or a .dmg, .zip or .pkg that has one, to add to your apps").c_str(), true);
+    App a; if (!p.empty()) add_path(w, p, a);
 }
 static void on_remove(HWND w) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
@@ -544,10 +546,14 @@ static void on_report(HWND w) {
 }
 static void layout(HWND w) {
     RECT r; GetClientRect(w, &r);
-    int m = 10, bh = 28, bw = (r.right - 7 * m) / 6, y = r.bottom - m - bh;
+    int m = 10, bh = 28, y = r.bottom - m - bh, need[6], all = 0;   /* each button as wide as its text asks, the rest shared */
+    HDC dc = GetDC(w); HGDIOBJ old = SelectObject(dc, (HGDIOBJ)SendMessageW(btn[0], WM_GETFONT, 0, 0));
+    for (int k = 0; k < 6; k++) { wchar_t t[128]; int n = GetWindowTextW(btn[k], t, 128); SIZE s{}; GetTextExtentPoint32W(dc, t, n, &s); all += need[k] = s.cx + 16; }
+    SelectObject(dc, old); ReleaseDC(w, dc);
+    int spare = (int)std::max<LONG>(0, r.right - 7 * m - all) / 6;
     MoveWindow(list, m, m, r.right - 2 * m, y - 2 * m, TRUE);
     MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
-    for (int k = 0; k < 6; k++) MoveWindow(btn[k], m + k * (bw + m), y, bw, bh, TRUE);
+    for (int k = 0, x = m; k < 6; x += need[k] + spare + m, k++) MoveWindow(btn[k], x, y, need[k] + spare, bh, TRUE);
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
@@ -565,17 +571,23 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         if (((NMHDR *)lp)->idFrom == ID_LIST && ((NMHDR *)lp)->code == NM_DBLCLK) { on_run(); return 0; }
         break;
     case WM_SIZE: layout(w); return 0;
-    case WM_DROPFILES: {   /* an App.app or a program dropped on the window runs */
-        wchar_t f[MAX_PATH * 2]; if (DragQueryFileW((HDROP)wp, 0, f, MAX_PATH * 2)) run(f);
-        DragFinish((HDROP)wp); return 0; }
+    case WM_DROPFILES: {
+        std::vector<std::wstring> files;
+        for (UINT i = 0, n = DragQueryFileW((HDROP)wp, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
+            std::wstring f(DragQueryFileW((HDROP)wp, i, nullptr, 0) + 1, 0);
+            DragQueryFileW((HDROP)wp, i, f.data(), (UINT)f.size()); f.pop_back(); files.push_back(f);
+        }
+        DragFinish((HDROP)wp); SetForegroundWindow(w);
+        for (auto &f : files) on_drop(w, f);
+        return 0; }
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
 }
 }  // namespace lib
 
-/* the window: Run, Add an app..., Run a file once..., Remove; double click runs; an App.app dropped on it runs */
-int mw_library() {
+/* the window: Run, Add an app..., Run a file once..., Remove; double click runs; an app dropped on it (or `add`) is added */
+int mw_library(const std::wstring &add) {
     DWORD pid[2];
     if (GetConsoleProcessList(pid, 2) <= 1) FreeConsole();   /* double-clicked: no console window behind it */
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -587,12 +599,12 @@ int mw_library() {
     HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", (std::wstring(L"Scion " WIDEN(SCION_VERSION)) + tr(L" - your macOS apps")).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 860, 460,
                              nullptr, nullptr, wc.hInstance, nullptr);
     lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
-    lib::hint = CreateWindowExW(0, L"STATIC", tr(L"No apps yet.\n\nChoose \"Add an app...\" and pick an App.app folder: it gets a Start menu entry and shows up here.\n"
-                                L"Or \"Run a file once...\" to run a program without adding it.\nYou can also drop an App.app on this window.").c_str(), WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
+    lib::hint = CreateWindowExW(0, L"STATIC", tr(L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets a Start menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.").c_str(), WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
     const wchar_t *labels[6] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates", L"Report a problem"};
     const int ids[6] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE, lib::ID_REPORT};
     for (int k = 0; k < 6; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", tr(labels[k]).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
-    HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    NONCLIENTMETRICSW nm{}; nm.cbSize = sizeof nm;   /* the font of Windows' own dialogs */
+    HFONT f = SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof nm, &nm, 0) ? CreateFontIndirectW(&nm.lfMessageFont) : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
     for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4], lib::btn[5]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
     lib::layout(w); lib::fill();
     ShowWindow(w, SW_SHOW);
@@ -606,6 +618,7 @@ int mw_library() {
             reg_set(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan", L"1");
         }
     }
+    if (!add.empty()) lib::on_drop(w, add);
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
     return 0;
@@ -627,7 +640,7 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         printf("Report saved as %s and copied to the clipboard. It includes folder paths (and your Windows user name): read it before you post it.\n", utf8(p).c_str());
         *rc = 0; return true;
     }
-    if (!wcscmp(argv[1], L"library")) { *rc = argc > 2 && !wcscmp(argv[2], L"--list") ? lib_list() : mw_library(); return true; }
+    if (!wcscmp(argv[1], L"library")) { *rc = argc > 2 && !wcscmp(argv[2], L"--list") ? lib_list() : mw_library(argc > 3 && !wcscmp(argv[2], L"--add") ? argv[3] : L""); return true; }
     if (!wcscmp(argv[1], L"bundle")) {
         std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
         *rc = mw_make_bundle(args); return true;

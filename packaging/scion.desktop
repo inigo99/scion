@@ -2,7 +2,8 @@
 Type=Application
 Name=Scion
 Comment=Run macOS apps: your installed apps in a window, or open an App.app
-Exec=scion %F
+Exec=scion open %F
+MimeType=application/x-apple-diskimage;
 Icon=scion
 Terminal=false
 Categories=System;Emulator;
