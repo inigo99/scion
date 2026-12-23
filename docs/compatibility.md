@@ -50,8 +50,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (Gregorian; time
   zones with fixed offsets), URLs and file management, user defaults, bundles and localized strings, KVO,
   NSInvocation and forwarding, undo.
-- **AppKit:** windows, views, controls (buttons, switches, sliders, segmented controls, text fields and an
-  `NSTextView` with styled text, selection and clicking), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
+- **AppKit:** windows, views, controls (buttons, switches, sliders, segmented controls, text fields with a field editor and an
+  `NSTextView` with styled text; caret, selection, copy and paste in both), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),
   CoreGraphics drawing, `MTKView`, `CVDisplayLink`; a main storyboard's menu and app delegate (not its windows yet).
   The menu bar is a native one on Windows; on Linux Scion draws it at the top of each window, with its menus, submenus

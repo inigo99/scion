@@ -301,6 +301,32 @@ FORWARD(magnifyWithEvent) FORWARD(rotateWithEvent) FORWARD(swipeWithEvent) FORWA
 #undef FORWARD
 - (BOOL)performKeyEquivalent:(NSEvent *)e { return NO; }
 - (void)noResponderFor:(SEL)s { } /* AppKit beeps for an unhandled keyDown: */
+/* the editing command of a key: AppKit's standard bindings, and those of the keyboards Scion runs on (Home and End go to
+ * the ends of the line, Ctrl does by word what Option does on a Mac). Ctrl with a letter is a menu's, or a text view's. */
+static SEL mw_key_command(unichar ch, NSEventModifierFlags m) {
+    BOOL shift = (m & NSEventModifierFlagShift) != 0, word = (m & (NSEventModifierFlagControl | NSEventModifierFlagOption)) != 0, all = (m & NSEventModifierFlagCommand) != 0;
+    switch (ch) {
+    case 0x7f: return all ? @selector(deleteToBeginningOfLine:) : word ? @selector(deleteWordBackward:) : @selector(deleteBackward:);
+    case 0xF728: return word ? @selector(deleteWordForward:) : @selector(deleteForward:);
+    case 0xF700: return all ? (shift ? @selector(moveToBeginningOfDocumentAndModifySelection:) : @selector(moveToBeginningOfDocument:))
+                            : (shift ? @selector(moveUpAndModifySelection:) : @selector(moveUp:));
+    case 0xF701: return all ? (shift ? @selector(moveToEndOfDocumentAndModifySelection:) : @selector(moveToEndOfDocument:))
+                            : (shift ? @selector(moveDownAndModifySelection:) : @selector(moveDown:));
+    case 0xF702: return all ? (shift ? @selector(moveToBeginningOfLineAndModifySelection:) : @selector(moveToBeginningOfLine:))
+                      : word ? (shift ? @selector(moveWordLeftAndModifySelection:) : @selector(moveWordLeft:))
+                             : (shift ? @selector(moveLeftAndModifySelection:) : @selector(moveLeft:));
+    case 0xF703: return all ? (shift ? @selector(moveToEndOfLineAndModifySelection:) : @selector(moveToEndOfLine:))
+                      : word ? (shift ? @selector(moveWordRightAndModifySelection:) : @selector(moveWordRight:))
+                             : (shift ? @selector(moveRightAndModifySelection:) : @selector(moveRight:));
+    case 0xF729: return word || all ? (shift ? @selector(moveToBeginningOfDocumentAndModifySelection:) : @selector(moveToBeginningOfDocument:))
+                                    : (shift ? @selector(moveToBeginningOfLineAndModifySelection:) : @selector(moveToBeginningOfLine:));
+    case 0xF72B: return word || all ? (shift ? @selector(moveToEndOfDocumentAndModifySelection:) : @selector(moveToEndOfDocument:))
+                                    : (shift ? @selector(moveToEndOfLineAndModifySelection:) : @selector(moveToEndOfLine:));
+    case 0xF72C: return @selector(pageUp:);
+    case 0xF72D: return @selector(pageDown:);
+    }
+    return 0;
+}
 - (void)interpretKeyEvents:(NSArray *)events {
     for (NSEvent *e in events) {
         NSString *c = e.characters;
@@ -309,14 +335,10 @@ FORWARD(magnifyWithEvent) FORWARD(rotateWithEvent) FORWARD(swipeWithEvent) FORWA
         SEL s = 0;
         switch (ch) {
         case '\r': case 3: s = @selector(insertNewline:); break;
-        case '\t': s = @selector(insertTab:); break;
+        case '\t': s = e.modifierFlags & NSEventModifierFlagShift ? @selector(insertBacktab:) : @selector(insertTab:); break;
+        case 0x19: s = @selector(insertBacktab:); break;
         case 0x1b: s = @selector(cancelOperation:); break;
-        case 0x7f: s = @selector(deleteBackward:); break;
-        case 0xF700: s = @selector(moveUp:); break;
-        case 0xF701: s = @selector(moveDown:); break;
-        case 0xF702: s = @selector(moveLeft:); break;
-        case 0xF703: s = @selector(moveRight:); break;
-        case 0xF728: s = @selector(deleteForward:); break;
+        default: s = mw_key_command(ch, e.modifierFlags); break;
         }
         if (s) [self doCommandBySelector:s];
         else if (ch >= 0x20 && (ch < 0xF700 || ch > 0xF8FF)) {

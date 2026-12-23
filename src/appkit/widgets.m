@@ -762,7 +762,7 @@ static NSRect center_rect(NSRect b, CGFloat w, CGFloat h) { return NSMakeRect(b.
     [self invalidateIntrinsicContentSize]; self.needsDisplay = YES;
 }
 - (void)setAttributedStringValue:(NSAttributedString *)s { [_attributedStringValue release]; _attributedStringValue = [s copy]; self.stringValue = s.string; }
-- (void)setObjectValue:(id)o { [o retain]; [_objectValue release]; _objectValue = o; [_stringValue release]; _stringValue = [([o description] ? [o description] : @"") copy]; self.needsDisplay = YES; }
+- (void)setObjectValue:(id)o { [o retain]; [_objectValue release]; _objectValue = o; [_stringValue release]; _stringValue = [((_formatter && o ? [_formatter stringForObjectValue:o] : nil) ?: [o description] ?: @"") copy]; self.needsDisplay = YES; }
 - (int)intValue { return [_stringValue intValue]; }
 - (void)setIntValue:(int)v { self.stringValue = [NSString stringWithFormat:@"%d", v]; }
 - (NSInteger)integerValue { return [_stringValue integerValue]; }
@@ -789,6 +789,10 @@ SET_VAL(LineBreakMode, _lineBreakMode, NSLineBreakMode)
 - (void)mouseDragged:(NSEvent *)e { if (_enabled && inside(self, e) != _highlighted) self.highlighted = !_highlighted; }
 - (void)mouseUp:(NSEvent *)e { self.highlighted = NO; if (inside(self, e)) [self performClick:self]; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (NSText *)currentEditor { return nil; }
+- (BOOL)abortEditing { return NO; }
+- (void)validateEditing { }
+- (void)endEditing:(NSText *)t { }
 @end
 
 @implementation NSButton { NSButtonType _type; }
@@ -906,7 +910,10 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
 }
 @end
 
-@implementation NSTextField { BOOL _mwWraps; }
+static NSString *mw_dots(NSUInteger n) { return [@"" stringByPaddingToLength:n withString:@"•" startingAtIndex:0]; }
+/* A text field edits through its window's field editor, a text view laid over its text, as AppKit does: the first
+ * responder while typing is that text view, and the field is its delegate. */
+@implementation NSTextField { BOOL _mwWraps, _began, _committing; NSTextView *_editor; }
 + (instancetype)labelWithString:(NSString *)s {
     NSTextField *f = [[[self alloc] initWithFrame:NSZeroRect] autorelease];
     f.stringValue = s; f.editable = NO; f.selectable = NO; f.bezeled = NO; f.bordered = NO; f.drawsBackground = NO; [f sizeToFit];
@@ -921,7 +928,7 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
     return f;
 }
 - (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _editable = YES; _selectable = YES; _bezeled = YES; } return self; }
-- (void)dealloc { [_placeholderString release]; [_placeholderAttributedString release]; [_textColor release]; [_backgroundColor release]; [super dealloc]; }
+- (void)dealloc { [self _mwDropEditor]; [_placeholderString release]; [_placeholderAttributedString release]; [_textColor release]; [_backgroundColor release]; [super dealloc]; }
 SET_OBJ(TextColor, _textColor, NSColor *)
 SET_OBJ(BackgroundColor, _backgroundColor, NSColor *)
 SET_VAL(DrawsBackground, _drawsBackground, BOOL)
@@ -929,6 +936,7 @@ SET_VAL(Bezeled, _bezeled, BOOL)
 SET_VAL(Bordered, _bordered, BOOL)
 - (void)setPlaceholderString:(NSString *)s { [_placeholderString release]; _placeholderString = [s copy]; self.needsDisplay = YES; }
 - (void)_mwSetWraps:(BOOL)w { _mwWraps = w; }
+- (NSString *)_mwShownString { return self.stringValue; }
 - (BOOL)_mwWrapping { return _mwWraps || (_maximumNumberOfLines != 1 && _preferredMaxLayoutWidth > 0); }
 - (NSSize)intrinsicContentSize {
     NSFont *f = cfont(self);
@@ -939,37 +947,133 @@ SET_VAL(Bordered, _bordered, BOOL)
     if (![self.stringValue length]) t.height = text_size(@"X", f).height;
     return _bezeled || _bordered ? NSMakeSize(fmax(ceil(t.width) + 8, 40), ceil(t.height) + 5) : NSMakeSize(ceil(t.width) + 4, ceil(t.height));
 }
-- (BOOL)acceptsFirstResponder { return _editable || _selectable; }
+- (BOOL)acceptsFirstResponder { return (_editable || _selectable) && self.isEnabled; }
 - (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
 - (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
-- (void)selectText:(id)s { [self.window makeFirstResponder:self]; }
+- (void)selectText:(id)s { if ([self.window makeFirstResponder:self]) [_editor selectAll:nil]; }
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
-- (void)mouseDown:(NSEvent *)e { if (_editable || _selectable) [self.window makeFirstResponder:self]; }
+/* the click that starts the editing also puts the caret (or the selection) where it is */
+- (void)mouseDown:(NSEvent *)e { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) [_editor mouseDown:e]; }
+- (void)mouseDragged:(NSEvent *)e { [_editor mouseDragged:e]; }
 - (void)mouseUp:(NSEvent *)e { }
-/* minimal editing: typing appends, Backspace deletes the last character, Return sends the action */
-- (void)keyDown:(NSEvent *)e { if (_editable) [self interpretKeyEvents:@[e]]; else [super keyDown:e]; }
-- (void)_mwChanged {
-    if ([(id)self.delegate respondsToSelector:@selector(controlTextDidChange:)])
-        [self.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:self]];
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSControlTextDidChangeNotification object:self];
+
+- (NSRect)_mwEditorFrame {
+    BOOL field = _bezeled || _bordered;
+    NSRect t = field ? NSInsetRect(self.bounds, 4, 1) : NSInsetRect(self.bounds, 2, 0);
+    if ([self _mwWrapping]) return t;
+    CGFloat a, d; mw_font_metrics(cfont(self), &a, &d);   /* one line, centered as drawRect: draws it */
+    CGFloat h = fmin(ceil(a + d), t.size.height);
+    return NSMakeRect(t.origin.x, t.origin.y + floor((t.size.height - h) / 2), t.size.width, h);
 }
-- (void)insertText:(id)s {
-    NSString *t = [s isKindOfClass:[NSAttributedString class]] ? [s string] : s;
-    self.stringValue = [self.stringValue stringByAppendingString:t];
-    [self _mwChanged];
+- (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; if (_editor) _editor.frame = [self _mwEditorFrame]; }
+- (void)_mwBeginEditing {
+    NSTextView *t = (NSTextView *)[self.window fieldEditor:YES forObject:self];
+    if (![t isKindOfClass:[NSTextView class]] || _editor) return;
+    t.delegate = nil;
+    [t _mwEditorForSingleLine:![self _mwWrapping] secure:[self isKindOfClass:[NSSecureTextField class]] alignment:self.alignment];
+    t.editable = _editable; t.selectable = YES; t.textContainer.lineFragmentPadding = 0;
+    t.string = @"";
+    t.typingAttributes = @{NSFontAttributeName: cfont(self), NSForegroundColorAttributeName: _textColor ?: (_bezeled || _bordered) ? [NSColor textColor] : [NSColor labelColor]};
+    t.frame = [self _mwEditorFrame];
+    t.string = self.stringValue;
+    _editor = [t retain]; _began = NO;
+    [self addSubview:t];
+    t.delegate = (id)self;
+    if (![self.window makeFirstResponder:t]) { [self _mwDropEditor]; return; }
+    [t selectAll:nil];   /* as with Tab; a click moves the caret right after */
+    self.needsDisplay = YES;
 }
-- (void)deleteBackward:(id)s { NSString *v = self.stringValue; if ([v length]) { self.stringValue = [v substringToIndex:[v length] - 1]; [self _mwChanged]; } }
-- (void)insertNewline:(id)s { [self sendAction:self.action to:self.target]; }
-- (void)insertTab:(id)s { [self.window selectNextKeyView:self]; }
+- (void)_mwDropEditor {
+    NSTextView *t = _editor; _editor = nil;
+    if (!t) return;
+    if ((id)t.delegate == self) t.delegate = nil;
+    if (t.superview == self) [t removeFromSuperview];
+    [t release];
+}
+- (NSText *)currentEditor { return (NSText *)_editor; }
+- (void)validateEditing { if (_editor && self.formatter) [self _mwCommit]; }
+- (BOOL)abortEditing {
+    if (!_editor) return NO;
+    [self _mwDropEditor];   /* the window itself gets the keys */
+    self.needsDisplay = YES;
+    return YES;
+}
+- (void)endEditing:(NSText *)t { if (t == (id)_editor) [self.window makeFirstResponder:nil]; }
+- (void)_mwPost:(NSNotificationName)n to:(SEL)s movement:(NSNumber *)m {
+    NSMutableDictionary *u = [NSMutableDictionary dictionary];
+    if (_editor) u[@"NSFieldEditor"] = _editor;
+    if (m) u[@"NSTextMovement"] = m;
+    NSNotification *x = [NSNotification notificationWithName:n object:self userInfo:u];
+    if ([(id)self.delegate respondsToSelector:s]) [(id)self.delegate performSelector:s withObject:x];
+    [[NSNotificationCenter defaultCenter] postNotification:x];
+}
+/* the editor's text becomes the field's value (through its formatter, when it has one that reads it) */
+- (void)_mwCommit {
+    NSString *s = [[_editor.string copy] autorelease];
+    id v = nil;
+    _committing = YES;
+    if (self.formatter && [self.formatter getObjectValue:&v forString:s errorDescription:NULL]) self.objectValue = v;
+    else if (![s isEqualToString:self.stringValue]) self.stringValue = s;
+    _committing = NO;
+}
+- (void)setStringValue:(NSString *)s {
+    [super setStringValue:s];
+    if (_editor && !_committing && ![_editor.string isEqualToString:self.stringValue]) _editor.string = self.stringValue;
+}
+- (void)setObjectValue:(id)o {
+    [super setObjectValue:o];
+    if (_editor && !_committing && ![_editor.string isEqualToString:self.stringValue]) _editor.string = self.stringValue;
+}
+/* the field editor's delegate */
+- (BOOL)textShouldBeginEditing:(NSText *)t { return ![(id)self.delegate respondsToSelector:@selector(control:textShouldBeginEditing:)] || [(id)self.delegate control:self textShouldBeginEditing:t]; }
+- (BOOL)textShouldEndEditing:(NSText *)t { return ![(id)self.delegate respondsToSelector:@selector(control:textShouldEndEditing:)] || [(id)self.delegate control:self textShouldEndEditing:t]; }
+- (void)textDidBeginEditing:(NSNotification *)n { }
+- (void)textDidChange:(NSNotification *)n {
+    if (!_began) { _began = YES; [self _mwPost:NSControlTextDidBeginEditingNotification to:@selector(controlTextDidBeginEditing:) movement:nil]; }
+    if (!self.formatter) [self _mwCommit];
+    [self _mwPost:NSControlTextDidChangeNotification to:@selector(controlTextDidChange:) movement:nil];
+    if ([self isKindOfClass:[NSSearchField class]]) [self sendAction:self.action to:self.target];   /* a search field searches while one types */
+}
+- (void)textDidEndEditing:(NSNotification *)n {
+    if (!_editor) return;
+    if (_editable) {
+        [self _mwCommit];
+        [self _mwPost:NSControlTextDidEndEditingNotification to:@selector(controlTextDidEndEditing:) movement:n.userInfo[@"NSTextMovement"]];
+    }
+    [self _mwDropEditor];
+    _began = NO; self.needsDisplay = YES;
+}
+- (BOOL)textView:(NSTextView *)t doCommandBySelector:(SEL)s {
+    if ([(id)self.delegate respondsToSelector:@selector(control:textView:doCommandBySelector:)] && [(id)self.delegate control:self textView:t doCommandBySelector:s]) return YES;
+    if (s == @selector(insertNewline:)) {   /* the value is done: the action, and the text selected for the next one */
+        if (!_editable) return YES;
+        [[self retain] autorelease];
+        [self _mwCommit];
+        [self _mwPost:NSControlTextDidEndEditingNotification to:@selector(controlTextDidEndEditing:) movement:@0x10 /* NSReturnTextMovement */];
+        _began = NO;
+        [self sendAction:self.action to:self.target];
+        [_editor selectAll:nil];
+        return YES;
+    }
+    if (s == @selector(cancelOperation:)) {
+        if ([self isKindOfClass:[NSSearchField class]] && [t.string length]) { [t selectAll:nil]; [t deleteBackward:nil]; }
+        else [self.nextResponder doCommandBySelector:s];   /* closes a popover or a panel that wants it */
+        return YES;
+    }
+    return NO;
+}
+/* called by an app on the field itself, not on its editor */
+- (void)insertText:(id)s { if ([self.window makeFirstResponder:self]) { [_editor moveToEndOfDocument:nil]; [_editor insertText:s]; } }
 - (void)drawRect:(NSRect)r {
     NSRect b = self.bounds;
     BOOL en = self.isEnabled, field = _bezeled || _bordered;
     if (field) {
         mw_fill_round(b, _bezeled ? 4 : 0, _drawsBackground ? (_backgroundColor ? _backgroundColor : [NSColor textBackgroundColor]) : W(0.05));
-        BOOL focus = self.window.firstResponder == self && _editable;
+        BOOL focus = _editor && _editable;
         mw_stroke_round(b, _bezeled ? 4 : 0, focus ? 2 : 1, focus ? [NSColor keyboardFocusIndicatorColor] : W(0.2));
     } else if (_drawsBackground && _backgroundColor) mw_fill_round(b, 0, _backgroundColor);
-    NSString *s = self.stringValue;
+    NSString *s = [self _mwShownString];
+    if (_editor && [s length]) return;   /* the field editor, over it, draws the text */
     NSFont *f = cfont(self);
     NSColor *c = _textColor ? _textColor : field ? [NSColor textColor] : [NSColor labelColor];
     if (!en) c = [c colorWithAlphaComponent:c.alphaComponent * 0.35];
@@ -981,10 +1085,7 @@ SET_VAL(Bordered, _bordered, BOOL)
 }
 @end
 @implementation NSSecureTextField
-- (void)drawRect:(NSRect)r {
-    NSString *real = [[self.stringValue retain] autorelease], *dots = [@"" stringByPaddingToLength:[real length] withString:@"•" startingAtIndex:0];
-    [super setStringValue:dots]; [super drawRect:r]; [super setStringValue:real];
-}
+- (NSString *)_mwShownString { return mw_dots([self.stringValue length]); }
 @end
 @implementation NSSearchField @end
 
@@ -1430,11 +1531,14 @@ static void mw_text_option_set(id self, SEL _cmd, void *v) { }
 NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEditingNotification", NSTextDidEndEditingNotification = @"NSTextDidEndEditingNotification",
     NSTextDidChangeNotification = @"NSTextDidChangeNotification", NSTextViewDidChangeSelectionNotification = @"NSTextViewDidChangeSelectionNotification";
 /* a text view: the text is its NSTextStorage, laid out with its runs and paragraph styles (coretext.m); the selection
- * and a caret; clicking and dragging, typing, deleting, the arrows and copy/paste. ponytail: no input methods, no undo. */
+ * and a caret; clicking and dragging, typing, deleting, moving by character, word and line, and copy/paste. A window's
+ * field editor is one too: on a single line it scrolls sideways, and over a password it shows dots.
+ * ponytail: text an input method is still composing is not shown (only what it commits), no undo. */
 @implementation NSTextView {
     NSTextStorage *_storage; NSLayoutManager *_lm; NSTextContainer *_tc; NSDictionary *_typing; NSColor *_ipColor;
     NSRange _sel; id<NSTextViewDelegate> _tvDelegate; BOOL _allowsUndo, _fieldEditor, _ending, _vres, _hres; NSInteger _movement; NSSize _minSize, _maxSize, _inset;
     _MWTextLayout *_layout; NSString *_layoutText; CGFloat _layoutWidth; NSUInteger _anchor;
+    BOOL _single, _secure; NSTextAlignment _align; CGFloat _scrollX;
 }
 @synthesize allowsUndo = _allowsUndo, fieldEditor = _fieldEditor, verticallyResizable = _vres, horizontallyResizable = _hres, minSize = _minSize, maxSize = _maxSize, textContainerInset = _inset;
 /* a text view of this class inside a scroll view (macOS 10.14) */
@@ -1493,6 +1597,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 - (void)setSelectedRange:(NSRange)r {
     NSUInteger n = [_storage length]; if (r.location > n) r = NSMakeRange(n, 0); if (NSMaxRange(r) > n) r.length = n - r.location;
     _sel = r; self.needsDisplay = YES;
+    if (_anchor != r.location && _anchor != NSMaxRange(r)) _anchor = r.location;   /* where Shift extends it from */
     /* typing continues in the style of the text before the caret */
     if (n && self.richText) { NSDictionary *a = [_storage attributesAtIndex:r.location ? r.location - 1 : 0 effectiveRange:NULL]; if ([a count]) self.typingAttributes = a; }
     if ([(id)_tvDelegate respondsToSelector:@selector(textViewDidChangeSelection:)]) [_tvDelegate textViewDidChangeSelection:[NSNotification notificationWithName:NSTextViewDidChangeSelectionNotification object:self]];
@@ -1502,14 +1607,33 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 - (BOOL)hasMarkedText { return NO; }
 - (NSUndoManager *)undoManager { return nil; }
 /* geometry: the text wrapped at the view's width less the insets and the container's line padding */
-- (NSRect)_mwTextRect { NSRect b = self.bounds; CGFloat pad = _tc ? _tc.lineFragmentPadding : 5; return NSMakeRect(_inset.width + pad, _inset.height, fmax(1, b.size.width - 2 * (_inset.width + pad)), b.size.height - 2 * _inset.height); }
+- (void)_mwEditorForSingleLine:(BOOL)single secure:(BOOL)secure alignment:(NSTextAlignment)a {
+    _single = single; _secure = secure; _align = a; _scrollX = 0; self.drawsBackground = !single; self.editable = YES; _tc.lineFragmentPadding = 5;
+}
+- (BOOL)isFieldEditor { return _fieldEditor; }
+/* one line: how far it is scrolled so that the caret shows, or where its alignment puts it */
+- (CGFloat)_mwLineX {
+    CGFloat w = self.bounds.size.width, tw = ceil(mw_text_caret([self _mwLayoutNow], [_storage length], self.font).origin.x) + 1;
+    if (tw <= w) { _scrollX = 0; return _align == NSTextAlignmentCenter ? floor((w - tw) / 2) : _align == NSTextAlignmentRight ? w - tw : 0; }
+    CGFloat x = mw_text_caret([self _mwLayoutNow], [self _mwHead], self.font).origin.x;
+    if (x < _scrollX) _scrollX = x;
+    if (x > _scrollX + w - 1) _scrollX = x - w + 1;
+    _scrollX = fmax(0, fmin(_scrollX, tw - w));
+    return -_scrollX;
+}
+- (NSRect)_mwTextRect {
+    NSRect b = self.bounds; CGFloat pad = _tc ? _tc.lineFragmentPadding : 5;
+    if (_single) return NSMakeRect([self _mwLineX], 0, 1e6, b.size.height);
+    return NSMakeRect(_inset.width + pad, _inset.height, fmax(1, b.size.width - 2 * (_inset.width + pad)), b.size.height - 2 * _inset.height);
+}
 /* the layout, kept while the text, its attributes and the width stay the same */
 - (_MWTextLayout *)_mwLayoutNow {
-    CGFloat w = [self _mwTextRect].size.width;
+    CGFloat w = _single ? 1e6 : [self _mwTextRect].size.width;
     NSString *key = [NSString stringWithFormat:@"%lu %lu", (unsigned long)[_storage length], (unsigned long)[_storage hash]];
     NSAttributedString *snap = [[_storage copy] autorelease];
     if (!_layout || w != _layoutWidth || ![_layoutText isEqual:key] || ![objc_getAssociatedObject(self, "mw_snap") isEqualToAttributedString:snap]) {
-        [_layout release]; _layout = [mw_text_layout(snap, w) retain];
+        NSAttributedString *shown = _secure && [snap length] ? [[[NSAttributedString alloc] initWithString:mw_dots([snap length]) attributes:_typing] autorelease] : snap;
+        [_layout release]; _layout = [mw_text_layout(shown, w) retain];
         [_layoutText release]; _layoutText = [key copy]; _layoutWidth = w;
         objc_setAssociatedObject(self, "mw_snap", snap, OBJC_ASSOCIATION_RETAIN);
     }
@@ -1560,6 +1684,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     self.needsDisplay = YES; return YES;
 }
 - (BOOL)resignFirstResponder {
+    if (!_ending && [(id)_tvDelegate respondsToSelector:@selector(textShouldEndEditing:)] && ![_tvDelegate textShouldEndEditing:self]) return NO;
     if (_ending) return YES;   /* the delegate takes a field editor out of its window: that resigns again */
     _ending = YES;
     NSNotification *n = [NSNotification notificationWithName:NSTextDidEndEditingNotification object:self userInfo:@{@"NSTextMovement": @(_movement)}];
@@ -1582,7 +1707,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
         self.selectedRange = NSMakeRange(a, MAX(b, a + 1) - a);
         return;
     }
-    if (e.modifierFlags & NSEventModifierFlagShift) { _anchor = _sel.location; self.selectedRange = NSMakeRange(MIN(_anchor, i), (NSUInteger)labs((long)i - (long)_anchor)); return; }
+    if (e.modifierFlags & NSEventModifierFlagShift) { [self _mwMove:i extend:YES]; return; }
     _anchor = i;
     self.selectedRange = NSMakeRange(i, 0);
 }
@@ -1590,7 +1715,27 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     NSUInteger i = [self characterIndexForInsertionAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     self.selectedRange = NSMakeRange(MIN(_anchor, i), (NSUInteger)labs((long)i - (long)_anchor));
 }
-- (void)keyDown:(NSEvent *)e { if (self.isEditable) [self interpretKeyEvents:@[e]]; else [super keyDown:e]; }
+/* Ctrl (or Command) with C, X, V or A when no menu took it: an app without an Edit menu still copies and pastes */
+- (void)keyDown:(NSEvent *)e {
+    NSEventModifierFlags m = e.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagCommand | NSEventModifierFlagOption);
+    if (m == NSEventModifierFlagControl || m == NSEventModifierFlagCommand) {
+        NSString *k = [e.charactersIgnoringModifiers lowercaseString];
+        SEL s = [k isEqualToString:@"c"] ? @selector(copy:) : [k isEqualToString:@"x"] ? @selector(cut:) : [k isEqualToString:@"v"] ? @selector(paste:) : [k isEqualToString:@"a"] ? @selector(selectAll:) : 0;
+        if (s) { ((void (*)(id, SEL, id))objc_msgSend)(self, s, self); return; }
+        unichar c = [k length] ? [k characterAtIndex:0] : 0;
+        if (c >= 0x20 && c < 0x7f) { [super keyDown:e]; return; }   /* another shortcut, not text */
+    }
+    if (self.isEditable || self.isSelectable) [self interpretKeyEvents:@[e]]; else [super keyDown:e];
+}
+- (NSMenu *)menuForEvent:(NSEvent *)e {
+    if (self.menu || !self.isSelectable) return self.menu;
+    NSMenu *m = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+    if (self.isEditable) [m addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@""].target = self;
+    if (self.isEditable) [m addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@""].target = self;
+    return m;
+}
 - (void)doCommandBySelector:(SEL)s {
     if ([(id)_tvDelegate respondsToSelector:@selector(textView:doCommandBySelector:)] && [_tvDelegate textView:self doCommandBySelector:s]) return;
     if ([self respondsToSelector:s]) ((void (*)(id, SEL, id))objc_msgSend)(self, s, self);
@@ -1608,12 +1753,15 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 - (void)_mwReplace:(NSRange)r with:(NSString *)t {
     if (![self shouldChangeTextInRange:r replacementString:t]) return;
     [_storage replaceCharactersInRange:r withAttributedString:[[[NSAttributedString alloc] initWithString:t attributes:_typing] autorelease]];
-    _sel = NSMakeRange(r.location + [t length], 0);
+    _sel = NSMakeRange(r.location + [t length], 0); _anchor = _sel.location;
     [self didChangeText];
     self.selectedRange = _sel;
+    [self scrollRangeToVisible:_sel];
 }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
     NSString *t = [s isKindOfClass:[NSAttributedString class]] ? [s string] : s;
+    if (!self.isEditable) return;
+    if (_single) t = [[t componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];   /* a pasted line break */
     [self _mwReplace:r.location == NSNotFound ? _sel : r with:t ?: @""];
 }
 - (void)insertText:(id)s { [self insertText:s replacementRange:NSMakeRange(NSNotFound, 0)]; }
@@ -1635,29 +1783,78 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     if (_sel.length) [self _mwReplace:_sel with:@""];
     else if (_sel.location < [_storage length]) [self _mwReplace:[_storage.string rangeOfComposedCharacterSequenceAtIndex:_sel.location] with:@""];
 }
-- (void)moveLeft:(id)s { self.selectedRange = NSMakeRange(_sel.length ? _sel.location : _sel.location ? [_storage.string rangeOfComposedCharacterSequenceAtIndex:_sel.location - 1].location : 0, 0); }
-- (void)moveRight:(id)s { self.selectedRange = NSMakeRange(_sel.length ? NSMaxRange(_sel) : _sel.location < [_storage length] ? NSMaxRange([_storage.string rangeOfComposedCharacterSequenceAtIndex:_sel.location]) : _sel.location, 0); }
-- (void)moveToBeginningOfLine:(id)s { self.selectedRange = NSMakeRange([_storage.string lineRangeForRange:NSMakeRange(_sel.location, 0)].location, 0); }
-- (void)moveToEndOfLine:(id)s { NSRange l = [_storage.string lineRangeForRange:NSMakeRange(_sel.location, 0)]; NSUInteger e = NSMaxRange(l); if (e > l.location && [_storage.string characterAtIndex:e - 1] == '\n') e--; self.selectedRange = NSMakeRange(e, 0); }
-- (void)moveUp:(id)s { NSUInteger i = mw_text_vertical([self _mwLayoutNow], _sel.location, -1, self.font); self.selectedRange = NSMakeRange(i == NSNotFound ? 0 : i, 0); }
-- (void)moveDown:(id)s { NSUInteger i = mw_text_vertical([self _mwLayoutNow], NSMaxRange(_sel), 1, self.font); self.selectedRange = NSMakeRange(i == NSNotFound ? [_storage length] : i, 0); }
-- (void)moveLeftAndModifySelection:(id)s { if (_sel.location) self.selectedRange = NSMakeRange(_sel.location - 1, _sel.length + 1); }
-- (void)moveRightAndModifySelection:(id)s { if (NSMaxRange(_sel) < [_storage length]) self.selectedRange = NSMakeRange(_sel.location, _sel.length + 1); }
-- (void)moveToBeginningOfDocument:(id)s { self.selectedRange = NSMakeRange(0, 0); }
-- (void)moveToEndOfDocument:(id)s { self.selectedRange = NSMakeRange([_storage length], 0); }
+/* the end of the selection that moves (the other one is the anchor), and moving it */
+- (NSUInteger)_mwHead { return _sel.length && _anchor == NSMaxRange(_sel) ? _sel.location : NSMaxRange(_sel); }
+- (void)_mwMove:(NSUInteger)i extend:(BOOL)x {
+    i = MIN(i, [_storage length]);
+    if (!x) _anchor = i;
+    self.selectedRange = NSMakeRange(MIN(_anchor, i), MAX(_anchor, i) - MIN(_anchor, i));
+    [self scrollRangeToVisible:NSMakeRange(i, 0)];
+}
+- (NSUInteger)_mwBefore:(NSUInteger)i { return i ? [_storage.string rangeOfComposedCharacterSequenceAtIndex:i - 1].location : 0; }
+- (NSUInteger)_mwAfter:(NSUInteger)i { return i < [_storage length] ? NSMaxRange([_storage.string rangeOfComposedCharacterSequenceAtIndex:i]) : i; }
+/* over what separates words, then over the word; a password is one word, its spaces are nobody's business */
+- (NSUInteger)_mwWord:(NSUInteger)i dir:(int)d {
+    NSString *s = _storage.string; NSUInteger n = [s length];
+    if (_secure) return d < 0 ? 0 : n;
+    NSCharacterSet *w = [NSCharacterSet alphanumericCharacterSet];
+    if (d < 0) { while (i > 0 && ![w characterIsMember:[s characterAtIndex:i - 1]]) i--; while (i > 0 && [w characterIsMember:[s characterAtIndex:i - 1]]) i--; }
+    else { while (i < n && ![w characterIsMember:[s characterAtIndex:i]]) i++; while (i < n && [w characterIsMember:[s characterAtIndex:i]]) i++; }
+    return i;
+}
+- (NSUInteger)_mwLineStart:(NSUInteger)i { return [_storage.string lineRangeForRange:NSMakeRange(i, 0)].location; }
+- (NSUInteger)_mwLineEnd:(NSUInteger)i { NSRange l = [_storage.string lineRangeForRange:NSMakeRange(i, 0)]; NSUInteger e = NSMaxRange(l); if (e > l.location && [_storage.string characterAtIndex:e - 1] == '\n') e--; return e; }
+- (NSUInteger)_mwVertical:(NSUInteger)i dir:(int)d { NSUInteger r = mw_text_vertical([self _mwLayoutNow], i, d, self.font); return r == NSNotFound ? (d < 0 ? 0 : [_storage length]) : r; }
+- (NSUInteger)_mwPage:(int)d {
+    CGFloat h = self.superview ? self.superview.bounds.size.height : self.bounds.size.height; NSUInteger i = [self _mwHead];
+    CGFloat line = fmax(1, mw_text_caret([self _mwLayoutNow], i, self.font).size.height);
+    for (int k = (int)fmax(1, h / line - 1); k > 0; k--) i = [self _mwVertical:i dir:d];
+    return i;
+}
+#define MOVE(name, ...) \
+    - (void)name:(id)s { NSUInteger h = [self _mwHead]; [self _mwMove:(__VA_ARGS__) extend:NO]; } \
+    - (void)name##AndModifySelection:(id)s { NSUInteger h = [self _mwHead]; [self _mwMove:(__VA_ARGS__) extend:YES]; }
+- (void)moveLeft:(id)s { [self _mwMove:_sel.length ? _sel.location : [self _mwBefore:_sel.location] extend:NO]; }
+- (void)moveRight:(id)s { [self _mwMove:_sel.length ? NSMaxRange(_sel) : [self _mwAfter:_sel.location] extend:NO]; }
+- (void)moveLeftAndModifySelection:(id)s { [self _mwMove:[self _mwBefore:[self _mwHead]] extend:YES]; }
+- (void)moveRightAndModifySelection:(id)s { [self _mwMove:[self _mwAfter:[self _mwHead]] extend:YES]; }
+MOVE(moveUp, [self _mwVertical:h dir:-1])
+MOVE(moveDown, [self _mwVertical:h dir:1])
+MOVE(moveWordLeft, [self _mwWord:h dir:-1])
+MOVE(moveWordRight, [self _mwWord:h dir:1])
+MOVE(moveWordBackward, [self _mwWord:h dir:-1])
+MOVE(moveWordForward, [self _mwWord:h dir:1])
+MOVE(moveToBeginningOfLine, [self _mwLineStart:h])
+MOVE(moveToEndOfLine, [self _mwLineEnd:h])
+MOVE(moveToLeftEndOfLine, [self _mwLineStart:h])
+MOVE(moveToRightEndOfLine, [self _mwLineEnd:h])
+MOVE(moveToBeginningOfDocument, (void)h, 0)
+MOVE(moveToEndOfDocument, (void)h, [_storage length])
+MOVE(pageUp, (void)h, [self _mwPage:-1])
+MOVE(pageDown, (void)h, [self _mwPage:1])
+#undef MOVE
+- (void)_mwDeleteTo:(NSUInteger)i { if (_sel.length) [self _mwReplace:_sel with:@""]; else if (i != _sel.location) [self _mwReplace:NSMakeRange(MIN(i, _sel.location), MAX(i, _sel.location) - MIN(i, _sel.location)) with:@""]; }
+- (void)deleteWordBackward:(id)s { [self _mwDeleteTo:[self _mwWord:_sel.location dir:-1]]; }
+- (void)deleteWordForward:(id)s { [self _mwDeleteTo:[self _mwWord:_sel.location dir:1]]; }
+- (void)deleteToBeginningOfLine:(id)s { [self _mwDeleteTo:[self _mwLineStart:_sel.location]]; }
+- (void)deleteToEndOfLine:(id)s { [self _mwDeleteTo:[self _mwLineEnd:_sel.location]]; }
 - (void)selectAll:(id)s { self.selectedRange = NSMakeRange(0, [_storage length]); }
 - (void)cancelOperation:(id)s { }
 - (void)complete:(id)s { }   /* ponytail: no completion list */
 - (NSRange)rangeForUserCompletion { return NSMakeRange(_sel.location, 0); }
 - (void)checkTextInDocument:(id)s { } - (void)showFindIndicatorForRange:(NSRange)r { }
 - (void)copy:(id)s {
-    if (!_sel.length) return;
+    if (!_sel.length || _secure) return;   /* a password is not copied */
     NSPasteboard *pb = [NSPasteboard generalPasteboard]; [pb clearContents]; [pb setString:[_storage.string substringWithRange:_sel] forType:NSPasteboardTypeString];
 }
-- (void)cut:(id)s { if (_sel.length && self.isEditable) { [self copy:s]; [self _mwReplace:_sel with:@""]; } }
+- (void)cut:(id)s { if (_sel.length && self.isEditable && !_secure) { [self copy:s]; [self _mwReplace:_sel with:@""]; } }
 - (void)paste:(id)s { NSString *t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString]; if (t) [self insertText:t]; }
 - (void)pasteAsPlainText:(id)s { [self paste:s]; }
-- (void)scrollRangeToVisible:(NSRange)r { }
+- (void)scrollRangeToVisible:(NSRange)r {
+    if (_fieldEditor || ![self.superview isKindOfClass:[NSClipView class]]) return;
+    NSRect t = [self _mwTextRect], c = mw_text_caret([self _mwLayoutNow], r.location, self.font);
+    [self scrollRectToVisible:NSOffsetRect(c, t.origin.x, t.origin.y)];
+}
 - (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; if (_tc && _tc.size.width < 1e6) _tc.size = NSMakeSize(s.width, _tc.size.height); }
 - (void)sizeToFit { [self _mwLayout]; }
 @end

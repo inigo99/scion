@@ -380,9 +380,11 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
 - (BOOL)makeFirstResponder:(NSResponder *)r {
     NSResponder *cur = [self firstResponder];
     if (r == cur) return YES;
+    if ([r isKindOfClass:[NSTextField class]] && [(NSTextField *)r currentEditor] == (id)cur) return YES;   /* it is being edited already */
     if (![cur resignFirstResponder]) return NO;
     if (r && r != self && (![r acceptsFirstResponder] || ![r becomeFirstResponder])) { _first = self; return NO; }
     _first = r ? r : self;
+    if ([r isKindOfClass:[NSTextField class]]) [(NSTextField *)r _mwBeginEditing];   /* its field editor gets the keys */
     return YES;
 }
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
@@ -511,8 +513,37 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [w orderOut:nil];
     if (h) h(r);
 }
-- (void)selectNextKeyView:(id)s { }
-- (void)selectPreviousKeyView:(id)s { }
+/* Tab and Shift+Tab: the text fields and text views of the window, by nextKeyView where the app set it, else in reading order */
+static void mw_key_views(NSView *v, NSMutableArray *out) {
+    if (v.isHidden) return;
+    BOOL field = [v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v isEnabled];
+    BOOL text = [v isKindOfClass:[NSTextView class]] && [(NSTextView *)v isEditable] && ![(NSTextView *)v isFieldEditor];
+    if (field || text) { [out addObject:v]; return; }
+    for (NSView *s in v.subviews) mw_key_views(s, out);
+}
+- (void)_mwSelectKeyView:(int)dir {
+    NSResponder *fr = [self firstResponder];
+    NSView *cur = [fr isKindOfClass:[NSView class]] ? (NSView *)fr : nil;
+    if ([cur isKindOfClass:[NSTextView class]] && [(NSTextView *)cur isFieldEditor] && [(id)[(NSTextView *)cur delegate] isKindOfClass:[NSView class]]) cur = (NSView *)[(NSTextView *)cur delegate];
+    NSMutableArray *all = [NSMutableArray array];
+    if (_contentView) mw_key_views(_contentView, all);
+    if (dir > 0) {
+        NSView *n = cur.nextKeyView;
+        for (int i = 0; n && n != cur && i < 100; i++, n = n.nextKeyView) if ([all indexOfObjectIdenticalTo:n] != NSNotFound) { [self makeFirstResponder:n]; return; }
+    } else for (NSView *v in all) if (v != cur && cur && v.nextKeyView == cur) { [self makeFirstResponder:v]; return; }
+    if (![all count]) return;
+    [all sortUsingComparator:^NSComparisonResult(NSView *a, NSView *b) {
+        NSRect p = [a convertRect:a.bounds toView:nil], q = [b convertRect:b.bounds toView:nil];
+        if (fabs(NSMidY(p) - NSMidY(q)) > 4) return NSMidY(p) > NSMidY(q) ? NSOrderedAscending : NSOrderedDescending;
+        return p.origin.x < q.origin.x ? NSOrderedAscending : p.origin.x > q.origin.x ? NSOrderedDescending : NSOrderedSame;
+    }];
+    NSUInteger n = [all count], i = cur ? [all indexOfObjectIdenticalTo:cur] : NSNotFound;
+    i = i == NSNotFound ? (dir > 0 ? 0 : n - 1) : (i + (dir > 0 ? 1 : n - 1)) % n;
+    if (all[i] != cur) [self makeFirstResponder:all[i]];
+    else if ([cur isKindOfClass:[NSTextField class]]) [(NSTextField *)cur selectText:nil];
+}
+- (void)selectNextKeyView:(id)s { [self _mwSelectKeyView:1]; }
+- (void)selectPreviousKeyView:(id)s { [self _mwSelectKeyView:-1]; }
 - (void)recalculateKeyViewLoop { }
 - (void)setDynamicDepthLimit:(BOOL)f { }
 - (void)registerForDraggedTypes:(NSArray *)t { }
@@ -740,7 +771,10 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
         }
     }
     [self retain];
-    if (_win && [_win firstResponder] == self) [_win makeFirstResponder:nil];
+    if (_win) {   /* also when it holds the field being edited */
+        NSResponder *fr = [_win firstResponder];
+        if (fr == self || ([fr isKindOfClass:[NSView class]] && [(NSView *)fr isDescendantOf:self])) [_win makeFirstResponder:nil];
+    }
     [_win _mwSetNeedsRender];
     [self viewWillMoveToSuperview:nil];
     _super = nil;

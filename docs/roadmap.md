@@ -38,7 +38,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
   HTTP(S) `URLSession` with cookies and authentication, and GCD sources are there.
 - Child processes: `fork` where it can be had (Linux); signals delivered to children's handlers on Windows.
 - Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods;
-  undo and rich-text editing commands in `NSTextView`. CoreText layout and styled text are there.
+  undo and rich-text editing commands in `NSTextView`; showing what an input method is composing. CoreText layout and styled text are there.
 - CoreAnimation layers beyond Metal presentation; CoreImage basics.
 - AVFoundation playback; audio input.
 - More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; blur, shadows and the drawing order of `zIndex`; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; more async Foundation APIs; other processes' info (only this process is visible); Charts' bar, area and other marks; gradient fills, resizable split views; table sorting, more

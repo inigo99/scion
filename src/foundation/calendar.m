@@ -722,6 +722,13 @@ static NSString *style_format(NSDateFormatterStyle ds, NSDateFormatterStyle ts) 
 - (NSString *)stringFromDate:(NSDate *)d { return d ? format_date([self dateFormat], d, [self timeZone], [self calendar]) : nil; }
 - (NSDate *)dateFromString:(NSString *)s { return s ? parse_date([self dateFormat], s, [self timeZone], [self calendar]) : nil; }
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSDate class]] ? [self stringFromDate:o] : nil; }
+- (BOOL)getObjectValue:(id *)obj forString:(NSString *)s errorDescription:(NSString **)e {   /* nothing typed: no value */
+    id v = [s length] ? [self dateFromString:s] : nil;
+    if (obj) *obj = v;
+    if (v || ![s length]) return YES;
+    if (e) *e = @"Formatting error.";
+    return NO;
+}
 + (NSString *)localizedStringFromDate:(NSDate *)d dateStyle:(NSDateFormatterStyle)ds timeStyle:(NSDateFormatterStyle)ts {
     NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease]; [f setDateStyle:ds]; [f setTimeStyle:ts]; return [f stringFromDate:d];
 }

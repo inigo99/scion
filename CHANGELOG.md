@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Keyboard: text comes from the system's keyboard layout. Dead keys compose (´ then a is á), AltGr types its characters (@, #, €), and on Linux the shifted
+  numbers and symbols are those of your layout, not of the US one. Text without a key of its own (an input method's, the emoji panel's) reaches the app too.
+  What an input method is still composing is not shown in the field yet.
+- AppKit: text fields are edited as on a Mac, through the window's field editor (they could only append and delete the last character): a caret where you
+  click, selection with the mouse and Shift, Home, End, Ctrl+arrows and Ctrl+Backspace by word, copy, cut and paste (also in apps without an Edit menu, and
+  from a right-click menu), Tab and Shift+Tab between fields, a long text that scrolls, passwords that are not copied. SwiftUI's `TextField` and
+  `SecureField` are these fields. `-[NSControl currentEditor]`, `controlTextDidBeginEditing:`, `controlTextDidEndEditing:` and
+  `control:textView:doCommandBySelector:` work; a search field sends its action while you type and Escape clears it.
+- AppKit: text views move and select by word, line, page and document, and scroll to the caret while you type.
+- Foundation: number and date formatters read a string back (`getObjectValue:forString:errorDescription:`).
 - From HenkPoley (#157, #177): opaque, window-wide OpenGL views are presented directly by the host, on Windows (buffer swaps) and on Linux (EGL); the OpenGL test is reported as skipped on hosts that cannot run it.
 - Loader and runtime fixes, found while trying Telegram 13.5 for macOS (which does not open yet):
   - an rpath into Apple's system (`/usr/lib/swift`) now means Scion's own Swift runtime, in that rpath's turn. Apps that

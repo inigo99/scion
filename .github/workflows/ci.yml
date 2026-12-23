@@ -136,7 +136,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 \
-            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 ${{ matrix.host == 'wine' && 'wine64' || '' }}
+            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 xdotool x11-xkb-utils ${{ matrix.host == 'wine' && 'wine64' || '' }}
       - uses: actions/download-artifact@v8
         with:
           name: scion-build
@@ -153,7 +153,7 @@ jobs:
             sh tests/test_runner.sh
           fi
           tests/run.sh
-          if [ ${{ matrix.host }} = native ]; then sh tests/test_diagnose.sh; fi
+          if [ ${{ matrix.host }} = native ]; then sh tests/test_diagnose.sh; tests/keyboard.sh; fi
           python3 tests/test_trace_report.py
           python3 tests/test_wanted.py
 

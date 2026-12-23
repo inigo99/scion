@@ -97,7 +97,11 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 - (void)_mwSetNeedsRender;
 @end
 @interface NSLayoutConstraint (MWInternal) - (void)_mwSetActiveFlag:(BOOL)a; @end
-@interface NSTextField (MWInternal) - (void)_mwSetWraps:(BOOL)w; @end
+@interface NSTextField (MWInternal) - (void)_mwSetWraps:(BOOL)w; - (void)_mwBeginEditing; - (NSString *)_mwShownString; - (void)_mwDropEditor; @end
+@interface NSTextView (MWInternal)   /* as a window's field editor: set up for whoever borrows it */
+- (void)_mwEditorForSingleLine:(BOOL)single secure:(BOOL)secure alignment:(NSTextAlignment)a;
+- (void)_mwMove:(NSUInteger)i extend:(BOOL)x; - (NSUInteger)_mwHead;
+@end
 @interface NSView (MWInternal)
 - (void)_mwSetWindow:(NSWindow *)w;
 - (void)_mwBackingChanged;
