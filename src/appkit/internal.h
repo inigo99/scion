@@ -131,5 +131,9 @@ void mw_open_launch_documents(void);
 @interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; @end
 @interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
 void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */
+BOOL mw_dark(void);                              /* widgets.m: what is being drawn is dark */
+NSColor *mw_dynamic_color(const CGFloat *light, const CGFloat *dark);
+NSAppearance *mw_system_appearance(void);       /* app.m; for views of a program with no NSApp too */
+void mw_appearance_changed(NSWindow *w);        /* app.m: of that window, NULL all */
 void mw_drop_event(NSWindow *w, NSPoint at);    /* misc.m */
 BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */

@@ -501,9 +501,9 @@
 - (CGFloat)_mwIndentForRow:(NSInteger)r column:(NSInteger)c { return 0; }
 - (void)drawRow:(NSInteger)r clipRect:(NSRect)clip {
     BOOL sel = [self isRowSelected:r] && self.window.isKeyWindow;
-    /* the palette is a dark one, but a nib can fix a light background: its text is dark then */
+    /* a nib can fix a background that is not of the appearance: text that can be read on it */
     NSColor *bg = [_backgroundColor colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
-    BOOL light = ![self isRowSelected:r] && bg.alphaComponent > 0.5 && bg.redComponent + bg.greenComponent + bg.blueComponent > 1.8;
+    BOOL plain = ![self isRowSelected:r] && bg.alphaComponent > 0.5, light = bg.redComponent + bg.greenComponent + bg.blueComponent > 1.8, odd = plain && light == mw_dark();
     for (NSInteger c = 0; c < (NSInteger)[_cols count]; c++) {
         NSTableColumn *col = _cols[(NSUInteger)c];
         if (col.isHidden) continue;
@@ -535,7 +535,7 @@
             continue;
         }
         NSString *s = [self _mwText:v cell:cell];
-        NSColor *tc = light ? [NSColor blackColor] : sel ? [NSColor alternateSelectedControlTextColor] : ([cell respondsToSelector:@selector(textColor)] && [(id)cell textColor] ? [(id)cell textColor] : [NSColor controlTextColor]);
+        NSColor *tc = odd ? (light ? [NSColor blackColor] : [NSColor whiteColor]) : sel ? [NSColor alternateSelectedControlTextColor] : ([cell respondsToSelector:@selector(textColor)] && [(id)cell textColor] ? [(id)cell textColor] : [NSColor controlTextColor]);
         mw_draw_text_in(s, NSInsetRect(fr, 2, 0), cell.font ?: [NSFont systemFontOfSize:13], tc, cell.alignment, NSLineBreakByTruncatingTail, NO, YES);
     }
 }

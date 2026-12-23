@@ -2070,10 +2070,26 @@ NS_SWIFT_NAME(_UTTypeReference)
 @property(readonly) NSString *identifier;
 @property(nullable, readonly) NSString *preferredFilenameExtension;
 @end
-/* drag and drop data (ponytail: it keeps the object or the file's URL; nothing loads it back yet) */
+NS_SWIFT_NAME(Progress)
+@interface NSProgress : NSObject   /* ponytail: a count; no tree of children, no current progress */
++ (NSProgress *)progressWithTotalUnitCount:(int64_t)n; + (NSProgress *)discreteProgressWithTotalUnitCount:(int64_t)n;
+@property int64_t totalUnitCount, completedUnitCount; @property (readonly) double fractionCompleted;
+@property (readonly, getter=isFinished) BOOL finished; @property (readonly, getter=isCancelled) BOOL cancelled; @property (readonly, getter=isIndeterminate) BOOL indeterminate;
+@property (nullable, copy) void (^cancellationHandler)(void); - (void)cancel;
+@end
+/* drag and drop data: an object, or a file's URL */
+@protocol NSItemProviderReading <NSObject> @end   /* ponytail: only URLs and strings are given */
+@interface NSURL (MWItemProvider) <NSItemProviderReading> @end
+@interface NSString (MWItemProvider) <NSItemProviderReading> @end
 @interface NSItemProvider : NSObject <NSCopying>
 - (instancetype)init; - (instancetype)initWithObject:(id)object; - (nullable instancetype)initWithContentsOfURL:(NSURL *)u;
 @property (nullable, copy) NSString *suggestedName; @property (readonly, copy) NSArray<NSString *> *registeredTypeIdentifiers;
+- (BOOL)hasItemConformingToTypeIdentifier:(NSString *)t;
+- (void)loadItemForTypeIdentifier:(NSString *)t options:(nullable NSDictionary *)o completionHandler:(nullable void (^)(_Nullable id item, NSError *_Nullable error))h;
+- (NSProgress *)loadDataRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSData *_Nullable data, NSError *_Nullable error))h;
+- (NSProgress *)loadFileRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSURL *_Nullable url, NSError *_Nullable error))h;
+- (BOOL)canLoadObjectOfClass:(Class)c NS_SWIFT_NAME(canLoadObject(ofClass:));
+- (NSProgress *)loadObjectOfClass:(Class)c completionHandler:(void (^)(_Nullable id object, NSError *_Nullable error))h NS_SWIFT_NAME(loadObject(ofClass:completionHandler:));
 @end
 @interface NSFileManager (MWDisplayName) - (NSString *)displayNameAtPath:(NSString *)p; @end
 typedef NS_OPTIONS(NSUInteger, NSKeyValueObservingOptions) { NSKeyValueObservingOptionNew = 1, NSKeyValueObservingOptionOld = 2,

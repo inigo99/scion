@@ -1,4 +1,4 @@
-// More of the SwiftUI surface that apps (Maccy 2.8, #137) import. ponytail: the ones that need the host (drag and drop,
+// More of the SwiftUI surface that apps (Maccy 2.8, #137) import. ponytail: the ones that need the host (dragging out of an app,
 // file importers, accessibility actions) are accepted and have no effect yet; the others work.
 import Foundation
 import AppKit
@@ -30,7 +30,7 @@ extension View {
     }
 }
 
-// MARK: - drag and drop
+// MARK: - drag and drop (files from the desktop; ponytail: nothing can be dragged from a SwiftUI view)
 
 public enum DropOperation: Int, Sendable { case cancel, forbidden, copy, move }
 public struct DropProposal {
@@ -38,9 +38,17 @@ public struct DropProposal {
     public init(operation: DropOperation) { self.operation = operation }
 }
 public struct DropInfo {
-    public var location: CGPoint { .zero }
-    public func hasItemsConforming(to contentTypes: [UTType]) -> Bool { false }
+    public let location: CGPoint
+    let urls: [URL]
+    public func hasItemsConforming(to contentTypes: [UTType]) -> Bool { urls.contains { _mwAccepts($0, contentTypes) } }
+    public func itemProviders(for contentTypes: [UTType]) -> [NSItemProvider] { urls.filter { _mwAccepts($0, contentTypes) }.compactMap { NSItemProvider(contentsOf: $0) } }
 }
+/// a file is accepted as a file URL, or as what is in it
+func _mwAccepts(_ u: URL, _ types: [UTType]) -> Bool {
+    let mine = UTType(filenameExtension: u.pathExtension) ?? .data
+    return types.contains { UTType.fileURL.conforms(to: $0) || mine.conforms(to: $0) || $0 == .item || $0 == .content || $0 == .data }
+}
+struct _MWDrop { let types: [UTType]; let targeted: Binding<Bool>?; let delegate: (any DropDelegate)?; let perform: (DropInfo) -> Bool }
 public protocol DropDelegate {
     func validateDrop(info: DropInfo) -> Bool
     func performDrop(info: DropInfo) -> Bool
@@ -55,8 +63,15 @@ extension DropDelegate {
     public func dropExited(info: DropInfo) {}
 }
 extension View {
-    public func onDrop(of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: @escaping ([NSItemProvider]) -> Bool) -> some View { self }
-    public func onDrop(of supportedContentTypes: [UTType], delegate: DropDelegate) -> some View { self }
+    public func onDrop(of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: @escaping ([NSItemProvider]) -> Bool) -> some View {
+        onDrop(of: supportedContentTypes, isTargeted: isTargeted) { p, _ in action(p) }
+    }
+    public func onDrop(of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: @escaping ([NSItemProvider], CGPoint) -> Bool) -> some View {
+        modifier(_MWWrap { n, _ in n.drop = _MWDrop(types: supportedContentTypes, targeted: isTargeted, delegate: nil) { action($0.itemProviders(for: supportedContentTypes), $0.location) }; return n })
+    }
+    public func onDrop(of supportedContentTypes: [UTType], delegate: DropDelegate) -> some View {
+        modifier(_MWWrap { n, _ in n.drop = _MWDrop(types: supportedContentTypes, targeted: nil, delegate: delegate) { delegate.performDrop(info: $0) }; return n })
+    }
     public func onDrag<V>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View where V: View { self }
 }
 

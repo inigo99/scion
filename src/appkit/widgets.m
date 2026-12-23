@@ -13,14 +13,21 @@ CS(sRGBColorSpace) CS(genericRGBColorSpace) CS(deviceRGBColorSpace) CS(displayP3
 - (NSString *)localizedName { return @"sRGB IEC61966-2.1"; }
 @end
 
-@interface NSColor () { @public CGFloat _c[4]; CGColorRef _cg; } @end
+/* a color of the system's, or of an asset catalog, has a light and a dark variant: the appearance being drawn picks (K) */
+@interface NSColor () { @public CGFloat _c[4], _d[4]; BOOL _dyn; NSColor *(^_provider)(NSAppearance *); CGColorRef _cg, _cgd; } @end
+BOOL mw_dark(void) { return [[NSAppearance currentAppearance].name rangeOfString:@"Dark"].location != NSNotFound; }
+static NSColor *of_provider(NSColor *c) { return c->_provider([NSAppearance currentAppearance]); }
+static const CGFloat *K(NSColor *c) { while (c->_provider) c = of_provider(c); return c->_dyn && mw_dark() ? c->_d : c->_c; }
+NSColor *mw_dynamic_color(const CGFloat *light, const CGFloat *dark) {
+    NSColor *c = [[[NSColor alloc] init] autorelease]; memcpy(c->_c, light, sizeof c->_c); memcpy(c->_d, dark, sizeof c->_d); c->_dyn = YES; return c;
+}
 @implementation NSColor
 static NSColor *rgba(CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
     NSColor *c = [[[NSColor alloc] init] autorelease];
     c->_c[0] = r; c->_c[1] = g; c->_c[2] = b; c->_c[3] = a;
     return c;
 }
-- (void)dealloc { if (_cg) CGColorRelease(_cg); [super dealloc]; }
+- (void)dealloc { if (_cg) CGColorRelease(_cg); if (_cgd) CGColorRelease(_cgd); [_provider release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 + (NSColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a { return rgba(r, g, b, a); }
 + (NSColor *)colorWithSRGBRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a { return rgba(r, g, b, a); }
@@ -41,64 +48,107 @@ static NSColor *rgba(CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
     size_t n = CGColorGetNumberOfComponents(c);
     return n >= 4 ? rgba(k[0], k[1], k[2], k[3]) : n == 2 ? rgba(k[0], k[0], k[0], k[1]) : rgba(0, 0, 0, 1);
 }
-+ (NSColor *)colorWithName:(NSString *)n dynamicProvider:(NSColor * (^)(NSAppearance *))p { return p([NSApp effectiveAppearance]); }
++ (NSColor *)colorWithName:(NSString *)n dynamicProvider:(NSColor * (^)(NSAppearance *))p { NSColor *c = [[[NSColor alloc] init] autorelease]; c->_provider = [p copy]; return c; }
 + (NSColor *)colorWithPatternImage:(NSImage *)i { return rgba(0.5, 0.5, 0.5, 1); }
 #define C(name, r, g, b, a) + (NSColor *)name { return rgba(r, g, b, a); }
 C(blackColor, 0, 0, 0, 1) C(whiteColor, 1, 1, 1, 1) C(clearColor, 0, 0, 0, 0) C(redColor, 1, 0, 0, 1) C(greenColor, 0, 1, 0, 1)
 C(blueColor, 0, 0, 1, 1) C(yellowColor, 1, 1, 0, 1) C(orangeColor, 1, 0.5, 0, 1) C(purpleColor, 0.5, 0, 0.5, 1) C(brownColor, 0.6, 0.4, 0.2, 1)
 C(cyanColor, 0, 1, 1, 1) C(magentaColor, 1, 0, 1, 1) C(grayColor, 0.5, 0.5, 0.5, 1) C(lightGrayColor, 2 / 3., 2 / 3., 2 / 3., 1)
 C(darkGrayColor, 1 / 3., 1 / 3., 1 / 3., 1)
-/* system colors: the dark appearance */
-C(systemRedColor, 1, 0.271, 0.227, 1) C(systemGreenColor, 0.196, 0.843, 0.294, 1) C(systemBlueColor, 0.039, 0.518, 1, 1)
-C(systemOrangeColor, 1, 0.624, 0.039, 1) C(systemYellowColor, 1, 0.839, 0.039, 1) C(systemPinkColor, 1, 0.216, 0.373, 1)
-C(systemPurpleColor, 0.749, 0.353, 0.949, 1) C(systemTealColor, 0.353, 0.784, 0.98, 1) C(systemIndigoColor, 0.369, 0.361, 0.902, 1)
-C(systemBrownColor, 0.675, 0.557, 0.408, 1) C(systemGrayColor, 0.596, 0.596, 0.616, 1) C(systemMintColor, 0.4, 0.831, 0.812, 1)
-C(systemCyanColor, 0.392, 0.824, 1, 1) C(labelColor, 1, 1, 1, 0.85) C(secondaryLabelColor, 1, 1, 1, 0.55) C(tertiaryLabelColor, 1, 1, 1, 0.25)
-C(quaternaryLabelColor, 1, 1, 1, 0.1) C(textColor, 1, 1, 1, 1) C(textBackgroundColor, 0.118, 0.118, 0.118, 1)
-C(windowBackgroundColor, 0.196, 0.196, 0.196, 1) C(controlColor, 1, 1, 1, 0.25) C(controlBackgroundColor, 0.118, 0.118, 0.118, 1)
-C(controlTextColor, 1, 1, 1, 0.85) C(disabledControlTextColor, 1, 1, 1, 0.25) C(controlAccentColor, 0.039, 0.518, 1, 1)
-C(selectedControlColor, 0, 0.345, 0.816, 1) C(selectedTextBackgroundColor, 0.247, 0.388, 0.545, 1) C(separatorColor, 1, 1, 1, 0.1)
-C(gridColor, 0.102, 0.102, 0.102, 1) C(linkColor, 0.255, 0.612, 1, 1) C(placeholderTextColor, 1, 1, 1, 0.25)
-C(underPageBackgroundColor, 0.157, 0.157, 0.157, 1) C(unemphasizedSelectedContentBackgroundColor, 0.275, 0.275, 0.275, 1)
-C(selectedContentBackgroundColor, 0, 0.345, 0.816, 1) C(keyboardFocusIndicatorColor, 0.102, 0.663, 1, 0.5) C(headerTextColor, 1, 1, 1, 1)
-C(shadowColor, 0, 0, 0, 1) C(highlightColor, 0.706, 0.706, 0.706, 1) C(windowFrameTextColor, 1, 1, 1, 0.85)
-C(alternateSelectedControlTextColor, 1, 1, 1, 1) C(selectedMenuItemTextColor, 1, 1, 1, 1) C(findHighlightColor, 1, 1, 0, 1)
+/* system colors: light, dark */
+#define D(name, ...) + (NSColor *)name { static const CGFloat v[2][4] = {__VA_ARGS__}; return mw_dynamic_color(v[0], v[1]); }
+D(systemRedColor, {1, 0.231, 0.188, 1}, {1, 0.271, 0.227, 1})
+D(systemGreenColor, {0.157, 0.804, 0.255, 1}, {0.196, 0.843, 0.294, 1})
+D(systemBlueColor, {0, 0.478, 1, 1}, {0.039, 0.518, 1, 1})
+D(systemOrangeColor, {1, 0.584, 0, 1}, {1, 0.624, 0.039, 1})
+D(systemYellowColor, {1, 0.8, 0, 1}, {1, 0.839, 0.039, 1})
+D(systemPinkColor, {1, 0.176, 0.333, 1}, {1, 0.216, 0.373, 1})
+D(systemPurpleColor, {0.686, 0.322, 0.871, 1}, {0.749, 0.353, 0.949, 1})
+D(systemTealColor, {0.349, 0.678, 0.769, 1}, {0.353, 0.784, 0.98, 1})
+D(systemIndigoColor, {0.345, 0.337, 0.839, 1}, {0.369, 0.361, 0.902, 1})
+D(systemBrownColor, {0.635, 0.518, 0.369, 1}, {0.675, 0.557, 0.408, 1})
+D(systemGrayColor, {0.557, 0.557, 0.576, 1}, {0.596, 0.596, 0.616, 1})
+D(systemMintColor, {0, 0.78, 0.745, 1}, {0.4, 0.831, 0.812, 1})
+D(systemCyanColor, {0.333, 0.745, 0.941, 1}, {0.392, 0.824, 1, 1})
+D(labelColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
+D(secondaryLabelColor, {0, 0, 0, 0.5}, {1, 1, 1, 0.55})
+D(tertiaryLabelColor, {0, 0, 0, 0.26}, {1, 1, 1, 0.25})
+D(quaternaryLabelColor, {0, 0, 0, 0.1}, {1, 1, 1, 0.1})
+D(textColor, {0, 0, 0, 1}, {1, 1, 1, 1})
+D(textBackgroundColor, {1, 1, 1, 1}, {0.118, 0.118, 0.118, 1})
+D(windowBackgroundColor, {0.925, 0.925, 0.925, 1}, {0.196, 0.196, 0.196, 1})
+D(controlColor, {1, 1, 1, 1}, {1, 1, 1, 0.25})
+D(controlBackgroundColor, {1, 1, 1, 1}, {0.118, 0.118, 0.118, 1})
+D(controlTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
+D(disabledControlTextColor, {0, 0, 0, 0.25}, {1, 1, 1, 0.25})
+D(controlAccentColor, {0, 0.478, 1, 1}, {0.039, 0.518, 1, 1})
+D(selectedControlColor, {0.702, 0.843, 1, 1}, {0, 0.345, 0.816, 1})
+D(selectedTextBackgroundColor, {0.702, 0.843, 1, 1}, {0.247, 0.388, 0.545, 1})
+D(separatorColor, {0, 0, 0, 0.1}, {1, 1, 1, 0.1})
+D(gridColor, {0.902, 0.902, 0.902, 1}, {0.102, 0.102, 0.102, 1})
+D(linkColor, {0, 0.408, 0.855, 1}, {0.255, 0.612, 1, 1})
+D(placeholderTextColor, {0, 0, 0, 0.25}, {1, 1, 1, 0.25})
+D(underPageBackgroundColor, {0.588, 0.588, 0.588, 0.9}, {0.157, 0.157, 0.157, 1})
+D(unemphasizedSelectedContentBackgroundColor, {0.863, 0.863, 0.863, 1}, {0.275, 0.275, 0.275, 1})
+D(selectedContentBackgroundColor, {0, 0.388, 0.882, 1}, {0, 0.345, 0.816, 1})
+D(keyboardFocusIndicatorColor, {0, 0.404, 0.957, 0.5}, {0.102, 0.663, 1, 0.5})
+D(headerTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 1})
+D(shadowColor, {0, 0, 0, 1}, {0, 0, 0, 1})
+D(highlightColor, {1, 1, 1, 1}, {0.706, 0.706, 0.706, 1})
+D(windowFrameTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
+D(alternateSelectedControlTextColor, {1, 1, 1, 1}, {1, 1, 1, 1})
+D(selectedMenuItemTextColor, {1, 1, 1, 1}, {1, 1, 1, 1})
+D(findHighlightColor, {1, 1, 0, 1}, {1, 1, 0, 1})
+#undef D
 #undef C
-- (CGFloat)redComponent { return _c[0]; }
-- (CGFloat)greenComponent { return _c[1]; }
-- (CGFloat)blueComponent { return _c[2]; }
-- (CGFloat)alphaComponent { return _c[3]; }
-- (CGFloat)whiteComponent { return (_c[0] + _c[1] + _c[2]) / 3; }
+- (CGFloat)redComponent { return K(self)[0]; }
+- (CGFloat)greenComponent { return K(self)[1]; }
+- (CGFloat)blueComponent { return K(self)[2]; }
+- (CGFloat)alphaComponent { return K(self)[3]; }
+- (CGFloat)whiteComponent { return (K(self)[0] + K(self)[1] + K(self)[2]) / 3; }
 - (void)getHue:(CGFloat *)h saturation:(CGFloat *)s brightness:(CGFloat *)b alpha:(CGFloat *)a {
-    CGFloat mx = fmax(_c[0], fmax(_c[1], _c[2])), mn = fmin(_c[0], fmin(_c[1], _c[2])), d = mx - mn, hh = 0;
-    if (d > 0) hh = mx == _c[0] ? fmod((_c[1] - _c[2]) / d, 6) : mx == _c[1] ? (_c[2] - _c[0]) / d + 2 : (_c[0] - _c[1]) / d + 4;
+    CGFloat mx = fmax(K(self)[0], fmax(K(self)[1], K(self)[2])), mn = fmin(K(self)[0], fmin(K(self)[1], K(self)[2])), d = mx - mn, hh = 0;
+    if (d > 0) hh = mx == K(self)[0] ? fmod((K(self)[1] - K(self)[2]) / d, 6) : mx == K(self)[1] ? (K(self)[2] - K(self)[0]) / d + 2 : (K(self)[0] - K(self)[1]) / d + 4;
     if (h) *h = hh < 0 ? hh / 6 + 1 : hh / 6;
     if (s) *s = mx > 0 ? d / mx : 0;
     if (b) *b = mx;
-    if (a) *a = _c[3];
+    if (a) *a = K(self)[3];
 }
 - (CGFloat)hueComponent { CGFloat h; [self getHue:&h saturation:0 brightness:0 alpha:0]; return h; }
 - (CGFloat)saturationComponent { CGFloat s; [self getHue:0 saturation:&s brightness:0 alpha:0]; return s; }
 - (CGFloat)brightnessComponent { CGFloat b; [self getHue:0 saturation:0 brightness:&b alpha:0]; return b; }
-- (CGColorRef)CGColor { if (!_cg) _cg = CGColorCreateSRGB(_c[0], _c[1], _c[2], _c[3]); return _cg; }
+- (CGColorRef)CGColor {
+    if (_provider) return of_provider(self).CGColor;
+    CGColorRef *g = _dyn && mw_dark() ? &_cgd : &_cg; const CGFloat *k = K(self);
+    if (!*g) *g = CGColorCreateSRGB(k[0], k[1], k[2], k[3]);
+    return *g;
+}
 - (NSColorSpace *)colorSpace { return [NSColorSpace sRGBColorSpace]; }
 - (NSInteger)numberOfComponents { return 4; }
-- (void)getRed:(CGFloat *)r green:(CGFloat *)g blue:(CGFloat *)b alpha:(CGFloat *)a { if (r) *r = _c[0]; if (g) *g = _c[1]; if (b) *b = _c[2]; if (a) *a = _c[3]; }
-- (void)getComponents:(CGFloat *)c { memcpy(c, _c, sizeof _c); }
-- (NSColor *)colorWithAlphaComponent:(CGFloat)a { return rgba(_c[0], _c[1], _c[2], a); }
-- (NSColor *)colorUsingColorSpace:(NSColorSpace *)s { return self; }
-- (NSColor *)colorUsingColorSpaceName:(NSString *)n { return self; }
+- (void)getRed:(CGFloat *)r green:(CGFloat *)g blue:(CGFloat *)b alpha:(CGFloat *)a { if (r) *r = K(self)[0]; if (g) *g = K(self)[1]; if (b) *b = K(self)[2]; if (a) *a = K(self)[3]; }
+- (void)getComponents:(CGFloat *)c { memcpy(c, K(self), sizeof _c); }
+- (NSColor *)colorWithAlphaComponent:(CGFloat)a {
+    if (_provider) { NSColor *(^p)(NSAppearance *) = _provider; return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *x) { return [p(x) colorWithAlphaComponent:a]; }]; }
+    if (!_dyn) return rgba(_c[0], _c[1], _c[2], a);
+    NSColor *c = mw_dynamic_color(_c, _d); c->_c[3] = c->_d[3] = a; return c;
+}
+- (NSColor *)colorUsingColorSpace:(NSColorSpace *)s { const CGFloat *k = K(self); return _dyn || _provider ? rgba(k[0], k[1], k[2], k[3]) : self; }
+- (NSColor *)colorUsingColorSpaceName:(NSString *)n { return [self colorUsingColorSpace:nil]; }
 - (NSColor *)blendedColorWithFraction:(CGFloat)f ofColor:(NSColor *)o {
-    return rgba(_c[0] + (o->_c[0] - _c[0]) * f, _c[1] + (o->_c[1] - _c[1]) * f, _c[2] + (o->_c[2] - _c[2]) * f, _c[3] + (o->_c[3] - _c[3]) * f);
+    return rgba(K(self)[0] + (K(o)[0] - K(self)[0]) * f, K(self)[1] + (K(o)[1] - K(self)[1]) * f, K(self)[2] + (K(o)[2] - K(self)[2]) * f, K(self)[3] + (K(o)[3] - K(self)[3]) * f);
 }
 - (NSColor *)highlightWithLevel:(CGFloat)l { return [self blendedColorWithFraction:l ofColor:[NSColor whiteColor]]; }
 - (NSColor *)shadowWithLevel:(CGFloat)l { return [self blendedColorWithFraction:l ofColor:[NSColor blackColor]]; }
-- (BOOL)isEqual:(id)o { return [o isKindOfClass:[NSColor class]] && !memcmp(_c, ((NSColor *)o)->_c, sizeof _c); }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    NSColor *x = o; if (![o isKindOfClass:[NSColor class]] || _dyn != x->_dyn || _provider || x->_provider) return NO;
+    return !memcmp(_c, x->_c, sizeof _c) && (!_dyn || !memcmp(_d, x->_d, sizeof _d));
+}
 - (NSUInteger)hash { return (NSUInteger)(_c[0] * 255) << 24 | (NSUInteger)(_c[1] * 255) << 16 | (NSUInteger)(_c[2] * 255) << 8 | (NSUInteger)(_c[3] * 255); }
-- (NSString *)description { return [NSString stringWithFormat:@"sRGB %g %g %g %g", _c[0], _c[1], _c[2], _c[3]]; }
-- (void)set { CGContextRef c = mw_cg(); CGContextSetRGBFillColor(c, _c[0], _c[1], _c[2], _c[3]); CGContextSetRGBStrokeColor(c, _c[0], _c[1], _c[2], _c[3]); }
-- (void)setFill { CGContextSetRGBFillColor(mw_cg(), _c[0], _c[1], _c[2], _c[3]); }
-- (void)setStroke { CGContextSetRGBStrokeColor(mw_cg(), _c[0], _c[1], _c[2], _c[3]); }
+- (NSString *)description { return [NSString stringWithFormat:@"sRGB %g %g %g %g", K(self)[0], K(self)[1], K(self)[2], K(self)[3]]; }
+- (void)set { CGContextRef c = mw_cg(); CGContextSetRGBFillColor(c, K(self)[0], K(self)[1], K(self)[2], K(self)[3]); CGContextSetRGBStrokeColor(c, K(self)[0], K(self)[1], K(self)[2], K(self)[3]); }
+- (void)setFill { CGContextSetRGBFillColor(mw_cg(), K(self)[0], K(self)[1], K(self)[2], K(self)[3]); }
+- (void)setStroke { CGContextSetRGBStrokeColor(mw_cg(), K(self)[0], K(self)[1], K(self)[2], K(self)[3]); }
 @end
 
 /* ======================================================================= fonts */
@@ -219,7 +269,7 @@ static NSAppearance *g_current;
     if (!a) { a = [[[NSAppearance alloc] init] autorelease]; a->_name = [n copy]; all[n] = a; }
     return a;
 }
-+ (NSAppearance *)currentAppearance { return g_current ? g_current : [NSApp effectiveAppearance]; }
++ (NSAppearance *)currentAppearance { return g_current ?: [NSApp effectiveAppearance] ?: mw_system_appearance(); }
 + (void)setCurrentAppearance:(NSAppearance *)a { [a retain]; [g_current release]; g_current = a; }
 + (NSAppearance *)currentDrawingAppearance { return [self currentAppearance]; }
 - (NSAppearanceName)name { return _name; }
@@ -229,7 +279,7 @@ static NSAppearance *g_current;
     for (NSString *n in names) if (([n rangeOfString:@"Dark"].location != NSNotFound) == dark) return n;
     return nil;
 }
-- (void)performAsCurrentDrawingAppearance:(void (^)(void))b { b(); }
+- (void)performAsCurrentDrawingAppearance:(void (^)(void))b { NSAppearance *was = [g_current retain]; [NSAppearance setCurrentAppearance:self]; b(); [NSAppearance setCurrentAppearance:was]; [was release]; }
 @end
 @implementation NSShadow
 - (void)dealloc { [_shadowColor release]; [super dealloc]; }
@@ -718,8 +768,8 @@ ANCHORS(NSView)
 @end
 
 /* ======================================================================= controls
- * Drawn in an approximation of the macOS dark appearance. Setters that change what a control shows mark it for display. */
-static NSColor *W(CGFloat a) { return [NSColor colorWithWhite:1 alpha:a]; }
+ * Drawn in an approximation of the macOS appearance, light or dark. Setters that change what a control shows mark it for display. */
+static NSColor *W(CGFloat a) { return [NSColor colorWithWhite:mw_dark() ? 1 : 0 alpha:mw_dark() ? a : a * 0.75]; }   /* a shade over the background */
 static NSFont *cfont(NSControl *c) { return c.font ? c.font : [NSFont systemFontOfSize:[NSFont systemFontSizeForControlSize:c.controlSize]]; }
 static BOOL inside(NSView *v, NSEvent *e) { return NSMouseInRect([v convertPoint:e.locationInWindow fromView:nil], v.bounds, v.isFlipped); }
 static NSPoint local(NSView *v, NSEvent *e) { return [v convertPoint:e.locationInWindow fromView:nil]; }
@@ -933,6 +983,7 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
         NSColor *fill = deflt ? [NSColor controlAccentColor] : _bezelColor ? _bezelColor : W(toggled ? 0.32 : 0.2);
         mw_fill_round(bezel, fmin(5, ch / 2), en ? fill : W(0.1));
         if (self.isHighlighted) mw_fill_round(bezel, fmin(5, ch / 2), W(0.15));
+        if (deflt && en) text = [NSColor whiteColor];   /* on the accent color */
     } else if (self.isHighlighted) text = [text colorWithAlphaComponent:text.alphaComponent * 0.6];
     NSColor *content = _contentTintColor ? (en ? _contentTintColor : [_contentTintColor colorWithAlphaComponent:0.3]) : text;
     NSString *title = _imagePosition == NSImageOnly ? @"" : _title;
@@ -1270,7 +1321,7 @@ SET_OBJ(SelectedSegmentBezelColor, _selectedSegmentBezelColor, NSColor *)
     mw_fill_round(track, h / 2, on ? (self.isEnabled ? [NSColor controlAccentColor] : W(0.3)) : W(self.isHighlighted ? 0.3 : 0.2));
     CGFloat k = h - 3;
     NSRect knob = NSMakeRect(on ? NSMaxX(track) - 1.5 - k : track.origin.x + 1.5, track.origin.y + 1.5, k, k);
-    [(self.isEnabled ? [NSColor colorWithWhite:0.95 alpha:1] : W(0.5)) setFill];
+    [[NSColor colorWithWhite:mw_dark() ? 0.95 : 1 alpha:self.isEnabled ? 1 : 0.5] setFill];
     [[NSBezierPath bezierPathWithOvalInRect:knob] fill];
 }
 @end
@@ -1325,6 +1376,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
     }
     [[NSColor colorWithWhite:self.isHighlighted ? 0.85 : 0.95 alpha:self.isEnabled ? 1 : 0.5] setFill];
     [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - k, c.y - k, 2 * k, 2 * k)] fill];
+    if (!mw_dark()) { [W(0.3) setStroke]; [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - k + 0.5, c.y - k + 0.5, 2 * k - 1, 2 * k - 1)] stroke]; }   /* white on a light window */
 }
 @end
 @implementation NSStepper
@@ -1528,8 +1580,8 @@ SET_VAL(Transparent, _transparent, BOOL)
 @end
 @implementation NSVisualEffectView
 - (void)dealloc { [_maskImage release]; [super dealloc]; }
-/* no blur behind windows: a translucent dark material */
-- (void)drawRect:(NSRect)r { mw_fill_round(self.bounds, self.layer ? self.layer.cornerRadius : 0, [NSColor colorWithWhite:0.14 alpha:0.94]); }
+/* no blur behind windows: a translucent material */
+- (void)drawRect:(NSRect)r { mw_fill_round(self.bounds, self.layer ? self.layer.cornerRadius : 0, [NSColor colorWithWhite:mw_dark() ? 0.14 : 0.95 alpha:0.94]); }
 @end
 @implementation NSClipView
 - (void)dealloc { [_documentView release]; [_backgroundColor release]; [super dealloc]; }

@@ -71,6 +71,7 @@ TESTS_DIR=${SCION_TESTS_DIR:-$R/out/tests}
 FAIL_LOG_DIR=${SCION_FAIL_LOG_DIR:-$TESTS_DIR/failed-logs}
 TEST_TIMEOUT=${SCION_TEST_TIMEOUT:-180}
 
+export SCION_APPEARANCE=${SCION_APPEARANCE:-dark}   # what the tests that read pixels expect
 case $SCION in *.exe) RUN=wine;; *) RUN=;; esac   # SCION=bin/scion: the native Linux host, no Wine
 [ -z "$RUN" ] || SCION_SKIP="${SCION_SKIP:+$SCION_SKIP|}library window"   # the Linux host's window of apps is not Wine's to run
 # Run runner self-tests once on native runs (skipped inside test_runner.sh via SCION_NO_XVFB=1)

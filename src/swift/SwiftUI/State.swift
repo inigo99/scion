@@ -336,7 +336,7 @@ private struct _LineLimitKey: EnvironmentKey { static var defaultValue: Int? { n
 private struct _ControlSizeKey: EnvironmentKey { static var defaultValue: ControlSize { .regular } }
 private struct _TruncationKey: EnvironmentKey { static var defaultValue: Text.TruncationMode { .tail } }
 private struct _MultilineKey: EnvironmentKey { static var defaultValue: TextAlignment { .leading } }
-private struct _ColorSchemeKey: EnvironmentKey { static var defaultValue: ColorScheme { .dark } }
+private struct _ColorSchemeKey: EnvironmentKey { static var defaultValue: ColorScheme { _mwIsDark ? .dark : .light } }
 private struct _LocaleKey: EnvironmentKey { static var defaultValue: Locale { .current } }
 private struct _CalendarKey: EnvironmentKey { static var defaultValue: Calendar { .current } }
 private struct _TimeZoneKey: EnvironmentKey { static var defaultValue: TimeZone { .current } }
@@ -407,7 +407,7 @@ public struct OpenURLAction {
 
 extension View {
     @inlinable public func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View {
-        environment(\.colorScheme, colorScheme ?? .dark)
+        preference(key: PreferredColorSchemeKey.self, value: colorScheme)
     }
     public func disabled(_ disabled: Bool) -> some View { transformEnvironment(\.isEnabled) { $0 = $0 && !disabled } }
     public func lineLimit(_ number: Int?) -> some View { environment(\.lineLimit, number) }

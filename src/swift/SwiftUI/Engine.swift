@@ -210,6 +210,7 @@ class _MWNode {
     var priority: Double = 0        // .layoutPriority(_:)
     var help: String?
     var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
+    var drop: _MWDrop?              // .onDrop
     var isHidden = false
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
     var alignment = Alignment.center
@@ -518,6 +519,10 @@ class _MWTapNode: _MWNode {
     override var isSpacer: Bool { children.count == 1 && children[0].isSpacer }
 }
 
+/// a gray of the controls, in the dark and the light appearance (asked while drawing)
+func _mwGray(_ dark: CGFloat, _ light: CGFloat, _ alpha: CGFloat = 1) -> NSColor { NSColor(white: _mwIsDark ? dark : light, alpha: alpha) }
+var _mwIsDark: Bool { NSAppearance.current.name.contains("Dark") }
+
 /// an AppKit view inside the SwiftUI tree (text fields, NSViewRepresentable)
 final class _MWAppKitNode: _MWNode {
     let view: NSView
@@ -529,7 +534,7 @@ final class _MWAppKitNode: _MWNode {
     override func draw(_ g: CGContext) {
         guard let m = material else { return super.draw(g) }
         let r = min(m.layer?.cornerRadius ?? 0, min(frame.width, frame.height) / 2)
-        NSColor(white: 0.14, alpha: 0.94).setFill()
+        _mwGray(0.14, 0.95, 0.94).setFill()
         NSBezierPath(roundedRect: frame, xRadius: r, yRadius: r).fill()
     }
     override func size(_ p: _MWProposal) -> CGSize {
@@ -591,9 +596,47 @@ final class _MWHostView: NSView {
         pending = true
         DispatchQueue.main.async { [weak self] in self?.update() }
     }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); setNeedsUpdate() }
+    /// what .preferredColorScheme asked for while the tree resolved
+    var preferredScheme: ColorScheme?
+    private var hadPreference = false
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); applyPreference() }
+    private func applyPreference() {   // on the window whose content this is
+        guard let w = window, w.contentView === self || w.contentView === superview, preferredScheme != nil || hadPreference else { return }
+        hadPreference = preferredScheme != nil
+        w.appearance = preferredScheme.flatMap { NSAppearance(named: $0 == .dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua) }
+    }
+    private func dropZone(_ i: NSDraggingInfo) -> (_MWDrop, DropInfo)? {
+        let p = convert(i.draggingLocation, from: nil)
+        let urls = i.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [:]).compactMap { $0 as? URL }
+        func find(_ n: _MWNode) -> (_MWDrop, DropInfo)? {   // the deepest, topmost
+            if n.isHidden { return nil }
+            for c in n.children.reversed() { if let f = find(c) { return f } }
+            guard let d = n.drop, n.frame.contains(p) else { return nil }
+            let info = DropInfo(location: CGPoint(x: p.x - n.frame.minX, y: p.y - n.frame.minY), urls: urls)
+            return info.hasItemsConforming(to: d.types) && d.delegate?.validateDrop(info: info) != false ? (d, info) : nil
+        }
+        return root.flatMap(find)
+    }
+    override func draggingEntered(_ i: NSDraggingInfo) -> NSDragOperation {
+        guard let (d, info) = dropZone(i) else { return [] }
+        d.targeted?.wrappedValue = true; d.delegate?.dropEntered(info: info)
+        let op = d.delegate?.dropUpdated(info: info)?.operation
+        return op == .cancel || op == .forbidden ? [] : .copy
+    }
+    override func draggingExited(_ i: NSDraggingInfo?) {
+        if let i = i, let (d, info) = dropZone(i) { d.targeted?.wrappedValue = false; d.delegate?.dropExited(info: info) }
+    }
+    override func performDragOperation(_ i: NSDraggingInfo) -> Bool {
+        guard let (d, info) = dropZone(i) else { return false }
+        d.targeted?.wrappedValue = false
+        return d.perform(info)
+    }
     func update() {
         pending = false
         guard let r = resolveRoot else { return }
+        environment.colorScheme = effectiveAppearance.name.contains("Dark") ? .dark : .light
+        preferredScheme = nil
         usedEmbedded = []
         updateAnimation = pendingAnimation; pendingAnimation = nil
         wakeAt = nil; wantsFrames = false; continuous = []
@@ -603,6 +646,9 @@ final class _MWHostView: NSView {
         let nodes = withObservationTracking { r(c) } onChange: { [weak self] in DispatchQueue.main.async { self?.setNeedsUpdate() } }
         let old = root
         root = _mwWithToolbar(nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes), c)
+        applyPreference()
+        var drops = false; root?.all { if $0.drop != nil { drops = true } }
+        if drops { register(forDraggedTypes: ["public.file-url"]) } else { unregisterDraggedTypes() }
         for (k, v) in embedded where !usedEmbedded.contains(k) { v.removeFromSuperview(); embedded[k] = nil }
         let anim = updateAnimation
         updateAnimation = nil

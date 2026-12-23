@@ -2,7 +2,8 @@
  * An Assets.car is a BOM store (big-endian block table and named variables) holding B-trees: FACETKEYS (name ->
  * attributes, among them the identifier, attribute 17), APPEARANCEKEYS (appearance name -> id), KEYFORMAT (which attribute
  * each slot of a rendition key holds) and RENDITIONS (key -> a CSI rendition: header 'CTSI', then for a color, layout
- * 1009, a 'COLR' payload of doubles). scion draws in dark mode, so the dark variant wins when there is one.
+ * 1009, a 'COLR' payload of doubles). a color has its light and dark variants; ponytail: an image
+ * has the variant of the appearance there is when it is loaded.
  * An image, layout 1003, is usually a link (TLV 1010 'INLK': a rectangle, y up, and the key of a packed atlas, layout 1004);
  * the payload is 'MLEC': compression 11 is a 'dmp2' header and an LZFSE stream, decoded as deepmap2; 4 is LZFSE pixels, whole
  * or in 'KCBC' bands of rows; 0 is plain pixels. An image too large for an atlas (layout 12, or 1003 with a payload) carries
@@ -216,14 +217,13 @@ static Catalog *load_catalog(NSString *path) {
         NSString *name = names[@(le16(kk + 2 * idSlot))];
         uint16_t app = appSlot >= 0 && (uint32_t)appSlot * 2 + 2 <= kl ? le16(kk + 2 * appSlot) : 0;
         if (!name || (app && app != dark)) return;
-        if (layout == LAYOUT_IMAGE || (layout == LAYOUT_ONE && memcmp(v + 24, "ATAD", 4))) {   /* name -> scale -> rendition (the dark one wins) */
+        if (layout == LAYOUT_IMAGE || (layout == LAYOUT_ONE && memcmp(v + 24, "ATAD", 4))) {   /* name -> scale -> rendition */
             uint16_t sc = scaleSlot >= 0 && (uint32_t)scaleSlot * 2 + 2 <= kl ? le16(kk + 2 * scaleSlot) : 1;
             NSMutableDictionary *byScale = cat->images[name] ?: (cat->images[name] = [NSMutableDictionary dictionary]);
-            NSString *dk = [NSString stringWithFormat:@"dark%u", sc];
-            if (!byScale[@(sc)] || app || ![byScale[dk] boolValue]) { byScale[@(sc)] = rend; byScale[dk] = @(app != 0); }
+            byScale[@(app ? sc + 100 : sc)] = rend;   /* + 100: dark */
             return;
         }
-        if (layout != LAYOUT_COLOR || (out[name] && [isDark[name] boolValue])) return;
+        if (layout != LAYOUT_COLOR) return;
         const uint8_t *c = v + 184 + le32(v + 168);
         if (c + 16 > v + vl || memcmp(c, "RLOC", 4)) return;
         uint32_t n = le32(c + 12);
@@ -231,9 +231,13 @@ static Catalog *load_catalog(NSString *path) {
         double comp[4] = {0, 0, 0, 1};
         for (uint32_t i = 0; i < n && i < 4; i++) memcpy(&comp[i], c + 16 + 8 * i, 8);
         if (n == 2) { comp[3] = comp[1]; comp[1] = comp[2] = comp[0]; }   /* gray + alpha */
-        out[name] = [NSColor colorWithSRGBRed:comp[0] green:comp[1] blue:comp[2] alpha:comp[3]];
-        isDark[name] = @(app != 0);
+        NSColor *mine = [NSColor colorWithSRGBRed:comp[0] green:comp[1] blue:comp[2] alpha:comp[3]];
+        (app ? isDark : out)[name] = mine;
     });
+    for (NSString *n in isDark) {   /* the variants of a name in one color */
+        CGFloat l[4], d[4]; [isDark[n] getComponents:d]; [(NSColor *)(out[n] ?: isDark[n]) getComponents:l];
+        out[n] = mw_dynamic_color(l, d);
+    }
     return cat;
 }
 
@@ -303,7 +307,8 @@ NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
     NSDictionary *byScale = cat ? cat->images[name] : nil;
     NSImage *img = nil;
     for (NSNumber *s in @[@2, @1, @3]) {   /* the 2x first: it is the one drawn */
-        NSBitmapImageRep *r = byScale[s] ? image_rep(cat, byScale[s]) : nil;
+        NSData *dark = byScale[@(s.intValue + 100)], *any = mw_dark() && dark ? dark : byScale[s] ?: dark;
+        NSBitmapImageRep *r = any ? image_rep(cat, any) : nil;
         if (!r) continue;
         if (!img) img = [[[NSImage alloc] initWithSize:r.size] autorelease];
         [img addRepresentation:r];

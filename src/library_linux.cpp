@@ -77,8 +77,13 @@ uint32_t next_cp(const char *&p) {
 }
 
 /* ------------------------------------------------------------------ the picture: one ARGB buffer, copied to the window */
-const uint32_t BG = 0xFFF2F6F3, INK = 0xFF1B2A24, SOFT = 0xFF5B6B63, GREEN = 0xFF1F9D6B, GREEN_LIGHT = 0xFFD3EFE0,
-               HOVER = 0xFFE4EEE8, WHITE = 0xFFFFFFFF, LINE = 0xFFC3D1C8, GREY = 0xFFA9B6AF, AMBER = 0xFF9A6700, RED = 0xFFB3403A;
+uint32_t BG = 0xFFF2F6F3, INK = 0xFF1B2A24, SOFT = 0xFF5B6B63, GREEN = 0xFF1F9D6B, GREEN_LIGHT = 0xFFD3EFE0, HOVER = 0xFFE4EEE8,
+         PAPER = 0xFFFFFFFF, LINE = 0xFFC3D1C8, GREY = 0xFFA9B6AF, OFF = 0xFFE8EDEA, AMBER = 0xFF9A6700, RED = 0xFFB3403A;
+const uint32_t WHITE = 0xFFFFFFFF;
+void dark_colors() {
+    BG = 0xFF1E2321; INK = 0xFFE4EBE7; SOFT = 0xFF9DABA4; GREEN = 0xFF27A874; GREEN_LIGHT = 0xFF23443A; HOVER = 0xFF33403A;
+    PAPER = 0xFF2A312E; LINE = 0xFF46534D; GREY = 0xFF6E7B75; OFF = 0xFF262C29; AMBER = 0xFFE0A93B; RED = 0xFFE5786F;
+}
 
 struct Pic {
     int w = 0, h = 0; std::vector<uint32_t> px;
@@ -501,7 +506,7 @@ int tile_at(int W, int H, int mx, int my) {
     int i = ty * c + tx; return i >= 0 && i < (int)g_apps.size() ? i : -1;
 }
 void button(Pic &pic, const Btn &b, bool hot, bool primary) {
-    uint32_t fill = !b.enabled ? 0xFFE8EDEA : primary ? (hot ? 0xFF178A5D : GREEN) : hot ? HOVER : WHITE;
+    uint32_t fill = !b.enabled ? OFF : primary ? (hot ? 0xFF178A5D : GREEN) : hot ? HOVER : PAPER;
     pic.round(b.x, b.y, b.w, b.h, px_(7), fill, primary && b.enabled ? GREEN : LINE);
     int fs = px_(13);
     std::string l = ellipsize(b.label, fs, b.w - px_(12), primary);
@@ -545,7 +550,7 @@ void draw(Pic &pic) {
     for (int i = 0; i < NBTN; i++) button(pic, bs[i], i == g_hover_btn && !g_dlg, i == 0);
     if (g_dlg && g_dlg->mx >= 0) {
         auto db = dlg_buttons(W, H); if (db.empty()) return;
-        pic.round(db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(8), WHITE, LINE);
+        pic.round(db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(8), PAPER, LINE);
         for (int i = 0; i < (int)db.size(); i++) {
             bool on = g_hover_btn >= 0 ? i == g_hover_btn : i == g_dlg->def;
             if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(5), GREEN_LIGHT);
@@ -554,7 +559,7 @@ void draw(Pic &pic) {
     } else if (g_dlg) {
         for (auto &p : pic.px) { uint32_t r = (p >> 16 & 255) * 3 / 5, g = (p >> 8 & 255) * 3 / 5, b = (p & 255) * 3 / 5; p = 0xFF000000 | r << 16 | g << 8 | b; }
         int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
-        pic.round(x, y, w, h, px_(12), WHITE, LINE);
+        pic.round(x, y, w, h, px_(12), PAPER, LINE);
         int ty = y + px_(34); for (auto &l : lines) { text(pic, x + px_(24), ty, l, px_(14), INK); ty += px_(21); }
         auto db = dlg_buttons(W, H);
         for (int i = 0; i < (int)db.size(); i++) button(pic, db[i], i == g_hover_btn, i == g_dlg->def);
@@ -609,6 +614,7 @@ int mw_library_window(const std::string &add) {
     S = std::max(1.0, std::min(3.0, std::round((double)ddpi / 96 * 4) / 4));
     if (const char *e = getenv("SCION_SCALE"); e && atof(e) >= 1 && atof(e) <= 4) S = atof(e);
     const char *shot = getenv("SCION_LIBRARY_SHOT");
+    if (mw_system_dark()) dark_colors();   /* ponytail: as it is when the window opens */
     refresh();
     std::string title = std::string("Scion ") + SCION_VERSION + T(" - your macOS apps");
     SDL_Window *win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, px_(860), px_(480), SDL_WINDOW_RESIZABLE | (shot ? SDL_WINDOW_HIDDEN : 0));

@@ -9,6 +9,7 @@ own (`HOME` points to your user profile).
 | Variable | Effect |
 |---|---|
 | `SCION_LIBRARY_SHOT=<file.bmp>` | Linux: `scion library` draws its window once, saves it as a BMP and exits (the test, screenshots). |
+| `SCION_APPEARANCE=light\|dark` | The appearance apps see, instead of the system's. |
 | `SCION_LANG=es\|en` | The language of the messages and the library window. English by default; Spanish when Windows' display language or the Linux locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) is. |
 | `SCION_ARCH=arm64` | Run the arm64 (Apple Silicon) slice of a universal binary instead of x86_64. `x86_64` forces the other one. |
 | `SCION_SCALE=<list>` | Linux: the screens' scale for HiDPI, a comma-separated list: a number is every screen's (`2`, `1.5`...), `name=n` one screen's, named as RandR names it (`DP-1=2,HDMI-1=1`, what `xrandr --listmonitors` shows), as SDL does, or by its index (`0=2`). Without a number, the other screens take `GDK_SCALE` or the X server's `Xft.dpi`. A window moved to a screen of another scale keeps its size in points. |
