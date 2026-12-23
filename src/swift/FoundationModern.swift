@@ -663,3 +663,17 @@ extension NSKeyedUnarchiver {
         return o as? DecodedObjectType
     }
 }
+
+// MARK: - NSItemProvider with Swift's own types (URL, String)
+
+extension NSItemProvider {
+    @preconcurrency public func loadObject<T>(ofClass: T.Type, completionHandler: @escaping @Sendable (T?, (any Error)?) -> Void) -> Progress
+        where T: _ObjectiveCBridgeable, T._ObjectiveCType: NSItemProviderReading {
+        let c: AnyClass = T._ObjectiveCType.self
+        return loadObject(ofClass: c) { (o: Any?, e: (any Error)?) in completionHandler((o as? T._ObjectiveCType).map { T._unconditionallyBridgeFromObjectiveC($0) }, e) }
+    }
+    public func canLoadObject<T>(ofClass: T.Type) -> Bool where T: _ObjectiveCBridgeable, T._ObjectiveCType: NSItemProviderReading {
+        let c: AnyClass = T._ObjectiveCType.self
+        return canLoadObject(ofClass: c)
+    }
+}

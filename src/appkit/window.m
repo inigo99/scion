@@ -298,7 +298,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
 - (BOOL)inLiveResize { return NO; }
 - (NSWindowOcclusionState)occlusionState { return (_isVisible && !_isMini) ? NSWindowOcclusionStateVisible : 0; }
 - (NSResponder *)firstResponder { return _first ? _first : self; }
-- (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : [NSApp effectiveAppearance]; }
+- (NSAppearance *)effectiveAppearance { return _appearance ?: [NSApp effectiveAppearance] ?: mw_system_appearance(); }
 - (NSWindow *)parentWindow { return nil; }
 - (NSWindow *)sheetParent { return nil; }
 - (NSWindow *)attachedSheet { return nil; }
@@ -560,7 +560,7 @@ static void mw_key_views(NSView *v, NSMutableArray *out) {
 - (void)registerForDraggedTypes:(NSArray *)t { objc_setAssociatedObject(self, "mw_drag_types", t, OBJC_ASSOCIATION_COPY_NONATOMIC); }
 - (void)unregisterDraggedTypes { [self registerForDraggedTypes:nil]; }
 - (instancetype)animator { return self; }
-- (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; }
+- (void)setAppearance:(NSAppearance *)a { if (a == _appearance) return; [a retain]; [_appearance release]; _appearance = a; mw_appearance_changed(self); }
 @end
 @implementation NSPanel @end
 
@@ -672,8 +672,8 @@ void mw_tracking_update(NSWindow *w, NSEvent *e, BOOL exited) {
 - (BOOL)needsPanelToBecomeKey { return NO; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 - (BOOL)isHiddenOrHasHiddenAncestor { for (NSView *v = self; v; v = v->_super) if (v.isHidden) return YES; return NO; }
-- (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : _super ? _super.effectiveAppearance : _win ? _win.effectiveAppearance : [NSApp effectiveAppearance]; }
-- (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; }
+- (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : _super ? _super.effectiveAppearance : _win ? _win.effectiveAppearance : [NSApp effectiveAppearance] ?: mw_system_appearance(); }
+- (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; self.needsDisplay = YES; }
 - (NSRect)visibleRect { return _bounds; }
 - (NSSize)intrinsicContentSize { return NSMakeSize(-1, -1); } /* NSViewNoIntrinsicMetric */
 - (NSSize)fittingSize { NSSize s = [self intrinsicContentSize]; return s.width >= 0 && s.height >= 0 ? s : _frame.size; }

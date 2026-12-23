@@ -206,10 +206,12 @@ struct Win {
     unsigned long content = 0;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
     unsigned long gl_content = 0;    /* the same for OpenGL frames (gl_linux.inc); hidden while the guest composites the window */
     std::atomic<bool> gl_shown{false}; std::atomic<int> gl_w{0}, gl_h{0};   /* it is mapped; its size */
+    bool dark = false;               /* UI_W_DARK (UI thread) */
     int minw = 0, minh = 0, maxw = 0, maxh = 0;   /* content size limits */
     std::vector<int> bar_top, bar_x, bar_w; int bar_hot = -1, bar_open = -1;   /* the bar's titles (UI thread) */
 };
 static std::mutex g_wmu;
+static bool g_menus_dark;   /* open menus: as the window told last (ponytail: not the one they belong to) */
 static std::vector<Win *> g_wins;
 static std::atomic<bool> g_relative{false};
 static Win *win_by_id(uint32_t id) { std::lock_guard<std::mutex> l(g_wmu); return id && id <= g_wins.size() ? g_wins[id - 1] : nullptr; }
@@ -695,6 +697,7 @@ static A ui_thread_op(Req *q) {
             set_mb(w, true);
             return 0;
         case UI_W_CURSOR_HIDDEN: w->cursor_hidden = q->c != 0; return 0;
+        case UI_W_DARK: w->dark = g_menus_dark = q->c != 0; if (w->mb) redraw(w); return 0;   /* (the title bar is the desktop's) */
         case UI_W_TRANSPARENT: return 0;   /* ponytail: opaque */
         }
         return -1;
@@ -1161,7 +1164,12 @@ static int menu_text(Canvas *c, int x, int top, int bh, const std::string &s, ui
     }
     return (int)((pen + 63) >> 6) - x;
 }
-enum : uint32_t { M_BG = 0xFFF5F5F5, M_BAR = 0xFFEDEDED, M_LINE = 0xFFC8C8C8, M_SEL = 0xFF3D7BD6, M_TEXT = 0xFF1E1E1E, M_DIS = 0xFF9A9A9A, M_WHITE = 0xFFFFFFFF };
+enum : uint32_t { M_SEL = 0xFF3D7BD6, M_WHITE = 0xFFFFFFFF };
+static uint32_t M_BG, M_BAR, M_LINE, M_TEXT, M_DIS;   /* UI thread: menu_colors before drawing */
+static void menu_colors(bool dark) {
+    if (dark) { M_BG = 0xFF2B2B2B; M_BAR = 0xFF252525; M_LINE = 0xFF4A4A4A; M_TEXT = 0xFFE6E6E6; M_DIS = 0xFF808080; }
+    else { M_BG = 0xFFF5F5F5; M_BAR = 0xFFEDEDED; M_LINE = 0xFFC8C8C8; M_TEXT = 0xFF1E1E1E; M_DIS = 0xFF9A9A9A; }
+}
 
 /* ---------------------------------------------------------------- the bar */
 static std::vector<int> menu_children(const std::vector<MItem> &it, int parent) {   /* parent -1: the level-0 rows */
@@ -1181,7 +1189,7 @@ static void bar_layout(Win *w) {   /* the titles' x and width, in client pixels 
 }
 static void draw_bar(Win *w, SDL_Surface *s) {   /* UI thread */
     PxScale sc(w->dpi);
-    bar_layout(w);
+    bar_layout(w); menu_colors(w->dark);
     Canvas c(s->w, w->mb, M_BAR);
     c.fill(0, w->mb - 1, c.w, 1, M_LINE);
     int wx = 0, wy = 0; SDL_GetWindowPosition(w->sw, &wx, &wy);
@@ -1225,7 +1233,7 @@ static void pop_layout(Pop &p, const std::vector<MItem> &it) {
     p.w = std::max(px(160), px(26) + tw + (kw ? px(32) + kw : 0) + px(26)); p.h = y + px(4);
 }
 static void pop_paint(Pop &p, const std::vector<MItem> &it) {
-    Canvas c(p.w, p.h, M_LINE);
+    menu_colors(g_menus_dark); Canvas c(p.w, p.h, M_LINE);
     c.fill(1, 1, p.w - 2, p.h - 2, M_BG);
     for (size_t i = 0; i < p.rows.size(); i++) {
         const MItem &m = it[p.rows[i]]; int y = p.ry[i];
@@ -1608,6 +1616,44 @@ static bool portal_file_dialog(const MwFileDialog *d, const std::string &parent,
     if (r.code != 0) out.clear();
     return true;
 }
+
+/* org.freedesktop.portal.Settings: the desktop's light or dark preference (color-scheme: 1 dark, 2 light, 0 none), and its changes.
+ * Light where there is no portal. Its thread keeps a main context for the signal. */
+static std::mutex g_dark_mu; static std::condition_variable g_dark_cv; static int g_dark = -1;
+static void appearance_set(int dark) {
+    { std::lock_guard<std::mutex> l(g_dark_mu); if (g_dark == dark) return; bool first = g_dark < 0; g_dark = dark; g_dark_cv.notify_all(); if (first) return; }
+    MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)dark; push(m);
+}
+static bool system_dark() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        if (const char *e = getenv("SCION_APPEARANCE"); e && *e) { appearance_set(!strcmp(e, "dark")); return; }
+        if (getenv("SCION_NO_PORTAL") || !gio::load()) { appearance_set(0); return; }
+        std::thread([] {
+            using namespace gio;
+            void *ctx = ctx_new(); ctx_push(ctx);
+            static const char *D = "org.freedesktop.portal.Desktop", *P = "/org/freedesktop/portal/desktop", *S = "org.freedesktop.portal.Settings", *NS = "org.freedesktop.appearance";
+            void *bus = bus_get(2 /* G_BUS_TYPE_SESSION */, nullptr, nullptr);
+            if (!bus) { appearance_set(0); return; }
+            sub(bus, D, S, "SettingChanged", P, NS, 0, [](void *, const char *, const char *, const char *, const char *, void *v, void *) {
+                char *ns = nullptr, *key = nullptr; void *val = nullptr; vget(v, "(&s&sv)", &ns, &key, &val);
+                if (val && key && !strcmp(key, "color-scheme")) { uint32_t n = 0; vget(val, "u", &n); appearance_set(n == 1); }
+                if (val) vunref(val);
+            }, nullptr, nullptr);
+            void *err = nullptr, *r = call(bus, D, P, S, "Read", vnew("(ss)", NS, "color-scheme"), nullptr, 0, 3000, nullptr, &err);
+            uint32_t n = 0;
+            if (r) { void *a = nullptr, *b = nullptr; vget(r, "(v)", &a); vget(a, "v", &b); vget(b, "u", &n); vunref(b); vunref(a); vunref(r); }   /* (a variant in a variant) */
+            else if (err) err_free(err);
+            appearance_set(n == 1);
+            loop_run(loop_new(ctx, 0));
+        }).detach();
+    });
+    std::unique_lock<std::mutex> l(g_dark_mu); g_dark_cv.wait_for(l, std::chrono::milliseconds(700), [] { return g_dark >= 0; });   /* a desktop that answers later sends a change */
+    if (g_dark < 0) g_dark = 0;
+    return g_dark == 1;
+}
+
+bool mw_system_dark() { return system_dark(); }
 
 /* org.freedesktop.Notifications, which a Flatpak may talk to; false without it */
 static bool dbus_notify(const std::string &app, const std::string &title, const std::string &text) {
@@ -2055,6 +2101,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_WINDOW_CREATE: case UI_WINDOW_SET: case UI_WINDOW_INFO: case UI_SCREEN: case UI_MENU: case UI_CURSOR: case UI_MOUSE_POS:
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
+    case UI_APPEARANCE: return system_dark();
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (g_drops.empty()) return 0; std::string s = g_drops.front(); g_drops.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
@@ -2142,6 +2189,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         if (a == 4 || a == 5 || a == 11) return on_ui(UI_TEST, a, b, c);
         if (a == 8) { std::lock_guard<std::mutex> l(g_geom_mu); auto it = g_geom.find((int)b); if (it == g_geom.end()) return 0;
                       int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
+        if (a == 13) { system_dark(); appearance_set((int)b); return 1; }
         if (a == 12) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; dropped(w, (const char *)c, (int)d, (int)e); return 1; }
         if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
         if (a == 10) return tray_test((int)b, (int)c, (char *)d, e);

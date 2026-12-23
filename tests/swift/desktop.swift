@@ -1,6 +1,6 @@
 // desktop.swift: the desktop-app APIs real apps use (PureMac): a split view, a disclosure group, a view that fits,
 // a stepper, a gradient, a progress view with a label, formatted text, task(id:), the inlinable offset, aspect ratio
-// and safe area modifiers, a file document, and the accepted-but-inert commands, styles and environment values.
+// and safe area modifiers, the color scheme, a file dropped on a view, a file document, and the accepted-but-inert commands, styles and environment values.
 // Prints "DESKTOP OK" when everything matches.
 import SwiftUI
 @_spi(ScionTest) import SwiftUI
@@ -11,7 +11,8 @@ final class Model: ObservableObject {
     static let shared = Model()
     @Published var count = 1
     @Published var id = 0
-    var runs: [Int] = []
+    @Published var forced: ColorScheme?
+    var runs: [Int] = [], dropped = "", url: URL?
 }
 
 struct Doc: FileDocument {
@@ -27,6 +28,7 @@ struct Root: View {
     @State var exporting = false
     @AccessibilityFocusState var a11y: Bool
     @Environment(\.controlActiveState) var active
+    @Environment(\.colorScheme) var scheme
     var body: some View {
         VStack(spacing: 4) {
             HSplitView { Text("Left"); Text("Right") }.frame(height: 30)
@@ -46,6 +48,11 @@ struct Root: View {
         .onMoveCommand { _ in }
         .onExitCommand {}
         .fileExporter(isPresented: $exporting, document: Doc(), contentType: .plainText) { _ in }
+        .overlay(alignment: .bottomTrailing) {
+            Text(scheme == .dark ? "is dark" : "is light").frame(width: 80, height: 40).background(Color(nsColor: .textBackgroundColor))
+                .onDrop(of: [.fileURL], isTargeted: nil) { p, at in m.dropped = "\(p.count) at \(Int(at.x)),\(Int(at.y))"; _ = p[0].loadObject(ofClass: URL.self) { u, _ in m.url = u }; return true }
+        }
+        .preferredColorScheme(m.forced)
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Test.run() } }
     }
 }
@@ -88,6 +95,18 @@ enum Test {
         m.id = 5
         for _ in 0..<20 where m.runs.count < 2 { pause(0.1) }   /* the task starts asynchronously: up to 2 s on a busy runner */
         ok(m.runs == [0, 5], "task(id:) runs again when the id changes (\(m.runs))")
+
+        // the color scheme an app asks for, and files dropped on a view
+        typealias UI = @convention(c) (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) -> Int64
+        let ui = unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_scion_ui"), to: UI.self)
+        for (s, dark) in [(ColorScheme.light, false), (.dark, true), (.light, false)] {
+            m.forced = s; pause(0.3); t = _mwTestDump(v)
+            ok(line(t, dark ? "is dark" : "is light") != nil && w.effectiveAppearance.name.contains("Dark") == dark, "preferredColorScheme \(s)")
+        }
+        let scale = w.backingScaleFactor, b = v.bounds
+        "/tmp/a b.txt".withCString { p in _ = ui(25, 12, UInt64(w.windowNumber), UInt64(UInt(bitPattern: p)), UInt64((b.width - 70) * scale), UInt64((b.height - 30) * scale)) }
+        for _ in 0..<20 where m.url == nil { pause(0.1) }
+        ok(m.dropped == "1 at 10,10" && m.url?.path == "/tmp/a b.txt", "a file dropped on a view (\(m.dropped), \(m.url?.path ?? "none"))")
 
         let doc = Doc()
         let wrapper = try? doc.fileWrapper(configuration: FileDocumentWriteConfiguration._test)

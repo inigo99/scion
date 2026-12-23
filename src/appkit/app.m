@@ -257,10 +257,27 @@ static void dispatch_input(NSEvent *e) {
     else [NSApp sendEvent:e];
 }
 static BOOL g_check_active;
+static int g_dark = -1;   /* the system's appearance */
+static BOOL system_dark(void) { if (g_dark < 0) g_dark = ui(UI_APPEARANCE, 0, 0, 0, 0, 0) == 1; return g_dark; }
+extern id (*mw_defaults_system_hook)(NSString *key);
+static id system_default(NSString *k) { return [k isEqualToString:@"AppleInterfaceStyle"] && system_dark() ? @"Dark" : nil; }
+__attribute__((constructor)) static void set_default_hook(void) { mw_defaults_system_hook = system_default; }
+static void tell_views(NSView *v) { [v viewDidChangeEffectiveAppearance]; v.needsDisplay = YES; for (NSView *s in [[v.subviews copy] autorelease]) tell_views(s); }
+NSAppearance *mw_system_appearance(void) { return [NSAppearance appearanceNamed:system_dark() ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]; }
+void mw_appearance_changed(NSWindow *w) {
+    if (!w) { for (NSWindow *x in [NSApp windows]) mw_appearance_changed(x); return; }
+    [w willChangeValueForKey:@"effectiveAppearance"]; [w didChangeValueForKey:@"effectiveAppearance"];
+    if ([w _mwRootView]) tell_views([w _mwRootView]);
+}
 static void handle(const MwEvent *h) {
     if (h->type == UI_EV_MENU || h->type == UI_EV_MENU_OPEN) { mw_menu_event(h); return; }
     if (h->type == UI_EV_QUIT) { [NSApp terminate:nil]; return; }
     if (h->type == UI_EV_STATUS) { mw_status_event(h); return; }
+    if (h->type == UI_EV_APPEARANCE) {
+        [NSApp willChangeValueForKey:@"effectiveAppearance"]; g_dark = h->a != 0; [NSApp didChangeValueForKey:@"effectiveAppearance"];
+        [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"AppleInterfaceThemeChangedNotification" object:nil];
+        mw_appearance_changed(nil); return;
+    }
     if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;
@@ -381,7 +398,7 @@ static SEL mw_key_command(unichar ch, NSEventModifierFlags m) {
 - (BOOL)isActive { return _active; }
 - (BOOL)isHidden { return _hidden; }
 - (BOOL)isRunning { return _running; }
-- (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; }
+- (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : mw_system_appearance(); }
 - (NSUserInterfaceLayoutDirection)userInterfaceLayoutDirection { return NSUserInterfaceLayoutDirectionLeftToRight; }
 - (NSWindowOcclusionState)occlusionState { return NSWindowOcclusionStateVisible; }
 - (NSApplicationPresentationOptions)currentSystemPresentationOptions { return _presentationOptions; }
@@ -594,7 +611,11 @@ static id g_services_provider;
 }
 - (void)addWindowsItem:(NSWindow *)w title:(NSString *)t filename:(BOOL)f { }
 - (void)toggleTouchBarCustomizationPalette:(id)s { }
-- (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; }
+- (void)setAppearance:(NSAppearance *)a {
+    [self willChangeValueForKey:@"effectiveAppearance"];
+    [a retain]; [_appearance release]; _appearance = a;
+    [self didChangeValueForKey:@"effectiveAppearance"]; mw_appearance_changed(nil);
+}
 @end
 
 void NSUpdateDynamicServices(void) { }   /* no Services menu to rebuild */

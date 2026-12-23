@@ -1264,6 +1264,7 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) { NSGestureRecognizerStateP
 @interface NSMagnificationGestureRecognizer : NSGestureRecognizer @property CGFloat magnification; @end
 @interface NSPressGestureRecognizer : NSGestureRecognizer @property NSTimeInterval minimumPressDuration; @end
 @interface NSRotationGestureRecognizer : NSGestureRecognizer @property CGFloat rotation; @end
+@interface NSView (MWDragDestination) <NSDraggingDestination> @end
 @interface NSView (MWGestures) @property(copy) NSArray<NSGestureRecognizer *> *gestureRecognizers;
 - (void)addGestureRecognizer:(NSGestureRecognizer *)g; - (void)removeGestureRecognizer:(NSGestureRecognizer *)g; @end
 typedef NS_OPTIONS(NSUInteger, NSGradientDrawingOptions) { NSGradientDrawsBeforeStartingLocation = 1, NSGradientDrawsAfterEndingLocation = 2 };

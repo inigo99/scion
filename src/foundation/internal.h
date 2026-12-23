@@ -37,4 +37,5 @@ BOOL mw_number_is_bool(NSNumber *n); BOOL mw_number_is_real(NSNumber *n);
 void mw_foundation_load(void);
 NSString *mw_darwin_errstr(int e);
 
+extern id (*mw_defaults_system_hook)(NSString *key);   /* the global domain, from the system: AppKit says AppleInterfaceStyle */
 extern void (*mw_defaults_change_hook)(NSString *key, BOOL did);   /* plist.m: NSUserDefaultsController follows the defaults */

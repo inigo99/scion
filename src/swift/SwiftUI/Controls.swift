@@ -1,5 +1,5 @@
 // Controls: buttons, toggles, pickers, text fields, sliders, menus, links, progress, labels, lists, forms, sections,
-// tab views, alerts, sheets, popovers, gestures and keyboard shortcuts. Drawn in macOS's dark appearance; text fields
+// tab views, alerts, sheets, popovers, gestures and keyboard shortcuts. Drawn in macOS's appearance, dark or light; text fields
 // are real NSTextFields and menus real NSMenus.
 import Foundation
 import AppKit
@@ -187,7 +187,7 @@ final class _MWButtonNode: _MWTapNode {
         guard !isHidden else { return }
         switch kind {
         case .bordered:
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? NSColor(white: 0.45, alpha: 1) : NSColor(white: 0.36, alpha: 1), stroke: NSColor(white: 0.25, alpha: 1))
+            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? _mwGray(0.45, 0.88) : _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
         case .prominent:
             _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? NSColor.controlAccentColor.withAlphaComponent(0.7) : .controlAccentColor)
         default: break
@@ -277,14 +277,14 @@ final class _MWToggleMark: _MWNode {
     init(on: Bool, isSwitch: Bool, enabled: Bool) { self.on = on; self.isSwitch = isSwitch; self.enabled = enabled; super.init() }
     override func size(_ p: _MWProposal) -> CGSize { isSwitch ? CGSize(width: 32, height: 18) : CGSize(width: 14, height: 14) }
     override func draw(_ g: CGContext) {
-        let accent = enabled ? NSColor.controlAccentColor : NSColor(white: 0.4, alpha: 1)
+        let accent = enabled ? NSColor.controlAccentColor : _mwGray(0.4, 0.75)
         if isSwitch {
-            _mwRounded(g, frame, frame.height / 2, fill: on ? accent : NSColor(white: 0.3, alpha: 1))
+            _mwRounded(g, frame, frame.height / 2, fill: on ? accent : _mwGray(0.3, 0.8))
             let d = frame.height - 4
             CGContextSetFillColorWithColor(g, NSColor.white.cgColor)
             CGContextFillEllipseInRect(g, CGRect(x: on ? frame.maxX - d - 2 : frame.minX + 2, y: frame.minY + 2, width: d, height: d))
         } else {
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 3, fill: on ? accent : NSColor(white: 0.25, alpha: 1), stroke: on ? nil : NSColor(white: 0.45, alpha: 1))
+            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 3, fill: on ? accent : _mwGray(0.25, 1), stroke: on ? nil : _mwGray(0.45, 0.72))
             if on {
                 var p = Path()
                 p.move(to: CGPoint(x: frame.minX + 3.5, y: frame.midY))
@@ -405,7 +405,7 @@ final class _MWMenuNode: _MWTapNode {
     override func place(_ r: CGRect) { frame = r; children[0].place(_mwAlign(children[0].size(_MWProposal(r.size)), in: r, .leading)) }
     override func draw(_ g: CGContext) {
         if !borderless {
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: NSColor(white: 0.36, alpha: 1), stroke: NSColor(white: 0.25, alpha: 1))
+            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
             _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true)
         }
         super.draw(g)
@@ -423,7 +423,7 @@ func _mwChevron(_ g: CGContext, _ c: CGPoint, down: Bool, both: Bool = false) {
     } else {
         p.move(to: CGPoint(x: c.x - 3.5, y: c.y - 1.5)); p.addLine(to: CGPoint(x: c.x, y: c.y + 2)); p.addLine(to: CGPoint(x: c.x + 3.5, y: c.y - 1.5))
     }
-    _mwStroke(g, p, NSColor(white: 0.9, alpha: 1), StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+    _mwStroke(g, p, _mwGray(0.9, 0.25), StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 }
 
 // MARK: - pickers
@@ -518,12 +518,12 @@ final class _MWPickerNode: _MWTapNode {
     override func draw(_ g: CGContext) {
         switch kind {
         case 0:
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: NSColor(white: 0.36, alpha: 1), stroke: NSColor(white: 0.25, alpha: 1))
+            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
             _mwRounded(g, CGRect(x: frame.maxX - 19, y: frame.minY + 3, width: 16, height: frame.height - 6), 4, fill: .controlAccentColor)
             _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true, both: true)
         case 1:
-            _mwRounded(g, children[0].frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: NSColor(white: 0.3, alpha: 1), stroke: NSColor(white: 0.22, alpha: 1))
-            if selectedIndex >= 0 { _mwRounded(g, children[0].children[selectedIndex].frame.insetBy(dx: 1, dy: 1), 4, fill: NSColor(white: 0.45, alpha: 1)) }
+            _mwRounded(g, children[0].frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.3, 0.8), stroke: _mwGray(0.22, 0.76))
+            if selectedIndex >= 0 { _mwRounded(g, children[0].children[selectedIndex].frame.insetBy(dx: 1, dy: 1), 4, fill: _mwGray(0.45, 1)) }
         default: break
         }
         super.draw(g)
@@ -534,7 +534,7 @@ final class _MWRadioMark: _MWNode {
     init(on: Bool) { self.on = on; super.init() }
     override func size(_ p: _MWProposal) -> CGSize { CGSize(width: 14, height: 14) }
     override func draw(_ g: CGContext) {
-        CGContextSetFillColorWithColor(g, (on ? NSColor.controlAccentColor : NSColor(white: 0.25, alpha: 1)).cgColor)
+        CGContextSetFillColorWithColor(g, (on ? NSColor.controlAccentColor : _mwGray(0.25, 0.78)).cgColor)
         CGContextFillEllipseInRect(g, frame)
         if on { CGContextSetFillColorWithColor(g, NSColor.white.cgColor); CGContextFillEllipseInRect(g, frame.insetBy(dx: 4.5, dy: 4.5)) }
     }
@@ -622,9 +622,9 @@ extension Slider: _MWResolvable {
         let v = value, r = range, st = step, changed = onEditingChanged
         let frac = (v.wrappedValue - r.lowerBound) / max(r.upperBound - r.lowerBound, .ulpOfOne)
         let knob = _MWDrawNode(ideal: nil) { g, f in
-            _mwRounded(g, CGRect(x: f.minX, y: f.midY - 2, width: f.width, height: 4), 2, fill: NSColor(white: 0.35, alpha: 1))
+            _mwRounded(g, CGRect(x: f.minX, y: f.midY - 2, width: f.width, height: 4), 2, fill: _mwGray(0.35, 0.78))
             _mwRounded(g, CGRect(x: f.minX, y: f.midY - 2, width: f.width * frac, height: 4), 2, fill: .controlAccentColor)
-            CGContextSetFillColorWithColor(g, NSColor(white: 0.85, alpha: 1).cgColor)
+            CGContextSetFillColorWithColor(g, _mwGray(0.85, 0.98).cgColor)
             CGContextFillEllipseInRect(g, CGRect(x: f.minX + (f.width - 16) * frac, y: f.midY - 8, width: 16, height: 16))
         }
         let t = _MWTapNode([knob])
@@ -682,7 +682,7 @@ extension ProgressView: _MWResolvable {
         let bar: _MWNode
         if let f = fr {
             let d = _MWDrawNode(ideal: nil) { g, r in
-                _mwRounded(g, CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6), 3, fill: NSColor(white: 0.3, alpha: 1))
+                _mwRounded(g, CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6), 3, fill: _mwGray(0.3, 0.8))
                 _mwRounded(g, CGRect(x: r.minX, y: r.midY - 3, width: r.width * CGFloat(Swift.min(Swift.max(f, 0), 1)), height: 6), 3, fill: .controlAccentColor)
             }
             let fn = _MWFrameNode(d, alignment: .center); fn.maxW = .infinity; fn.fixedH = 12; bar = fn
@@ -694,7 +694,7 @@ extension ProgressView: _MWResolvable {
                     var p = Path()
                     p.move(to: CGPoint(x: r.midX + r.width * 0.22 * cos(a), y: r.midY + r.height * 0.22 * sin(a)))
                     p.addLine(to: CGPoint(x: r.midX + r.width * 0.42 * cos(a), y: r.midY + r.height * 0.42 * sin(a)))
-                    _mwStroke(g, p, NSColor(white: 0.9, alpha: 0.25 + 0.09 * Double(i)), StrokeStyle(lineWidth: max(1.5, r.width / 12), lineCap: .round))
+                    _mwStroke(g, p, _mwGray(0.9, 0.2, 0.25 + 0.09 * Double(i)), StrokeStyle(lineWidth: max(1.5, r.width / 12), lineCap: .round))
                 }
             }
         }

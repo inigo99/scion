@@ -770,7 +770,14 @@ extension PreferenceKey {
     public typealias Body = Never
 }
 extension _PreferenceWritingModifier: _MWModifier {
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
+        guard Key.self == PreferredColorSchemeKey.self, let s = value as? ColorScheme else { return content(c) }
+        c.host.preferredScheme = s   // the outermost wins: it is met first, and set last
+        var e = c.env; e.colorScheme = s
+        let n = content(c.with(env: e))
+        c.host.preferredScheme = s
+        return n
+    }
 }
 extension View {
     @inlinable public func preference<K>(key: K.Type = K.self, value: K.Value) -> some View where K: PreferenceKey {

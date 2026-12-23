@@ -197,6 +197,18 @@ static void adjust(RECT *r, DWORD st, bool menu, UINT dpi) {
 }
 static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* files dropped on a window, for UI_DROPPED */
 static MwEvent ev(Win *w, uint32_t type) { MwEvent e{}; e.type = type; e.window = w ? w->id : 0; e.modifiers = modifiers(); return e; }
+static int g_test_dark = -1;   /* UI_TEST 13 */
+static bool system_dark() {
+    if (g_test_dark >= 0) return g_test_dark;
+    if (const char *e = getenv("SCION_APPEARANCE"); e && *e) return !strcmp(e, "dark");
+    DWORD light = 1, n = sizeof light;
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &n);
+    return !light;
+}
+static void appearance_changed() {
+    static int last = -1; int d = system_dark(); if (d == last) return;   /* every window hears of it */
+    last = d; MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)d; push(m);
+}
 static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
     MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
@@ -393,6 +405,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     case WM_RBUTTONUP: ReleaseCapture(); mouse_event(w, UI_EV_MOUSE_UP, l, 1, wp); return 0;
     case WM_MBUTTONUP: ReleaseCapture(); mouse_event(w, UI_EV_MOUSE_UP, l, 2, wp); return 0;
     case WM_XBUTTONUP: ReleaseCapture(); mouse_event(w, UI_EV_MOUSE_UP, l, 2 + HIWORD(wp), wp); return TRUE;
+    case WM_SETTINGCHANGE: if (l && !lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet")) appearance_changed(); break;
     case WM_DROPFILES: {
         HDROP d = (HDROP)wp; POINT p{}; DragQueryPoint(d, &p); std::string all;
         for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
@@ -907,7 +920,7 @@ static A ui_thread_op(Req *q) {
         SetWindowLongPtrW(w->hwnd, GWLP_USERDATA, (LONG_PTR)w);
         keep_content_height(w->hwnd, d->h);
         DragAcceptFiles(w->hwnd, TRUE);
-        BOOL dark = TRUE;
+        BOOL dark = system_dark();
         DwmSetWindowAttribute(w->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
         if (d->visible) ShowWindow(w->hwnd, SW_SHOW);
         return w->id;
@@ -953,6 +966,7 @@ static A ui_thread_op(Req *q) {
             return 0;
         }
         case UI_W_CURSOR_HIDDEN: w->cursor_hidden = q->c != 0; return 0;
+        case UI_W_DARK: { BOOL d = q->c != 0; DwmSetWindowAttribute(w->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d); return 0; }   /* ponytail: the menus stay light */
         case UI_W_TRANSPARENT: {
             bool on = q->c != 0;
             if (on == w->layered) return 0;
@@ -1562,6 +1576,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         return on_ui(UI_OPEN, a, b);
     }
     case UI_TEST: {
+        if (a == 13) { g_test_dark = (int)b; appearance_changed(); return 1; }
         if (a == 12) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; dropped(w, (const char *)c, (int)d, (int)e); return 1; }
         if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);   /* status items live on the UI thread */
         std::lock_guard<std::mutex> l(g_test_mu);
@@ -1675,6 +1690,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         int r = MessageBoxW(nullptr, wide((const char *)b).c_str(), wide((const char *)a).c_str(), t | MB_TASKMODAL);
         return r == IDOK || r == IDYES ? 0 : r == IDNO ? 1 : r == IDCANCEL ? (d >= 3 ? 2 : 1) : 0;
     }
+    case UI_APPEARANCE: return system_dark();
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (g_drops.empty()) return 0; std::string s = g_drops.front(); g_drops.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {

@@ -741,6 +741,7 @@ static NSString *bundle_root_of_executable(NSString *exe) {
 /* ======================================================================= NSUserDefaults (saved as a binary plist in ~/Library/Preferences) */
 NSString *const NSGlobalDomain = @"NSGlobalDomain", *const NSArgumentDomain = @"NSArgumentDomain", *const NSRegistrationDomain = @"NSRegistrationDomain";
 NSNotificationName const NSUserDefaultsDidChangeNotification = @"NSUserDefaultsDidChangeNotification";
+id (*mw_defaults_system_hook)(NSString *key);
 static NSMutableArray *all_defaults; /* every NSUserDefaults with a file, flushed at exit */
 @implementation NSUserDefaults { NSMutableDictionary *_d, *_reg, *_args; NSString *_file; NSLock *_l; BOOL _dirty; }
 static NSString *prefs_file(NSString *domain) {
@@ -781,7 +782,7 @@ static void flush_all(void) { @synchronized([NSUserDefaults class]) { for (NSUse
 - (id)objectForKey:(NSString *)k {
     if (!k) return nil;
     [_l lock]; id o = _args[k]; if (!o) o = _d[k]; if (!o) o = _reg[k]; o = [[o retain] autorelease]; [_l unlock];
-    return o;
+    return o || !mw_defaults_system_hook ? o : mw_defaults_system_hook(k);
 }
 - (void)setObject:(id)o forKey:(NSString *)k {
     if (!k) return;

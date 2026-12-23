@@ -911,7 +911,8 @@ static void render_view(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
     if (b.size.width > 0 && b.size.height > 0 && (b.size.width != f.size.width || b.size.height != f.size.height))
         CGContextScaleCTM(c, f.size.width / b.size.width, f.size.height / b.size.height);
     CGContextTranslateCTM(c, -b.origin.x, -b.origin.y);
-    render_body(v, c, alpha, metal);
+    if (v.appearance) [v.appearance performAsCurrentDrawingAppearance:^{ render_body(v, c, alpha, metal); }];
+    else render_body(v, c, alpha, metal);
     CGContextRestoreGState(c);
 }
 /* c's CTM: the view's own (bounds) coordinates */
@@ -966,8 +967,8 @@ void mw_cache_display(NSView *v, NSRect r, NSBitmapImageRep *rep) {
     if (v.isFlipped) { CGContextTranslateCTM(c, 0, r.size.height); CGContextScaleCTM(c, 1, -1); }
     CGContextTranslateCTM(c, -r.origin.x, -r.origin.y);
     NSGraphicsContext *saved = [[NSGraphicsContext currentContext] retain];
-    CAMetalLayer *m = nil;
-    render_body(v, c, 1, &m);
+    __block CAMetalLayer *m = nil;
+    [v.effectiveAppearance performAsCurrentDrawingAppearance:^{ render_body(v, c, 1, &m); }];
     [NSGraphicsContext setCurrentContext:saved];
     [saved release];
     CGContextRelease(c);
@@ -986,7 +987,16 @@ static CAMetalLayer *find_metal(NSView *v) {
     for (NSView *s in v.subviews) { CAMetalLayer *m = find_metal(s); if (m) return m; }
     return nil;
 }
+static void render_window(NSWindow *w);
 void mw_render_window(NSWindow *w) {
+    static char key;
+    if (w.isVisible && (w.styleMask & NSWindowStyleMaskTitled)) {   /* the title bar and the menus go with it */
+        NSNumber *d = @([w.effectiveAppearance.name rangeOfString:@"Dark"].location != NSNotFound);
+        if (![objc_getAssociatedObject(w, &key) isEqual:d]) { objc_setAssociatedObject(w, &key, d, OBJC_ASSOCIATION_RETAIN); ui(UI_WINDOW_SET, [w _mwId], UI_W_DARK, d.boolValue, 0, 0); }
+    }
+    [w.effectiveAppearance performAsCurrentDrawingAppearance:^{ render_window(w); }];
+}
+static void render_window(NSWindow *w) {
     NSView *root = [w _mwRootView];
     if (!root || !w.isVisible) return;
     CGFloat s = w.backingScaleFactor;

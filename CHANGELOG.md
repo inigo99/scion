@@ -14,7 +14,11 @@
 - An `App.app` folder added from the window is copied to Scion's folder, so it goes on working when you empty your downloads. Removing the app, or updating it,
   deletes Scion's copy (the ones unpacked from a `.dmg`, `.zip` or `.pkg` stayed there for good). What is in your own folders is never deleted.
 - Files dragged from the desktop onto an app's window: the view under them gets them (`NSDraggingDestination`), and where none takes them the app opens them.
-  Nothing lights up while they are over it yet, and SwiftUI's `onDrop` is still inert.
+  SwiftUI's `onDrop` works too, with `NSItemProvider` to load them. Nothing lights up while they are over it yet.
+- Light and dark: apps follow the system's appearance, when they start and when it changes (Windows' app mode; the desktop portal's color scheme on Linux, light
+  where there is no portal). They were always dark. An app's own choice is respected: `NSApp.appearance`, a window's or a view's, `preferredColorScheme`,
+  `colorScheme`, colors with two variants (the system's, an asset catalog's, `NSColor(name:dynamicProvider:)`). The title bar on Windows, the menus and the library
+  window on Linux follow too. `SCION_APPEARANCE=light|dark` sets it.
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.

@@ -1647,6 +1647,18 @@ NSRange NSUnionRange(NSRange a, NSRange b) {
     return NSMakeRange(s, e - s);
 }
 
+@implementation NSProgress { int64_t _total, _done; }
++ (NSSet *)keyPathsForValuesAffectingFractionCompleted { return [NSSet setWithObjects:@"totalUnitCount", @"completedUnitCount", nil]; }
++ (NSProgress *)progressWithTotalUnitCount:(int64_t)n { NSProgress *p = [[[self alloc] init] autorelease]; p.totalUnitCount = n; return p; }
++ (NSProgress *)discreteProgressWithTotalUnitCount:(int64_t)n { return [self progressWithTotalUnitCount:n]; }
+- (void)dealloc { [_cancellationHandler release]; [super dealloc]; }
+- (int64_t)totalUnitCount { return _total; } - (void)setTotalUnitCount:(int64_t)n { _total = n; }
+- (int64_t)completedUnitCount { return _done; } - (void)setCompletedUnitCount:(int64_t)n { _done = n; }
+- (double)fractionCompleted { return _total > 0 ? (double)_done / _total : 0; }
+- (BOOL)isFinished { return _total > 0 && _done >= _total; }
+- (BOOL)isIndeterminate { return _total < 0 || (!_total && !_done); }
+- (void)cancel { if (_cancelled) return; _cancelled = YES; if (_cancellationHandler) _cancellationHandler(); }
+@end
 /* ======================================================================= NSItemProvider (drag and drop data) */
 @implementation NSItemProvider { id _object; NSString *_name; }
 - (instancetype)initWithObject:(id)o { if ((self = [super init])) _object = [o retain]; return self; }
@@ -1662,6 +1674,31 @@ NSRange NSUnionRange(NSRange a, NSRange b) {
     if ([_object isKindOfClass:[NSURL class]]) return @[[_object isFileURL] ? @"public.file-url" : @"public.url"];
     if ([_object isKindOfClass:[NSString class]]) return @[@"public.utf8-plain-text"];
     return _object ? @[@"public.data"] : @[];
+}
+/* ponytail: a dropped file is its URL: the type of what is in it (public.png) is not among its types; loadFileRepresentation gives the file for any */
+- (BOOL)hasItemConformingToTypeIdentifier:(NSString *)t {
+    if ([[self registeredTypeIdentifiers] containsObject:t]) return YES;
+    if ([_object isKindOfClass:[NSURL class]]) return [t isEqualToString:@"public.url"] || [t isEqualToString:@"public.data"] || [t isEqualToString:@"public.item"];
+    return [_object isKindOfClass:[NSString class]] && ([t isEqualToString:@"public.plain-text"] || [t isEqualToString:@"public.text"] || [t isEqualToString:@"public.data"]);
+}
+static NSError *no_item(void) { return [NSError errorWithDomain:@"NSItemProviderErrorDomain" code:-1000 userInfo:@{NSLocalizedDescriptionKey: @"Cannot load representation of that type"}]; }
+static NSProgress *item_done(void) { NSProgress *p = [NSProgress progressWithTotalUnitCount:1]; p.completedUnitCount = 1; return p; }
+/* the answers come later, on another thread, as on macOS */
+- (void)_mwAnswer:(void (^)(void))b { dispatch_async(dispatch_get_global_queue(0, 0), b); }
+- (NSData *)_mwData { NSString *s = [_object isKindOfClass:[NSURL class]] ? [_object absoluteString] : [_object isKindOfClass:[NSString class]] ? _object : nil; return s ? [s dataUsingEncoding:NSUTF8StringEncoding] : [_object isKindOfClass:[NSData class]] ? _object : nil; }
+- (void)loadItemForTypeIdentifier:(NSString *)t options:(NSDictionary *)o completionHandler:(void (^)(id, NSError *))h {
+    NSData *d = [self hasItemConformingToTypeIdentifier:t] ? [self _mwData] : nil;
+    if (h) [self _mwAnswer:^{ h(d, d ? nil : no_item()); }];
+}
+- (NSProgress *)loadDataRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSData *, NSError *))h { [self loadItemForTypeIdentifier:t options:nil completionHandler:h]; return item_done(); }
+- (NSProgress *)loadFileRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSURL *, NSError *))h {
+    NSURL *u = [_object isKindOfClass:[NSURL class]] && [_object isFileURL] ? _object : nil;
+    [self _mwAnswer:^{ h(u, u ? nil : no_item()); }]; return item_done();
+}
+- (BOOL)canLoadObjectOfClass:(Class)c { return [_object isKindOfClass:c] || (c == [NSString class] && [_object isKindOfClass:[NSURL class]]); }
+- (NSProgress *)loadObjectOfClass:(Class)c completionHandler:(void (^)(id, NSError *))h {
+    id o = ![self canLoadObjectOfClass:c] ? nil : [_object isKindOfClass:c] ? _object : [_object absoluteString];
+    [self _mwAnswer:^{ h(o, o ? nil : no_item()); }]; return item_done();
 }
 @end
 
