@@ -10,7 +10,7 @@
 Windows or Linux process: no Mac, no virtual machine, no macOS install. Command-line tools, AppKit and SwiftUI apps, and Metal graphics
 work today, for a growing set of programs.
 
-[Website](https://inigo99.github.io/scion/) · [Leer en español](README.es.md) · [বাংলায় পড়ুন](README.bn.md)
+[Website](https://inigo99.github.io/scion/) · [Leer en español](README.es.md) · [বাংলায় পড়ুন](README.bn.md) · [简体中文](README.zh-CN.md)
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
