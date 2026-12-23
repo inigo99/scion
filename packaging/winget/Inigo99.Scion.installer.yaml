@@ -1,19 +1,19 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: Inigo99.Scion
-PackageVersion: 0.6.0
+PackageVersion: 0.6.1
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-- RelativeFilePath: scion-0.6.0-windows-x64\scion.exe
+- RelativeFilePath: scion-0.6.1-windows-x64\scion.exe
   PortableCommandAlias: scion
-- RelativeFilePath: scion-0.6.0-windows-x64\scionw.exe
+- RelativeFilePath: scion-0.6.1-windows-x64\scionw.exe
   PortableCommandAlias: scionw
 # scion.exe finds lib\ and scion-metal.dll next to itself: put the folder on PATH instead of linking the .exe files
 ArchiveBinariesDependOnPath: true
 ReleaseDate: 2026-12-23
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/inigo99/scion/releases/download/v0.6.0/scion-0.6.0-windows-x64.zip
-  InstallerSha256: 55DC15BA94C93CBD1E462FAD2AE71BA99373C4BE5143A937AD3B6AA7BD054945
+  InstallerUrl: https://github.com/inigo99/scion/releases/download/v0.6.1/scion-0.6.1-windows-x64.zip
+  InstallerSha256: B2EA7A30FE8C3ABEA8FE70B58E70214BECED89F28832D264597E6DCE191164AC
 ManifestType: installer
 ManifestVersion: 1.9.0
