@@ -49,6 +49,7 @@ MetalFX {arch}                     | METALFX OK           | 0   | - | metalfx_{a
 OpenGL window {arch}               | OPENGL OK            | 0   | - | opengl_{arch}
 AppKit {arch}                      | APPKIT OK            | 0   | - | appkit_{arch}
 AppKit: no permissions {arch}      | SESSION OK           | 0   | - | session_{arch}
+AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch}
 AppKit: editing text fields {arch} | TEXT FIELDS OK       | 0   | - | text_fields_{arch}
 file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{arch}
 menu bar, menus (Linux) x86_64     | MENUBAR OK           | 0   | DISPLAY=:89 | menubar_x86_64

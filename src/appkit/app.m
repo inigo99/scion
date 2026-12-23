@@ -192,6 +192,7 @@ static NSEvent *make(NSEventType t, NSPoint p, NSEventModifierFlags f, NSTimeInt
 
 static NSString *str16(const char *s) { return [NSString stringWithUTF8String:s] ? [NSString stringWithUTF8String:s] : @""; }
 
+static NSPoint mw_event_location(const MwEvent *h, NSWindow *w) { CGFloat s = w ? w.backingScaleFactor : 1; return NSMakePoint(h->x / s, (w ? [w contentRectForFrameRect:w.frame].size.height : 0) - h->y / s); }
 /* host event -> NSEvent (input only; nil for window events) */
 NSEvent *mw_event_from_host(const MwEvent *h, NSWindow *w) {
     NSEvent *e = [[[NSEvent alloc] init] autorelease];
@@ -263,6 +264,7 @@ static void handle(const MwEvent *h) {
     if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;
+    if (h->type == UI_EV_DROP) { mw_drop_event(w, mw_event_location(h, w)); return; }
     NSEvent *e = mw_event_from_host(h, w);
     if (e && w) { dispatch_input(e); return; }
     if (e) return;

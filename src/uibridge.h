@@ -35,7 +35,7 @@ enum {
     UI_POPUP_MENU,       /* window id, x, y (client pixels), const MwMenuItem *items, count -> chosen item id, 0 = none */
     UI_TEST,             /* tests: what (1 next file dialog answer: paths or "" = cancel, 2 next popup answer: item id,
                             3 read back window b's pixels into MwImage *c -> 1, 4 click status item b with button c -> 1 if it
-                            exists, 5 status item b's icon into MwImage *c -> 1, 6 the last UI_NOTIFY as "title\nbody" into
+                            exists, 5 status item b's icon into MwImage *c -> 1, 12 drop the files c (paths, \n between them) on window b at d, e, 6 the last UI_NOTIFY as "title\nbody" into
                             char *b, capacity c -> 1 if there was one, 7 the last UI_OPEN as "how target" into char *b, capacity c -> 1 if
                             there was one; with b NULL, later UI_OPENs only record (tests); Linux, whose menus Scion draws: 8 where
                             menu item b shows, int32_t c[4] = x, y, w, h screen pixels -> 1 (bar titles always; items while their
@@ -63,6 +63,7 @@ enum {
     MW_TRACE_LINE,       /* UTF-8 diagnostic and byte count. Return 1 if queued. */
     UI_HOTKEY,           /* id, mac key code (~0: forget it), modifiers (UI_MOD_*): a key combination that comes back as UI_EV_HOTKEY
                             whatever program is in front. Command is the Windows (Super) key here -> 1, 0 when it is taken */
+    UI_DROPPED,          /* the files of the oldest UI_EV_DROP not asked for yet: paths with \n between them (UI_FREE), 0 none */
     UI_OP_COUNT
 };
 
@@ -132,6 +133,7 @@ enum {
     UI_EV_HOTKEY,           /* a = UI_HOTKEY id, b = 1 pressed, 0 released */
     UI_EV_STATUS,           /* a = status item id, button (0 left, 1 right; its UI_STATUS_MENU: 2 about to open (answer
                                with UI_STATUS_MENU), 3 item b chosen, 4 closed); x, y, dx, dy = the icon's rect, screen pixels */
+    UI_EV_DROP,             /* files from another program were dropped at x, y: ask with UI_DROPPED */
 };
 
 /* NSEventModifierFlags */

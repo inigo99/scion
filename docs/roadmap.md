@@ -55,7 +55,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Easier still**
-- Light windows when the system is light; files dragged from the desktop into an app.
+- Light windows when the system is light; files dragged into SwiftUI apps (`onDrop`).
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 
 **Developers**

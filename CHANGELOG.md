@@ -13,6 +13,8 @@
 - A right click on an app in the window: open its Intel or Apple Silicon version, try it with fixes, see its log, open its folder, reset its settings, remove it.
 - An `App.app` folder added from the window is copied to Scion's folder, so it goes on working when you empty your downloads. Removing the app, or updating it,
   deletes Scion's copy (the ones unpacked from a `.dmg`, `.zip` or `.pkg` stayed there for good). What is in your own folders is never deleted.
+- Files dragged from the desktop onto an app's window: the view under them gets them (`NSDraggingDestination`), and where none takes them the app opens them.
+  Nothing lights up while they are over it yet, and SwiftUI's `onDrop` is still inert.
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.
