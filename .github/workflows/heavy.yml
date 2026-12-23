@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install packages
         run: |
-          sudo apt-get update && sudo apt-get install -y $PACKAGES
+          scripts/ci-packages.sh $PACKAGES
           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
           sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
       - name: Cache LLVM 20 for MinGW
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install packages
         run: |
-          sudo apt-get update && sudo apt-get install -y $PACKAGES
+          scripts/ci-packages.sh $PACKAGES
           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
           sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
           # Ubuntu's CMake (3.28), as docs/building.md assumes: the runner's newer one passes the C/C++ linker flags of
