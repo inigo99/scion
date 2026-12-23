@@ -91,7 +91,40 @@ int SecCodeCopyDesignatedRequirement(CFTypeRef code, uint32_t f, CFTypeRef *req)
 /* ======================================================================= keyboard input sources */
 KEY(kTISNotifySelectedKeyboardInputSourceChanged) KEY(kTISNotifyEnabledKeyboardInputSourcesChanged) KEY(kTISPropertyInputSourceIsSelected) KEY(kTISPropertyInputSourceIsSelectCapable)
 KEY(kTISPropertyInputSourceIsEnabled) KEY(kTISPropertyInputSourceIsEnableCapable) KEY(kTISPropertyInputSourceIsASCIICapable) KEY(kTISPropertyInputModeID)
-CFArrayRef TISCreateInputSourceList(CFDictionaryRef p, unsigned char all) { return (CFArrayRef)[[NSArray alloc] init]; }
+KEY(kTISPropertyInputSourceID) KEY(kTISPropertyLocalizedName) KEY(kTISPropertyUnicodeKeyLayoutData) KEY(kTISPropertyInputSourceCategory) KEY(kTISPropertyInputSourceType)
+KEY(kTISPropertyInputSourceLanguages) KEY(kTISCategoryKeyboardInputSource) KEY(kTISTypeKeyboardLayout)
+/* one input source, the U.S. layout: apps use it to name keys and to find the key of a shortcut. What is typed comes from the
+ * system's own layout (UI events). ponytail: the host's layout here too, if shortcuts are asked for by their printed letter */
+@interface _MWInputSource : NSObject @end
+@implementation _MWInputSource @end
+static CFTypeRef input_source(void) { static id s; return (CFTypeRef)[(s ?: (s = [[_MWInputSource alloc] init])) retain]; }
+CFTypeRef TISCopyCurrentKeyboardInputSource(void) { return input_source(); }
+CFTypeRef TISCopyCurrentKeyboardLayoutInputSource(void) { return input_source(); }
+CFTypeRef TISCopyCurrentASCIICapableKeyboardInputSource(void) { return input_source(); }
+CFTypeRef TISCopyCurrentASCIICapableKeyboardLayoutInputSource(void) { return input_source(); }
+CFTypeRef TISCopyInputSourceForLanguage(CFStringRef l) { return input_source(); }
+int TISSelectInputSource(CFTypeRef s) { return 0; }
+CFArrayRef TISCreateInputSourceList(CFDictionaryRef p, unsigned char all) { return (CFArrayRef)[[NSArray alloc] initWithObjects:[(id)input_source() autorelease], nil]; }
+void *TISGetInputSourceProperty(CFTypeRef src, CFStringRef key) {
+    static NSDictionary *d;
+    if (!d) d = [@{kTISPropertyInputSourceID: @"com.apple.keylayout.US", kTISPropertyLocalizedName: @"U.S.", kTISPropertyUnicodeKeyLayoutData: [NSData dataWithBytes:"US layout" length:9],
+        kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource, kTISPropertyInputSourceType: kTISTypeKeyboardLayout, kTISPropertyInputSourceLanguages: @[@"en"],
+        kTISPropertyInputSourceIsASCIICapable: @YES, kTISPropertyInputSourceIsSelected: @YES, kTISPropertyInputSourceIsEnabled: @YES, kTISPropertyInputSourceIsSelectCapable: @YES, kTISPropertyInputSourceIsEnableCapable: @YES} retain];
+    return src ? d[(NSString *)key] : nil;
+}
+/* the character of a key in that layout; mods: the Carbon modifiers >> 8 (2 is Shift, 4 Caps Lock) */
+int UCKeyTranslate(const void *layout, uint16_t code, uint16_t action, uint32_t mods, uint32_t kbd, uint32_t opts, uint32_t *dead, unsigned long max, unsigned long *len, uint16_t *out) {
+    static const char plain[] = "asdfhgzxcv\0bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `", shift[] = "ASDFHGZXCV\0BQWERYT!@#$^%+(&_*)}OU{IP\rLJ\"K:|<?NM>\t ~";
+    static const uint8_t more[][2] = {{51, 8}, {53, 27}, {65, '.'}, {67, '*'}, {69, '+'}, {71, 27}, {75, '/'}, {76, 3}, {78, '-'}, {81, '='}, {82, '0'}, {83, '1'}, {84, '2'}, {85, '3'}, {86, '4'}, {87, '5'},
+        {88, '6'}, {89, '7'}, {91, '8'}, {92, '9'}, {114, 5}, {115, 1}, {116, 11}, {117, 127}, {119, 4}, {121, 12}, {123, 28}, {124, 29}, {125, 31}, {126, 30}};
+    uint16_t c = 0;
+    if (code < sizeof plain - 1) { c = (uint8_t)((mods & 2) ? shift : plain)[code]; if ((mods & 4) && c >= 'a' && c <= 'z') c -= 32; }
+    else for (size_t i = 0; i < sizeof more / sizeof *more; i++) if (more[i][0] == code) c = more[i][1];
+    if (dead) *dead = 0;
+    if (len) *len = c && max ? 1 : 0;
+    if (c && max && out) out[0] = c;
+    return 0;
+}
 
 /* ======================================================================= Core Foundation: sources nobody signals */
 CFTypeRef CFAutorelease(CFTypeRef x) { return (CFTypeRef)[(id)x autorelease]; }
@@ -141,6 +174,7 @@ static uint64_t inert_get(id self, SEL _cmd) { return 0; }
     return [super resolveInstanceMethod:s];
 }
 @end
+#define INERT_OF(c, super_) @interface c : super_ @end @implementation c @end
 #define INERT(c) @interface c : _MWInert @end @implementation c @end
 INERT(NSTouchBar)   /* there is no Touch Bar: nobody asks a provider for its items */
 INERT(NSTouchBarItem)
@@ -294,3 +328,124 @@ void NSDrawThreePartImage(NSRect f, NSImage *a, NSImage *m, NSImage *b, BOOL ver
     return s;
 }
 @end
+
+/* ======================================================================= iCloud, text recognition, and what else apps name */
+@interface NSUbiquitousKeyValueStore : NSObject @end
+@implementation NSUbiquitousKeyValueStore   /* no iCloud: what is set stays here, and nothing arrives */
++ (instancetype)defaultStore { static id s; return s ?: (s = [[self alloc] init]); }
+static NSMutableDictionary *cloud(void) { static NSMutableDictionary *d; return d ?: (d = [[NSMutableDictionary alloc] init]); }
+- (id)objectForKey:(NSString *)k { return cloud()[k]; } - (void)setObject:(id)o forKey:(NSString *)k { if (o) cloud()[k] = o; else [cloud() removeObjectForKey:k]; }
+- (void)removeObjectForKey:(NSString *)k { [cloud() removeObjectForKey:k]; } - (NSDictionary *)dictionaryRepresentation { return [[cloud() copy] autorelease]; }
+- (NSString *)stringForKey:(NSString *)k { return cloud()[k]; } - (void)setString:(NSString *)s forKey:(NSString *)k { [self setObject:s forKey:k]; }
+- (BOOL)boolForKey:(NSString *)k { return [cloud()[k] boolValue]; } - (void)setBool:(BOOL)b forKey:(NSString *)k { cloud()[k] = @(b); }
+- (BOOL)synchronize { return NO; }
+@end
+KEY(NSUbiquitousKeyValueStoreDidChangeExternallyNotification) KEY(NSUbiquitousKeyValueStoreChangedKeysKey) KEY(NSUbiquitousKeyValueStoreChangeReasonKey)
+/* Vision's text recognition: every request fails, saying so. ponytail: the host's OCR (Windows.Media.Ocr) if an app needs it */
+@interface VNRequest : _MWInert @end
+@implementation VNRequest - (instancetype)initWithCompletionHandler:(id)h { return [self init]; } - (NSArray *)results { return nil; } @end
+INERT_OF(VNRecognizeTextRequest, VNRequest) INERT(VNRecognizedText) INERT(VNRecognizedTextObservation)
+@interface VNImageRequestHandler : NSObject @end
+@implementation VNImageRequestHandler
+- (instancetype)initWithCGImage:(CGImageRef)i options:(NSDictionary *)o { return [self init]; } - (instancetype)initWithData:(NSData *)d options:(NSDictionary *)o { return [self init]; }
+- (instancetype)initWithURL:(NSURL *)u options:(NSDictionary *)o { return [self init]; }
+- (BOOL)performRequests:(NSArray *)r error:(NSError **)e { if (e) *e = [NSError errorWithDomain:@"com.apple.vis" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Text recognition is not available"}]; return NO; }
+@end
+INERT(NSDraggingItem) INERT(NSTextContentStorage) INERT(NSTextLayoutManager) INERT(WKContentRuleListStore)
+@interface NSToolbarItem : NSObject @end
+@implementation NSToolbarItem (MWMenuForm) - (void)setMenuFormRepresentation:(id)m { } - (id)menuFormRepresentation { return nil; } @end
+@interface NSToolbarItemGroup : NSToolbarItem @property (copy) NSArray *subitems; @property NSInteger selectionMode, controlRepresentation, selectedIndex; @end
+@implementation NSToolbarItemGroup - (void)dealloc { [_subitems release]; [super dealloc]; } @end
+@interface CAMediaTimingFunction : NSObject @end
+@implementation CAMediaTimingFunction
++ (instancetype)functionWithName:(NSString *)n { return [[[self alloc] init] autorelease]; }
++ (instancetype)functionWithControlPoints:(float)a :(float)b :(float)c :(float)d { return [[[self alloc] init] autorelease]; }
+@end
+NAME(kCAMediaTimingFunctionLinear, @"linear") NAME(kCAMediaTimingFunctionEaseIn, @"easeIn") NAME(kCAMediaTimingFunctionEaseOut, @"easeOut") NAME(kCAMediaTimingFunctionEaseInEaseOut, @"easeInEaseOut") NAME(kCAMediaTimingFunctionDefault, @"default")
+NAME(kCACornerCurveContinuous, @"continuous") NAME(kCACornerCurveCircular, @"circular")
+NAME(NSPasteboardTypeHTML, @"public.html") NAME(NSPasteboardTypePDF, @"com.adobe.pdf") NAME(NSPasteboardTypeRTF, @"public.rtf") NAME(NSPasteboardTypeTIFF, @"public.tiff")
+NAME(NSAboutPanelOptionCredits, @"Credits") KEY(NSPresentationIntentAttributeName)
+const int64_t NSURLSessionTransferSizeUnknown = -1;
+CGColorSpaceRef CGColorGetColorSpace(CGColorRef c) { static CGColorSpaceRef s; return c ? (s ?: (s = CGColorSpaceCreateWithName(kCGColorSpaceSRGB))) : NULL; }   /* every color is kept in sRGB */
+CFStringRef CGColorSpaceCopyName(CGColorSpaceRef s) { return s ? (CFStringRef)[(NSString *)kCGColorSpaceSRGB copy] : NULL; }
+
+/* ======================================================================= members that recent apps set or ask for */
+#define ASSOC(cls, type, get, set) @implementation cls (MW_##get) \
+- (type)get { return objc_getAssociatedObject(self, @selector(get)); } - (void)set:(type)v { objc_setAssociatedObject(self, @selector(get), v, OBJC_ASSOCIATION_RETAIN); } @end
+ASSOC(NSWindow, NSString *, identifier, setIdentifier)
+ASSOC(NSSearchFieldCell, id, cancelButtonCell, setCancelButtonCell)
+ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
+@implementation NSWindow (MWRecent) - (void)setTitlebarSeparatorStyle:(NSInteger)s { } - (NSInteger)titlebarSeparatorStyle { return 0; } - (void)toggleToolbarShown:(id)s { } - (void)runToolbarCustomizationPalette:(id)s { } @end
+@implementation NSView (MWDragOut) - (id)beginDraggingSessionWithItems:(NSArray *)i event:(NSEvent *)e source:(id)s { return nil; } @end   /* ponytail: nothing can be dragged out of an app yet */
+@implementation NSWorkspace (MWBundles) - (NSURL *)URLForApplicationWithBundleIdentifier:(NSString *)b { return [b isEqualToString:[[NSBundle mainBundle] bundleIdentifier]] ? [[NSBundle mainBundle] bundleURL] : nil; } @end
+@implementation NSCursor (MWRecent) + (NSCursor *)columnResizeCursor { return [self resizeLeftRightCursor]; } + (NSCursor *)rowResizeCursor { return [self resizeUpDownCursor]; } @end
+@implementation NSMenuItem (MWRecent) - (void)setAllowsAutomaticKeyEquivalentLocalization:(BOOL)f { } - (BOOL)allowsAutomaticKeyEquivalentLocalization { return NO; } - (void)setAllowsAutomaticKeyEquivalentMirroring:(BOOL)f { } - (NSString *)userKeyEquivalent { return @""; } @end
+@implementation CALayer (MWRecent) - (void)setCornerCurve:(NSString *)c { } - (NSString *)cornerCurve { return kCACornerCurveCircular; } @end
+@implementation NSColor (MWFills)
++ (NSColor *)systemFillColor { return [[self labelColor] colorWithAlphaComponent:0.2]; } + (NSColor *)secondarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.15]; }
++ (NSColor *)tertiarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.1]; } + (NSColor *)quaternarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.06]; }
+@end
+@implementation NSAppleEventManager (MWCurrent) - (id)currentAppleEvent { return nil; } - (id)currentReplyAppleEvent { return nil; } @end
+@implementation NSAttributedString (MWDocuments)   /* ponytail: no RTF or HTML reader: nil, as for data that cannot be read */
+- (instancetype)initWithRTF:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
+- (instancetype)initWithHTML:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
+@end
+@implementation NSTextView (MWTextKit2) - (instancetype)initUsingTextLayoutManager:(BOOL)f { return [self initWithFrame:NSZeroRect]; } @end
+@implementation NSApplication (MWTargets) - (id)supplementalTargetForAction:(SEL)a sender:(id)s { return nil; } @end
+@implementation NSNumberFormatter (MWRange) - (void)setMinimum:(NSNumber *)n { objc_setAssociatedObject(self, @selector(minimum), n, OBJC_ASSOCIATION_RETAIN); } - (NSNumber *)minimum { return objc_getAssociatedObject(self, @selector(minimum)); }
+- (void)setMaximum:(NSNumber *)n { objc_setAssociatedObject(self, @selector(maximum), n, OBJC_ASSOCIATION_RETAIN); } - (NSNumber *)maximum { return objc_getAssociatedObject(self, @selector(maximum)); } @end
+@implementation NSObject (MWClassName) - (NSString *)className { return NSStringFromClass([self class]); } @end
+
+/* ======================================================================= Carbon events: only global hot keys are ever sent
+ * (RegisterEventHotKey, which shortcut libraries still use) */
+typedef struct { uint32_t cls, kind; uint64_t key; } _MWCarbonEvent;
+typedef struct { int (*fn)(void *, void *, void *); void *user; uint32_t kinds; } _MWCarbonHandler;   /* kinds: a bit for each keyboard event */
+enum { HOTKEYS = 64, HANDLERS = 32 };
+static uint64_t g_hot[HOTKEYS]; static BOOL g_hot_on[HOTKEYS];   /* the app's EventHotKeyID of each host id - 1 */
+static _MWCarbonHandler g_handlers[HANDLERS];
+static char g_event_target[16];
+void *GetEventDispatcherTarget(void) { return g_event_target; }
+void *GetApplicationEventTarget(void) { return g_event_target; }
+static uint32_t kinds_of(unsigned long n, const uint32_t *t) { uint32_t k = 0; for (unsigned long i = 0; i < n; i++) if (t[2 * i] == 'keyb' && t[2 * i + 1] < 32) k |= 1u << t[2 * i + 1]; return k; }
+int InstallEventHandler(void *target, void *handler, unsigned long n, const uint32_t *types, void *user, void **out) {
+    for (int i = 0; i < HANDLERS; i++) if (!g_handlers[i].fn) {
+        g_handlers[i] = (_MWCarbonHandler){handler, user, kinds_of(n, types)};
+        if (out) *out = &g_handlers[i];
+        return 0;
+    }
+    return -108;   /* memFullErr */
+}
+int RemoveEventHandler(_MWCarbonHandler *h) { if (h) h->fn = NULL; return 0; }
+int AddEventTypesToHandler(_MWCarbonHandler *h, unsigned long n, const uint32_t *types) { if (h) h->kinds |= kinds_of(n, types); return 0; }
+int RemoveEventTypesFromHandler(_MWCarbonHandler *h, unsigned long n, const uint32_t *types) { if (h) h->kinds &= ~kinds_of(n, types); return 0; }
+int RegisterEventHotKey(uint32_t key, uint32_t mods, uint64_t id, void *target, uint32_t opts, void **out) {
+    if (out) *out = NULL;
+    uint64_t m = (mods & 0x100 ? UI_MOD_COMMAND : 0) | (mods & 0x200 ? UI_MOD_SHIFT : 0) | (mods & 0x800 ? UI_MOD_OPTION : 0) | (mods & 0x1000 ? UI_MOD_CONTROL : 0);
+    for (int i = 0; i < HOTKEYS; i++) if (!g_hot_on[i]) {
+        if (ui(UI_HOTKEY, (uint64_t)i + 1, key, m, 0, 0) != 1) return -9878;   /* eventHotKeyExistsErr */
+        g_hot_on[i] = YES; g_hot[i] = id;
+        if (out) *out = &g_hot[i];
+        return 0;
+    }
+    return -9879;   /* eventHotKeyInvalidErr */
+}
+int UnregisterEventHotKey(void *ref) {
+    long i = ref ? (uint64_t *)ref - g_hot : -1;
+    if (i < 0 || i >= HOTKEYS || !g_hot_on[i]) return -9879;
+    g_hot_on[i] = NO; ui(UI_HOTKEY, (uint64_t)i + 1, ~0ull, 0, 0, 0);
+    return 0;
+}
+void mw_hotkey_event(uint32_t id, BOOL down) {
+    if (!id || id > HOTKEYS || !g_hot_on[id - 1]) return;
+    _MWCarbonEvent e = {'keyb', down ? 5 : 6, g_hot[id - 1]};   /* kEventHotKeyPressed, kEventHotKeyReleased */
+    for (int i = HANDLERS - 1; i >= 0; i--) if (g_handlers[i].fn && (g_handlers[i].kinds >> e.kind & 1) && g_handlers[i].fn(NULL, &e, g_handlers[i].user) == 0) return;   /* the newest first, until one handles it */
+}
+uint32_t GetEventClass(const _MWCarbonEvent *e) { return e ? e->cls : 0; }
+uint32_t GetEventKind(const _MWCarbonEvent *e) { return e ? e->kind : 0; }
+int GetEventParameter(const _MWCarbonEvent *e, uint32_t name, uint32_t type, uint32_t *outType, unsigned long size, unsigned long *outSize, void *out) {
+    if (!e || name != '----' || type != 'hkid') return -9870;   /* eventParameterNotFoundErr */
+    if (outType) *outType = type;
+    if (outSize) *outSize = 8;
+    if (out) { if (size < 8) return -9873; memcpy(out, &e->key, 8); }
+    return 0;
+}

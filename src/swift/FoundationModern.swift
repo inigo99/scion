@@ -643,3 +643,23 @@ extension _KeyValueCodingAndObserving {
         (self as! NSObject).didChangeValue(forKey: keyPath._kvcKeyPathString!)
     }
 }
+
+// MARK: - the user's folders (macOS 13)
+
+extension URL {
+    private static func _dir(_ d: NSSearchPathDirectory) -> URL { FileManager.default.urls(for: d, inDomains: .userDomainMask)[0] }
+    public static var applicationSupportDirectory: URL { _dir(.applicationSupportDirectory) }
+    public static var documentsDirectory: URL { _dir(.documentDirectory) }
+    public static var cachesDirectory: URL { _dir(.cachesDirectory) }
+    public static var downloadsDirectory: URL { _dir(.downloadsDirectory) }
+    public static var desktopDirectory: URL { _dir(.desktopDirectory) }
+    public static var libraryDirectory: URL { _dir(.libraryDirectory) }
+    public static var homeDirectory: URL { URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true) }
+}
+extension NSKeyedUnarchiver {
+    @nonobjc public static func unarchivedObject<DecodedObjectType>(ofClass cls: DecodedObjectType.Type, from data: Data) throws -> DecodedObjectType?
+        where DecodedObjectType: NSObject, DecodedObjectType: NSCoding {
+        let o: Any? = try self.unarchivedObject(ofClasses: [cls as AnyObject as! NSObject], from: data)
+        return o as? DecodedObjectType
+    }
+}

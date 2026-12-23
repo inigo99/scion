@@ -1,7 +1,7 @@
 #!/bin/sh
 # Presses real keys (XTEST) of a Spanish keyboard layout and checks the text a field gets: a dead key and its letter, a
 # letter of the layout, AltGr, a shifted number, and Ctrl+A over all of it. What tests that inject input into a window
-# cannot see. For the native Linux host (Wine loses dead keys on a virtual display). Needs xvfb, xdotool, setxkbmap and
+# cannot see; and a global hot key. For the native Linux host (Wine loses dead keys on a virtual display). Needs xvfb, xdotool, setxkbmap and
 # the programs of tests/build.sh.
 cd "$(dirname "$0")/.." || exit 1
 SCION=${SCION:-$PWD/bin/scion}
@@ -10,6 +10,15 @@ Xvfb :91 -screen 0 800x600x24 -nolisten tcp -noreset >/dev/null 2>&1 & X=$!; tra
 export DISPLAY=:91
 setxkbmap es
 fail=0
+# a global hot key, with no window of the app's in front; one that was given back must not come
+for a in ${ARCHS:-x86_64 arm64}; do
+  out=$(mktemp)
+  "$SCION" out/tests/hotkey_$a >"$out" 2>/dev/null & P=$!
+  for i in $(seq 60); do grep -q registered "$out" && break; sleep 0.2; done
+  xdotool key super+shift+c; xdotool key super+shift+v; wait $P
+  if [ "$(grep '^hot key' "$out" | tr '\n' ' ')" = "hot key 7 down 0 hot key 7 up 0 " ]; then echo "OK   global hot key ($a)"; else echo "FAIL global hot key ($a):"; cat "$out"; fail=1; fi
+  rm -f "$out"
+done
 for a in ${ARCHS:-x86_64 arm64}; do
   out=$(mktemp)
   "$SCION" out/tests/typed_$a 8 >"$out" 2>/dev/null & P=$!

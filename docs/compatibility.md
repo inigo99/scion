@@ -18,6 +18,7 @@ architectures unless noted.
 | [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window |
 | [Itsycal](https://www.mowglii.com/itsycal/) 0.15.15 | AppKit, menu bar | status icon, its calendar popover, images from `Assets.car` |
 | [KeepingYouAwake](https://keepingyouawake.app/) 1.6.8 | AppKit, menu bar, Sparkle | status icon, and a click that turns it on (`caffeinate`, below) |
+| [Maccy](https://maccy.app/) 2.8.0 | SwiftUI, SwiftData, App Intents, menu bar | opens its history; by hand: copies from other programs, search, choosing one, preferences, its global shortcut. Text only: no images or files |
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
@@ -25,7 +26,6 @@ architectures unless noted.
 
 Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
 permission, event taps, other apps' windows or list of the Mac's processes (Rectangle, KeyCastr, Sloth, Amethyst...).
-Maccy 2 needs SwiftData and App Intents, which Scion does not have.
 
 If you get another app running, please add it here (and, if it can be fetched from an official release, to
 `tests/apps/fetch.sh` and `tests/cases.txt`).
@@ -56,6 +56,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (Gregorian; time
   zones with fixed offsets), URLs and file management, user defaults, bundles and localized strings, KVO,
   NSInvocation and forwarding, undo.
+- **SwiftData:** `@Model` classes, relationships and their inverses, `#Predicate`, sorting, saving, autosave. The store is a file of
+  Scion's own, rewritten on each save: right for thousands of objects; one made on a Mac is refused and left as it is. No CloudKit,
+  `@Query`, custom migrations or model actors. **App Intents** load and are never run (there is no Shortcuts or Siri).
 - **AppKit:** windows, views, controls (buttons, switches, sliders, segmented controls, text fields with a field editor and an
   `NSTextView` with styled text; caret, selection, copy and paste in both), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),

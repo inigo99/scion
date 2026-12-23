@@ -390,6 +390,17 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
 
 /* ---------------------------------------------------------------- events */
+/* SwiftUI's .onKeyPress: the hosts around the view with the focus see a key before it does */
+static id host_in(NSView *v) {
+    if ([v respondsToSelector:@selector(_mwKeyPress:)]) return v;
+    for (NSView *x in v.subviews) { id h = host_in(x); if (h) return h; }
+    return nil;
+}
+static BOOL key_press(NSWindow *w, NSEvent *e) {
+    id r = [w firstResponder];
+    for (id v = [r isKindOfClass:[NSView class]] ? r : host_in(w.contentView); v; v = [v superview]) if ([v respondsToSelector:@selector(_mwKeyPress:)] && [v _mwKeyPress:e]) return YES;
+    return NO;
+}
 - (void)sendEvent:(NSEvent *)e {
     if ((e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && getenv("SCION_TRACE_INPUT"))
         mw_frame_trace("scion: AppKit key %s code=%u\n", e.type == NSEventTypeKeyDown ? "down" : "up", e.keyCode);
@@ -399,7 +410,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     default: break;
     }
     switch (e.type) {
-    case NSEventTypeKeyDown: [[self firstResponder] keyDown:e]; break;
+    case NSEventTypeKeyDown: if (!key_press(self, e)) [[self firstResponder] keyDown:e]; break;
     case NSEventTypeKeyUp: [[self firstResponder] keyUp:e]; break;
     case NSEventTypeFlagsChanged: [[self firstResponder] flagsChanged:e]; break;
     case NSEventTypeLeftMouseDown: case NSEventTypeRightMouseDown: case NSEventTypeOtherMouseDown: {

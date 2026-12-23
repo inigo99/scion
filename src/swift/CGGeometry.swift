@@ -1,5 +1,6 @@
 // CGPoint, CGSize, CGVector, CGRect and CGAffineTransform helpers of the Swift 5.4 CoreGraphics overlay (lines 233-545 of CoreGraphics.swift), and CGContext.draw(_:in:byTiling:)
 import CoreGraphics
+import Darwin
 //===----------------------------------------------------------------------===//
 // CGGeometry
 //===----------------------------------------------------------------------===//
@@ -359,4 +360,15 @@ extension CGContext {
       y += rect.height
     }
   }
+}
+
+extension CGColor {
+    /// the color's components, alpha last
+    public var components: [CGFloat]? {
+        typealias Count = @convention(c) (CGColor) -> Int; typealias Get = @convention(c) (CGColor) -> UnsafePointer<CGFloat>?
+        // (the C functions have this property's name in Swift: found at run time)
+        guard let n = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGColorGetNumberOfComponents"), let g = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGColorGetComponents"),
+              let p = unsafeBitCast(g, to: Get.self)(self) else { return nil }
+        return Array(UnsafeBufferPointer(start: p, count: unsafeBitCast(n, to: Count.self)(self)))
+    }
 }

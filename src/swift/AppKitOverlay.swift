@@ -2,6 +2,7 @@
 // have asked for (NSApplicationMain, NSEvent.SpecialKey, NSSound.beep); Apple's overlay has much more.
 @_exported import AppKit
 import Darwin
+import Foundation
 
 /// (the C function of the same name, found at run time: a @_silgen_name declaration of it crashes Swift 6.1's IRGen,
 /// which also sees the C declaration)
@@ -84,5 +85,13 @@ extension NSEvent {
         case 0x03, 0x08, 0x09, 0x0A, 0x0C, 0x0D, 0x19, 0x7F, 0xF700...0xF8FF: return SpecialKey(rawValue: Int(c))
         default: return nil
         }
+    }
+}
+
+extension AttributeScopes {
+    public struct AppKitAttributes: AttributeScope {
+        @frozen public enum BackgroundColorAttribute: AttributedStringKey { public typealias Value = NSColor; public static let name = "NSBackgroundColor" }
+        @frozen public enum ForegroundColorAttribute: AttributedStringKey { public typealias Value = NSColor; public static let name = "NSColor" }
+        @frozen public enum FontAttribute: AttributedStringKey { public typealias Value = NSFont; public static let name = "NSFont" }
     }
 }

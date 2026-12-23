@@ -1,14 +1,9 @@
 # Builds Scion's Combine and SwiftUI (src/swift) with Swift 6.1.3 and runs the Swift tests on the native Linux host and
-# under Wine, when Swift code changes. The Swift runtime and overlays under them (src/build_swift*.sh) take an hour or
+# under Wine. By hand: Swift changes are built and tested locally (docs/building.md), where one takes a minute. The Swift runtime and overlays under them (src/build_swift*.sh) take an hour or
 # more: they are cached and rebuilt only when their scripts or patches change. The libraries and the test programs are
 # kept as an artifact, to try them elsewhere.
 name: Swift
 on:
-  pull_request:
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'scripts/build-macros.sh', 'examples/**', '.github/workflows/swift.yml']
-  push:
-    branches: [main]
-    paths: ['src/swift/**', 'tests/swift/**', 'src/build_swift*.sh', 'patches/swift-*', 'scripts/swift-sdk.sh', 'scripts/build-macros.sh', 'examples/**', '.github/workflows/swift.yml']
   workflow_dispatch:
 
 jobs:
@@ -120,11 +115,12 @@ jobs:
 
       - name: Build SwiftUI
         run: |
-          ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
+          ONLY="Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit SwiftData AppIntents" src/build_swiftui.sh || { tail -n 60 out/swift-build/frameworks/*.log; exit 1; }
 
       - name: Check SwiftUI's symbols against Apple's (tests/swift/swiftui-abi.txt)
         run: |
           tests/swift/abi.sh && tests/swift/abi.sh bin/lib/Charts.dylib tests/swift/charts-abi.txt && tests/swift/abi.sh bin/lib/CryptoKit.dylib tests/swift/cryptokit-abi.txt && tests/swift/abi.sh bin/lib/WidgetKit.dylib tests/swift/widgetkit-abi.txt
+          tests/swift/abi.sh bin/lib/SwiftData.dylib tests/swift/swiftdata-abi.txt && tests/swift/abi.sh bin/lib/AppIntents.dylib tests/swift/appintents-abi.txt
           tests/swift/abi.sh bin/lib/libswiftFoundation.dylib tests/swift/foundation-abi.txt && tests/swift/abi.sh bin/lib/UniformTypeIdentifiers.dylib tests/swift/uti-abi.txt
 
       - name: Build the tests

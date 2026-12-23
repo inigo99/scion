@@ -26,6 +26,8 @@ npm_bin() {  # npm_bin PACKAGE VERSION FILE-IN-PACKAGE OUT
 # .github/workflows/swift.yml, which also reports the imports Scion still lacks for PureMac)
 [ -d Whisky.app ] || { get https://github.com/Whisky-App/Whisky/releases/download/v2.3.5/Whisky.zip whisky.zip && unzip -oq whisky.zip && rm -rf whisky.zip __MACOSX; }
 [ -d PureMac.app ] || { get https://github.com/momenbasel/PureMac/releases/download/v3.4.0/PureMac-3.4.0.zip puremac.zip && unzip -oq puremac.zip && rm -rf puremac.zip __MACOSX; }
+# Maccy 2.8.0 (MIT): clipboard history, SwiftUI, SwiftData and App Intents (only with Scion's SwiftData built)
+[ ! -f ../../../bin/lib/SwiftData.dylib ] || [ -d Maccy.app ] || { get https://github.com/p0deje/Maccy/releases/download/2.8.0/Maccy.app.zip maccy.zip && unzip -oq maccy.zip && rm -rf maccy.zip __MACOSX; }
 # eul 1.6.2 (MIT): SwiftUI menu bar system monitor (CPU, memory, network, battery); the Swift workflow reports what
 # Scion still lacks for it
 [ -d eul.app ] || { get https://github.com/gao-sun/eul/releases/download/v1.6.2/eul.app.zip eul.zip && unzip -oq eul.zip && rm -rf eul.zip __MACOSX; }

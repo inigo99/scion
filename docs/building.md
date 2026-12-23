@@ -120,10 +120,22 @@ src/build_swift_overlays.sh    # Darwin, ObjectiveC, Dispatch, CoreFoundation, C
 src/build_swift_concurrency.sh # _Concurrency
 src/build_swift_extra.sh       # SwiftOnoneSupport (unoptimized builds), Observation (@Observable) and Regex
 FOUNDATION_ONLY=1 src/build_swift_overlays.sh   # Foundation again, now with its async APIs (URLSession.data(for:)...)
-src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, SwiftUI (uses Symbols and UniformTypeIdentifiers), Charts, CryptoKit and WidgetKit
+src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, SwiftUI (uses Symbols and UniformTypeIdentifiers), Charts, CryptoKit, WidgetKit, SwiftData and AppIntents
 ```
 
 Intermediate files go to `out/swift-build`.
+
+To change only SwiftUI, SwiftData or Foundation's Swift side, the runtime need not be built: the SDK of the latest release has it, and
+a change then compiles in a minute. With `swift-6.1.3` unpacked, `SWIFT_TC` set and `scripts/fetch-deps.sh --swift` run:
+
+```sh
+unzip scion-VERSION-sdk.artifactbundle.zip -d /tmp/sdk && S=/tmp/sdk/scion-sdk.artifactbundle/scion
+mkdir -p out/swift out/swift-build/sdklib out/swift-build/overlays sdk/darwin/usr/lib
+for a in x86_64 arm64; do cp -rL $S/swift-$a out/swift/$a; done
+cp -rL $S/res out/swift-build/overlays/res; cp -rL $S/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/swift sdk/darwin/usr/lib/
+for l in libSystem:libSystem.B libobjc:libobjc.A libc++:libc++.1 libFoundation:Foundation libAppKit:AppKit; do ln -sf $PWD/bin/lib/${l#*:}.dylib out/swift-build/sdklib/${l%%:*}.dylib; done
+src/build_swift_overlays.sh && src/build_swiftui.sh      # or ONLY=SwiftUI ARCHS=x86_64 src/build_swiftui.sh
+```
 
 > **Note.** The Metal-host and Swift scripts were moved to this layout when the project was published and have not yet
 > been run end to end on a clean machine with it. The same goes for the workflows that run them on GitHub
@@ -131,8 +143,8 @@ Intermediate files go to `out/swift-build`.
 > please open an issue with the log. A release takes the Metal DLLs and the Swift libraries from the latest successful
 > `heavy.yml` run on `main` (run it first: the release fails if the Swift or Metal sources changed since). `release.yml` can
 > also be run by hand for an existing tag: it builds that tag and adds the files to its release, keeping a release made
-> on GitHub's site with its title and notes. `.github/workflows/swift.yml` runs steps 1 and 2 of this section on every change to
-> Swift code, keeps the runtime and overlays in GitHub's cache and rebuilds only Combine and SwiftUI on top of them; its
+> on GitHub's site with its title and notes. `.github/workflows/swift.yml` runs steps 1 and 2 of this section when it is
+> started by hand, keeps the runtime and overlays in GitHub's cache and rebuilds only Combine and SwiftUI on top of them; its
 > artifact (`scion-swift-test`) has the built `SwiftUI.dylib`, `Combine.dylib` and the Swift test programs.
 
 > `.github/workflows/demo.yml` records the README's demo (`scripts/demo.sh`: real apps and a Metal window on the Linux

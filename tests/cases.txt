@@ -76,6 +76,7 @@ Swift Concurrency {arch}           | CONCURRENCY OK       | 0   | - | swift_conc
 Combine {arch}                     | COMBINE OK           | 0   | - | swift_combine_{arch}
 Observation {arch}                 | OBSERVATION OK       | 0   | - | swift_observation_{arch}
 Regex {arch}                       | REGEX OK             | 0   | - | swift_regex_{arch}
+SwiftData {arch}                   | SWIFTDATA OK         | 0   | - | swift_swiftdata_{arch}
 SwiftUI {arch}                     | SWIFTUI OK           | 0   | - | swift_swiftui_{arch}
 SwiftUI navigation, grids {arch}   | NAVIGATION OK        | 0   | - | swift_navigation_{arch}
 SwiftUI animations {arch}          | ANIMATION OK         | 0   | - | swift_animation_{arch}
@@ -123,6 +124,8 @@ Itsycal: icon and calendar (x86_64) | APP OK: 1 visible windows ""; documents: 0
 Itsycal: icon and calendar (arm64) | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_ARCH=arm64 SCION_TEST_CLICK=60 SCION_TEST_GUI=66 | apps/Itsycal.app
 KeepingYouAwake: activates (x86_64) | APP OK: 0 visible windows; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=6 SCION_TEST_GUI=12 | apps/KeepingYouAwake.app
 KeepingYouAwake: activates (arm64) | APP OK: 0 visible windows; documents: 0; icons: 1 ( | 0 | SCION_ARCH=arm64 SCION_TEST_CLICK=30 SCION_TEST_GUI=36 | apps/KeepingYouAwake.app
+Maccy: opens its history (x86_64)  | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=10 SCION_TEST_GUI=20 | apps/Maccy.app
+Maccy: opens its history (arm64)   | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_ARCH=arm64 SCION_TEST_CLICK=50 SCION_TEST_GUI=65 | apps/Maccy.app
 images from Assets.car {arch}      | CATALOG OK           | 0   | - | asset_catalog2_{arch} apps/Itsycal.app
 Reminders MenuBar: SwiftUI popover (x86_64) | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=6 SCION_TEST_GUI=14 | "apps/Reminders MenuBar.app"
 Reminders MenuBar: SwiftUI popover (arm64) | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_ARCH=arm64 SCION_TEST_CLICK=40 SCION_TEST_GUI=70 | "apps/Reminders MenuBar.app"

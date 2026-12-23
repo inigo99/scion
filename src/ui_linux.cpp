@@ -18,6 +18,8 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/XKBlib.h>
+#include <poll.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <fontconfig/fontconfig.h>
@@ -338,6 +340,8 @@ static bool run_detached(std::vector<std::string> args) {
 
 /* ======================================================================= UI thread */
 struct Req { int op; A a, b, c, d, e; A r; bool done; };
+static A g_clip_changes;               /* copies made by other programs, and what this one put there last */
+static std::string g_clip_ours = "\x01";
 static Uint32 g_req_event = (Uint32)-1;
 static std::thread::id g_ui_thread;
 static std::mutex g_reqmu;
@@ -448,6 +452,12 @@ static void handle(const SDL_Event &e) {
         for (int i = 0; i < 4; i++)
             if (g_pads[i] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pads[i])) == e.cdevice.which) { SDL_GameControllerClose(g_pads[i]); g_pads[i] = nullptr; }
         break;
+    case SDL_CLIPBOARDUPDATE: {   /* another program copied something (this one's own copies are announced too) */
+        char *t = SDL_GetClipboardText();
+        if (t && g_clip_ours != t) { g_clip_changes++; g_clip_ours = "\x01"; }
+        SDL_free(t);
+        break;
+    }
     case SDL_QUIT: { MwEvent m{}; m.type = UI_EV_QUIT; push(m); break; }
     }
 }
@@ -800,7 +810,9 @@ static A ui_thread_op(Req *q) {
     case UI_RUMBLE: return g_pads[q->a] ? SDL_GameControllerRumble(g_pads[q->a], (Uint16)q->b, (Uint16)q->c, 1000) : -1;
     case UI_CLIPBOARD:
         if (q->a == 0) { char *t = SDL_GetClipboardText(); A r = t ? (A)dup_str(t) : 0; SDL_free(t); return r; }
-        SDL_SetClipboardText(q->b ? (const char *)q->b : "");
+        if (q->a == 2) return g_clip_changes;
+        g_clip_ours = q->b ? (const char *)q->b : "";
+        SDL_SetClipboardText(g_clip_ours.c_str());
         return 0;
     case UI_PRESENT: {
         Win *w = win_by_id((uint32_t)q->a);
@@ -811,6 +823,54 @@ static A ui_thread_op(Req *q) {
     }
     }
     return -1;
+}
+
+/* ======================================================================= global key combinations: X11 key grabs, on a
+ * connection of their own. ponytail: under Wayland X11 only sees keys while an X11 window has the focus; the desktop's
+ * GlobalShortcuts portal when that is asked for */
+static A hotkey(int id, uint32_t key, uint32_t mods) {
+    struct Grab { KeyCode code; unsigned mods; bool down; };
+    static std::mutex mu; static std::map<int, Grab> grabs; static Display *d = nullptr;
+    std::lock_guard<std::mutex> l(mu);
+    if (!d) {
+        if (key == ~0u || !(d = XOpenDisplay(nullptr))) return 0;
+        XkbSetDetectableAutoRepeat(d, True, nullptr);
+        std::thread([] {
+            for (;;) {
+                pollfd p{ConnectionNumber(d), POLLIN, 0}; poll(&p, 1, 100);
+                std::lock_guard<std::mutex> l(mu);
+                while (XPending(d)) {
+                    XEvent e; XNextEvent(d, &e);
+                    if (e.type != KeyPress && e.type != KeyRelease) continue;
+                    bool down = e.type == KeyPress;
+                    for (auto &[id, g] : grabs) if (g.code == e.xkey.keycode && (down ? g.mods == (e.xkey.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask)) : g.down) && g.down != down) {
+                        g.down = down;
+                        MwEvent m{}; m.type = UI_EV_HOTKEY; m.a = id; m.b = down; push(m);
+                    }
+                }
+            }
+        }).detach();
+    }
+    static const unsigned locks[] = {0, LockMask, Mod2Mask, LockMask | Mod2Mask};   /* Caps Lock and Num Lock do not matter */
+    if (auto it = grabs.find(id); it != grabs.end()) {
+        for (unsigned k : locks) XUngrabKey(d, it->second.code, it->second.mods | k, DefaultRootWindow(d));
+        grabs.erase(it); XSync(d, False);
+    }
+    if (key == ~0u) return 1;
+    KeySym sym = 0;
+    for (int u = 0; u < 104 && !sym; u++) if (mac_key_hid(u) == key) {   /* the key by its place, then by what the layout has there */
+        SDL_Keycode c = SDL_GetKeyFromScancode((SDL_Scancode)u);
+        static const KeySym arrows[] = {XK_Right, XK_Left, XK_Down, XK_Up};
+        sym = c == SDLK_RETURN ? XK_Return : c == SDLK_BACKSPACE ? XK_BackSpace : c == SDLK_TAB ? XK_Tab : c == SDLK_ESCAPE ? XK_Escape : c == SDLK_DELETE ? XK_Delete
+            : c > 0 && c < 256 ? (KeySym)c : u >= 58 && u <= 69 ? XK_F1 + (KeySym)(u - 58) : u >= 79 && u <= 82 ? arrows[u - 79] : 0;
+    }
+    KeyCode code = sym ? XKeysymToKeycode(d, sym) : 0;
+    if (!code) return 0;
+    unsigned m = (mods & UI_MOD_COMMAND ? Mod4Mask : 0) | (mods & UI_MOD_SHIFT ? ShiftMask : 0) | (mods & UI_MOD_CONTROL ? ControlMask : 0) | (mods & UI_MOD_OPTION ? Mod1Mask : 0);
+    for (unsigned k : locks) XGrabKey(d, code, m | k, DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
+    XSync(d, False);
+    grabs[id] = {code, m, false};
+    return 1;
 }
 
 /* ======================================================================= audio (SDL), a null sink without a device */
@@ -1981,6 +2041,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_WINDOW_CREATE: case UI_WINDOW_SET: case UI_WINDOW_INFO: case UI_SCREEN: case UI_MENU: case UI_CURSOR: case UI_MOUSE_POS:
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
+    case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */
     case UI_MENU_STATE: {

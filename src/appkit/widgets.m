@@ -283,41 +283,80 @@ static NSAppearance *g_current;
 - (void)removeTabStop:(NSTextTab *)t { NSMutableArray *a = [[self.tabStops mutableCopy] autorelease]; [a removeObject:t]; self.tabStops = a; }
 - (id)copyWithZone:(NSZone *)z { NSParagraphStyle *p = [[NSParagraphStyle alloc] init]; [p _mwCopyFrom:self]; return p; }
 @end
-/* ======================================================================= NSPasteboard (the Windows clipboard, text only) */
-@implementation NSPasteboard { NSInteger _changes; }
+/* ======================================================================= NSPasteboard: the host's clipboard for text; data of
+ * other types is kept beside it for this app, for as long as the clipboard has what this app put there.
+ * ponytail: images, rich text and files do not go to other programs or come from them */
+@implementation NSPasteboard { NSInteger _changes, _foreign; NSMutableArray *_mine; NSMutableDictionary *_store; }
 + (NSPasteboard *)generalPasteboard { static NSPasteboard *p; if (!p) p = [[self alloc] init]; return p; }
-- (NSArray *)types { return @[NSPasteboardTypeString]; }
-- (NSInteger)changeCount { return _changes; }
-- (NSInteger)clearContents { ui(UI_CLIPBOARD, 1, U(""), 0, 0, 0); return ++_changes; }
-- (NSInteger)declareTypes:(NSArray *)t owner:(id)o { return ++_changes; }
+static NSInteger host_changes(void) { return (NSInteger)ui(UI_CLIPBOARD, 2, 0, 0, 0, 0); }   /* what other programs have copied */
 static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeString] || [t isEqualToString:NSStringPboardType] || [t isEqualToString:@"public.plain-text"]; }
-- (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t {
-    if (!is_text(t)) return NO;
-    ui(UI_CLIPBOARD, 1, U([s UTF8String]), 0, 0, 0);
-    _changes++;
-    return YES;
-}
-- (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t {
-    if (!is_text(t)) return NO;
-    NSString *s = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease];
-    return s ? [self setString:s forType:t] : NO;
-}
-- (NSString *)stringForType:(NSPasteboardType)t {
-    if (!is_text(t)) return nil;
+- (BOOL)_mwMine { return _mine && _foreign == host_changes(); }
+- (void)_mwBegin { if (!_mine) { _mine = [[NSMutableArray alloc] init]; _store = [[NSMutableDictionary alloc] init]; } [_mine removeAllObjects]; [_store removeAllObjects]; _foreign = host_changes(); }
+- (NSString *)_mwHostText {
     char *p = (char *)(uintptr_t)ui(UI_CLIPBOARD, 0, 0, 0, 0, 0);
     if (!p) return nil;
     NSString *s = [NSString stringWithUTF8String:p];
     ui(UI_FREE, U(p), 0, 0, 0, 0);
-    return s;
+    return s.length ? s : nil;
 }
-- (NSData *)dataForType:(NSPasteboardType)t { return [[self stringForType:t] dataUsingEncoding:NSUTF8StringEncoding]; }
+- (NSArray *)types { return [self _mwMine] ? [[_mine copy] autorelease] : [self _mwHostText] ? @[NSPasteboardTypeString] : @[]; }
+- (NSInteger)changeCount { return _changes + host_changes(); }
+- (NSInteger)clearContents { ui(UI_CLIPBOARD, 1, U(""), 0, 0, 0); [self _mwBegin]; _changes++; return self.changeCount; }
+- (NSInteger)declareTypes:(NSArray *)t owner:(id)o { [self _mwBegin]; [_mine addObjectsFromArray:t]; _changes++; return self.changeCount; }
+- (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t {
+    if (!t) return NO;
+    if (![self _mwMine]) [self _mwBegin];
+    if (![_mine containsObject:t]) [_mine addObject:t];
+    if (d) _store[t] = d; else [_store removeObjectForKey:t];
+    if (is_text(t)) {
+        NSString *s = d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil;
+        if (!s) return NO;
+        ui(UI_CLIPBOARD, 1, U([s UTF8String]), 0, 0, 0);
+        _foreign = host_changes();
+    }
+    return YES;
+}
+- (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
+- (NSData *)dataForType:(NSPasteboardType)t {
+    if (!t) return nil;
+    if ([self _mwMine]) return _store[t] ?: is_text(t) ? _store[NSPasteboardTypeString] : nil;
+    return is_text(t) ? [[self _mwHostText] dataUsingEncoding:NSUTF8StringEncoding] : nil;
+}
+- (NSString *)stringForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil; }
+- (NSArray *)pasteboardItems {
+    NSArray *types = self.types; if (!types.count) return @[];
+    NSPasteboardItem *i = [[[NSPasteboardItem alloc] init] autorelease];
+    for (NSString *t in types) { NSData *d = [self dataForType:t]; if (d) [i setData:d forType:t]; }
+    return @[i];
+}
 - (BOOL)writeObjects:(NSArray *)o {
-    for (id x in o) if ([x isKindOfClass:[NSString class]]) return [self setString:x forType:NSPasteboardTypeString];
-    return NO;
+    BOOL any = NO;
+    for (id x in o) {
+        if ([x isKindOfClass:[NSString class]]) any |= [self setString:x forType:NSPasteboardTypeString];
+        else if ([x isKindOfClass:[NSAttributedString class]]) any |= [self setString:[x string] forType:NSPasteboardTypeString];
+        else if ([x isKindOfClass:[NSPasteboardItem class]]) for (NSString *t in [x types]) any |= [self setData:[x dataForType:t] forType:t];
+        else if ([x isKindOfClass:[NSURL class]]) {
+            any |= [self setString:[x absoluteString] forType:[x isFileURL] ? @"public.file-url" : NSPasteboardTypeURL];
+            any |= [self setString:[x isFileURL] ? [x path] : [x absoluteString] forType:NSPasteboardTypeString];
+        }
+    }
+    return any;
 }
 - (NSArray *)readObjectsForClasses:(NSArray *)c options:(NSDictionary *)o { NSString *s = [self stringForType:NSPasteboardTypeString]; return s ? @[s] : @[]; }
-- (NSPasteboardType)availableTypeFromArray:(NSArray *)t { for (NSString *x in t) if (is_text(x) && [self stringForType:x]) return x; return nil; }
+- (NSPasteboardType)availableTypeFromArray:(NSArray *)t { NSArray *have = self.types; for (NSString *x in t) if ([have containsObject:x] || (is_text(x) && [have containsObject:NSPasteboardTypeString])) return x; return nil; }
 - (BOOL)canReadObjectForClasses:(NSArray *)c options:(NSDictionary *)o { return [self stringForType:NSPasteboardTypeString] != nil; }
+@end
+@implementation NSPasteboardItem { NSMutableArray *_types; NSMutableDictionary *_data; }
+- (instancetype)init { if ((self = [super init])) { _types = [[NSMutableArray alloc] init]; _data = [[NSMutableDictionary alloc] init]; } return self; }
+- (void)dealloc { [_types release]; [_data release]; [super dealloc]; }
+- (NSArray *)types { return [[_types copy] autorelease]; }
+- (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t { if (!d || !t) return NO; if (![_types containsObject:t]) [_types addObject:t]; _data[t] = d; return YES; }
+- (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
+- (BOOL)setPropertyList:(id)p forType:(NSPasteboardType)t { return [self setData:[NSPropertyListSerialization dataWithPropertyList:p format:NSPropertyListXMLFormat_v1_0 options:0 error:NULL] forType:t]; }
+- (NSData *)dataForType:(NSPasteboardType)t { return t ? _data[t] : nil; }
+- (NSString *)stringForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil; }
+- (id)propertyListForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [NSPropertyListSerialization propertyListWithData:d options:0 format:NULL error:NULL] : nil; }
+- (NSPasteboardType)availableTypeFromArray:(NSArray *)a { for (NSString *t in a) if ([_types containsObject:t]) return t; return nil; }
 @end
 
 /* ======================================================================= NSAlert (a Windows message box), panels */

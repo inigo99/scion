@@ -178,6 +178,11 @@ public struct ForEach<Data, ID, Content> where Data: RandomAccessCollection, ID:
     public var content: (Data.Element) -> Content
     @usableFromInline internal var idGenerator: (Data.Element) -> ID
 }
+public protocol DynamicViewContent<Data>: View {
+    associatedtype Data: Collection
+    var data: Self.Data { get }
+}
+extension ForEach: DynamicViewContent where Content: View {}
 extension ForEach: View where Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("ForEach") }
@@ -213,10 +218,15 @@ extension View {
     @usableFromInline var body: Never { _primitive("IDView") }
 }
 
+public struct _DynamicPropertyBuffer {}
 public protocol DynamicProperty {
+    static func _makeProperty<V>(in buffer: inout _DynamicPropertyBuffer, container: _GraphValue<V>, fieldOffset: Int, inputs: inout _GraphInputs)
+    static var _propertyBehaviors: UInt32 { get }
     mutating func update()
 }
 extension DynamicProperty {
+    public static func _makeProperty<V>(in buffer: inout _DynamicPropertyBuffer, container: _GraphValue<V>, fieldOffset: Int, inputs: inout _GraphInputs) {}
+    public static var _propertyBehaviors: UInt32 { 0 }
     public mutating func update() {}
 }
 

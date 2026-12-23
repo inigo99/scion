@@ -1,4 +1,4 @@
-// More of the SwiftUI surface that apps (Maccy 2.8, #137) import. ponytail: the ones that need the host (key presses, drag and drop,
+// More of the SwiftUI surface that apps (Maccy 2.8, #137) import. ponytail: the ones that need the host (drag and drop,
 // file importers, accessibility actions) are accepted and have no effect yet; the others work.
 import Foundation
 import AppKit
@@ -22,7 +22,12 @@ public struct KeyPress {
     public var modifiers: EventModifiers
 }
 extension View {
-    public func onKeyPress(phases: KeyPress.Phases = [.down, .repeat], action: @escaping (KeyPress) -> KeyPress.Result) -> some View { self }
+    public func onKeyPress(phases: KeyPress.Phases = [.down, .repeat], action: @escaping (KeyPress) -> KeyPress.Result) -> some View {
+        modifier(_MWWrap { n, _ in n.keyPress.append((phases, action)); return n })
+    }
+    public func onKeyPress(_ key: KeyEquivalent, action: @escaping () -> KeyPress.Result) -> some View {
+        onKeyPress { $0.key == key ? action() : .ignored }
+    }
 }
 
 // MARK: - drag and drop
@@ -118,10 +123,15 @@ extension DragGesture {
 
 // MARK: - shapes
 
-public struct RectangleCornerRadii: Equatable, Sendable {
+@frozen public struct RectangleCornerRadii: Equatable, Sendable {
     public var topLeading: CGFloat, bottomLeading: CGFloat, bottomTrailing: CGFloat, topTrailing: CGFloat
     public init(topLeading: CGFloat = 0, bottomLeading: CGFloat = 0, bottomTrailing: CGFloat = 0, topTrailing: CGFloat = 0) {
         self.topLeading = topLeading; self.bottomLeading = bottomLeading; self.bottomTrailing = bottomTrailing; self.topTrailing = topTrailing
+    }
+}
+extension RectangleCornerRadii {
+    public init(topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat) {
+        self.init(topLeading: topLeft, bottomLeading: bottomLeft, bottomTrailing: bottomRight, topTrailing: topRight)
     }
 }
 /// a rectangle with a radius of its own at each corner (right-to-left layouts are not mirrored)
