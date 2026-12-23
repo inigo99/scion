@@ -126,6 +126,7 @@ static bool resolve_inside_dir(const std::wstring &base_dir, const std::string &
 #include "ask3.h"
 #include "diagnose.h"
 #include "known.h"
+#include "update.h"
 using i18n::tr; using i18n::trf;
 #if __has_include("version.h")
 #include "version.h"
@@ -461,35 +462,45 @@ static std::wstring make_report() {   /* returns the path of the report, saved i
     return path;
 }
 
-/* the tag of the newest release ("0.4.2"), from GitHub's API; "" when it cannot be read. Only on the user's click. */
-static std::string latest_release() {
-    std::string body;
+/* updates (update.h): an installed Scion runs the new setup.exe, once it is known to be GitHub's; a copy from the .zip, Scoop or
+ * winget is updated the way it came */
+static bool http_get(const std::string &url, const update::Sink &sink) {
+    std::wstring u = widen(url); URL_COMPONENTS p{}; p.dwStructSize = sizeof p; wchar_t host[256], path[2048];
+    p.lpszHostName = host; p.dwHostNameLength = 256; p.lpszUrlPath = path; p.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(u.c_str(), 0, 0, &p)) return false;
+    bool ok = false; DWORD code = 0, n = sizeof code;
     HINTERNET s = WinHttpOpen(L"Scion", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    HINTERNET c = s ? WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
-    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/inigo99/scion/releases/latest", nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
-    if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr)) {
-        DWORD n; char buf[4096];
-        while (WinHttpReadData(r, buf, sizeof buf, &n) && n && body.size() < (1 << 20)) body.append(buf, n);
+    HINTERNET c = s ? WinHttpConnect(s, host, p.nPort, 0) : nullptr;   /* (redirects from https to http are not followed: WinHTTP's default) */
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, p.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
+    if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr)
+        && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &n, nullptr) && code == 200) {
+        std::vector<char> buf(65536);
+        while ((ok = WinHttpReadData(r, buf.data(), (DWORD)buf.size(), &n)) && n) if (!sink(buf.data(), n)) { ok = false; break; }
     }
     if (r) WinHttpCloseHandle(r);
     if (c) WinHttpCloseHandle(c);
     if (s) WinHttpCloseHandle(s);
-    size_t p = body.find("\"tag_name\""); if (p == std::string::npos) return "";
-    p = body.find('"', body.find(':', p) + 1); if (p == std::string::npos) return "";
-    size_t q = body.find('"', p + 1); if (q == std::string::npos) return "";
-    std::string tag = body.substr(p + 1, q - p - 1);
-    return !tag.empty() && tag[0] == 'v' ? tag.substr(1) : tag;
+    return ok;
 }
-/* "0.4.10" > "0.4.9": numbers, not text */
-static bool version_newer(const std::string &a, const std::string &b) {
-    for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
-        long x = 0, y = 0;
-        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? a[i] - '0' : 0), i++;
-        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? b[j] - '0' : 0), j++;
-        i++; j++;
-        if (x != y) return x > y;
-    }
-    return false;
+static bool installed_by_setup() { std::wstring e = exe_path(); return GetFileAttributesW((e.substr(0, e.find_last_of(L'\\')) + L"\\unins000.exe").c_str()) != INVALID_FILE_ATTRIBUTES; }
+/* downloads and starts the setup: "" or why not */
+static std::string install_update(const update::Release &r, const std::function<void(int)> &percent) {
+    std::wstring file = data_dir(L"update") + L"\\scion-" + widen(r.version) + L"-setup.exe";
+    FILE *f = _wfopen(file.c_str(), L"wb"); if (!f) return "The update could not be saved: is the disk full?";
+    std::string why = update::download(http_get, r, f, percent);
+    if (fclose(f) && why.empty()) why = "The update could not be saved: is the disk full?";
+    if (!why.empty()) { DeleteFileW(file.c_str()); return why; }
+    /* its own small window, no questions, the same choices as last time; Scion's window opens again at the end (scion.iss) */
+    return (INT_PTR)ShellExecuteW(nullptr, L"open", file.c_str(), L"/SILENT /NORESTART /reopen=1", nullptr, SW_SHOWNORMAL) > 32 ? "" : "Windows did not start the installer.";
+}
+static int update_command() {   /* scion update */
+    update::Release r = update::latest(http_get, "-windows-x64-setup.exe");
+    if (r.version.empty()) { fprintf(stderr, "scion: could not reach GitHub to look for a new version\n"); return 1; }
+    if (!update::newer(r.version, SCION_VERSION)) { printf("Scion %s is up to date (the newest release is %s).\n", SCION_VERSION, r.version.c_str()); return 0; }
+    if (r.url.empty() || !installed_by_setup()) { printf("Scion %s is out (you have %s). Update it the way you installed it, or see https://github.com/inigo99/scion/releases/latest\n", r.version.c_str(), SCION_VERSION); return 0; }
+    printf("Downloading Scion %s...\n", r.version.c_str()); fflush(stdout);
+    std::string why = install_update(r, nullptr); if (!why.empty()) { fprintf(stderr, "scion: %s\n", why.c_str()); return 1; }
+    printf("Its installer is running.\n"); return 0;
 }
 namespace lib {
 enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE, ID_REPORT };
@@ -576,23 +587,38 @@ static void on_remove(HWND w) {
     uninstall(apps[i].id);
     fill();
 }
+/* `work` in a thread, while the window keeps drawing and takes no clicks */
+static void in_background(HWND w, const std::function<void()> &work, const std::function<void()> &tick = nullptr) {
+    std::atomic<bool> done{false}; std::thread t([&] { work(); done = true; });
+    EnableWindow(w, FALSE); SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass */
+    while (!done) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); if (tick) tick(); for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) { TranslateMessage(&m); DispatchMessageW(&m); } }
+    t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
+}
 static void on_update(HWND w) {
-    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass while GitHub answers */
-    std::string v = latest_release();
-    if (v.empty()) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
-    if (!version_newer(v, SCION_VERSION)) { MessageBoxW(w, trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), widen(v)}).c_str(), L"Scion", MB_ICONINFORMATION); return; }
-    if (MessageBoxW(w, trf(L"Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {widen(v), WIDEN(SCION_VERSION)}).c_str(),
-                    L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
-        ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+    update::Release r; in_background(w, [&] { r = update::latest(http_get, "-windows-x64-setup.exe"); });
+    if (r.version.empty()) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
+    std::wstring v = widen(r.version);
+    if (!update::newer(r.version, SCION_VERSION)) { MessageBoxW(w, trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), v}).c_str(), L"Scion", MB_ICONINFORMATION); return; }
+    bool page = r.url.empty() || !installed_by_setup();
+    if (page) page = MessageBoxW(w, (trf(L"Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {v, WIDEN(SCION_VERSION)}) + L"\n\n" + tr(L"Open the page?")).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES;
+    else {
+        int b = ask3(w, trf(L"Scion %s is out (you have %s).\n\nUpdate now? It is downloaded from GitHub and checked before it is installed. Mac apps that are open will be closed: save your work first.", {v, WIDEN(SCION_VERSION)}),
+                     L"Update", L"Open the page", L"Close", MB_ICONINFORMATION);
+        page = b == IDNO;
+        if (b == IDYES) {
+            wchar_t title[256]; GetWindowTextW(w, title, 256); std::atomic<int> percent{0}; int shown = -1; std::string why;
+            in_background(w, [&] { why = install_update(r, [&](int p) { percent = p; }); }, [&] { if (shown != percent) { shown = percent; SetWindowTextW(w, trf(L"Downloading Scion %s... %s%", {v, std::to_wstring(shown)}).c_str()); } });
+            SetWindowTextW(w, title);
+            if (why.empty()) DestroyWindow(w); else MessageBoxW(w, tr(widen(why)).c_str(), L"Scion", MB_ICONERROR);
+        }
+    }
+    if (page) ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
 /* runs the selected app for a while to see what it is missing, and offers to go on without it */
 static void on_diagnose(HWND w, const LibEntry &e) {
     if (MessageBoxW(w, trf(L"Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {e.name}).c_str(), L"Scion", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
-    std::string self = utf8(exe_path()), path = utf8(e.path), id = utf8(e.id); diagnose::Result r; std::atomic<bool> done{false};
-    std::thread t([&] { r = diagnose::run(self, {path}, 20, nullptr); done = true; });
-    EnableWindow(w, FALSE); SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));
-    while (!done) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) { TranslateMessage(&m); DispatchMessageW(&m); } }   /* the window keeps drawing */
-    t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
+    std::string self = utf8(exe_path()), path = utf8(e.path), id = utf8(e.id); diagnose::Result r;
+    in_background(w, [&] { r = diagnose::run(self, {path}, 20, nullptr); });
     std::string text = diagnose::report(r, path), url = text.substr(text.rfind("https://")); while (!url.empty() && isspace((unsigned char)url.back())) url.pop_back();
     std::wstring file = data_dir(L"logs") + L"\\diagnose-" + safe_name(utf8(e.name)) + L".md";
     if (FILE *f = _wfopen(file.c_str(), L"wb")) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
@@ -760,6 +786,7 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         std::vector<char *> p; for (auto &a : args) p.push_back(a.data());
         *rc = diagnose::main_cmd(utf8(exe_path()), (int)p.size(), p.data()); return true;
     }
+    if (!wcscmp(argv[1], L"update")) { *rc = update_command(); return true; }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */
         std::wstring p = make_report();

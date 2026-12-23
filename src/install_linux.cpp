@@ -421,6 +421,7 @@ static int report() {
 /* ui_linux.cpp asks with a dialog and library_linux.cpp has the window; hosts without them (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 __attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
+__attribute__((weak)) int mw_update_command() { fprintf(stderr, "scion: this copy of Scion cannot update itself\n"); return 1; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
@@ -446,6 +447,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
         *rc = diagnose::main_cmd(self, argc - 2, argv + 2); return true;
     }
+    if (!strcmp(argv[1], "update")) { *rc = mw_update_command(); return true; }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library")) {
         if (argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }

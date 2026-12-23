@@ -7,6 +7,8 @@
 #define HCABI   /* host calls: the guest calls them with the Microsoft x64 convention, Windows' own */
 #else
 #include <stdint.h>
+#include <functional>
+#include <string>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -50,6 +52,10 @@ bool mw_lib_is_copy(const std::string &path);                       /* the app i
 std::string mw_self_exe();                                          /* what menu entries start: the AppImage, or scion itself */
 std::string mw_report_file();                                       /* scion report's file, "" if it could not be written */
 std::string mw_state_dir();                                         /* $XDG_STATE_HOME/scion, for logs */
+struct MwUpdate { std::string version, url, sha256; uint64_t size = 0; bool newer = false; };   /* version "": GitHub did not answer; url "": not one this copy can install */
+MwUpdate mw_update_check();                          /* update_linux.cpp */
+std::string mw_update_install(const MwUpdate &u, const std::function<void(int)> &percent);   /* "" or why not */
+int mw_update_command();
 bool mw_system_dark();                               /* ui_linux.cpp: the desktop prefers dark windows */
 int mw_library_window(const std::string &add = "");   /* library_linux.cpp (weak default: none, -1) */
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */
