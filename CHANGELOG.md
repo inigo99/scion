@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 (2026-12-23)
+
 - Mac apps open as they are downloaded: a `.dmg` (HFS+ and APFS volumes; zlib, bzip2, LZFSE, xz and ADC blocks), as well as a `.zip` or a `.pkg`, now also with an
   xz ("pbzx") payload. From the command line, `scion install`, **Add an app...** and a drop on the window. The reader is Rust (`scion-readers`) and fuzzed. An
   image protected with a password is refused with that reason.
