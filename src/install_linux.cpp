@@ -421,6 +421,7 @@ static int report() {
 /* ui_linux.cpp asks with a dialog and library_linux.cpp has the window; hosts without them (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 __attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
+__attribute__((weak)) bool mw_open_running(const std::string &, const std::string &) { return false; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
