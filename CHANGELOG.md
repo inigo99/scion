@@ -24,6 +24,9 @@
 - An app's own links (`myapp://`) open it: `scion install` registers its schemes. Delegates, Apple event handlers and SwiftUI's `onOpenURL` get them. A scheme that
   another program has is left alone, and so are the web's and mail's.
 - "Open at login" in apps works (`SMAppService`, `SMLoginItemSetEnabled`): it is in Windows' startup apps, or the desktop's autostart. Removing the app removes it.
+- **Check for updates** updates Scion: the installed one on Windows and the AppImage on Linux (apps that are open go on with the old one). What is downloaded
+  is checked against the SHA-256 GitHub has of it, and nothing changes if it is another file. Copies from a package manager or the `.zip` get the page, as before.
+  Also `scion update`.
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.

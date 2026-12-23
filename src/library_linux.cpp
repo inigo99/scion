@@ -21,7 +21,6 @@
 #include FT_FREETYPE_H
 #include <fontconfig/fontconfig.h>
 #include <png.h>
-#include <curl/curl.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -218,7 +217,7 @@ std::vector<Child> g_kids;
 double S = 1;
 int px_(double v) { return (int)(v * S + 0.5); }
 
-struct Update { std::atomic<int> state{0}; std::string tag; };   /* 0 idle, 1 asking, 2 answered (tag "" = could not) */
+struct Update { std::atomic<int> state{0}, percent{0}; MwUpdate u; std::string why; };   /* 0 idle, 1 asking, 2 answered, 3 downloading, 4 done (why "") or not */
 Update g_upd;
 struct Diag { std::atomic<int> state{0}; std::string report, app, path, id; diagnose::Result r; };   /* 0 idle, 1 running the app, 2 report ready */
 Diag g_diag;
@@ -323,50 +322,35 @@ void on_remove() {
         if (i == 0) { mw_lib_remove(id); refresh(); }
     }, 1, 1);
 }
-size_t sink(char *p, size_t s, size_t n, void *u) { auto *b = (std::string *)u; if (b->size() < (1u << 20)) b->append(p, s * n); return s * n; }
-void ask_github() {   /* the newest release's tag, "" when GitHub cannot be reached; only on the user's click */
-    std::thread([] {
-        std::string body, tag;
-        if (CURL *c = curl_easy_init()) {
-            curl_easy_setopt(c, CURLOPT_URL, "https://api.github.com/repos/inigo99/scion/releases/latest");
-            curl_easy_setopt(c, CURLOPT_USERAGENT, "Scion");
-            curl_easy_setopt(c, CURLOPT_TIMEOUT, 12L); curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-            curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, sink); curl_easy_setopt(c, CURLOPT_WRITEDATA, &body);
-            if (curl_easy_perform(c) == CURLE_OK) {
-                size_t p = body.find("\"tag_name\"");
-                if (p != std::string::npos && (p = body.find('"', body.find(':', p) + 1)) != std::string::npos) {
-                    size_t q = body.find('"', p + 1);
-                    if (q != std::string::npos) tag = body.substr(p + 1, q - p - 1);
-                }
-            }
-            curl_easy_cleanup(c);
-        }
-        if (!tag.empty() && tag[0] == 'v') tag.erase(0, 1);
-        g_upd.tag = tag; g_upd.state = 2;
-    }).detach();
-}
-bool version_newer(const std::string &a, const std::string &b) {   /* "0.4.10" > "0.4.9": numbers, not text */
-    for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
-        long x = 0, y = 0;
-        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? a[i] - '0' : 0), i++;
-        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? b[j] - '0' : 0), j++;
-        i++; j++;
-        if (x != y) return x > y;
-    }
-    return false;
-}
-void on_update() {
-    if (g_upd.state == 1) return;
+void on_update() {   /* only on the user's click */
+    if (g_upd.state) return;
     g_upd.state = 1; ask(T("Checking for updates..."), {});
-    ask_github();
+    std::thread([] { g_upd.u = mw_update_check(); g_upd.state = 2; }).detach();
 }
+void open_releases() { SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }
 void update_answer() {
-    std::string v = g_upd.tag; g_upd.state = 0; g_dlg.reset();
-    if (v.empty()) { note(T("Could not reach GitHub to look for a new version. Check your connection and try again.")); return; }
-    if (!version_newer(v, SCION_VERSION))
-        { note(Tf("Scion %s is up to date (the newest release is %s).", {SCION_VERSION, v})); return; }
-    ask(Tf("Scion %s is out (you have %s).\n\nOpen the download page? Download only from there, and check the file against SHA256SUMS.", {v, SCION_VERSION}),
-        {T("Open the page"), T("Close")}, [](int i) { if (i == 0) SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }, 0, 1);
+    if (g_upd.state == 4) {   /* the download ended */
+        g_upd.state = 0; g_dlg.reset();
+        if (!g_upd.why.empty()) { note(T(g_upd.why.c_str())); return; }
+        ask(Tf("Scion is now %s. Apps that are open go on with the old one until you close them.\n\nOpen this window again with the new one?", {g_upd.u.version}), {T("Open again"), T("Not now")}, [](int i) {
+            if (i == 0) if (const char *a = getenv("APPIMAGE")) { std::string p = a; execl(p.c_str(), p.c_str(), "library", (char *)nullptr); }
+        }, 0, 1);
+        return;
+    }
+    MwUpdate u = g_upd.u; g_upd.state = 0; g_dlg.reset();
+    if (u.version.empty()) { note(T("Could not reach GitHub to look for a new version. Check your connection and try again.")); return; }
+    if (!u.newer) { note(Tf("Scion %s is up to date (the newest release is %s).", {SCION_VERSION, u.version})); return; }
+    if (u.url.empty()) {
+        ask(Tf("Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {u.version, SCION_VERSION}), {T("Open the page"), T("Close")}, [](int i) { if (i == 0) open_releases(); }, 0, 1);
+        return;
+    }
+    ask(Tf("Scion %s is out (you have %s).\n\nUpdate now? It is downloaded from GitHub and checked before it takes the place of this one.", {u.version, SCION_VERSION}),
+        {T("Update"), T("Open the page"), T("Close")}, [](int i) {
+        if (i == 1) open_releases();
+        if (i) return;
+        g_upd.percent = 0; g_upd.state = 3; ask(T("Downloading..."), {});
+        std::thread([] { g_upd.why = mw_update_install(g_upd.u, [](int p) { g_upd.percent = p; }); g_upd.state = 4; }).detach();
+    }, 0, 2);
 }
 void on_diagnose() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) report_app(g_apps[g_sel].app.path); }
 void report_app(const std::string &path) {   /* run the app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
@@ -711,7 +695,8 @@ int mw_library_window(const std::string &add) {
             } while (SDL_PollEvent(&ev));
         }
         { bool had = (bool)g_dlg; reap(); if (!had && g_dlg) dirty = true; }
-        if (g_upd.state == 2) { update_answer(); dirty = true; }
+        if (g_upd.state == 2 || g_upd.state == 4) { update_answer(); dirty = true; }
+        if (static int shown = -1; g_upd.state == 3 && g_dlg && shown != g_upd.percent) { shown = g_upd.percent; g_dlg->text = Tf("Downloading Scion %s... %s%", {g_upd.u.version, std::to_string(shown)}); dirty = true; }
         if (g_diag.state == 2) { diagnose_answer(); dirty = true; }
         if (dirty) { present(win, pic); dirty = false; }
     }

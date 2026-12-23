@@ -55,7 +55,16 @@ Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage\shell\open\command"; Value
 Root: HKCU; Subkey: "Software\Classes\.dmg\OpenWithProgids"; ValueType: string; ValueName: "Scion.DiskImage"; ValueData: ""; Tasks: openwith; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
+[Run]
+; an update from Scion's window (/reopen=1) opens it again
+Filename: "{app}\scionw.exe"; Parameters: "library"; Flags: nowait; Check: Reopen
+
 [Code]
+function Reopen: Boolean;
+begin
+  Result := ExpandConstant('{param:reopen|0}') = '1';
+end;
+
 function NeedsAddPath(Dir: string): Boolean;
 var P: string;
 begin
