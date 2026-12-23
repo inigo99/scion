@@ -160,7 +160,8 @@ jobs:
             sh tests/test_runner.sh
           fi
           tests/run.sh
-          if [ ${{ matrix.host }} = native ]; then sh tests/test_diagnose.sh; tests/keyboard.sh; fi
+          SCION=${SCION:-bin/scion.exe} sh tests/test_diagnose.sh
+          if [ ${{ matrix.host }} = native ]; then tests/keyboard.sh; fi
 
   # The native Linux host on an ARM (aarch64) machine: it builds bin/scion, scion-metal.so and scion-msl.so for itself
   # and runs the arm64 tests with the guest libraries and test programs of the build job (Mach-O files, the same on any
