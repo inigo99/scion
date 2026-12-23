@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- From HenkPoley (#157, #177): opaque, window-wide OpenGL views are presented directly by the host, on Windows (buffer swaps) and on Linux (EGL); the OpenGL test is reported as skipped on hosts that cannot run it.
+
 ## 0.5.4 (2026-12-23)
 
 - AppKit: the pop-up cell of a table column has its items (Hex Fiend 2.18.1 quit on opening a file, #165); `-[NSScrollView setScrollerStyle:]`.
