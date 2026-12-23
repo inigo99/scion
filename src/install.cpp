@@ -632,6 +632,18 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         *rc = doctor::run(s.substr(0, s.find_last_of("\\/")));
         return true;
     }
+    if (!wcscmp(argv[1], L"caffeinate")) {   /* /usr/bin/caffeinate, as an app starts it (proc.cpp): [-disu] [-t seconds] [-w pid] */
+        DWORD ms = INFINITE; HANDLE of = nullptr; EXECUTION_STATE st = ES_CONTINUOUS | ES_SYSTEM_REQUIRED;
+        for (int i = 2; i < argc; i++) {
+            if (wcschr(argv[i], L'd')) st |= ES_DISPLAY_REQUIRED;
+            wchar_t last = argv[i][0] ? argv[i][wcslen(argv[i]) - 1] : 0;
+            if (last == L't' && i + 1 < argc) ms = (DWORD)std::min(wcstoull(argv[++i], nullptr, 10) * 1000, 0xfffffffeull);
+            else if (last == L'w' && i + 1 < argc) of = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)wcstoul(argv[++i], nullptr, 10));
+        }
+        *rc = SetThreadExecutionState(st) ? 0 : 1;
+        if (of) WaitForSingleObject(of, ms); else Sleep(ms);
+        return true;
+    }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */
         std::wstring p = make_report();

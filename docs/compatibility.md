@@ -17,10 +17,15 @@ architectures unless noted.
 | [class-dump](https://github.com/nygard/class-dump) 3.5 | Objective-C + Foundation, arm64 | dumping an Objective-C binary |
 | [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window |
 | [Itsycal](https://www.mowglii.com/itsycal/) 0.15.15 | AppKit, menu bar | status icon, its calendar popover, images from `Assets.car` |
+| [KeepingYouAwake](https://keepingyouawake.app/) 1.6.8 | AppKit, menu bar, Sparkle | status icon, and a click that turns it on (`caffeinate`, below) |
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
+
+Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
+permission, event taps, other apps' windows or list of the Mac's processes (Rectangle, KeyCastr, Sloth, Amethyst...).
+Maccy 2 needs SwiftData and App Intents, which Scion does not have.
 
 If you get another app running, please add it here (and, if it can be fetched from an official release, to
 `tests/apps/fetch.sh` and `tests/cases.txt`).
@@ -45,6 +50,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   background reads and throwing methods). A macOS program runs in
   a new scion; anything else runs natively: on Linux any program, on Windows an `.exe`, where `/usr/bin/<name>` and
   the like find `<name>.exe` on the `PATH` and `/bin/sh -c` falls back to `cmd.exe` when there is no `sh.exe`.
+  `/usr/bin/caffeinate` keeps the computer awake (`systemd-inhibit` on Linux, the power request API on Windows).
   `exec*` run the new program as a child and end with its status.
 - **Foundation:** most of the everyday API: strings (Unicode), collections, run loops and timers, notifications,
   operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (Gregorian; time

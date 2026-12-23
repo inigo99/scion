@@ -2082,8 +2082,8 @@ static NSGridCellPlacement place(NSGridCellPlacement cell, NSGridCellPlacement l
 @implementation NSSplitView @end
 @implementation NSTabViewItem
 - (instancetype)initWithIdentifier:(id)i { if ((self = [super init])) self.identifier = i; return self; }
-+ (instancetype)tabViewItemWithViewController:(NSViewController *)vc { NSTabViewItem *t = [[[self alloc] initWithIdentifier:nil] autorelease]; t.view = vc.view; t.label = vc.title; return t; }
-- (void)dealloc { [_label release]; [_view release]; [_identifier release]; [super dealloc]; }
++ (instancetype)tabViewItemWithViewController:(NSViewController *)vc { NSTabViewItem *t = [[[self alloc] initWithIdentifier:nil] autorelease]; t.viewController = vc; t.view = vc.view; t.label = vc.title; return t; }
+- (void)dealloc { [_label release]; [_view release]; [_identifier release]; [_viewController release]; [super dealloc]; }
 @end
 @implementation NSTabView { NSMutableArray *_items; NSInteger _sel; }
 - (void)dealloc { [_items release]; [super dealloc]; }

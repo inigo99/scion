@@ -90,11 +90,17 @@ static A proc_spawn(dspawn *s) {
     bool macho = false;
     size_t slash = path.find_last_of('/');
     std::string base = path.substr(slash == std::string::npos ? 0 : slash + 1);
+    if (path == "/usr/bin/caffeinate") {   /* keeps the computer awake while it runs: scion does it (install.cpp) */
+        wchar_t self[MAX_PATH * 2]; GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
+        app = self; quote(cmd, app); quote(cmd, L"caffeinate");
+        for (size_t i = 1; i < args.size(); i++) quote(cmd, wide(args[i]));
+    }
     bool unix_bin = false;
     for (const char *d : {"/bin/", "/usr/bin/", "/usr/local/bin/", "/sbin/", "/usr/sbin/", "/opt/homebrew/bin/"})
         if (path.rfind(d, 0) == 0 && slash == strlen(d) - 1) unix_bin = true;
     std::wstring wp = slash == std::string::npos && s->search ? std::wstring() : darwin_to_win(path.c_str(), D_AT_FDCWD);
-    if (!wp.empty() && exists(wp)) {
+    if (!cmd.empty()) {
+    } else if (!wp.empty() && exists(wp)) {
         HANDLE f = CreateFileW(wp.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (f == INVALID_HANDLE_VALUE) return werr();
         unsigned char m[4] = {}; DWORD got = 0;
@@ -122,7 +128,7 @@ static A proc_spawn(dspawn *s) {
             app = self;
         } else for (size_t i = 0; i < args.size(); i++) quote(cmd, wide(i == 0 && args[0].empty() ? base : args[i]));
         if (cmd.empty()) quote(cmd, app);
-    } else app.clear();
+    } else if (base != "caffeinate") app.clear();
 
     /* the descriptors after the file actions: only 0-2 reach the child */
     std::map<int, HANDLE> fds;
@@ -277,6 +283,22 @@ static A proc_spawn(dspawn *s) {
         }
         if (found.empty()) return -ENOENT;
         path = found;
+    }
+    if (path == "/usr/bin/caffeinate" && access(path.c_str(), X_OK)) {
+        /* keeps the computer awake while it runs: systemd-inhibit does, around something that lasts as long. -t seconds, -w
+         * process; without -d only the sleep of the computer is held off, not the screen's */
+        std::string t, w; bool screen = false; std::vector<std::string> run;
+        for (size_t i = 1; i < args.size() && run.empty(); i++) {
+            if (args[i][0] != '-') { run.assign(args.begin() + i, args.end()); break; }
+            screen |= args[i].find('d') != std::string::npos;
+            char last = args[i].back();
+            if ((last == 't' || last == 'w') && i + 1 < args.size()) (last == 't' ? t : w) = args[++i];
+        }
+        if (run.empty()) run = w.empty() ? std::vector<std::string>{"sleep", t.empty() ? "infinity" : t} : std::vector<std::string>{"tail", "--pid=" + w, "-f", "/dev/null"};
+        if (!w.empty() && !t.empty()) run.insert(run.begin(), {"timeout", t});
+        args = {"systemd-inhibit", screen ? "--what=idle:sleep" : "--what=sleep", "--who=Scion", "--why=An app keeps the computer awake"};
+        args.insert(args.end(), run.begin(), run.end());
+        path = "/usr/bin/systemd-inhibit";
     }
     int f = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (f < 0) return -errno;

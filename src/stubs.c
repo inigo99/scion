@@ -60,6 +60,8 @@ int statfs(const char *p, struct statfs *s) {   /* the SDK names it statfs$INODE
     strcpy(s->f_fstypename, "apfs"); strcpy(s->f_mntonname, "/"); strcpy(s->f_mntfromname, "/dev/disk1s1");
     return 0;
 }
+/* the mounted file systems: the root alone */
+int getfsstat(struct statfs *b, int size, int flags) { if (b && size >= (int)sizeof *b) statfs("/", b); return 1; }
 int fstatfs(int fd, struct statfs *s) { return statfs("/", s); }
 /* ponytail: fts walks nothing; add a real walker when an app depends on it */
 void *fts_open_i(char *const *paths, int opts, int (*cmp)(const void **, const void **)) __asm__("_fts_open$INODE64");
@@ -219,10 +221,9 @@ int AuthorizationExecuteWithPrivileges(void *a, const char *tool, uint32_t o, ch
 _Bool SMJobBless(const void *domain, const void *label, void *auth, void **err) { if (err) *err = 0; return 0; }
 _Bool SMJobRemove(const void *domain, const void *label, void *auth, _Bool wait, void **err) { if (err) *err = 0; return 0; }
 const void *SMJobCopyDictionary(const void *domain, const void *label) { return 0; }
-int SecStaticCodeCreateWithPath(const void *url, uint32_t f, void **code) { if (code) *code = 0; return errSecUnimplemented; }
+/* never valid: signatures are not verified, so an updater refuses what it downloaded instead of installing it unchecked */
 int SecStaticCodeCheckValidityWithErrors(void *code, uint32_t f, void *req, void **err) { if (err) *err = 0; return errSecUnimplemented; }
 int SecCodeCopySigningInformation(void *code, uint32_t f, const void **info) { if (info) *info = 0; return errSecUnimplemented; }
-int SecCodeCopyDesignatedRequirement(void *code, uint32_t f, void **req) { if (req) *req = 0; return errSecUnimplemented; }
 int SecRequirementCopyString(void *req, uint32_t f, const void **s) { if (s) *s = 0; return errSecUnimplemented; }
 int SecItemImport(const void *data, const void *ext, void *fmt, void *type, uint32_t f, const void *params, void *kc, const void **out) { if (out) *out = 0; return errSecUnimplemented; }
 void *SecDigestTransformCreate(const void *type, long len, void **err) { if (err) *err = 0; return 0; }
@@ -244,17 +245,33 @@ _Bool _availability_version_check(uint32_t count, const void *versions) {
     return 1;   /* other platforms (iOS apps): answer as the newest */
 }
 
-/* ---------------- os_log: the unified log is not kept (ponytail: decode the format buffer if logs are needed) ---------------- */
+/* ---------------- os_log: the unified log is not kept; SCION_TRACE shows each message
+   (its format and the objects in it; ponytail: decode numbers and C strings too if they are needed) ---------------- */
 /* log objects are Objective-C objects (Swift's OSLog is the class OS_os_log): libobjc sets their isa when it loads */
 struct mw_os_log { void *isa; void *pad[3]; };
 struct mw_os_log _os_log_default, _os_log_disabled, g_os_log_dummy;
 void _scion_os_log_set_class(void *c) { _os_log_default.isa = _os_log_disabled.isa = g_os_log_dummy.isa = c; }
 void *os_log_create(const char *subsystem, const char *category) { return &g_os_log_dummy; }
-_Bool os_log_type_enabled(void *log, uint8_t type) { return 0; }
-void _os_log_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) {}
-void _os_log_error_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) {}
-void _os_log_debug_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) {}
-void _os_log_fault_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) {}
+char *getenv(const char *);
+_Bool os_log_type_enabled(void *log, uint8_t type) { static int on = -1; if (on < 0) on = getenv("SCION_TRACE") != 0; return on; }
+void *dlsym(void *, const char *);
+static void os_log_trace(const char *fmt, const uint8_t *b, uint32_t size) {
+    if (!os_log_type_enabled(0, 0)) return;
+    fprintf(stderr, "[os_log] %s", fmt);
+    void *(*desc)(void *) = dlsym((void *)-2, "CFCopyDescription"); unsigned char (*text)(void *, char *, long, uint32_t) = dlsym((void *)-2, "CFStringGetCString");
+    /* buffer: flags, count, then per argument: kind << 4 | privacy, size, bytes; kind 4 is an object */
+    for (uint32_t i = 2; b && i + 2 <= size; i += 2 + b[i + 1]) {
+        void *o = 0; char t[1024];
+        if (b[i] >> 4 != 4 || b[i + 1] != 8 || i + 10 > size || !desc || !text) continue;
+        memcpy(&o, b + i + 2, 8);
+        if (o && (o = desc(o)) && text(o, t, sizeof t, 0x08000100)) fprintf(stderr, " | %s", t);
+    }
+    fprintf(stderr, "\n");
+}
+void _os_log_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
+void _os_log_error_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
+void _os_log_debug_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
+void _os_log_fault_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
 char *xar_get_safe_path(void *f) { return 0; }
 
 /* ---------------- Carbon events and global hot keys: accepted, never fired
@@ -302,3 +319,31 @@ const void *LSSharedFileListItemCopyResolvedURL(void *item, uint32_t flags, void
 int LSSharedFileListItemRemove(void *list, void *item) { return -50; }
 const void *LSCopyDefaultRoleHandlerForContentType(const void *type, uint32_t role) { return 0; }
 const void *LSCopyDefaultHandlerForURLScheme(const void *scheme) { return 0; }
+
+/* ---------- the user database: the one user there is, and root ---------- */
+struct sc_passwd { char *name, *passwd; uint32_t uid, gid; long change; char *class_, *gecos, *dir, *shell; long expire; };
+struct sc_group { char *name, *passwd; uint32_t gid; char **mem; };
+struct sc_servent { char *name; char **aliases; int port; char *proto; };
+static char *user_name(void) { char *u = getenv("USER"); return u && *u ? u : "user"; }
+struct sc_passwd *getpwuid(uint32_t uid) {
+    static struct sc_passwd p;
+    if (uid != 501 && uid != 0) return 0;
+    char *home = getenv("HOME"), *n = uid ? user_name() : "root";
+    p = (struct sc_passwd){n, "*", uid, uid ? 20 : 0, 0, "", n, uid ? (home ? home : "/") : "/var/root", "/bin/sh", 0};
+    return &p;
+}
+struct sc_passwd *getpwnam(const char *n) { return !strcmp(n, "root") ? getpwuid(0) : !strcmp(n, user_name()) ? getpwuid(501) : 0; }
+struct sc_group *getgrgid(uint32_t gid) {
+    static struct sc_group g; static char *none[1];
+    if (gid != 20 && gid != 0) return 0;
+    g = (struct sc_group){gid ? "staff" : "wheel", "*", gid, none};
+    return &g;
+}
+const char *user_from_uid(uint32_t uid, int nouser) { static char b[12]; struct sc_passwd *p = getpwuid(uid); if (p) return p->name; if (nouser) return 0; snprintf(b, sizeof b, "%u", uid); return b; }
+const char *group_from_gid(uint32_t gid, int nogroup) { static char b[12]; struct sc_group *g = getgrgid(gid); if (g) return g->name; if (nogroup) return 0; snprintf(b, sizeof b, "%u", gid); return b; }
+/* ponytail: no table of port names: a port is shown by its number */
+struct sc_servent *getservbyport(int port, const char *proto) { return 0; }
+struct sc_servent *getservbyname(const char *name, const char *proto) { return 0; }
+/* math.h's classification macros call these: FP_NAN 1, FP_INFINITE 2, FP_ZERO 3, FP_NORMAL 4, FP_SUBNORMAL 5 */
+int __fpclassifyd(double x) { return __builtin_fpclassify(1, 2, 4, 5, 3, x); }
+int __fpclassifyf(float x) { return __builtin_fpclassify(1, 2, 4, 5, 3, x); }

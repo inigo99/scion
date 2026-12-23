@@ -4,11 +4,12 @@
  * each slot of a rendition key holds) and RENDITIONS (key -> a CSI rendition: header 'CTSI', then for a color, layout
  * 1009, a 'COLR' payload of doubles). scion draws in dark mode, so the dark variant wins when there is one.
  * An image, layout 1003, is usually a link (TLV 1010 'INLK': a rectangle, y up, and the key of a packed atlas, layout 1004);
- * the atlas payload is 'MLEC' (compression 11) around a 'dmp2' header and an LZFSE stream, decoded as deepmap2.
- * ponytail: deepmap2 Default (YCoCg, alpha) and Lossless gray+alpha only; palette and KCBC chunks (big app icons) not yet */
+ * the payload is 'MLEC': compression 11 is a 'dmp2' header and an LZFSE stream, decoded as deepmap2; 4 is LZFSE pixels, whole
+ * or in 'KCBC' bands of rows; 0 is plain pixels. An image too large for an atlas (layout 12, or 1003 with a payload) carries
+ * its own. ponytail: no zip (2), palette (8), deepmap 1 (10) or vector (PDF, SVG) renditions: of a PNG and SVG pair the PNG is used */
 #import "internal.h"
 
-enum { ATTR_APPEARANCE = 7, ATTR_IDENTIFIER = 17, ATTR_SCALE = 12, LAYOUT_IMAGE = 1003, LAYOUT_ATLAS = 1004, LAYOUT_COLOR = 1009 };
+enum { ATTR_APPEARANCE = 7, ATTR_IDENTIFIER = 17, ATTR_SCALE = 12, LAYOUT_ONE = 12, LAYOUT_IMAGE = 1003, LAYOUT_ATLAS = 1004, LAYOUT_COLOR = 1009 };
 
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -71,9 +72,22 @@ static uint8_t *dmp2_decode(const uint8_t *p, size_t n, uint32_t *ow, uint32_t *
     uint8_t *raw = malloc(cap), *out = calloc(px, 4);
     size_t got = mw_lzfse_decode(raw, cap, p + 16, len);
     BOOL ok = NO;
-    if (type == 3 && pf == 2 && got >= px * 2) {   /* lossless gray + alpha, interleaved */
+    if (type == 3 && pf == 4 && got >= px * 4) {   /* lossless BGRA */
+        for (size_t i = 0; i < px; i++) { out[4 * i] = raw[4 * i + 2]; out[4 * i + 1] = raw[4 * i + 1]; out[4 * i + 2] = raw[4 * i]; out[4 * i + 3] = raw[4 * i + 3]; }
+        ok = YES;
+    } else if (type == 3 && pf == 2 && got >= px * 2) {   /* lossless gray + alpha, interleaved */
         for (size_t i = 0; i < px; i++) { out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = raw[2 * i]; out[4 * i + 3] = raw[2 * i + 1]; }
         ok = YES;
+    } else if (type == 2 && pf == 2 && got >= px + h + 2 * px) {   /* the same for gray: one component, no color transform */
+        const uint8_t *A = raw, *P = raw + px, *hi = P + h, *lo = hi + px; int *v = malloc(px * sizeof(int));
+        for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) {
+            size_t i = (size_t)y * w + x; int c = lo[i] | hi[i] << 8, r = c & 1 ? -(c >> 1) : c >> 1;
+            int left = x ? v[i - 1] : 0, up = y ? v[i - w] : 0, ul = x && y ? v[i - w - 1] : 0, pred = 0;
+            switch (P[y]) { case 1: pred = abs(up - ul) <= abs(left - ul) ? left : up; break; case 2: pred = left; break; case 3: pred = up; break; case 4: pred = (left + up + 1) >> 1; break; }
+            v[i] = r + pred;
+        }
+        for (size_t i = 0; i < px; i++) { out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = clamp8(v[i]); out[4 * i + 3] = A[i]; }
+        free(v); ok = YES;
     } else if (type == 2 && (pf == 3 || pf == 4)) {   /* [alpha plane][a predictor per row][high bytes][low bytes] of zigzag YCoCg residuals */
         size_t an = pf == 4 ? px : 0, m = px * 3;
         if (got >= an + h + 2 * m) {
@@ -108,6 +122,38 @@ static uint8_t *dmp2_decode(const uint8_t *p, size_t n, uint32_t *ow, uint32_t *
     free(raw);
     if (!ok) { free(out); return NULL; }
     *ow = w; *oh = h;
+    return out;
+}
+
+/* a rendition's own pixels -> RGBA premultiplied (malloc'd), or NULL. The size is the header's, the row's length tag 1007 */
+static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_t *oh) {
+    if (n < 184 || (size_t)le32(v + 168) > n - 184) return NULL;
+    const uint8_t *t = v + 184, *c = t + le32(v + 168), *end = v + n;
+    uint32_t w = le32(v + 12), h = le32(v + 16), stride = 0;
+    if (end - c < 16 || memcmp(c, "MLEC", 4) || !w || !h || w > 16384 || h > 16384) return NULL;
+    uint32_t comp = le32(c + 8);
+    if (comp == 11) return end - c > 48 ? dmp2_decode(c + 32, (size_t)(end - c) - 32, ow, oh) : NULL;
+    if (comp != 0 && comp != 4) return NULL;
+    for (; t + 12 <= c; t += 8 + le32(t + 4)) if (le32(t) == 1007) { if (t + 12 <= c) stride = le32(t + 8); break; }
+    BOOL gray = !memcmp(v + 24, " 8AG", 4), argb = !memcmp(v + 24, "BGRA", 4); uint32_t bpp = gray ? 2 : 4;
+    if (!gray && !argb) return NULL;
+    if (stride < w * bpp || stride > w * bpp + 4096) stride = w * bpp;
+    size_t size = (size_t)stride * h, got = 0; uint8_t *raw = malloc(size);
+    const uint8_t *d = c + 16;
+    if (comp == 0) { if ((size_t)(end - d) >= size) { memcpy(raw, d, size); got = size; } }
+    else if (!memcmp(d, "KCBC", 4)) {   /* bands: tag, two words, rows, packed size */
+        while (end - d >= 20 && !memcmp(d, "KCBC", 4) && got < size) {
+            uint32_t k = le32(d + 16); if (k > (size_t)(end - d) - 20) break;
+            size_t r = mw_lzfse_decode(raw + got, size - got, d + 20, k); if (!r) break;
+            got += r; d += 20 + k;
+        }
+    } else got = mw_lzfse_decode(raw, size, d, (size_t)(end - d));
+    uint8_t *out = got >= size ? malloc((size_t)w * h * 4) : NULL;
+    if (out) for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) {
+        const uint8_t *s = raw + (size_t)y * stride + x * bpp; uint8_t *o = out + ((size_t)y * w + x) * 4;
+        if (gray) { o[0] = o[1] = o[2] = s[0]; o[3] = s[1]; } else { o[0] = s[2]; o[1] = s[1]; o[2] = s[0]; o[3] = s[3]; }
+    }
+    free(raw); *ow = w; *oh = h;
     return out;
 }
 
@@ -170,7 +216,7 @@ static Catalog *load_catalog(NSString *path) {
         NSString *name = names[@(le16(kk + 2 * idSlot))];
         uint16_t app = appSlot >= 0 && (uint32_t)appSlot * 2 + 2 <= kl ? le16(kk + 2 * appSlot) : 0;
         if (!name || (app && app != dark)) return;
-        if (layout == LAYOUT_IMAGE) {   /* name -> scale -> rendition (the dark one wins) */
+        if (layout == LAYOUT_IMAGE || (layout == LAYOUT_ONE && memcmp(v + 24, "ATAD", 4))) {   /* name -> scale -> rendition (the dark one wins) */
             uint16_t sc = scaleSlot >= 0 && (uint32_t)scaleSlot * 2 + 2 <= kl ? le16(kk + 2 * scaleSlot) : 1;
             NSMutableDictionary *byScale = cat->images[name] ?: (cat->images[name] = [NSMutableDictionary dictionary]);
             NSString *dk = [NSString stringWithFormat:@"dark%u", sc];
@@ -211,10 +257,7 @@ static NSData *atlas_pixels(Catalog *cat, NSString *key, uint32_t *w, uint32_t *
     NSArray *hit = cat->pixels[key];
     if (!hit) {
         NSData *r = cat->atlases[key];
-        const uint8_t *v = r.bytes, *c = v ? v + 184 + le32(v + 168) : NULL;
-        uint32_t aw = 0, ah = 0; uint8_t *px = NULL;
-        if (c && c + 48 <= v + r.length && !memcmp(c, "MLEC", 4) && le32(c + 8) == 11)
-            px = dmp2_decode(c + 32, (size_t)(v + r.length - (c + 32)), &aw, &ah);
+        uint32_t aw = 0, ah = 0; uint8_t *px = r ? payload_pixels(r.bytes, r.length, &aw, &ah) : NULL;
         hit = cat->pixels[key] = px ? @[[NSData dataWithBytesNoCopy:px length:(NSUInteger)aw * ah * 4], @(aw), @(ah)] : @[];
     }
     if (hit.count < 3) return nil;
@@ -246,7 +289,13 @@ static NSBitmapImageRep *image_rep(Catalog *cat, NSData *rend) {
         r.size = NSMakeSize((CGFloat)w / scale, (CGFloat)h / scale);
         return r;
     }
-    return nil;
+    uint32_t w, h; uint8_t *px = payload_pixels(v, rend.length, &w, &h);   /* no link: its own pixels */
+    if (!px) return nil;
+    NSBitmapImageRep *r = [[[NSBitmapImageRep alloc] _mwInitWidth:w height:h] autorelease];
+    for (uint32_t row = 0; row < h; row++) memcpy(r.bitmapData + row * r.bytesPerRow, px + (size_t)row * w * 4, w * 4);
+    free(px);
+    r.size = NSMakeSize((CGFloat)w / scale, (CGFloat)h / scale);
+    return r;
 }
 
 NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
