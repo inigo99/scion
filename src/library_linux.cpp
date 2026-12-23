@@ -251,7 +251,7 @@ void run_app(const std::string &path, const char *arch = nullptr) {
         int l = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644), n = open("/dev/null", O_RDONLY);
         if (n >= 0) dup2(n, 0);
         if (l >= 0) { dup2(l, 1); dup2(l, 2); }
-        if (arch) setenv("SCION_ARCH", arch, 1);
+        if (arch) setenv("SCION_ARCH", arch, 1); else setenv("SCION_OPEN", "1", 1);
         execl(self.c_str(), self.c_str(), path.c_str(), (char *)nullptr);
         _exit(127);
     }

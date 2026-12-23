@@ -366,7 +366,9 @@ extension View {
     public func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View { self }
     public func interactiveDismissDisabled(_ isDisabled: Bool = true) -> some View { self }
     public func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> some View { self }
-    public func onOpenURL(perform action: @escaping (URL) -> ()) -> some View { self }
+    public func onOpenURL(perform action: @escaping (URL) -> ()) -> some View {
+        modifier(_MWWrap { n, c in c.host.onOpenURL[c.path] = action; return n })
+    }
     public func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> some View { self }
 }
 extension Scene {

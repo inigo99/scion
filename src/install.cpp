@@ -26,6 +26,7 @@
 #include <thread>
 #include "scion.h"
 
+static std::wstring g_bundle_path;   /* its App.app */
 std::string g_bundle_id;      /* the bundle being run, if any */
 std::wstring g_app_icon;      /* its installed icon (.ico), for windows and the taskbar */
 
@@ -190,7 +191,7 @@ std::string mw_bundle_executable(const std::string &arg) {
     std::wstring exe;
     if (!resolve_inside_dir(a.path + L"\\Contents\\MacOS", a.exe, exe)) return "";
     if (valid_bundle_id(a.id)) {
-        g_bundle_id = a.id;
+        g_bundle_id = a.id; g_bundle_path = a.path;
         std::wstring ico = data_dir(L"icons") + L"\\" + safe_name(a.id) + L".ico";
         if (GetFileAttributesW(ico.c_str()) != INVALID_FILE_ATTRIBUTES) g_app_icon = ico;
         /* one taskbar button and the pinned shortcut's icon for this app, not for scion */
@@ -322,6 +323,14 @@ static int install(const std::wstring &arg) {
             list += widen(e) + L";";
         }
     }
+    /* the links it opens (myapp://...). One that another program has is left to it */
+    std::wstring schemes;
+    for (auto &u : url_schemes(a.info)) {
+        std::wstring k = L"Software\\Classes\\" + widen(u), was = reg_get(HKEY_CURRENT_USER, k, L"scion"); HKEY h;
+        if (was != progid && !RegOpenKeyExW(HKEY_CLASSES_ROOT, widen(u).c_str(), 0, KEY_READ, &h)) { RegCloseKey(h); continue; }
+        reg_set(HKEY_CURRENT_USER, k, nullptr, L"URL:" + widen(u)); reg_set(HKEY_CURRENT_USER, k, L"URL Protocol", L""); reg_set(HKEY_CURRENT_USER, k, L"scion", progid);
+        reg_set(HKEY_CURRENT_USER, k + L"\\shell\\open\\command", nullptr, run + L" \"%1\""); schemes += widen(u) + L";";
+    }
     /* Windows' installed apps */
     std::wstring un = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + progid;
     reg_set(HKEY_CURRENT_USER, un, L"DisplayName", widen(a.name));
@@ -336,12 +345,21 @@ static int install(const std::wstring &arg) {
     std::string before = unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Path")), apps_dir());
     if (before != unpack::own_folder(utf8(a.path), apps_dir())) unpack::drop_folder(before);   /* the older version of an app that was updated */
     reg_set(HKEY_CURRENT_USER, rec, L"Path", a.path); reg_set(HKEY_CURRENT_USER, rec, L"Shortcut", lnk);
-    reg_set(HKEY_CURRENT_USER, rec, L"Icon", icon); reg_set(HKEY_CURRENT_USER, rec, L"Extensions", list);
+    reg_set(HKEY_CURRENT_USER, rec, L"Icon", icon); reg_set(HKEY_CURRENT_USER, rec, L"Extensions", list); reg_set(HKEY_CURRENT_USER, rec, L"Schemes", schemes);
     reg_set(HKEY_CURRENT_USER, rec, L"Name", safe_name(a.name));
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     printf("%s installed (%s)\n  shortcut: %s\n  icon: %s\n", a.name.c_str(), a.id.c_str(), utf8(lnk).c_str(), icon.empty() ? "(no .icns with PNG images)" : utf8(icon).c_str());
     if (!exts.empty()) { printf("  opens: "); for (auto &e : exts) printf(".%s ", e.c_str()); printf("\n"); }
     return 0;
+}
+/* opening at login: Windows' own list, which Settings and the Task Manager show */
+static const wchar_t *RUN_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+int mw_login_item(int op) {
+    if (g_bundle_id.empty() || g_bundle_path.empty()) return -1;
+    std::wstring v = L"scion." + widen(g_bundle_id); wchar_t full[4096]; std::wstring path = GetFullPathNameW(g_bundle_path.c_str(), 4096, full, nullptr) ? full : g_bundle_path;
+    if (op == 1) reg_set(HKEY_CURRENT_USER, RUN_KEY, v.c_str(), L"\"" + launcher() + L"\" \"" + path + L"\"");
+    else if (op == 2) RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, v.c_str());
+    return !reg_get(HKEY_CURRENT_USER, RUN_KEY, v.c_str()).empty();
 }
 static int uninstall(const std::wstring &arg) {
     std::wstring id = arg;
@@ -368,6 +386,12 @@ static int uninstall(const std::wstring &arg) {
             RegDeleteValueW(h, progid.c_str()); RegCloseKey(h);
         }
     }
+    list = reg_get(HKEY_CURRENT_USER, rec, L"Schemes");
+    for (size_t p = 0, q; (q = list.find(L';', p)) != std::wstring::npos; p = q + 1) {
+        std::wstring k = L"Software\\Classes\\" + list.substr(p, q - p);
+        if (q > p && reg_get(HKEY_CURRENT_USER, k, L"scion") == progid) RegDeleteTreeW(HKEY_CURRENT_USER, k.c_str());
+    }
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, progid.c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER, (L"Software\\Classes\\" + progid).c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER, (L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + progid).c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER, rec.c_str());

@@ -8,6 +8,9 @@
  * the screen it is on, and when that changes it keeps its size in points (UI_EV_DPI), as on Windows.
  * OpenGL views are in gl_linux.inc.
  * ponytail, not yet: per-pixel transparent windows, BMP/TIFF/GIF images. */
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <cstddef>
 #include "scion.h"
 #include "uibridge.h"
 #include "pixelcopy.h"
@@ -387,6 +390,7 @@ static void drain_reqs() {
 }
 static std::string g_drop;                /* the files of the drop SDL is telling */
 static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* for UI_DROPPED */
+static std::deque<std::string> g_opens;   /* the same, for UI_EV_OPEN */
 static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
     MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
@@ -477,9 +481,43 @@ static void handle(const SDL_Event &e) {
     case SDL_QUIT: { MwEvent m{}; m.type = UI_EV_QUIT; push(m); break; }
     }
 }
+/* an abstract socket named after the user and the app (ponytail: a Flatpak's sandboxes do not see each other's) */
+static socklen_t open_address(sockaddr_un &a, const std::string &id) {
+    a = {}; a.sun_family = AF_UNIX; std::string n = "scion-open-" + std::to_string(getuid()) + "-" + id;
+    n.resize(std::min(n.size(), sizeof a.sun_path - 1)); memcpy(a.sun_path + 1, n.data(), n.size()); return (socklen_t)(offsetof(sockaddr_un, sun_path) + 1 + n.size());
+}
+static bool same_user(int s) { ucred c{}; socklen_t n = sizeof c; return !getsockopt(s, SOL_SOCKET, SO_PEERCRED, &c, &n) && c.uid == getuid(); }
+bool mw_open_running(const std::string &id, const std::string &args) {
+    sockaddr_un a; int s = id.empty() ? -1 : socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (s < 0) return false;
+    timeval t{3, 0}; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    socklen_t n = open_address(a, id); char ok = 0;
+    bool r = !connect(s, (sockaddr *)&a, n) && same_user(s);
+    for (size_t p = 0; r && p < args.size();) { ssize_t k = send(s, args.data() + p, args.size() - p, MSG_NOSIGNAL); if (k <= 0) r = false; else p += (size_t)k; }
+    r = r && !shutdown(s, SHUT_WR) && recv(s, &ok, 1, 0) == 1 && ok == 1;
+    close(s); return r;
+}
+static void listen_for_opens() {
+    sockaddr_un a; int s = g_bundle_id.empty() ? -1 : socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); if (s < 0) return;
+    socklen_t n = open_address(a, g_bundle_id);
+    if (bind(s, (sockaddr *)&a, n) || listen(s, 8)) { close(s); return; }   /* another one has it (started from a terminal) */
+    std::thread([s] {
+        for (;;) {
+            int c = accept4(s, nullptr, nullptr, SOCK_CLOEXEC); if (c < 0) { if (errno == EINTR || errno == ECONNABORTED) continue; return; }
+            timeval t{3, 0}; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+            std::string all; char b[4096]; ssize_t k = 0; bool ok = same_user(c);
+            while (ok && all.size() < 1 << 20 && (k = recv(c, b, sizeof b, 0)) > 0) all.append(b, (size_t)k);
+            if (ok && k == 0) {
+                { std::lock_guard<std::mutex> l(g_dropmu); g_opens.push_back(all); }
+                MwEvent m{}; m.type = UI_EV_OPEN; push(m); send(c, "\1", 1, MSG_NOSIGNAL);
+            }
+            close(c);
+        }
+    }).detach();
+}
 static void ui_start() {
     static std::once_flag once;
     std::call_once(once, [] {
+        listen_for_opens();
         std::mutex m; std::condition_variable cv; bool ready = false;
         std::thread([&] {
             SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");          /* signals belong to the guest */
@@ -2102,7 +2140,8 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
     case UI_APPEARANCE: return system_dark();
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (g_drops.empty()) return 0; std::string s = g_drops.front(); g_drops.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_LOGIN_ITEM: return mw_login_item((int)a);
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */

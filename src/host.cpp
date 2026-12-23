@@ -1288,6 +1288,14 @@ int wmain(int wargc, wchar_t **wargv) {
     std::string mainpath = from_unix(narrow(wargv[1]));
     { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.dmg, Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
+    if (getenv("SCION_OPEN")) {   /* from a shortcut (scionw.exe): the one that runs takes it */
+        SetEnvironmentVariableW(L"SCION_OPEN", nullptr);
+        std::string args; for (int i = 2; i < wargc; i++) {
+            wchar_t full[4096]; const wchar_t *w = GetFileAttributesW(wargv[i]) != INVALID_FILE_ATTRIBUTES && GetFullPathNameW(wargv[i], 4096, full, nullptr) ? full : wargv[i];
+            args += (args.empty() ? "" : "\n") + conv_arg(narrow(w));
+        }
+        if (mw_open_running(g_bundle_id, args)) return 0;
+    }
     profile::apply(g_bundle_id, exe_dir());   /* the user's and the app's profile: env, shims, plugins (profile.h) */
     g_lib_dir = exe_dir() + "\\lib";
     Image *main = load_all(mainpath);

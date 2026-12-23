@@ -274,9 +274,8 @@ void _os_log_debug_impl(void *dso, void *log, uint8_t type, const char *fmt, uin
 void _os_log_fault_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
 char *xar_get_safe_path(void *f) { return 0; }
 
-/* ServiceManagement: login items cannot be set (SMCopyAllJobDictionaries, an empty list of jobs, is in Foundation) */
+/* ServiceManagement: the rest (login items, SMCopyAllJobDictionaries) is in Foundation */
 unsigned char SMJobSubmit(const void *domain, const void *job, const void *auth, void **error) { if (error) *error = 0; return 0; }
-unsigned char SMLoginItemSetEnabled(const void *identifier, unsigned char enabled) { return 0; }
 int CopySymbolicHotKeys(const void **out) { if (out) *out = 0; return -50; }
 uint8_t LMGetKbdType(void) { return 0; }
 /* CoreServices' UnsignedWide {lo, hi} travels as one 64-bit register; mach time is in ns here (mach_timebase_info 1/1) */

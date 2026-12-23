@@ -63,8 +63,10 @@ enum {
     MW_TRACE_LINE,       /* UTF-8 diagnostic and byte count. Return 1 if queued. */
     UI_HOTKEY,           /* id, mac key code (~0: forget it), modifiers (UI_MOD_*): a key combination that comes back as UI_EV_HOTKEY
                             whatever program is in front. Command is the Windows (Super) key here -> 1, 0 when it is taken */
-    UI_DROPPED,          /* the files of the oldest UI_EV_DROP not asked for yet: paths with \n between them (UI_FREE), 0 none */
+    UI_DROPPED,          /* the files of the oldest UI_EV_DROP not asked for yet: paths with \n between them (UI_FREE), 0 none; a = 1: what
+                            an UI_EV_OPEN brought (paths and URLs; "" the app was only opened again) */
     UI_APPEARANCE,       /* -> 1 when the system is in its dark mode, 0 in the light one (SCION_APPEARANCE=dark|light says it instead) */
+    UI_LOGIN_ITEM,       /* the app opens when the user logs in: 0 ask, 1 yes, 2 no -> 1 it does, 0 it does not, -1 it cannot (not an App.app) */
     UI_OP_COUNT
 };
 
@@ -136,6 +138,7 @@ enum {
     UI_EV_STATUS,           /* a = status item id, button (0 left, 1 right; its UI_STATUS_MENU: 2 about to open (answer
                                with UI_STATUS_MENU), 3 item b chosen, 4 closed); x, y, dx, dy = the icon's rect, screen pixels */
     UI_EV_DROP,             /* files from another program were dropped at x, y: ask with UI_DROPPED */
+    UI_EV_OPEN,             /* the app was opened again (scion.h, mw_open_running): ask with UI_DROPPED 1 */
     UI_EV_APPEARANCE,       /* the system went a = 1 dark, 0 light */
 };
 
