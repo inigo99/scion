@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1 (2026-12-24)
+
 - Security: an archive could carry links that lead out of the folder it is unpacked in. On Windows, what they pointed at was copied into the app; on Linux the links
   were made. They are left out now, in `.dmg`, `.zip` and `.pkg` files (`Applications -> /Applications` too), and so are links made through another link. Windows
   device names, encrypted zips and compression bombs are refused with a reason. Bounds checks in the `.pkg` and cpio readers are fixed (one found by the new
