@@ -557,7 +557,8 @@ static void mw_key_views(NSView *v, NSMutableArray *out) {
 - (void)selectPreviousKeyView:(id)s { [self _mwSelectKeyView:-1]; }
 - (void)recalculateKeyViewLoop { }
 - (void)setDynamicDepthLimit:(BOOL)f { }
-- (void)registerForDraggedTypes:(NSArray *)t { }
+- (void)registerForDraggedTypes:(NSArray *)t { objc_setAssociatedObject(self, "mw_drag_types", t, OBJC_ASSOCIATION_COPY_NONATOMIC); }
+- (void)unregisterDraggedTypes { [self registerForDraggedTypes:nil]; }
 - (instancetype)animator { return self; }
 - (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; }
 @end

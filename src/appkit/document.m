@@ -496,6 +496,19 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
 - (void)application:(NSApplication *)a openFiles:(NSArray *)f;
 @end
 /* ======================================================================= launch: files from the command line, or an untitled document */
+BOOL mw_open_files(NSArray *files) {
+    id dl = [NSApp delegate];
+    if ([dl respondsToSelector:@selector(application:openURLs:)]) {
+        NSMutableArray *u = [NSMutableArray array]; for (NSString *f in files) [u addObject:[NSURL fileURLWithPath:f]];
+        [dl application:NSApp openURLs:u]; return YES;
+    }
+    if ([dl respondsToSelector:@selector(application:openFiles:)]) { [dl application:NSApp openFiles:files]; return YES; }
+    if ([dl respondsToSelector:@selector(application:openFile:)]) { for (NSString *f in files) [dl application:NSApp openFile:f]; return YES; }
+    NSDocumentController *dc = [NSDocumentController sharedDocumentController];
+    if (![dc defaultType]) return NO;
+    for (NSString *f in files) [dc openDocumentWithContentsOfURL:[NSURL fileURLWithPath:f] display:YES completionHandler:^(NSDocument *d, BOOL already, NSError *e) { if (!d && e) [dc presentError:e]; }];
+    return YES;
+}
 void mw_open_launch_documents(void) {
     NSArray *args = [[NSProcessInfo processInfo] arguments];
     NSMutableArray *files = [NSMutableArray array];
@@ -506,16 +519,7 @@ void mw_open_launch_documents(void) {
         if ([[NSFileManager defaultManager] fileExistsAtPath:a isDirectory:&dir] && ![[a pathExtension] isEqualToString:@"app"]) [files addObject:a];
     }
     id dl = [NSApp delegate];
-    if ([files count]) {
-        if ([dl respondsToSelector:@selector(application:openURLs:)]) {
-            NSMutableArray *u = [NSMutableArray array]; for (NSString *f in files) [u addObject:[NSURL fileURLWithPath:f]];
-            [dl application:NSApp openURLs:u]; return;
-        }
-        if ([dl respondsToSelector:@selector(application:openFiles:)]) { [dl application:NSApp openFiles:files]; return; }
-        if ([dl respondsToSelector:@selector(application:openFile:)]) { for (NSString *f in files) [dl application:NSApp openFile:f]; return; }
-        NSDocumentController *dc = [NSDocumentController sharedDocumentController];
-        if ([dc defaultType]) { for (NSString *f in files) [dc openDocumentWithContentsOfURL:[NSURL fileURLWithPath:f] display:YES completionHandler:^(NSDocument *d, BOOL already, NSError *e) { if (!d && e) [dc presentError:e]; }]; return; }
-    }
+    if ([files count] && mw_open_files(files)) return;
     if ([dl respondsToSelector:@selector(applicationShouldOpenUntitledFile:)] && ![dl applicationShouldOpenUntitledFile:NSApp]) return;
     if (!g_shared_dc && ![[NSDocumentController sharedDocumentController] defaultType]) return;
     if (![[NSDocumentController sharedDocumentController] defaultType]) return;

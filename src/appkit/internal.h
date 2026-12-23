@@ -131,3 +131,5 @@ void mw_open_launch_documents(void);
 @interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; @end
 @interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
 void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */
+void mw_drop_event(NSWindow *w, NSPoint at);    /* misc.m */
+BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */

@@ -383,6 +383,12 @@ static void drain_reqs() {
         g_reqcv.notify_all();
     }
 }
+static std::string g_drop;                /* the files of the drop SDL is telling */
+static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* for UI_DROPPED */
+static void dropped(Win *w, const std::string &paths, int x, int y) {
+    { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
+    MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
+}
 static void handle(const SDL_Event &e) {
     if (g_req_event != (Uint32)-1 && e.type == g_req_event) {
         drain_reqs();
@@ -436,6 +442,14 @@ static void handle(const SDL_Event &e) {
         mouse(w, e.type == SDL_MOUSEBUTTONDOWN ? UI_EV_MOUSE_DOWN : UI_EV_MOUSE_UP, e.button.x, e.button.y - w->mb, b);
         break;
     }
+    case SDL_DROPBEGIN: g_drop.clear(); break;
+    case SDL_DROPFILE: if (e.drop.file) { g_drop += (g_drop.empty() ? "" : "\n") + std::string(e.drop.file); SDL_free(e.drop.file); } break;
+    case SDL_DROPTEXT: SDL_free(e.drop.file); break;
+    case SDL_DROPCOMPLETE: if (Win *w = win_by_sdl(e.drop.windowID); w && !g_drop.empty()) {
+        int x, y, wx, wy; SDL_GetGlobalMouseState(&x, &y); SDL_GetWindowPosition(w->sw, &wx, &wy);   /* (SDL's own idea of where the pointer is dates from before the drag) */
+        dropped(w, g_drop, x - wx, y - wy - w->mb);
+        break;
+    } break;
     case SDL_MOUSEWHEEL: {
         if (g_raw_on) { MwRaw r{}; r.type = UI_RAW_SCROLL; r.dx = e.wheel.preciseX; r.dy = e.wheel.preciseY; raw_push(r); }
         Win *w = win_by_sdl(e.wheel.windowID); if (!w) return;
@@ -2041,6 +2055,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_WINDOW_CREATE: case UI_WINDOW_SET: case UI_WINDOW_INFO: case UI_SCREEN: case UI_MENU: case UI_CURSOR: case UI_MOUSE_POS:
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (g_drops.empty()) return 0; std::string s = g_drops.front(); g_drops.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */
@@ -2127,6 +2142,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         if (a == 4 || a == 5 || a == 11) return on_ui(UI_TEST, a, b, c);
         if (a == 8) { std::lock_guard<std::mutex> l(g_geom_mu); auto it = g_geom.find((int)b); if (it == g_geom.end()) return 0;
                       int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
+        if (a == 12) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; dropped(w, (const char *)c, (int)d, (int)e); return 1; }
         if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
         if (a == 10) return tray_test((int)b, (int)c, (char *)d, e);
         std::lock_guard<std::mutex> l(g_test_mu);
