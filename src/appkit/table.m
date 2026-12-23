@@ -422,6 +422,7 @@
     NSCell *cell = [self preparedCellAtColumn:c row:r];
     NSTextView *t = (NSTextView *)[self.window fieldEditor:YES forObject:self];
     t.delegate = nil;
+    [t _mwEditorForSingleLine:NO secure:NO alignment:NSTextAlignmentLeft];
     t.frame = [self frameOfCellAtColumn:c row:r];
     t.font = cell.font ?: [NSFont systemFontOfSize:13];
     t.string = [self _mwText:cell.objectValue cell:cell] ?: @"";

@@ -26,7 +26,8 @@ enum {
     UI_AUDIO_CTL,        /* id, op (0 start, 1 stop, 2 close, 3 queued frames, 4 device rate, 5 is null sink) */
     UI_VSYNC_WAIT,       /* -> waits for the next display refresh (DwmFlush), returns the refresh rate in mHz */
     UI_ALERT,            /* const char *title, const char *text, style (0 info, 1 warning, 2 critical), buttons (1-3) -> 0.. */
-    UI_INJECT,           /* id, msg, wparam, lparam: posts a raw Win32 message to the window (tests) */
+    UI_INJECT,           /* id, msg, wparam, lparam: posts a raw Win32 message to the window (tests); a key's text: its
+                            UTF-16 character, plus 0x10000 when it is a dead key */
     UI_CLIPBOARD,        /* op (0 get -> char* malloc'd by host, freed with UI_FREE; 1 set text) , text */
     UI_FREE,             /* pointer returned by the host */
     UI_FILE_DIALOG,      /* const MwFileDialog* -> char* (malloc'd, UI_FREE): chosen Darwin paths, one per line; 0 = cancelled */

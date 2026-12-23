@@ -188,7 +188,39 @@ static void mouse_event(Win *w, uint32_t type, LPARAM l, int button, WPARAM wp) 
     push(e);
 }
 
+/* The text Windows makes of a key: TranslateMessage has already left it in the queue as WM_CHAR, with what only it knows
+ * (the keyboard's dead keys: ´ then a is á; AltGr). A dead key itself leaves WM_DEADCHAR: no text yet, as on a Mac. */
+enum { TEXT_NONE, TEXT_DEAD, TEXT_CHARS };
+static int key_text(HWND h, std::wstring &s) {
+    int r = TEXT_NONE; MSG m;
+    while (PeekMessageW(&m, h, WM_CHAR, WM_DEADCHAR, PM_NOREMOVE) || PeekMessageW(&m, h, WM_SYSCHAR, WM_SYSDEADCHAR, PM_NOREMOVE)) {
+        if (!PeekMessageW(&m, h, m.message, m.message, PM_REMOVE)) break;
+        if (m.message == WM_DEADCHAR || m.message == WM_SYSDEADCHAR) { if (r == TEXT_NONE) r = TEXT_DEAD; }
+        else { s += (wchar_t)m.wParam; r = TEXT_CHARS; }
+    }
+    return r;
+}
+/* text that no key of ours made (an input method, the emoji panel, SendInput's VK_PACKET): a key press that carries it.
+ * A character beyond 16 bits comes in halves. Longer text goes in as many presses as it needs. */
+static void push_text(Win *w, std::wstring s) {
+    static wchar_t half;
+    if (half) { s.insert(s.begin(), half); half = 0; }
+    if (!s.empty() && IS_HIGH_SURROGATE(s.back())) { half = s.back(); s.pop_back(); }
+    for (size_t i = 0; i < s.size();) {
+        size_t n = std::min<size_t>(4, s.size() - i);   /* 4 UTF-16 units are at most 12 bytes of UTF-8 */
+        if (n > 1 && i + n < s.size() && IS_HIGH_SURROGATE(s[i + n - 1])) n--;
+        for (uint32_t t : {UI_EV_KEY_DOWN, UI_EV_KEY_UP}) {
+            MwEvent e = ev(w, t);
+            e.modifiers &= UI_MOD_CAPS; e.keycode = 0xFF;
+            utf8(&s[i], (int)n, e.chars, 16); utf8(&s[i], (int)n, e.chars_nomod, 16);
+            push(e);
+        }
+        i += n;
+    }
+}
 static void key_event(Win *w, WPARAM vk, LPARAM l, bool down) {
+    std::wstring text; int made = down ? key_text(w->hwnd, text) : TEXT_NONE;
+    if (vk == VK_PACKET) { if (made == TEXT_CHARS) push_text(w, text); return; }
     UINT scan = (l >> 16) & 0xFF;
     bool ext = (l >> 24) & 1;
     uint8_t code = mac_key(scan, ext);
@@ -198,13 +230,19 @@ static void key_event(Win *w, WPARAM vk, LPARAM l, bool down) {
         push(e);
         return;
     }
-    if (code == 0xFF) return;
+    if (code == 0xFF) { if (made == TEXT_CHARS && text[0] >= 0x20) push_text(w, text); return; }   /* a key a Mac's keyboard does not have */
     MwEvent e = ev(w, down ? UI_EV_KEY_DOWN : UI_EV_KEY_UP);
     e.keycode = code;
     e.a = down && ((l >> 30) & 1); /* repeat */
     if (e.keycode >= 0x41 && e.keycode <= 0x5C && e.keycode != 0x48 && e.keycode != 0x49 && e.keycode != 0x4A) e.modifiers |= UI_MOD_NUMPAD;
     if ((e.keycode >= 0x60 && e.keycode <= 0x7E) || e.keycode == 0x72) e.modifiers |= UI_MOD_FUNCTION;
     key_chars((UINT)vk, scan, e.chars, e.chars_nomod);
+    if (made == TEXT_DEAD) e.chars[0] = 0;
+    else if (made == TEXT_CHARS && text[0] >= 0x20 && text[0] != 0x7F) {
+        utf8(text.c_str(), (int)std::min<size_t>(text.size(), 4), e.chars, 16);
+        /* AltGr is Ctrl+Alt to Windows: the @ or € it types is not a Ctrl shortcut */
+        if ((e.modifiers & UI_MOD_CONTROL) && (e.modifiers & UI_MOD_OPTION)) e.modifiers &= ~UI_MOD_CONTROL;
+    }
     push(e);
 }
 
@@ -292,7 +330,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
         key_event(w, wp, l, true);
         return 0; /* Alt is Option: it must not open the menu bar */
     case WM_KEYUP: case WM_SYSKEYUP: key_event(w, wp, l, false); return 0;
-    case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: return 0;
+    /* a key's own characters were taken with it (key_text): what is left comes from an input method */
+    case WM_CHAR: if (wp >= 0x20 && wp != 0x7F) push_text(w, std::wstring(1, (wchar_t)wp)); return 0;
+    case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: return 0;
     case WM_MOUSEMOVE:
         if (!w->tracking) {
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
@@ -912,6 +952,8 @@ static A ui_thread_op(Req *q) {
             if (vk == VK_LSHIFT || vk == VK_RSHIFT) vk = VK_SHIFT;
             if (vk == VK_LCONTROL || vk == VK_RCONTROL) vk = VK_CONTROL;
             if (vk == VK_LMENU || vk == VK_RMENU) vk = VK_MENU;
+            /* e: the character TranslateMessage would leave behind the key, plus 0x10000 when it is a dead key's */
+            if (q->e && down) PostMessageW(w->hwnd, q->e & 0x10000 ? WM_DEADCHAR : WM_CHAR, q->e & 0xFFFF, (LPARAM)q->d);
             return wndproc(w->hwnd, (UINT)q->b, vk, (LPARAM)q->d);
         }
         return wndproc(w->hwnd, (UINT)q->b, (WPARAM)q->c, (LPARAM)q->d);

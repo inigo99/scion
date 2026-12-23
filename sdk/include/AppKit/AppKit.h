@@ -341,7 +341,12 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 - (NSRect)firstRectForCharacterRange:(NSRange)r actualRange:(NSRangePointer)a;
 - (NSUInteger)characterIndexForPoint:(NSPoint)p;
 @end
-@protocol NSControlTextEditingDelegate <NSObject> @optional - (void)controlTextDidChange:(NSNotification *)n; - (void)controlTextDidEndEditing:(NSNotification *)n; @end
+@class NSControl, NSTextView, NSText;
+@protocol NSControlTextEditingDelegate <NSObject> @optional
+- (void)controlTextDidBeginEditing:(NSNotification *)n; - (void)controlTextDidChange:(NSNotification *)n; - (void)controlTextDidEndEditing:(NSNotification *)n;
+- (BOOL)control:(NSControl *)c textShouldBeginEditing:(NSText *)t; - (BOOL)control:(NSControl *)c textShouldEndEditing:(NSText *)t;
+- (BOOL)control:(NSControl *)c textView:(NSTextView *)t doCommandBySelector:(SEL)s;
+@end
 @protocol NSTextFieldDelegate <NSControlTextEditingDelegate> @end
 @protocol NSStackViewDelegate <NSObject> @end
 @class NSPasteboard, NSWindow, NSImage, NSText;
@@ -1672,6 +1677,9 @@ APPKIT_EXTERN NSDictionary<NSString *, id> *_NSDictionaryOfVariableBindings(NSSt
 - (void)popUpStatusItemMenu:(NSMenu *)m;
 - (void)drawStatusBarBackgroundInRect:(NSRect)r withHighlight:(BOOL)h;
 @end
+@interface NSControl (NSControlEditing)
+- (nullable NSText *)currentEditor; - (BOOL)abortEditing; - (void)validateEditing; - (void)endEditing:(nullable NSText *)t;
+@end
 @interface NSControl (MWSendActionOn)
 - (NSInteger)sendActionOn:(NSInteger)m;
 @end
@@ -2018,6 +2026,9 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 - (BOOL)textView:(NSTextView *)v doCommandBySelector:(SEL)s;
 - (BOOL)textView:(NSTextView *)v shouldChangeTextInRange:(NSRange)r replacementString:(nullable NSString *)s;
 - (void)textViewDidChangeSelection:(NSNotification *)n;
+@end
+@interface NSText (NSTextActions)
+- (void)selectAll:(nullable id)s; - (void)copy:(nullable id)s; - (void)cut:(nullable id)s; - (void)paste:(nullable id)s;
 @end
 @interface NSTextView : NSText
 + (NSScrollView *)scrollableTextView; + (NSScrollView *)scrollablePlainDocumentContentTextView; + (NSScrollView *)scrollableDocumentContentTextView;

@@ -169,8 +169,9 @@ static void put_utf8(uint32_t c, char *out) {
     else if (c < 0x800) { out[0] = (char)(0xC0 | c >> 6); out[1] = (char)(0x80 | (c & 0x3F)); out[2] = 0; }
     else { out[0] = (char)(0xE0 | c >> 12); out[1] = (char)(0x80 | ((c >> 6) & 0x3F)); out[2] = (char)(0x80 | (c & 0x3F)); out[3] = 0; }
 }
+static bool is_function_char(const char *u) { return (unsigned char)u[0] == 0xEF && (unsigned char)u[1] >= 0x9C && (unsigned char)u[1] <= 0xA3; }   /* U+F700..F8FF */
 /* the characters of a key: Mac function-key characters, else the layout's character (shifted for letters and the US
- * symbols). ponytail: input methods and dead keys need SDL_TEXTINPUT */
+ * symbols): what a shortcut is made of. The text a key types comes from the system instead (key_text) */
 static void key_chars(uint8_t mac, uint32_t base, uint32_t mods, char *chars, char *nomod) {
     static const struct { uint8_t k; uint16_t c; } fn[] = {{0x7E, 0xF700}, {0x7D, 0xF701}, {0x7B, 0xF702}, {0x7C, 0xF703},
         {0x7A, 0xF704}, {0x78, 0xF705}, {0x63, 0xF706}, {0x76, 0xF707}, {0x60, 0xF708}, {0x61, 0xF709}, {0x62, 0xF70A},
@@ -235,7 +236,8 @@ static void mouse(Win *w, uint32_t type, int x, int y, int button, float dx = 0,
     w->lastx = x; w->lasty = y;
     push(e);
 }
-static void key(Win *w, uint8_t mac, uint32_t base, bool down, bool repeat) {
+/* text: what the key typed ("" for a dead key), nullptr when only the key itself is known (tests) */
+static void key(Win *w, uint8_t mac, uint32_t base, bool down, bool repeat, const char *text = nullptr) {
     if (mac == 0xFF) return;
     if (is_modifier_key(mac)) { MwEvent e = ev(w, UI_EV_FLAGS); e.keycode = mac; e.a = down; push(e); return; }
     MwEvent e = ev(w, down ? UI_EV_KEY_DOWN : UI_EV_KEY_UP);
@@ -243,7 +245,35 @@ static void key(Win *w, uint8_t mac, uint32_t base, bool down, bool repeat) {
     if (mac >= 0x41 && mac <= 0x5C && mac != 0x48 && mac != 0x49 && mac != 0x4A) e.modifiers |= UI_MOD_NUMPAD;
     if ((mac >= 0x60 && mac <= 0x7E) || mac == 0x72) e.modifiers |= UI_MOD_FUNCTION;
     key_chars(mac, base, e.modifiers, e.chars, e.chars_nomod);
+    /* a key that types: the system's text, from the user's keyboard layout. Function keys keep their Mac characters */
+    if (text && base && (unsigned char)e.chars_nomod[0] >= 0x20 && e.chars_nomod[0] != 0x7F && !is_function_char(e.chars_nomod)
+        && !(e.modifiers & UI_MOD_COMMAND) && (!(e.modifiers & UI_MOD_CONTROL) || (*text && (e.modifiers & UI_MOD_OPTION)))) {
+        e.modifiers &= ~UI_MOD_CONTROL;   /* Ctrl+Alt is AltGr on some layouts: what it types is not a shortcut */
+        snprintf(e.chars, sizeof e.chars, "%s", text);
+        if (*text && !(e.modifiers & UI_MOD_OPTION)) snprintf(e.chars_nomod, sizeof e.chars_nomod, "%s", text);
+    }
     push(e);
+}
+/* text without a key of its own (a letter composed with a dead key, an input method, an emoji picker): key presses that carry it */
+static void push_text(Win *w, const char *s) {
+    while (*s) {
+        size_t n = 0;   /* whole UTF-8 characters, as many as fit */
+        for (size_t k = 0; s[n] && n + (k = (s[n] & 0x80) == 0 ? 1 : (s[n] & 0xE0) == 0xC0 ? 2 : (s[n] & 0xF0) == 0xE0 ? 3 : 4) <= 15; n += k) if (strnlen(s + n, k) < k) return;
+        for (uint32_t t : {(uint32_t)UI_EV_KEY_DOWN, (uint32_t)UI_EV_KEY_UP}) {
+            MwEvent e = ev(w, t);
+            e.modifiers &= UI_MOD_CAPS; e.keycode = 0xFF;
+            memcpy(e.chars, s, n); e.chars[n] = 0; memcpy(e.chars_nomod, e.chars, sizeof e.chars);
+            push(e);
+        }
+        s += n;
+    }
+}
+/* the text of the key press just read: SDL queues it right behind */
+static std::string key_text(uint32_t window) {
+    SDL_Event n;
+    if (SDL_PeepEvents(&n, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) != 1 || n.type != SDL_TEXTINPUT || n.text.windowID != window) return "";
+    SDL_PeepEvents(&n, 1, SDL_GETEVENT, SDL_TEXTINPUT, SDL_TEXTINPUT);
+    return n.text.text;
 }
 static void draw_bar(Win *w, SDL_Surface *s);
 static void redraw(Win *w) {   /* UI thread: the presented pixels into the window, under the menu bar */
@@ -376,9 +406,11 @@ static void handle(const SDL_Event &e) {
         Win *w = win_by_sdl(e.key.windowID); if (!w) return;
         if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F4 && (e.key.keysym.mod & KMOD_ALT)) { push(ev(w, UI_EV_CLOSE_REQUEST)); return; }
         uint32_t base = e.key.keysym.sym & SDLK_SCANCODE_MASK ? 0 : (uint32_t)e.key.keysym.sym;
-        key(w, mac_key_hid(e.key.keysym.scancode), base, e.type == SDL_KEYDOWN, e.key.repeat);
+        std::string text = e.type == SDL_KEYDOWN ? key_text(e.key.windowID) : "";
+        key(w, mac_key_hid(e.key.keysym.scancode), base, e.type == SDL_KEYDOWN, e.key.repeat, e.type == SDL_KEYDOWN ? text.c_str() : nullptr);
         break;
     }
+    case SDL_TEXTINPUT: if (Win *w = win_by_sdl(e.text.windowID)) push_text(w, e.text.text); break;
     case SDL_MOUSEMOTION: {
         if (g_raw_on) { MwRaw r{}; r.type = UI_RAW_MOVE; r.dx = (float)e.motion.xrel; r.dy = (float)e.motion.yrel; raw_push(r); }
         Win *w = win_by_sdl(e.motion.windowID); if (!w) return;
@@ -541,7 +573,7 @@ std::string mw_choose_path(const char *title, bool dirs) {
     return s.substr(0, s.find('\n'));
 }
 /* tests drive windows with Win32 messages (UI_INJECT): the ones they use, as ui.cpp's window procedure sees them */
-static A inject(Win *w, unsigned msg, uint64_t wp, uint64_t lp) {
+static A inject(Win *w, unsigned msg, uint64_t wp, uint64_t lp, uint64_t text) {   /* text: a key's character, plus 0x10000 for a dead key's */
     int x = (int16_t)(lp & 0xFFFF), y = (int16_t)(lp >> 16 & 0xFFFF);
     switch (msg) {
     case 0x10: push(ev(w, UI_EV_CLOSE_REQUEST)); return 0;                                  /* WM_CLOSE */
@@ -550,8 +582,9 @@ static A inject(Win *w, unsigned msg, uint64_t wp, uint64_t lp) {
         uint32_t m = wp == 0x10 || wp == 0xA0 || wp == 0xA1 ? UI_MOD_SHIFT : wp == 0x11 || wp == 0xA2 || wp == 0xA3 ? UI_MOD_CONTROL
                    : wp == 0x12 || wp == 0xA4 || wp == 0xA5 ? UI_MOD_OPTION : wp == 0x5B || wp == 0x5C ? UI_MOD_COMMAND : 0;
         if (m) g_inject_mods = down ? g_inject_mods | m : g_inject_mods & ~m;
-        uint32_t base = wp >= 'A' && wp <= 'Z' ? (uint32_t)(wp + 32) : wp >= '0' && wp <= '9' ? (uint32_t)wp : wp == 0x20 ? ' ' : 0;
-        key(w, mac_key_scan((unsigned)(lp >> 16 & 0xFF), lp >> 24 & 1), base, down, down && (lp >> 30 & 1));
+        char t[4] = {}; if (text && !(text & 0x10000)) put_utf8((uint32_t)text, t);
+        uint32_t base = text & 0xFFFF ? (uint32_t)(text & 0xFFFF) : wp >= 'A' && wp <= 'Z' ? (uint32_t)(wp + 32) : wp >= '0' && wp <= '9' ? (uint32_t)wp : wp == 0x20 ? ' ' : 0;
+        key(w, mac_key_scan((unsigned)(lp >> 16 & 0xFF), lp >> 24 & 1), base, down, down && (lp >> 30 & 1), text ? t : nullptr);
         return 0;
     }
     case 0x200: mouse(w, UI_EV_MOUSE_MOVE, x, y, -1); return 0;                               /* WM_MOUSEMOVE */
@@ -712,7 +745,7 @@ static A ui_thread_op(Req *q) {
         return -1;
     case UI_MOUSE_POS: { int x, y; Uint32 b = SDL_GetGlobalMouseState(&x, &y); ((int32_t *)q->a)[0] = x; ((int32_t *)q->a)[1] = y;
                          return (b & SDL_BUTTON_LMASK ? 1 : 0) | (b & SDL_BUTTON_RMASK ? 2 : 0) | (b & SDL_BUTTON_MMASK ? 4 : 0); }
-    case UI_INJECT: { Win *w = win_by_id((uint32_t)q->a); return w && w->sw ? inject(w, (unsigned)q->b, (uint64_t)q->c, (uint64_t)q->d) : -1; }
+    case UI_INJECT: { Win *w = win_by_id((uint32_t)q->a); return w && w->sw ? inject(w, (unsigned)q->b, (uint64_t)q->c, (uint64_t)q->d, (uint64_t)q->e) : -1; }
     case UI_FILE_DIALOG: return file_dialog((const MwFileDialog *)q->a);
     case UI_POPUP_MENU: return popup_menu(win_by_id((uint32_t)q->a), (int)q->b, (int)q->c, (const MwMenuItem *)q->d, q->e);
     case UI_STATUS_ITEM: {   /* kept for the guest and the tests, and shown in the tray */

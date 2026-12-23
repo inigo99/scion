@@ -605,6 +605,13 @@ static id mt_get(id *b, NSUInteger opt) { return (opt & 0xFF) == PF_WEAK ? [objc
 }
 + (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSUInteger)s { NSNumberFormatter *f = [[[NSNumberFormatter alloc] init] autorelease]; [f setNumberStyle:s]; return [f stringFromNumber:n]; }
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSNumber class]] ? [self stringFromNumber:o] : nil; }
+- (BOOL)getObjectValue:(id *)obj forString:(NSString *)s errorDescription:(NSString **)e {   /* nothing typed: no value */
+    id v = [s length] ? [self numberFromString:s] : nil;
+    if (obj) *obj = v;
+    if (v || ![s length]) return YES;
+    if (e) *e = @"Formatting error.";
+    return NO;
+}
 @end
 
 void mw_runloop_setup(void) { [NSRunLoop _mwSetup]; [NSOperationQueue _mwSetup]; }
