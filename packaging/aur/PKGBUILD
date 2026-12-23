@@ -1,7 +1,7 @@
 # Maintainer: Íñigo Fernández Barrill <https://github.com/inigo99>
 # Scion's AppImage, unpacked (no FUSE needed): the host and the libraries it carries go to /opt/scion.
 pkgname=scion-macos-bin
-pkgver=0.5.4
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Run macOS apps on Linux: a Wine-like compatibility layer for Mach-O programs (Intel and Apple Silicon)"
 arch=(x86_64 aarch64)
@@ -20,8 +20,8 @@ source=("LICENSE-$pkgver::https://raw.githubusercontent.com/inigo99/scion/v$pkgv
 source_x86_64=("https://github.com/inigo99/scion/releases/download/v$pkgver/scion-$pkgver-x86_64.AppImage")
 source_aarch64=("https://github.com/inigo99/scion/releases/download/v$pkgver/scion-$pkgver-aarch64.AppImage")
 sha256sums=('SKIP')
-sha256sums_x86_64=('cb6da1dbe217f72614028e989e3a760189334a02adc50535412d58131fdb3598')
-sha256sums_aarch64=('a470487d7cacd16edf6d8dcfc2ca5d3b2a36c1158f7eb9a7cd2955b2efd43c67')
+sha256sums_x86_64=('62ba136c5755a064a041b2db233ac51accdfc417f5f0543094c212fa5565f37a')
+sha256sums_aarch64=('ec4ebff7cc857cf73fd30f11c804dc0b4baf11f9f9f928f8f8ebb6883a70ffba')
 
 prepare() {
   chmod +x "scion-$pkgver-$CARCH.AppImage"
