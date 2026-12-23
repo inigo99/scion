@@ -4,6 +4,7 @@
  * Sound: WASAPI shared mode (float32, the system converts rate and channels), or a null sink without a device. */
 #include "scion.h"
 #include "uibridge.h"
+#include "uia.h"
 #include "pixelcopy.h"
 #include "fontnames.h"
 #include <set>
@@ -196,7 +197,7 @@ static void adjust(RECT *r, DWORD st, bool menu, UINT dpi) {
     else AdjustWindowRect(r, st, menu);
 }
 static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* files dropped on a window, for UI_DROPPED */
-static std::deque<std::string> g_opens;   /* the same, for UI_EV_OPEN */
+static std::deque<std::string> g_opens, g_ax_texts;   /* the same, for UI_EV_OPEN and UI_EV_AX */
 static MwEvent ev(Win *w, uint32_t type) { MwEvent e{}; e.type = type; e.window = w ? w->id : 0; e.modifiers = modifiers(); return e; }
 static int g_test_dark = -1;   /* UI_TEST 13 */
 static bool system_dark() {
@@ -209,6 +210,10 @@ static bool system_dark() {
 static void appearance_changed() {
     static int last = -1; int d = system_dark(); if (d == last) return;   /* every window hears of it */
     last = d; MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)d; push(m);
+}
+void mw_ax_request(uint32_t win, uint32_t what, uint64_t id, const std::string *text) {
+    if (text) { std::lock_guard<std::mutex> l(g_dropmu); g_ax_texts.push_back(*text); }
+    MwEvent e{}; e.type = UI_EV_AX; e.window = win; e.a = what; e.x = (int32_t)(uint32_t)id; e.y = (int32_t)(uint32_t)(id >> 32); push(e);
 }
 static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
@@ -333,7 +338,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     case WM_ACTIVATE: {
         MwEvent e = ev(w, UI_EV_FOCUS);
         e.a = LOWORD(wp) != WA_INACTIVE;
-        push(e);
+        push(e); if (e.a) mw_uia_focus(w->id);
         if (!e.a && g_relative) ClipCursor(nullptr);
         break;
     }
@@ -407,6 +412,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     case WM_MBUTTONUP: ReleaseCapture(); mouse_event(w, UI_EV_MOUSE_UP, l, 2, wp); return 0;
     case WM_XBUTTONUP: ReleaseCapture(); mouse_event(w, UI_EV_MOUSE_UP, l, 2 + HIWORD(wp), wp); return TRUE;
     case WM_SETTINGCHANGE: if (l && !lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet")) appearance_changed(); break;
+    case WM_GETOBJECT: { LRESULT r; if (mw_uia_object(w->id, h, wp, l, &r)) return r; break; }
     case WM_DROPFILES: {
         HDROP d = (HDROP)wp; POINT p{}; DragQueryPoint(d, &p); std::string all;
         for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
@@ -957,7 +963,7 @@ static A ui_thread_op(Req *q) {
             else if (q->c == 1) ShowWindow(w->hwnd, IsWindowVisible(w->hwnd) ? SW_SHOWNOACTIVATE : SW_SHOWNA);
             else { ShowWindow(w->hwnd, SW_SHOW); SetForegroundWindow(w->hwnd); SetFocus(w->hwnd); }
             return 0;
-        case UI_W_CLOSE: DestroyWindow(w->hwnd); w->hwnd = nullptr; return 0;
+        case UI_W_CLOSE: mw_uia_closed(w->id, w->hwnd); DestroyWindow(w->hwnd); w->hwnd = nullptr; return 0;
         case UI_W_MINIMIZE: ShowWindow(w->hwnd, q->c ? SW_MINIMIZE : SW_RESTORE); return 0;
         case UI_W_FULLSCREEN: set_fullscreen(w, q->c != 0); return 0;
         case UI_W_MIN_SIZE: w->minw = (int)q->c; w->minh = (int)q->d; return 0;
@@ -1704,8 +1710,9 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         return r == IDOK || r == IDYES ? 0 : r == IDNO ? 1 : r == IDCANCEL ? (d >= 3 ? 2 : 1) : 0;
     }
     case UI_APPEARANCE: return system_dark();
+    case UI_AX: { if (!a) { mw_uia_say((const char *)b); return 0; } Win *w = win_by_id((uint32_t)a); if (w && w->hwnd) mw_uia_tree((uint32_t)a, w->hwnd, (const char *)b); return 0; }
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {
         static DWORD ours = 0;   /* the changes this program made: they are not another's */

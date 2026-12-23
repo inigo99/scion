@@ -458,7 +458,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 
 /* ============================================================================================ NSView */
 @interface NSView : NSResponder <NSAppearanceCustomization, NSAnimatablePropertyContainer>
-/* NSAccessibility (stored, nothing reads it yet) */
+/* NSAccessibility: what screen readers are told (access.m) */
 @property(copy) NSString *accessibilityLabel, *accessibilityIdentifier, *accessibilityHelp, *accessibilityTitle;
 @property(retain) id accessibilityValue;
 @property(getter=isAccessibilityElement) BOOL accessibilityElement;

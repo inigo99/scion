@@ -38,6 +38,8 @@ struct Root: View {
             LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).frame(width: 40, height: 10)
             ProgressView(value: 0.25) { Text("Cleaning") }
             Text(0.5, format: .number)
+            Image(systemName: "star").accessibilityLabel("Favourite")
+            Text("Secret").accessibilityHidden(true)
             Text("Moved").offset(x: 3).aspectRatio(contentMode: .fit).ignoresSafeArea()
             Text("Active \(active == .key ? "key" : "other")").accessibilityFocused($a11y).textSelection(.enabled)
         }
@@ -54,7 +56,7 @@ struct Root: View {
         }
         .preferredColorScheme(m.forced)
         .onOpenURL { m.link = $0 }
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Test.run() } }
+        .onAppear { if ProcessInfo.processInfo.environment["SCION_ACCESS_KEEP"] == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Test.run() } } }
     }
 }
 

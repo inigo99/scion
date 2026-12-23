@@ -278,6 +278,7 @@ static void handle(const MwEvent *h) {
         [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"AppleInterfaceThemeChangedNotification" object:nil];
         mw_appearance_changed(nil); return;
     }
+    if (h->type == UI_EV_AX) { mw_ax_event(h); return; }
     if (h->type == UI_EV_OPEN) { mw_open_again(); return; }
     if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
     NSWindow *w = mw_window_by_id(h->window);
@@ -300,6 +301,7 @@ static int pump(void) {
     }
     mw_menu_sync();
     mw_windows_update();
+    if (n) mw_ax_update();   /* (focus, a selection: not everything is drawn again) */
     return n;
 }
 static void main_wake(void) { ui(UI_WAKE, 0, 0, 0, 0, 0); }
