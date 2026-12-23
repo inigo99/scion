@@ -31,8 +31,8 @@ The script runs the app with the diagnosing switches on (`SCION_TOLERANT=1`, `SC
 - the imports no library exports;
 - the last lines of output, if the app ended with an error.
 
-`scion diagnose "Some App.app"` prints the same report from an installed Scion (Linux; the script also works on Windows),
-with a `shims.conf` to try. In the Linux library window, select the app and press **Report a problem** > **This app does not work**: it runs
+`scion diagnose "Some App.app"` prints the same report from an installed Scion,
+with a `shims.conf` to try. In the library window, select the app and press **Report a problem** > **This app does not work**: it runs
 the same check and copies the report. ``scripts/wanted.py`` ranks, across many reports, what is wanted most.
 
 Tolerant mode makes an unknown method return 0 instead of raising, so one run shows many gaps; the app may misbehave

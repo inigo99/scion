@@ -460,4 +460,32 @@ inline bool extract_once(const std::string &archive, const std::string &dest, st
     return !app.empty();
 }
 
+/* The folder inside `apps` (Scion's own) that `app` is in: what goes away with the app. "" when the app is the user's, elsewhere. */
+inline std::string own_folder(const std::string &app, const std::string &apps) {
+    if (app.empty() || apps.empty()) return "";
+    const fs::path a = upath(app).lexically_normal(), base = (upath(apps) / "").lexically_normal();
+    auto i = a.begin(); auto b = base.begin();
+    for (; b != base.end() && !b->empty(); ++b, ++i) if (i == a.end() || *i != *b) return "";
+    if (i == a.end() || i->empty() || *i == ".." || *i == ".") return "";
+    const auto u = i->u8string(); return apps + (char)fs::path::preferred_separator + std::string(u.begin(), u.end());
+}
+inline void drop_folder(const std::string &dir) { std::error_code ec; if (!dir.empty()) fs::remove_all(upath(dir), ec); }
+
+/* An App.app added from the window is copied, so that it goes on working when the downloads folder is emptied. False: use it where it is. */
+inline bool keep_copy(const std::string &app, const std::string &apps, const std::string &id, std::string &out) {
+    std::error_code ec; fs::path from = upath(app); if (!from.has_filename()) from = from.parent_path();
+    const std::string dest = apps + (char)fs::path::preferred_separator + "app-" + id, part = dest + ".part";
+    fs::remove_all(upath(part), ec); fs::create_directories(upath(part), ec);
+#ifdef _WIN32
+    const auto how = fs::copy_options::recursive;   /* (a link needs a permission there: what it points at) */
+#else
+    const auto how = fs::copy_options::recursive | fs::copy_options::copy_symlinks;
+#endif
+    fs::copy(from, upath(part) / from.filename(), how, ec);
+    if (!ec) { fs::remove_all(upath(dest), ec); if (!ec) fs::rename(upath(part), upath(dest), ec); }
+    if (ec) { drop_folder(part); return false; }
+    const auto u = (upath(dest) / from.filename()).u8string(); out.assign(u.begin(), u.end());
+    return true;
+}
+
 }   // namespace unpack

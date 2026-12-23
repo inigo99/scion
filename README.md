@@ -109,7 +109,7 @@ Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's wh
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
 documents apps hand to the desktop. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
 with your installed macOS apps: double click one to run it, **Add an app...** to install another (an App.app, or a `.dmg`, `.zip` or `.pkg` that holds one), or drop it
-there. Those files open from the command line too. Command-line programs, AppKit and SwiftUI
+there. A right click on an app has the rest: its Intel or Apple Silicon version, fixes to try, its log, its settings. Those files open from the command line too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
 Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.
 

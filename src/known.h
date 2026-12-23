@@ -1,0 +1,31 @@
+/* known.h — what is known of an app before it is tried: shown under its name in the library window. Only apps that somebody
+ * has run with Scion (docs/compatibility.md); an app that is not here says nothing. */
+#pragma once
+#include <string>
+
+namespace known {
+enum State { UNKNOWN, WORKS, PROBLEMS, NO };
+struct App { const char *id; State state; const char *note; };   /* note: English, translated by i18n.h; "" when there is nothing to add */
+inline const App *find(const std::string &id) {
+    static const char mac[] = "It opens, but it controls other Mac apps and there are none here.", not_yet[] = "It does not start yet.";
+    static const App apps[] = {
+        {"com.mowglii.ItsycalApp", WORKS, ""},
+        {"com.ridiculousfish.HexFiend", WORKS, ""},
+        {"info.marcel-dierkes.KeepingYouAwake", WORKS, ""},
+        {"org.p0deje.Maccy", WORKS, "It keeps text, not images or files."},
+        {"br.com.damascenorafael.reminders-menubar", PROBLEMS, "It opens, but there is no Reminders app to read from."},
+        {"com.gaosun.eul", PROBLEMS, "It shows no temperatures or fans."},
+        {"com.isaacmarovitz.Whisky", PROBLEMS, "It opens, but what it manages only runs on a Mac."},
+        {"com.puremac.app", PROBLEMS, "It opens, but what it cleans is a Mac's."},
+        {"com.knollsoft.Rectangle", PROBLEMS, mac}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
+        {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
+        {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},
+        {"com.coteditor.CotEditor", NO, not_yet}, {"com.jordanbaird.Ice", NO, not_yet}, {"com.objective-see.lulu.app", NO, not_yet},
+        {"com.uranusjr.macdown", NO, not_yet}, {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
+        {"app.monitorcontrol.MonitorControl", NO, not_yet}, {"eu.exelban.Stats", NO, not_yet}, {"io.github.keycastr", NO, not_yet},
+    };
+    for (auto &a : apps) if (id == a.id) return &a;
+    return nullptr;
+}
+inline const char *label(State s) { return s == WORKS ? "Works" : s == PROBLEMS ? "With problems" : s == NO ? "Does not start yet" : ""; }
+}   // namespace known

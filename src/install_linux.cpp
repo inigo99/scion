@@ -224,6 +224,7 @@ static std::string desktop_value(const std::string &file, const char *key) {
     p += k.size(); return s.substr(p, s.find('\n', p) - p);
 }
 
+static std::string apps_dir() { return data_home() + "/scion-apps"; }
 /* scion Foo.zip / Foo.pkg: unpacked once into $XDG_DATA_HOME/scion-apps/<name>-<size>, and the App.app inside is what runs.
  * 0 when path is not an archive, 1 with app set, -1 with err set. */
 int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
@@ -232,7 +233,7 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
     uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
     if (ec) { err = "cannot read " + path; return -1; }
     std::string leaf = path.substr(path.find_last_of('/') + 1);
-    std::string dest = data_home() + "/scion-apps/" + leaf + "-" + std::to_string(size);
+    std::string dest = apps_dir() + "/" + leaf + "-" + std::to_string(size);
     if (!unpack::extract_once(path, dest, app, err)) return -1;
     return 1;
 }
@@ -293,9 +294,10 @@ static int install(const std::string &arg) {
     desk += "X-Scion-Bundle=" + id + "\nX-Scion-Path=" + spath + "\n";
     if (!a.version.empty()) desk += "X-Scion-Version=" + desktop_sanitize(a.version) + "\n";
     mkdirs(home + "/applications");
-    std::string df = desktop_path(id);
+    std::string df = desktop_path(id), before = unpack::own_folder(desktop_value(df, "X-Scion-Path"), apps_dir());
     if (!write_file(df, desk)) { fprintf(stderr, "scion: could not write %s\n", df.c_str()); return 1; }
     chmod(df.c_str(), 0755);
+    if (before != unpack::own_folder(a.path, apps_dir())) unpack::drop_folder(before);   /* the older version of an app that was updated */
     run_quiet({"update-desktop-database", home + "/applications"});
     run_quiet({"gtk-update-icon-cache", "-q", "-t", home + "/icons/hicolor"});
     printf("%s installed (%s)\n  menu entry: %s\n  icon: %s\n", sname.c_str(), id.c_str(), df.c_str(),
@@ -309,7 +311,8 @@ static int uninstall(const std::string &arg) {
     if (!valid_bundle_id(id)) { fprintf(stderr, "scion: invalid CFBundleIdentifier: %s\n", desktop_sanitize(id).c_str()); return 1; }
     std::string df = desktop_path(id), home = data_home();
     if (!exists(df) || desktop_value(df, "X-Scion-Bundle").empty()) { fprintf(stderr, "scion: %s is not installed\n", id.c_str()); return 1; }
-    unlink(df.c_str());
+    std::string own = unpack::own_folder(desktop_value(df, "X-Scion-Path"), apps_dir());
+    unlink(df.c_str()); unpack::drop_folder(own);
     for (int s : {16, 24, 32, 48, 64, 128, 256, 512, 1024}) {
         std::string p = home + "/icons/hicolor/" + std::to_string(s) + "x" + std::to_string(s) + "/apps/scion-" + id + ".png";
         unlink(p.c_str());
@@ -318,7 +321,7 @@ static int uninstall(const std::string &arg) {
     if (exists(pkg)) { unlink(pkg.c_str()); run_quiet({"update-mime-database", home + "/mime"}); }
     run_quiet({"update-desktop-database", home + "/applications"});
     run_quiet({"gtk-update-icon-cache", "-q", "-t", home + "/icons/hicolor"});
-    printf("%s uninstalled (the app itself stays in its folder)\n", id.c_str());
+    printf("%s uninstalled (%s)\n", id.c_str(), own.empty() ? "the app itself stays in its folder" : "with Scion's copy of it");
     return 0;
 }
 
@@ -358,12 +361,15 @@ static int library_list() {
     return 0;
 }
 std::string mw_lib_add(const std::string &path, std::string &id) {
-    App a;
-    if (!load_app(path, a) || install(path)) return mw_why_not(path);
+    App a; std::string copy;
+    if (!load_app(path, a)) return mw_why_not(path);
+    if (valid_bundle_id(a.id) && unpack::own_folder(a.path, apps_dir()).empty() && !unpack::keep_copy(a.path, apps_dir(), a.id, copy)) copy.clear();
+    if (install(copy.empty() ? path : copy)) return mw_why_not(path);
     id = a.id;
     return "";
 }
 void mw_lib_remove(const std::string &id) { uninstall(id); }
+bool mw_lib_is_copy(const std::string &path) { return !unpack::own_folder(path, apps_dir()).empty(); }
 std::string mw_self_exe() { return exe_path(); }
 std::string mw_state_dir() {
     if (const char *x = getenv("XDG_STATE_HOME"); x && *x && !in_flatpak()) return std::string(x) + "/scion";

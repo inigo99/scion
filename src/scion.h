@@ -46,6 +46,7 @@ struct MwLibApp { std::string id, name, version, path, icon; };   /* icon: the P
 std::vector<MwLibApp> mw_lib_apps();
 std::string mw_lib_add(const std::string &path, std::string &id);   /* install; "" or why not */
 void mw_lib_remove(const std::string &id);
+bool mw_lib_is_copy(const std::string &path);                       /* the app is in Scion's own folder: removing it deletes it */
 std::string mw_self_exe();                                          /* what menu entries start: the AppImage, or scion itself */
 std::string mw_report_file();                                       /* scion report's file, "" if it could not be written */
 std::string mw_state_dir();                                         /* $XDG_STATE_HOME/scion, for logs */
