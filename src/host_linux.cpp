@@ -7,6 +7,7 @@
  * thread's struct gthread, whose first member is the TSD array). */
 #include "scion.h"
 #include "explain.h"
+#include "unpack.h"
 #include "profile.h"
 #include "metal/mtlbridge.h"
 #include <dlfcn.h>
@@ -909,7 +910,11 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);   /* a closed pipe is EPIPE for the guest, as macOS programs expect from their own handlers */
 
     std::string mainpath = argv[1];
-    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.dmg, Foo.zip, Foo.pkg */
+    {   /* Foo.dmg, Foo.zip, Foo.pkg: the first App.app in it (and the others named, when there are more) */
+        std::string app, err; std::vector<std::string> all;
+        int u = mw_unpack_archive(mainpath, app, err, &all); if (u < 0) die(err.c_str());
+        if (u > 0) { std::string note = unpack::many_apps_note(mainpath, all); if (!note.empty()) fprintf(stderr, "scion: %s\n", note.c_str()); mainpath = app; }
+    }
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; }
     if (getenv("SCION_OPEN")) {   /* from a menu (scion open): the one that runs takes it */
         unsetenv("SCION_OPEN");

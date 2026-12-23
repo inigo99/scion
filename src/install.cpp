@@ -170,19 +170,14 @@ static std::wstring safe_name(std::string s) {
     return widen(s);
 }
 
-/* scion Foo.zip / Foo.pkg: unpacked once into %LOCALAPPDATA%\scion\apps\<name>-<size>, and the App.app inside is what runs.
- * 0 when path is not an archive, 1 with app set, -1 with err set. */
 static std::string apps_dir() { return utf8(data_dir(L"apps")); }
-int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
-    if (!unpack::is_archive(path)) return 0;
-    std::error_code ec;
-    uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
-    if (ec) { err = "cannot read " + path; return -1; }
-    std::string leaf = path.substr(path.find_last_of("\\/") + 1);
-    for (char &c : leaf) if (strchr("<>:\"/\\|?*", c)) c = '_';
-    std::string dest = apps_dir() + "\\" + leaf + "-" + std::to_string(size);
-    if (!unpack::extract_once(path, dest, app, err)) return -1;
-    return 1;
+/* scion Foo.dmg / Foo.zip / Foo.pkg: unpacked once into %LOCALAPPDATA%\scion\apps\<name>-<fingerprint> (unpack.h), and the first App.app
+ * inside is what runs; all of them in *all. 0 when path is not an archive, 1 with app set, -1 with err set. */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err, std::vector<std::string> *all) {
+    std::vector<std::string> apps;
+    int u = unpack::open_archive(path, apps_dir(), apps, err);
+    if (u > 0) { app = apps[0]; if (all) *all = apps; }
+    return u;
 }
 
 /* scion App.app: the executable to run, and what the run needs from the bundle */
@@ -554,18 +549,20 @@ static std::wstring browse(HWND w, const wchar_t *title, bool files) {
     return ok ? path : L"";
 }
 static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) run(apps[i].path); }
-/* adds an App.app, or the one inside a .dmg, .zip or .pkg; false when it could not (and said why) */
+/* adds an App.app, or those inside a .dmg, .zip or .pkg (a: the last one); false when it could add none (it says why) */
 static bool add_path(HWND w, std::wstring p, App &a) {
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass: a large image takes a few seconds */
-    std::string app, err; int u = mw_unpack_archive(utf8(p), app, err);
-    if (u > 0) p = widen(app);
-    std::string copy;
-    if (u >= 0 && load_app(p, a) && valid_bundle_id(a.id) && unpack::own_folder(utf8(a.path), apps_dir()).empty() && unpack::keep_copy(utf8(a.path), apps_dir(), a.id, copy)) p = widen(copy);
-    if (u >= 0 && (!load_app(p, a) || install(p))) err = mw_why_not(utf8(p));
+    std::string app, err; std::vector<std::string> all{utf8(p)}; std::wstring why; bool added = false;
+    if (mw_unpack_archive(utf8(p), app, err, &all) < 0) { why = i18n::err(widen(err)); all.clear(); }
+    for (auto &q : unpack::split(all, apps_dir())) {
+        App b; std::string copy; p = widen(q);
+        if (load_app(p, b) && valid_bundle_id(b.id) && unpack::own_folder(utf8(b.path), apps_dir()).empty() && unpack::keep_copy(utf8(b.path), apps_dir(), b.id, copy)) p = widen(copy);
+        if (!load_app(p, b) || install(p)) why += (why.empty() ? L"" : L"\n") + i18n::err(widen(mw_why_not(utf8(p)))); else { a = b; added = true; }
+    }
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
-    if (!err.empty()) { MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + i18n::err(widen(err))).c_str(), L"Scion", MB_ICONERROR); return false; }
-    fill(widen(a.id));
-    return true;
+    if (!why.empty()) MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + why).c_str(), L"Scion", MB_ICONERROR);
+    if (added) fill(widen(a.id));
+    return added;
 }
 static std::wstring about(const std::string &id) { const known::App *k = known::find(id); return k && *k->note ? L"\n\n" + tr(widen(k->note)) : L""; }
 /* something dropped on the window (or opened with Scion from the Explorer): an app is added, any other program just runs */

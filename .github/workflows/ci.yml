@@ -292,6 +292,9 @@ jobs:
           python3 tests/test_wanted.py
           g++ -std=c++17 -include cstdint -I deps/indium/include -I src/metal/air2spv tests/host/a2s_cache.cpp -o out/a2s_cache
           out/a2s_cache
+          cargo build -q --release --locked --manifest-path src/readers/Cargo.toml --target-dir out/rust
+          g++ -std=c++20 tests/host/unpack_test.cpp out/rust/release/libscion_readers.a -o out/unpack_test
+          out/unpack_test
       - uses: actions/upload-artifact@v7
         if: always()
         with:

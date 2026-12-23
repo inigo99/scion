@@ -279,16 +279,17 @@ void reap() {   /* an app that crashes can be opened again or reported, one that
 
 /* ------------------------------------------------------------------ the buttons' actions */
 bool ends_with(const std::string &s, const char *e) { size_t n = strlen(e); return s.size() >= n && !strcasecmp(s.c_str() + s.size() - n, e); }
-bool add_path(std::string p) {
+bool add_path(std::string p) {   /* an App.app, or those in a .dmg, .zip or .pkg; false when it could add none */
     if (p.empty()) return false;
-    std::string app, err;
-    int u = mw_unpack_archive(p, app, err);
-    if (u < 0) { note(T("Scion could not add it:\n\n") + E(err)); return false; }
-    if (u > 0) p = app;
-    std::string id, why = mw_lib_add(p, id);
-    if (!why.empty()) { note(T("Scion could not add it:\n\n") + E(why)); return false; }
-    refresh(id);
-    return true;
+    std::string app, err, added, whys; std::vector<std::string> all{p};
+    if (mw_unpack_archive(p, app, err, &all) < 0) { whys = E(err); all.clear(); }
+    for (auto &q : mw_lib_split(all)) {
+        std::string id, why = mw_lib_add(q, id);
+        if (!why.empty()) whys += (whys.empty() ? "" : "\n") + E(why); else added = id;
+    }
+    if (!whys.empty()) note(T("Scion could not add it:\n\n") + whys);
+    if (!added.empty()) refresh(added);
+    return !added.empty();
 }
 /* something dropped on the window: an app is added, any other program just runs */
 void on_drop(const std::string &p) {

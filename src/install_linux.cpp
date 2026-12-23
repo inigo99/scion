@@ -241,17 +241,13 @@ static std::string desktop_value(const std::string &file, const char *key) {
 }
 
 static std::string apps_dir() { return data_home() + "/scion-apps"; }
-/* scion Foo.zip / Foo.pkg: unpacked once into $XDG_DATA_HOME/scion-apps/<name>-<size>, and the App.app inside is what runs.
- * 0 when path is not an archive, 1 with app set, -1 with err set. */
-int mw_unpack_archive(const std::string &path, std::string &app, std::string &err) {
-    if (!unpack::is_archive(path)) return 0;
-    std::error_code ec;
-    uint64_t size = unpack::fs::file_size(unpack::upath(path), ec);
-    if (ec) { err = "cannot read " + path; return -1; }
-    std::string leaf = path.substr(path.find_last_of('/') + 1);
-    std::string dest = apps_dir() + "/" + leaf + "-" + std::to_string(size);
-    if (!unpack::extract_once(path, dest, app, err)) return -1;
-    return 1;
+/* scion Foo.dmg / Foo.zip / Foo.pkg: unpacked once into $XDG_DATA_HOME/scion-apps/<name>-<fingerprint> (unpack.h), and the first
+ * App.app inside is what runs; all of them in *all. 0 when path is not an archive, 1 with app set, -1 with err set. */
+int mw_unpack_archive(const std::string &path, std::string &app, std::string &err, std::vector<std::string> *all) {
+    std::vector<std::string> apps;
+    int u = unpack::open_archive(path, apps_dir(), apps, err);
+    if (u > 0) { app = apps[0]; if (all) *all = apps; }
+    return u;
 }
 
 static int install(const std::string &arg) {
@@ -377,6 +373,7 @@ static int library_list() {
     for (auto &a : mw_lib_apps()) printf("%s (%s)\n", a.name.c_str(), a.id.c_str());
     return 0;
 }
+std::vector<std::string> mw_lib_split(const std::vector<std::string> &all) { return unpack::split(all, apps_dir()); }
 std::string mw_lib_add(const std::string &path, std::string &id) {
     App a; std::string copy;
     if (!load_app(path, a)) return mw_why_not(path);

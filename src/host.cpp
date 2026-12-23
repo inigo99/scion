@@ -7,6 +7,7 @@
  */
 #include "scion.h"
 #include "explain.h"
+#include "unpack.h"
 #include "profile.h"
 #include "backtrace.h"
 #include "metal/mtlbridge.h"
@@ -1286,7 +1287,11 @@ int wmain(int wargc, wchar_t **wargv) {
     for (int i = 1; i < 3; i++) { DWORD m; if (GetConsoleMode(g_fds[i].h, &m)) SetConsoleMode(g_fds[i].h, m | 0x4 /* VIRTUAL_TERMINAL_PROCESSING */); }
 
     std::string mainpath = from_unix(narrow(wargv[1]));
-    { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.dmg, Foo.zip, Foo.pkg */
+    {   /* Foo.dmg, Foo.zip, Foo.pkg: the first App.app in it (and the others named, when there are more) */
+        std::string app, err; std::vector<std::string> all;
+        int u = mw_unpack_archive(mainpath, app, err, &all); if (u < 0) die(err.c_str());
+        if (u > 0) { std::string note = unpack::many_apps_note(mainpath, all); if (!note.empty()) fprintf(stderr, "scion: %s\n", note.c_str()); mainpath = app; }
+    }
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; } /* App.app: its Contents/MacOS executable */
     if (getenv("SCION_OPEN")) {   /* from a shortcut (scionw.exe): the one that runs takes it */
         SetEnvironmentVariableW(L"SCION_OPEN", nullptr);

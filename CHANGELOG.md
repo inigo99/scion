@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Security: an archive could carry links that lead out of the folder it is unpacked in. On Windows, what they pointed at was copied into the app; on Linux the links
+  were made. They are left out now, in `.dmg`, `.zip` and `.pkg` files (`Applications -> /Applications` too), and so are links made through another link. Windows
+  device names, encrypted zips and compression bombs are refused with a reason. Bounds checks in the `.pkg` and cpio readers are fixed (one found by the new
+  `fuzz_unpack` target). From abzisama (#181).
+- Archives: the format is told by content (a renamed `.zip` opens). Every App.app in one is found: the window adds each, and `scion Foo.zip` runs the first and names the
+  others. One is unpacked again when its content changes, not only its size. From abzisama (#181).
+
 ## 0.6.0 (2026-12-23)
 
 - Mac apps open as they are downloaded: a `.dmg` (HFS+ and APFS volumes; zlib, bzip2, LZFSE, xz and ADC blocks), as well as a `.zip` or a `.pkg`, now also with an
