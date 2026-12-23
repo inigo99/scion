@@ -2119,6 +2119,7 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 @property(copy) NSString *label;
 @property(retain) NSView *view;
 @property(retain) id identifier;
+@property(retain) NSViewController *viewController;
 @end
 @interface NSTabView : NSView
 - (void)addTabViewItem:(NSTabViewItem *)i; - (void)selectTabViewItemAtIndex:(NSInteger)i;

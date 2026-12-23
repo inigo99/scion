@@ -10,6 +10,12 @@
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.
+- KeepingYouAwake 1.6.8 works: `/usr/bin/caffeinate` keeps the computer awake, on Windows and on Linux (with systemd).
+- Menu bar utilities start further: the accessibility, event tap, keychain and window list functions exist and answer as a Mac does without the permission;
+  `NSTabViewController`, `NSCache`, `NSCountedSet`, `NSDateComponentsFormatter`, `NSTouchBar`, `NSPathControl`, `NSHost`, `getpwuid`, `getfsstat`. An updater can
+  tell that its app is signed; a signature is still never reported as valid, so nothing unverified is installed.
+- Asset catalogs: icons compressed with LZVN, and gray and multi-size images, that came out empty.
+- `SCION_TRACE=1` shows what an app writes to the unified log (`os_log`).
 - Keyboard: text comes from the system's keyboard layout. Dead keys compose (´ then a is á), AltGr types its characters (@, #, €), and on Linux the shifted
   numbers and symbols are those of your layout, not of the US one. Text without a key of its own (an input method's, the emoji panel's) reaches the app too.
   What an input method is still composing is not shown in the field yet.

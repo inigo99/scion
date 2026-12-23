@@ -1,6 +1,6 @@
 /* lzfse.m — an LZFSE decoder (Apple's compressor, used inside compiled asset catalogs), written from the format:
  * blocks "bvx2" (FSE-coded literals and L/M/D triples, compressed header), "bvx-" (raw) and "bvx$" (end).
- * ponytail: "bvx1" and LZVN ("bvxn") blocks are not decoded; catalogs from Xcode use bvx2. */
+ * and LZVN ("bvxn", what small data gets). ponytail: "bvx1" blocks are not decoded; nothing seen writes them. */
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
@@ -165,6 +165,32 @@ static size_t block_v2(const uint8_t *src, const uint8_t *end, uint8_t *dst, uin
     return (size_t)(mend - h);
 }
 
+/* one LZVN stream of n bytes: an opcode with the literal and match lengths, then the distance and the literals.
+ * The bytes written, or 0 when it is damaged; start: how far back a match may reach */
+static size_t lzvn(const uint8_t *p, size_t n, uint8_t *dst, uint8_t *start, uint8_t *dend) {
+    const uint8_t *end = p + n; uint8_t *d = dst; size_t D = 0;
+    while (p < end) {
+        unsigned op = *p; size_t L = 0, M = 0;
+        if (op == 0x06) return (size_t)(d - dst);
+        if (op == 0x0e || op == 0x16) { p++; continue; }
+        if (op == 0x1e || op == 0x26 || op == 0x2e || op == 0x36 || op == 0x3e || (op >= 0x70 && op < 0x80) || (op >= 0xd0 && op < 0xe0)) return 0;
+        if (end - p < 3) return 0;
+        if (op == 0xe0) { L = p[1] + 16u; p += 2; }
+        else if (op > 0xe0 && op < 0xf0) { L = op & 15; p++; }
+        else if (op == 0xf0) { M = p[1] + 16u; p += 2; }
+        else if (op > 0xf0) { M = op & 15; p++; }
+        else if (op >= 0xa0 && op < 0xc0) { unsigned x = p[1] | (unsigned)p[2] << 8; L = op >> 3 & 3; M = ((op & 7) << 2 | (x & 3)) + 3; D = x >> 2; p += 3; }
+        else {
+            L = op >> 6; M = (op >> 3 & 7) + 3;
+            if ((op & 7) == 6) p++; else if ((op & 7) == 7) { D = p[1] | (size_t)p[2] << 8; p += 3; } else { D = (op & 7) << 8 | p[1]; p += 2; }
+        }
+        if (L > (size_t)(end - p) || L + M > (size_t)(dend - d) || (M && (!D || D > (size_t)(d - start) + L))) return 0;
+        memcpy(d, p, L); d += L; p += L;
+        for (; M; M--, d++) *d = *(d - D);
+    }
+    return 0;
+}
+
 size_t mw_lzfse_decode(uint8_t *dst, size_t dst_size, const uint8_t *src, size_t src_size) {
     const uint8_t *p = src, *end = src + src_size;
     uint8_t *d = dst, *dend = dst + dst_size;
@@ -181,6 +207,11 @@ size_t mw_lzfse_decode(uint8_t *dst, size_t dst_size, const uint8_t *src, size_t
             size_t used = block_v2(p + 4, end, d, dst, dend, &nd);
             if (!used) return 0;
             d = nd; p += used;
+        } else if (magic == 0x6e787662) {                                       /* bvxn */
+            uint32_t raw, n; if (end - p < 12) return 0;
+            memcpy(&raw, p + 4, 4); memcpy(&n, p + 8, 4);
+            if ((size_t)(end - p - 12) < n || (size_t)(dend - d) < raw || lzvn(p + 12, n, d, dst, d + raw) != raw) return 0;
+            d += raw; p += 12 + n;
         } else return 0;
     }
     return (size_t)(d - dst);

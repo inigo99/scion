@@ -18,6 +18,8 @@ npm_bin() {  # npm_bin PACKAGE VERSION FILE-IN-PACKAGE OUT
 [ -f swiftformat ] || { get https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.5/swiftformat.zip sf.zip && unzip -oq sf.zip swiftformat && rm sf.zip; }
 # Itsycal 0.15.15 (MIT): menu bar calendar, Objective-C
 [ -d Itsycal.app ] || { get https://itsycal.s3.amazonaws.com/Itsycal-0.15.15.zip itsycal.zip && unzip -oq itsycal.zip && rm -rf itsycal.zip __MACOSX; }
+# KeepingYouAwake 1.6.8 (MIT): menu bar app that keeps the computer awake, Objective-C, Sparkle
+[ -d KeepingYouAwake.app ] || { get https://github.com/newmarcel/KeepingYouAwake/releases/download/1.6.8/KeepingYouAwake-1.6.8.zip kya.zip && unzip -oq kya.zip && rm -rf kya.zip __MACOSX; }
 # Reminders MenuBar 2.2.0 (GPL-3.0): SwiftUI menu bar app
 [ -d "Reminders MenuBar.app" ] || { get https://github.com/DamascenoRafael/reminders-menubar/releases/download/v2.2.0/reminders-menubar.zip rm.zip && unzip -oq rm.zip && rm -rf rm.zip __MACOSX; }
 # Whisky 2.3.5 (GPL-3.0) and PureMac 3.4.0 (MIT): SwiftUI window apps for macOS 14 and 13 (their cases run in

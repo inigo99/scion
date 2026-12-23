@@ -984,6 +984,14 @@ int proc_pidpath(int pid, void *buf, uint32_t size) {
     if (_NSGetExecutablePath(buf, &n)) return fail(D_ENOMEM);
     return (int)strlen(buf);
 }
+int proc_name(int pid, void *buf, uint32_t size) {
+    char path[1024]; int n = proc_pidpath(pid, path, sizeof path);
+    if (n <= 0 || !size) return 0;
+    char *b = path; for (char *c = path; *c; c++) if (*c == '/') b = c + 1;
+    uint32_t l = (uint32_t)strlen(b); if (l >= size) l = size - 1;
+    memcpy(buf, b, l); ((char *)buf)[l] = 0;
+    return (int)l;
+}
 /* PROC_PIDTASKINFO (4) of this process: sizes, CPU times and thread count; nothing about other processes */
 int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buf, int size) {
     if (pid != getpid()) return fail(D_ESRCH);
