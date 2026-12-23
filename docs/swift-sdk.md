@@ -30,8 +30,8 @@ scion .build/x86_64-apple-macosx/debug/Hello
 ```
 
 `--disable-get-task-allow-entitlement` skips the signature SwiftPM gives debug builds for the debugger, which needs
-Apple's `codesign`; Scion does not check signatures. On an ARM machine, build for `arm64-apple-macosx14.0` instead and it runs natively. CI builds the example for both
-architectures and checks that its window opens (`.github/workflows/swift.yml`).
+Apple's `codesign`; Scion does not check signatures. On an ARM machine, build for `arm64-apple-macosx14.0` instead and it runs natively. The example builds
+for both architectures.
 
 SwiftPM builds an executable, not an `.app`. `scion bundle` puts it in one, with an `Info.plist`, an icon and the
 package's resource bundles, so `scion install` can add it to your menus:

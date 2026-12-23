@@ -9,8 +9,8 @@ test your app on Linux and Windows machines, with no Mac in the loop**, and to h
   against Scion's Foundation, AppKit, SwiftUI, Combine and the rest. No Xcode, no Apple SDK, no macOS. The result is a
   normal Mach-O program (x86_64 or arm64).
 - **Run it where you built it.** `scion .build/.../MyApp` opens it as a window of your desktop, on Linux (x86_64 and
-  ARM) and on Windows. Your CI can build it and check that the window opens, as Scion's own does for
-  [`examples/hello-swiftui`](../examples/hello-swiftui) (`.github/workflows/swift.yml`).
+  ARM) and on Windows. Your CI can build it and check that the window opens, as with
+  [`examples/hello-swiftui`](../examples/hello-swiftui).
 - **Package it.** `scion bundle` wraps the executable in an `App.app` with an icon and `Info.plist`, and `scion install`
   adds it to the application menu with its icon and file types.
 - **Compile errors, not crashes.** The SDK has what Scion implements and no more, so an API Scion lacks fails at build
