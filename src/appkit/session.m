@@ -183,9 +183,27 @@ INERT(NSTouchBarItem)
 @interface NSAppleEventManager : _MWInert @end
 @implementation NSAppleEventManager
 + (instancetype)sharedAppleEventManager { static id m; return m ?: (m = [[self alloc] init]); }
-- (void)setEventHandler:(id)h andSelector:(SEL)s forEventClass:(uint32_t)c andEventID:(uint32_t)i { }   /* no other program sends any */
-- (void)removeEventHandlerForEventClass:(uint32_t)c andEventID:(uint32_t)i { }
+/* ponytail: the only event there is: a link of the app's ('GURL') */
+static id g_url_handler; static SEL g_url_sel;
+- (void)setEventHandler:(id)h andSelector:(SEL)s forEventClass:(uint32_t)c andEventID:(uint32_t)i { if (c == 'GURL' && i == 'GURL') { g_url_handler = h; g_url_sel = s; } }
+- (void)removeEventHandlerForEventClass:(uint32_t)c andEventID:(uint32_t)i { if (c == 'GURL' && i == 'GURL') g_url_handler = nil; }
 @end
+@interface NSAppleEventDescriptor : NSObject @end
+@implementation NSAppleEventDescriptor { NSString *_s; }
++ (instancetype)descriptorWithString:(NSString *)s { NSAppleEventDescriptor *d = [[[self alloc] init] autorelease]; d->_s = [s copy]; return d; }
+- (void)dealloc { [_s release]; [super dealloc]; }
+- (NSString *)stringValue { return _s; }
+- (uint32_t)eventClass { return 'GURL'; } - (uint32_t)eventID { return 'GURL'; } - (uint32_t)descriptorType { return 'utxt'; }
+- (NSAppleEventDescriptor *)paramDescriptorForKeyword:(uint32_t)k { return k == '----' ? self : nil; }
+- (NSAppleEventDescriptor *)descriptorForKeyword:(uint32_t)k { return [self paramDescriptorForKeyword:k]; }
+- (NSAppleEventDescriptor *)attributeDescriptorForKeyword:(uint32_t)k { return nil; }
+- (NSInteger)numberOfItems { return 0; }
+@end
+BOOL mw_apple_event_url(NSString *url) {
+    if (!g_url_handler) return NO;
+    NSAppleEventDescriptor *e = [NSAppleEventDescriptor descriptorWithString:url];
+    ((void (*)(id, SEL, id, id))objc_msgSend)(g_url_handler, g_url_sel, e, [NSAppleEventDescriptor descriptorWithString:nil]); return YES;
+}
 @interface NSCache : NSObject @property (copy) NSString *name; @property NSUInteger countLimit, totalCostLimit; @property (assign) id delegate; @end
 @implementation NSCache { NSMutableDictionary *_d; NSLock *_l; }   /* thread safe; past countLimit it starts over */
 - (instancetype)init { if ((self = [super init])) { _d = [[NSMutableDictionary alloc] init]; _l = [[NSLock alloc] init]; } return self; }

@@ -492,7 +492,7 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
 @end
 
 @interface NSObject (MWAppDelegateDocuments)
-- (BOOL)applicationShouldOpenUntitledFile:(NSApplication *)a; - (BOOL)applicationOpenUntitledFile:(NSApplication *)a;
+- (BOOL)applicationShouldOpenUntitledFile:(NSApplication *)a; - (BOOL)applicationShouldHandleReopen:(NSApplication *)a hasVisibleWindows:(BOOL)v; - (BOOL)applicationOpenUntitledFile:(NSApplication *)a;
 - (void)application:(NSApplication *)a openFiles:(NSArray *)f;
 @end
 /* ======================================================================= launch: files from the command line, or an untitled document */
@@ -509,17 +509,51 @@ BOOL mw_open_files(NSArray *files) {
     for (NSString *f in files) [dc openDocumentWithContentsOfURL:[NSURL fileURLWithPath:f] display:YES completionHandler:^(NSDocument *d, BOOL already, NSError *e) { if (!d && e) [dc presentError:e]; }];
     return YES;
 }
+/* a link of the app's (CFBundleURLTypes): an app's own handler first, its delegate, then SwiftUI's onOpenURL */
+static BOOL is_own_url(NSString *s) {
+    NSRange c = [s rangeOfString:@":"]; if (c.location == NSNotFound) return NO;
+    NSString *scheme = [s substringToIndex:c.location];
+    for (NSDictionary *t in [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleURLTypes"]) for (NSString *k in t[@"CFBundleURLSchemes"]) if ([k caseInsensitiveCompare:scheme] == NSOrderedSame) return YES;
+    return NO;
+}
+static void open_urls(NSArray *strings) {
+    id dl = [NSApp delegate]; NSMutableArray *u = [NSMutableArray array];
+    for (NSString *s in strings) if (!mw_apple_event_url(s)) { NSURL *x = [NSURL URLWithString:s]; if (x) [u addObject:x]; }
+    if (!u.count) return;
+    if ([dl respondsToSelector:@selector(application:openURLs:)]) [dl application:NSApp openURLs:u];
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100000000), dispatch_get_main_queue(), ^{ [[NSNotificationCenter defaultCenter] postNotificationName:@"_MWOpenURLs" object:u]; });   /* (once its windows are there) */
+}
+/* what of `args` the app opens: files and its links */
+static BOOL open_args(NSArray *args) {
+    NSMutableArray *files = [NSMutableArray array], *urls = [NSMutableArray array];
+    for (NSString *a in args) {
+        BOOL dir = NO; if ([a hasPrefix:@"file://"]) a = [NSURL URLWithString:a].path ?: a;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:a isDirectory:&dir]) { if (![[a pathExtension] isEqualToString:@"app"]) [files addObject:a]; }
+        else if (is_own_url(a)) [urls addObject:a];
+    }
+    BOOL opened = files.count && mw_open_files(files);
+    if (urls.count) { open_urls(urls); opened = YES; }
+    return opened;
+}
+void mw_open_again(void) {
+    char *s = (char *)(uintptr_t)ui(UI_DROPPED, 1, 0, 0, 0, 0); if (!s) return;
+    NSArray *args = [[NSString stringWithUTF8String:s] componentsSeparatedByString:@"\n"]; ui(UI_FREE, (uint64_t)(uintptr_t)s, 0, 0, 0, 0);
+    BOOL seen = NO; for (NSWindow *w in [NSApp windows]) if (w.isVisible && (w.styleMask & NSWindowStyleMaskTitled)) { seen = YES; [w makeKeyAndOrderFront:nil]; }
+    if (open_args(args)) return;
+    id dl = [NSApp delegate];
+    if ([dl respondsToSelector:@selector(applicationShouldHandleReopen:hasVisibleWindows:)] && ![dl applicationShouldHandleReopen:NSApp hasVisibleWindows:seen]) return;
+    if (!seen) for (NSWindow *w in [NSApp windows]) if ((w.styleMask & NSWindowStyleMaskTitled) && ![w isKindOfClass:[NSPanel class]]) { [w makeKeyAndOrderFront:nil]; break; }
+}
 void mw_open_launch_documents(void) {
     NSArray *args = [[NSProcessInfo processInfo] arguments];
     NSMutableArray *files = [NSMutableArray array];
     for (NSUInteger i = 1; i < [args count]; i++) {
         NSString *a = args[i];
         if ([a hasPrefix:@"-"]) { i++; continue; } /* -Key value (defaults) */
-        BOOL dir = NO;
-        if ([[NSFileManager defaultManager] fileExistsAtPath:a isDirectory:&dir] && ![[a pathExtension] isEqualToString:@"app"]) [files addObject:a];
+        [files addObject:a];
     }
     id dl = [NSApp delegate];
-    if ([files count] && mw_open_files(files)) return;
+    if ([files count] && open_args(files)) return;
     if ([dl respondsToSelector:@selector(applicationShouldOpenUntitledFile:)] && ![dl applicationShouldOpenUntitledFile:NSApp]) return;
     if (!g_shared_dc && ![[NSDocumentController sharedDocumentController] defaultType]) return;
     if (![[NSDocumentController sharedDocumentController] defaultType]) return;

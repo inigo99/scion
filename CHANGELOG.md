@@ -19,6 +19,11 @@
   where there is no portal). They were always dark. An app's own choice is respected: `NSApp.appearance`, a window's or a view's, `preferredColorScheme`,
   `colorScheme`, colors with two variants (the system's, an asset catalog's, `NSColor(name:dynamicProvider:)`). The title bar on Windows, the menus and the library
   window on Linux follow too. `SCION_APPEARANCE=light|dark` sets it.
+- An app is opened once, as on a Mac: from a menu, a file or a link, the one that runs gets it and comes to the front, instead of a second one starting. From a
+  terminal, `scion App.app` still starts another; `scion open App.app` does not.
+- An app's own links (`myapp://`) open it: `scion install` registers its schemes. Delegates, Apple event handlers and SwiftUI's `onOpenURL` get them. A scheme that
+  another program has is left alone, and so are the web's and mail's.
+- "Open at login" in apps works (`SMAppService`, `SMLoginItemSetEnabled`): it is in Windows' startup apps, or the desktop's autostart. Removing the app removes it.
 - When an app crashes, the Start menu shortcuts and the library window say so and offer to open it again or to report it. Until now they were silent, or showed a trace.
 - Errors shown in a window are in English, or in Spanish when the system is; on Linux the language comes from the locale. Terminals and logs stay in English.
 - Two scions that open the same archive at once no longer see each other's half-unpacked copy.

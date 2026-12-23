@@ -1,6 +1,8 @@
 /* Why `scion <path>` cannot run what it was given, in plain words (a double click on a shortcut shows it in a message box).
    Header only, used by the Windows and Linux hosts when the loader refuses the file. */
 #pragma once
+#include <algorithm>
+#include <vector>
 #include <ctype.h>
 #include "doctor.h"
 
@@ -16,6 +18,18 @@ inline bool mw_is_dir(const std::string &p) {
 #else
     struct stat st; return !stat(p.c_str(), &st) && S_ISDIR(st.st_mode);
 #endif
+}
+
+/* the schemes of an app's links (CFBundleURLTypes). Those of the web, mail and files stay with the programs that have them */
+template <class P> inline std::vector<std::string> url_schemes(const P &info) {
+    std::vector<std::string> out; const P *types = info.get("CFBundleURLTypes"); if (!types || types->t != P::ARR) return out;
+    for (auto &t : types->a) if (const P *s = t.get("CFBundleURLSchemes"); s && s->t == P::ARR) for (auto &e : s->a) {
+        std::string x = e.t == P::STR ? e.s : ""; bool ok = x.size() > 1 && x.size() < 64 && isalpha((unsigned char)x[0]);
+        for (char &c : x) { if (!isalnum((unsigned char)c) && c != '+' && c != '-' && c != '.') ok = false; c = (char)tolower((unsigned char)c); }
+        for (const char *no : {"http", "https", "mailto", "file", "ftp", "tel", "sms", "facetime", "data", "javascript", "about", "ms-settings", "x-apple.systempreferences"}) if (x == no) ok = false;
+        if (ok && std::find(out.begin(), out.end(), x) == out.end()) out.push_back(x);
+    }
+    return out;
 }
 
 /* whether a program has both an Intel and an Apple Silicon version (a universal Mach-O) */

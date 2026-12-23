@@ -196,6 +196,7 @@ static void adjust(RECT *r, DWORD st, bool menu, UINT dpi) {
     else AdjustWindowRect(r, st, menu);
 }
 static std::mutex g_dropmu; static std::deque<std::string> g_drops;   /* files dropped on a window, for UI_DROPPED */
+static std::deque<std::string> g_opens;   /* the same, for UI_EV_OPEN */
 static MwEvent ev(Win *w, uint32_t type) { MwEvent e{}; e.type = type; e.window = w ? w->id : 0; e.modifiers = modifiers(); return e; }
 static int g_test_dark = -1;   /* UI_TEST 13 */
 static bool system_dark() {
@@ -664,10 +665,22 @@ static A status_item(int id, int op, const MwImage *img, const char *tip) {
 }
 
 static A ui_thread_op(Req *q);
+static const ULONG_PTR OPEN_MAGIC = 0x53434F50;
 static LRESULT CALLBACK msgproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     if (m == WM_APP) { Req *q = (Req *)l; q->r = ui_thread_op(q); return 0; }
     if (m == WM_INPUT) { raw_input((HRAWINPUT)l); return DefWindowProcW(h, m, wp, l); }
+    if (m == WM_COPYDATA) {   /* mw_open_running */
+        const COPYDATASTRUCT *c = (const COPYDATASTRUCT *)l; if (c->dwData != OPEN_MAGIC || c->cbData > 1 << 20) return FALSE;
+        { std::lock_guard<std::mutex> k(g_dropmu); g_opens.emplace_back((const char *)c->lpData, c->cbData); }
+        MwEvent e{}; e.type = UI_EV_OPEN; push(e); return TRUE;
+    }
     return DefWindowProcW(h, m, wp, l);
+}
+bool mw_open_running(const std::string &id, const std::string &args) {
+    HWND w = id.empty() ? nullptr : FindWindowExW(HWND_MESSAGE, nullptr, L"scion-ui", wide(id.c_str()).c_str()); if (!w) return false;
+    DWORD pid = 0; GetWindowThreadProcessId(w, &pid); AllowSetForegroundWindow(pid);
+    COPYDATASTRUCT c{OPEN_MAGIC, (DWORD)args.size(), (void *)args.data()}; DWORD_PTR r = 0;
+    return SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r) && r;
 }
 static void ui_start() {
     static std::once_flag once;
@@ -692,7 +705,7 @@ static void ui_start() {
             WNDCLASSEXW mc{sizeof mc};
             mc.lpfnWndProc = msgproc; mc.hInstance = hi; mc.lpszClassName = L"scion-ui";
             RegisterClassExW(&mc);
-            g_msgwnd = CreateWindowExW(0, L"scion-ui", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hi, nullptr);
+            g_msgwnd = CreateWindowExW(0, L"scion-ui", wide(g_bundle_id.c_str()).c_str(), 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hi, nullptr);   /* (its title: mw_open_running finds it) */
             SetEvent(ready);
             MSG msg;
             while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -1691,7 +1704,8 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         return r == IDOK || r == IDYES ? 0 : r == IDNO ? 1 : r == IDCANCEL ? (d >= 3 ? 2 : 1) : 0;
     }
     case UI_APPEARANCE: return system_dark();
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (g_drops.empty()) return 0; std::string s = g_drops.front(); g_drops.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_LOGIN_ITEM: return mw_login_item((int)a);
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {
         static DWORD ours = 0;   /* the changes this program made: they are not another's */

@@ -12,7 +12,7 @@ final class Model: ObservableObject {
     @Published var count = 1
     @Published var id = 0
     @Published var forced: ColorScheme?
-    var runs: [Int] = [], dropped = "", url: URL?
+    var runs: [Int] = [], dropped = "", url: URL?, link: URL?
 }
 
 struct Doc: FileDocument {
@@ -53,6 +53,7 @@ struct Root: View {
                 .onDrop(of: [.fileURL], isTargeted: nil) { p, at in m.dropped = "\(p.count) at \(Int(at.x)),\(Int(at.y))"; _ = p[0].loadObject(ofClass: URL.self) { u, _ in m.url = u }; return true }
         }
         .preferredColorScheme(m.forced)
+        .onOpenURL { m.link = $0 }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Test.run() } }
     }
 }
@@ -107,6 +108,8 @@ enum Test {
         "/tmp/a b.txt".withCString { p in _ = ui(25, 12, UInt64(w.windowNumber), UInt64(UInt(bitPattern: p)), UInt64((b.width - 70) * scale), UInt64((b.height - 30) * scale)) }
         for _ in 0..<20 where m.url == nil { pause(0.1) }
         ok(m.dropped == "1 at 10,10" && m.url?.path == "/tmp/a b.txt", "a file dropped on a view (\(m.dropped), \(m.url?.path ?? "none"))")
+        NotificationCenter.default.post(name: NSNotification.Name("_MWOpenURLs"), object: [URL(string: "myapp://x")!])   // (what AppKit does)
+        ok(m.link?.absoluteString == "myapp://x", "onOpenURL")
 
         let doc = Doc()
         let wrapper = try? doc.fileWrapper(configuration: FileDocumentWriteConfiguration._test)

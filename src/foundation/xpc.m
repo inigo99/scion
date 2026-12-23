@@ -85,19 +85,25 @@ static NSError *xpc_error(void) {
 - (void)resume { } - (void)suspend { } - (void)invalidate { } - (void)activate { }
 @end
 
-/* ServiceManagement's SMAppService (macOS 13): login items cannot be registered (status: not registered) */
+/* ServiceManagement: opening at login, by the host (install.cpp, install_linux.cpp). ponytail: a helper inside the app that opens it at
+ * login stands for the app itself; agents and daemons cannot be registered */
+extern int64_t _scion_ui(int, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+enum { LOGIN_ITEM = 41, ASK = 0, ON = 1, OFF = 2 };
+static int login_item(int op) { return (int)_scion_ui(LOGIN_ITEM, (uint64_t)op, 0, 0, 0, 0); }
+unsigned char SMLoginItemSetEnabled(CFStringRef identifier, unsigned char enabled) { return login_item(enabled ? ON : OFF) == !!enabled; }
 @interface SMAppService : NSObject @end
-@implementation SMAppService
+@implementation SMAppService { BOOL _other; }
 + (SMAppService *)mainAppService { return [[[self alloc] init] autorelease]; }
 + (SMAppService *)loginItemServiceWithIdentifier:(NSString *)i { return [self mainAppService]; }
-+ (SMAppService *)agentServiceWithPlistName:(NSString *)n { return [self mainAppService]; }
-+ (SMAppService *)daemonServiceWithPlistName:(NSString *)n { return [self mainAppService]; }
++ (SMAppService *)agentServiceWithPlistName:(NSString *)n { SMAppService *s = [self mainAppService]; s->_other = YES; return s; }
++ (SMAppService *)daemonServiceWithPlistName:(NSString *)n { return [self agentServiceWithPlistName:n]; }
 + (NSInteger)statusForLegacyURL:(NSURL *)u { return 0; }
 + (void)openSystemSettingsLoginItems { }
-- (NSInteger)status { return 0; /* SMAppServiceStatusNotRegistered */ }
+- (NSInteger)status { int r = _other ? 0 : login_item(ASK); return r < 0 ? 3 : r; /* not registered, enabled, (requires approval), not found */ }
 - (BOOL)registerAndReturnError:(NSError **)e {
-    if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:3328 userInfo:@{NSLocalizedDescriptionKey: @"scion cannot open apps at login"}];
+    if (!_other && login_item(ON) == 1) return YES;
+    if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:3328 userInfo:@{NSLocalizedDescriptionKey: _other ? @"Scion does not run launch agents or daemons" : @"Scion could not make the app open at login"}];
     return NO;
 }
-- (BOOL)unregisterAndReturnError:(NSError **)e { return YES; }
+- (BOOL)unregisterAndReturnError:(NSError **)e { if (!_other) login_item(OFF); return YES; }
 @end

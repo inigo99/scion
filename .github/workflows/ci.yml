@@ -163,6 +163,7 @@ jobs:
           fi
           tests/run.sh
           SCION=${SCION:-bin/scion.exe} sh tests/test_diagnose.sh
+          SCION=${SCION:-bin/scion.exe} sh tests/open.sh
           if [ ${{ matrix.host }} = native ]; then tests/keyboard.sh; fi
 
   # The native Linux host on an ARM (aarch64) machine: it builds bin/scion, scion-metal.so and scion-msl.so for itself

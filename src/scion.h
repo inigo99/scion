@@ -55,6 +55,10 @@ int mw_library_window(const std::string &add = "");   /* library_linux.cpp (weak
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */
 #endif
 std::string mw_bundle_executable(const std::string &app);
+int mw_login_item(int op);        /* install*.cpp: UI_LOGIN_ITEM, for the App.app being run */
+/* One instance of an app, as on a Mac: opened from a menu (SCION_OPEN=1) while it runs, what it is to open goes to the one that
+ * runs. `args`: paths and URLs with \n between them. ui.cpp / ui_linux.cpp; false: it is not running */
+bool mw_open_running(const std::string &bundle_id, const std::string &args);
 extern std::string g_bundle_id;   /* the bundle identifier of the App.app being run, if any (install*.cpp) */
 
 typedef int64_t A;

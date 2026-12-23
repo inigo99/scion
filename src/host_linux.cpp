@@ -911,6 +911,11 @@ int main(int argc, char **argv) {
     std::string mainpath = argv[1];
     { std::string app, err; int u = mw_unpack_archive(mainpath, app, err); if (u < 0) die(err.c_str()); if (u > 0) mainpath = app; }   /* Foo.dmg, Foo.zip, Foo.pkg */
     { std::string exe = mw_bundle_executable(mainpath); if (!exe.empty()) mainpath = exe; }
+    if (getenv("SCION_OPEN")) {   /* from a menu (scion open): the one that runs takes it */
+        unsetenv("SCION_OPEN");
+        std::string args; for (int i = 2; i < argc; i++) { char *f = realpath(argv[i], nullptr); args += (args.empty() ? "" : "\n") + std::string(f ? f : argv[i]); free(f); }
+        if (mw_open_running(g_bundle_id, args)) return 0;
+    }
     profile::apply(g_bundle_id, exe_dir());   /* the user's and the app's profile: env, shims, plugins (profile.h) */
     g_lib_dir = exe_dir() + "/lib";
     Image *main = load_all(mainpath);

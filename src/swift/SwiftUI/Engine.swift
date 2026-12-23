@@ -585,7 +585,7 @@ final class _MWHostView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        _MWHostView.hosts.append(Weak(self))
+        _MWHostView.hosts.append(Weak(self)); _ = _MWHostView.urls
     }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -597,6 +597,11 @@ final class _MWHostView: NSView {
         DispatchQueue.main.async { [weak self] in self?.update() }
     }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); setNeedsUpdate() }
+    /// the .onOpenURL of the tree; AppKit tells the links of the app that no delegate took
+    var onOpenURL: [String: (URL) -> Void] = [:]
+    static let urls: NSObjectProtocol = NotificationCenter.default.addObserver(forName: NSNotification.Name("_MWOpenURLs"), object: nil, queue: nil) { n in
+        for u in n.object as? [URL] ?? [] { for h in hosts { for f in h.host.map({ Array($0.onOpenURL.values) }) ?? [] { f(u) } } }
+    }
     /// what .preferredColorScheme asked for while the tree resolved
     var preferredScheme: ColorScheme?
     private var hadPreference = false
@@ -635,6 +640,7 @@ final class _MWHostView: NSView {
     func update() {
         pending = false
         guard let r = resolveRoot else { return }
+        onOpenURL = [:]
         environment.colorScheme = effectiveAppearance.name.contains("Dark") ? .dark : .light
         preferredScheme = nil
         usedEmbedded = []

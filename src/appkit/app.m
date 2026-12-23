@@ -278,6 +278,7 @@ static void handle(const MwEvent *h) {
         [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"AppleInterfaceThemeChangedNotification" object:nil];
         mw_appearance_changed(nil); return;
     }
+    if (h->type == UI_EV_OPEN) { mw_open_again(); return; }
     if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;

@@ -28,6 +28,7 @@
 #include <sys/wait.h>
 #include <map>
 
+static std::string g_bundle_path;   /* its App.app */
 std::string g_bundle_id;   /* the bundle being run, if any */
 
 static bool read_file(const std::string &p, std::string &out) {
@@ -123,7 +124,7 @@ std::string mw_bundle_executable(const std::string &arg) {
     if (!load_app(a0, a)) return "";
     std::string exe;
     if (!resolve_inside_dir(a.path + "/Contents/MacOS", a.exe, exe) || !exists(exe)) return "";
-    g_bundle_id = valid_bundle_id(a.id) ? a.id : "";
+    g_bundle_id = valid_bundle_id(a.id) ? a.id : ""; g_bundle_path = a.path;
     return exe;
 }
 
@@ -155,9 +156,24 @@ static std::string exec_arg(const std::string &s) {
     return r + "\"";
 }
 /* an Exec line: in a Flatpak, `flatpak run` on the desktop's side */
-static std::string exec_line(const std::string &app) {
-    if (in_flatpak()) return "flatpak run " + std::string(getenv("FLATPAK_ID")) + " " + exec_arg(app) + " %F";
-    return exec_arg(exe_path()) + " " + exec_arg(app) + " %F";
+static std::string exec_line(const std::string &app) {   /* (`open`: once only, ui_linux.cpp's mw_open_running; %U: files and URLs) */
+    if (in_flatpak()) return "flatpak run " + std::string(getenv("FLATPAK_ID")) + " open " + exec_arg(app) + " %U";
+    return exec_arg(exe_path()) + " open " + exec_arg(app) + " %U";
+}
+/* opening at login: an entry of the desktop's autostart folder */
+static std::string autostart_path(const std::string &id) {
+    const char *x = getenv("XDG_CONFIG_HOME"), *h = getenv("HOME");
+    return (x && *x ? std::string(x) : std::string(h ? h : "/tmp") + "/.config") + "/autostart/scion-" + safe_id(id) + ".desktop";
+}
+int mw_login_item(int op) {
+    if (g_bundle_id.empty() || g_bundle_path.empty() || in_flatpak()) return -1;   /* ponytail: a Flatpak has to ask the Background portal */
+    std::string f = autostart_path(g_bundle_id), path = g_bundle_path; char *full = realpath(path.c_str(), nullptr); if (full) { path = full; free(full); }
+    if (op == 1) {
+        App a; load_app(path, a); std::string ex = exec_line(path); ex.resize(ex.size() - 3);   /* no " %U" */
+        mkdirs(f.substr(0, f.find_last_of('/')));
+        if (!write_file(f, "[Desktop Entry]\nType=Application\nName=" + desktop_sanitize(a.name) + "\nExec=" + ex + "\nTerminal=false\nX-Scion-Bundle=" + g_bundle_id + "\n")) return -1;
+    } else if (op == 2) unlink(f.c_str());
+    return exists(f) ? 1 : 0;
 }
 /* Execute helper tool directly via fork/execvp without invoking a shell */
 static void run_quiet(const std::vector<std::string> &args) {
@@ -276,6 +292,7 @@ static int install(const std::string &arg) {
             pkg += "  <mime-type type=\"" + xml_escape(m) + "\">\n    <comment>" + xml_escape(a.name) + " document (." + xml_escape(e) + ")</comment>\n    <glob pattern=\"*." + xml_escape(e) + "\"/>\n  </mime-type>\n";
         if (std::find(mimes.begin(), mimes.end(), m) == mimes.end()) mimes.push_back(m);
     }
+    for (auto &u : url_schemes(a.info)) mimes.push_back("x-scheme-handler/" + u);
     std::string pkgfile = home + "/mime/packages/scion-" + id + ".xml";
     if (!pkg.empty()) {
         mkdirs(home + "/mime/packages");
@@ -312,7 +329,7 @@ static int uninstall(const std::string &arg) {
     std::string df = desktop_path(id), home = data_home();
     if (!exists(df) || desktop_value(df, "X-Scion-Bundle").empty()) { fprintf(stderr, "scion: %s is not installed\n", id.c_str()); return 1; }
     std::string own = unpack::own_folder(desktop_value(df, "X-Scion-Path"), apps_dir());
-    unlink(df.c_str()); unpack::drop_folder(own);
+    unlink(df.c_str()); unlink(autostart_path(id).c_str()); unpack::drop_folder(own);
     for (int s : {16, 24, 32, 48, 64, 128, 256, 512, 1024}) {
         std::string p = home + "/icons/hicolor/" + std::to_string(s) + "x" + std::to_string(s) + "/apps/scion-" + id + ".png";
         unlink(p.c_str());
@@ -404,6 +421,7 @@ static int report() {
 /* ui_linux.cpp asks with a dialog and library_linux.cpp has the window; hosts without them (Android) have none */
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 __attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
+__attribute__((weak)) bool mw_open_running(const std::string &, const std::string &) { return false; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
@@ -417,6 +435,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
+        setenv("SCION_OPEN", "1", 1);
         std::vector<char *> args = {argv[0], (char *)app.c_str()};
         for (int i = 3; i < argc; i++) args.push_back(argv[i]);
         args.push_back(nullptr);
