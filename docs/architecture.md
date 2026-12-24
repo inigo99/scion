@@ -41,8 +41,8 @@ varargs: that keeps one generic thunk enough for both architectures. Windows, in
 (`ui`, with its own small protocol in `src/uibridge.h`); Metal goes through another (`metal`, `src/metal/mtlbridge.h`).
 
 This split is the main design rule. The guest libraries never call Windows directly, and the host never needs to know
-about Objective-C, Swift or Mach-O layouts beyond loading them. A future Linux or macOS host would only have to
-implement the host-call table.
+about Objective-C, Swift or Mach-O layouts beyond loading them. The native Linux host (`src/host_linux.cpp`,
+`src/ui_linux.cpp`) implements the same table and runs the same guest libraries.
 
 ## Loading a program (`src/dyld.cpp`)
 
@@ -130,6 +130,11 @@ program first uses Metal or compiles MSL.
   `.desktop` files and MIME types, so Linux desktops get the same.
 - Guest paths: `/c/Users/...` is `C:\Users\...`; other absolute paths live under `%LOCALAPPDATA%\scion\root`
   (so `/tmp`, `/Library/...` and friends exist); `HOME` is the Windows user profile.
+
+- An app runs once. Its host has a hidden window named after the bundle identifier; a scion started from a menu, a file or a link (`SCION_OPEN`, set by `scionw.exe`) finds
+  it, hands over what is to be opened and ends (`mw_open_running` in `src/ui.cpp`). If the app's main thread does not take it in 5 seconds, it offers to close the app.
+  On Linux a socket does the same (`src/ui_linux.cpp`), and `scion open`.
+- Global shortcuts are `RegisterHotKey`'s, with the Windows key for Command, or Ctrl+Alt when another program has that one.
 
 ## Repository layout
 

@@ -165,14 +165,17 @@ footer p { max-width: 60em; margin: 0 0 10px; }
     <div class="wrap">
       <h2>Easy to install, easy to use</h2>
       <p class="lede">Scion is an installer and a window. No terminal, no setup, nothing to unpack by hand. The window is the same on Windows and on Linux.</p>
-      <figure style="margin:0 0 40px;text-align:center"><img src="library-linux.png" alt="The Scion window on Linux with the real icons of six macOS apps" style="max-width:min(100%,720px);border-radius:12px;border:1px solid var(--line,#d8e2dc)"><figcaption style="font-size:14px;color:var(--ink-soft);margin-top:10px">The window on Linux, with six real macOS apps. Windows has the same, in its own style.</figcaption></figure>
+      <figure style="margin:0 0 40px;text-align:center"><img src="library-linux.png" alt="The Scion window on Linux with the real icons of seven macOS apps" style="max-width:min(100%,720px);border-radius:12px;border:1px solid var(--line,#d8e2dc)"><figcaption style="font-size:14px;color:var(--ink-soft);margin-top:10px">The window on Linux, with seven real macOS apps and what is known of each. Windows has the same, in its own style.</figcaption></figure>
       <div class="ways">
         <div><h3>One installer, or one file</h3><p>On Windows, run <code>setup.exe</code>: it installs for you alone, with no administrator, and removes itself cleanly. On Linux, one AppImage or Flatpak.</p></div>
         <div><h3>Your Mac apps in a window</h3><p>Open Scion and see your macOS apps with their icons. Double-click one to run it.</p></div>
         <div><h3>Drop it in</h3><p>Drag the <code>.dmg</code>, <code>.zip</code> or <code>.pkg</code> you downloaded onto the window, or an <code>App.app</code>. Scion adds it and offers to open it.</p></div>
-        <div><h3>A real desktop app</h3><p>Each app you add gets a Start menu or application menu entry with its own icon and file types. On Windows, a right-click <b>Run with Scion</b> on any <code>.app</code> folder too.</p></div>
-        <div><h3>Errors in plain words</h3><p>If a file is damaged, a library is missing or an app crashes, Scion says so and what to do, instead of failing silently. <code>scion doctor</code> checks it all.</p></div>
-        <div><h3>Help is one click away</h3><p><b>Check for updates</b> and <b>Report a problem</b>, which copies the version, checks and logs ready for an issue. In Spanish when your system is.</p></div>
+        <div><h3>A real desktop app</h3><p>Each app you add gets a Start menu or application menu entry with its own icon and file types. On Windows, a <code>.dmg</code> opens with a double click, and any <code>.app</code> folder has <b>Open with Scion</b>.</p></div>
+        <div><h3>Feels at home</h3><p>Apps follow light and dark mode and your keyboard layout, keep their global shortcuts, open at login and speak to screen readers.</p></div>
+        <div><h3>Errors in plain words</h3><p>If a file is damaged, a library is missing or an app crashes or hangs, Scion says so and what to do. <code>scion doctor</code> checks it all.</p></div>
+        <div><h3>Updates itself</h3><p><b>Check for updates</b> brings the newest version and checks the download before it changes anything.</p></div>
+        <div><h3>Help is one click away</h3><p><b>Report a problem</b> copies the version, checks and logs, ready for an issue. In Spanish when your system is.</p></div>
+        <div><h3>Fixes to try</h3><p>An app stops? <b>Try with fixes</b> sees what it lacks and starts it without that. It can be undone.</p></div>
       </div>
     </div>
   </section>
@@ -181,15 +184,17 @@ footer p { max-width: 60em; margin: 0 0 10px; }
     <div class="wrap split">
       <div>
         <h2>Apps that run today</h2>
-        <p>Each of these is checked by the test suite, on Windows and Linux. Most other apps still stop somewhere, and every
+        <p>Each of these is checked by the test suite, on Windows and Linux. Some still have rough edges, and most other apps stop somewhere; every
           one that is reported moves Scion forward.</p>
         <p><a href="https://github.com/inigo99/scion/blob/main/docs/compatibility.md">The full compatibility list</a></p>
       </div>
       <ul class="apps">
+        <li><b>Maccy</b><span>Clipboard history, SwiftData</span></li>
         <li><b>Whisky</b><span>SwiftUI, Apple Silicon only</span></li>
         <li><b>PureMac</b><span>SwiftUI with Charts</span></li>
         <li><b>Hex Fiend</b><span>AppKit document editor</span></li>
         <li><b>Itsycal</b><span>Menu bar calendar</span></li>
+        <li><b>KeepingYouAwake</b><span>Keeps the computer awake</span></li>
         <li><b>Reminders MenuBar</b><span>SwiftUI in the menu bar</span></li>
         <li><b>eul</b><span>System monitor in the menu bar</span></li>
         <li><b>SwiftFormat</b><span>Built by Apple's toolchain</span></li>
@@ -212,19 +217,20 @@ footer p { max-width: 60em; margin: 0 0 10px; }
       </div>
       <div class="panel" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
         <p>One AppImage carries everything except glibc and your Vulkan driver. Double-click it, or Scion in your application menu, for the window of your apps.</p>
-<pre><code>chmod +x scion-<span class="v">0.5.1</span>-x86_64.AppImage
-./scion-<span class="v">0.5.1</span>-x86_64.AppImage "Some App.app"           <span class="c"># run an app</span>
-./scion-<span class="v">0.5.1</span>-x86_64.AppImage install "Some App.app"   <span class="c"># add it to your application menu</span></code></pre>
+<pre><code>chmod +x scion-<span class="v">0.6.3</span>-x86_64.AppImage
+./scion-<span class="v">0.6.3</span>-x86_64.AppImage "Some App.app"           <span class="c"># run an app</span>
+./scion-<span class="v">0.6.3</span>-x86_64.AppImage install "Some App.app"   <span class="c"># add it to your application menu</span></code></pre>
         <p>Or the Flatpak, which then appears in your application menu and asks for the app to open:</p>
-<pre><code>flatpak install --user scion-<span class="v">0.5.1</span>-x86_64.flatpak
+<pre><code>flatpak install --user scion-<span class="v">0.6.3</span>-x86_64.flatpak
 flatpak run io.github.inigo99.Scion "Some App.app"</code></pre>
-        <p>On Arch, the AUR has <code>scion-macos-bin</code>. A tarball is in the
+        <p>On Arch, there is a <a href="https://github.com/inigo99/scion/tree/main/packaging/aur">PKGBUILD</a>. A tarball is in the
           <a href="https://github.com/inigo99/scion/releases/latest">release</a> too.</p>
       </div>
       <div class="panel" role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
-        <p>Download <code>scion-<span class="v">0.5.1</span>-windows-x64-setup.exe</code> from the
+        <p>Download <code>scion-<span class="v">0.6.3</span>-windows-x64-setup.exe</code> from the
           <a href="https://github.com/inigo99/scion/releases/latest">release</a> and run it. Then open <b>Scion</b> from the Start menu,
-          choose <b>Add an app...</b> (or drop an <code>App.app</code> on the window) and double-click it to run.</p>
+          drop your <code>.dmg</code>, <code>.zip</code> or <code>App.app</code> on the window and double-click it to run.</p>
+        <p>The installer is not signed yet, so Windows may warn about an unknown publisher: <a href="https://github.com/inigo99/scion/blob/main/SECURITY.md#checking-a-download">check the file</a>, then <b>More info</b> and <b>Run anyway</b>.</p>
         <p>Prefer a terminal? The zip works unzipped anywhere, and Scoop puts Scion on your PATH.</p>
 <pre><code>scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json
 scion "C:\path\to\Some App.app"           <span class="c"># run an app</span>
@@ -234,9 +240,9 @@ scion doctor                              <span class="c"># what Scion needs, an
       </div>
       <div class="panel" role="tabpanel" id="p-arm" aria-labelledby="t-arm" hidden>
         <p>On a Raspberry Pi or an ARM laptop, Scion runs Apple Silicon programs, Metal included.</p>
-<pre><code>chmod +x scion-<span class="v">0.5.1</span>-aarch64.AppImage
-./scion-<span class="v">0.5.1</span>-aarch64.AppImage "Some App.app"</code></pre>
-        <p>The Flatpak is there for ARM too: <code>scion-<span class="v">0.5.1</span>-aarch64.flatpak</code>.</p>
+<pre><code>chmod +x scion-<span class="v">0.6.3</span>-aarch64.AppImage
+./scion-<span class="v">0.6.3</span>-aarch64.AppImage "Some App.app"</code></pre>
+        <p>The Flatpak is there for ARM too: <code>scion-<span class="v">0.6.3</span>-aarch64.flatpak</code>.</p>
       </div>
     </div>
   </section>
@@ -262,8 +268,8 @@ scion doctor                              <span class="c"># what Scion needs, an
       <div class="ways">
         <div><h3>Try an app</h3><p>Run a Mac app you use and tell us how far it gets. Each report shows what to build next.</p>
           <a href="https://github.com/inigo99/scion/issues/new?template=app_compatibility.yml">Report an app</a></div>
-        <div><h3>Translate</h3><p>The README is in English and Spanish. A translation brings Scion to more people, and needs no code.</p>
-          <a href="https://github.com/inigo99/scion/issues/83">Translate the README</a></div>
+        <div><h3>Translate</h3><p>The README is in English, Spanish, Bengali and Chinese. Another language brings Scion to more people, and needs no code.</p>
+          <a href="https://github.com/inigo99/scion/blob/main/README.md">See the README</a></div>
         <div><h3>Write code</h3><p>Find what an almost-working app is missing with <code>SCION_TRACE=1</code>, implement it and add a test.</p>
           <a href="https://github.com/inigo99/scion/blob/main/CONTRIBUTING.md">Read the contributing guide</a></div>
       </div>

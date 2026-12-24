@@ -137,10 +137,8 @@ for l in libSystem:libSystem.B libobjc:libobjc.A libc++:libc++.1 libFoundation:F
 src/build_swift_overlays.sh && src/build_swiftui.sh      # or ONLY=SwiftUI ARCHS=x86_64 src/build_swiftui.sh
 ```
 
-> **Note.** The Metal-host and Swift scripts were moved to this layout when the project was published and have not yet
-> been run end to end on a clean machine with it. The same goes for the workflows that run them on GitHub
-> (`.github/workflows/heavy.yml`, by hand, and `release.yml`, on a `v*` tag): they are experimental. If a step fails,
-> please open an issue with the log. A release takes the Metal DLLs and the Swift libraries from the latest successful
+> **On GitHub**, `.github/workflows/heavy.yml` (by hand) runs the Metal-host and Swift scripts on a clean machine, and `release.yml` (on a `v*` tag) builds the
+> release. A release takes the Metal DLLs and the Swift libraries from the latest successful
 > `heavy.yml` run on `main` (run it first: the release fails if the Swift or Metal sources changed since). `release.yml` can
 > also be run by hand for an existing tag: it builds that tag and adds the files to its release, keeping a release made
 > on GitHub's site with its title and notes. The Swift tests run locally only, not on GitHub ([testing.md](testing.md)).
