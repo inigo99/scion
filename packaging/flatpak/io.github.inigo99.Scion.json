@@ -36,8 +36,8 @@
             "x86_64"
           ],
           "dest-filename": "scion.AppImage",
-          "url": "https://github.com/inigo99/scion/releases/download/v0.6.2/scion-0.6.2-x86_64.AppImage",
-          "sha256": "2e2481da898abd2085aaa946c3917100bc71622d32b96a029f58d6018b947738",
+          "url": "https://github.com/inigo99/scion/releases/download/v0.6.3/scion-0.6.3-x86_64.AppImage",
+          "sha256": "e41ab61e341a04b36f65c502264e0f2390a935d4a043b689e5095b8f33f8fa01",
           "x-checker-data": {
             "type": "json",
             "url": "https://api.github.com/repos/inigo99/scion/releases/latest",
@@ -51,8 +51,8 @@
             "aarch64"
           ],
           "dest-filename": "scion.AppImage",
-          "url": "https://github.com/inigo99/scion/releases/download/v0.6.2/scion-0.6.2-aarch64.AppImage",
-          "sha256": "5eeb3733021a9caba9cad1978245b354c9fffdfcbae47907f8aae9e68868b59a",
+          "url": "https://github.com/inigo99/scion/releases/download/v0.6.3/scion-0.6.3-aarch64.AppImage",
+          "sha256": "8d5d5f073ea97019c06b887cdaa7e791a5fb336ee0dc9035fef7e64687f4449c",
           "x-checker-data": {
             "type": "json",
             "url": "https://api.github.com/repos/inigo99/scion/releases/latest",
