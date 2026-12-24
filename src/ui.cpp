@@ -38,6 +38,8 @@ static void push(MwEvent e) {
 A hc_ui(A op, A a, A b, A c, A d, A e);
 struct HotKey { int id; UINT mods, vk; std::promise<bool> *done; };
 static uint8_t mac_key(UINT scan, bool ext);
+extern std::wstring g_bundle_path; static std::wstring wide(const char *s);
+static std::wstring app_name() { std::wstring n = g_bundle_path.substr(g_bundle_path.find_last_of(L"\\/") + 1); n = n.substr(0, n.rfind(L".app")); return n.empty() ? L"Scion" : n; }
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     static std::mutex mu; static DWORD tid = 0;
     std::lock_guard<std::mutex> l(mu);
@@ -79,11 +81,14 @@ static A hotkey(int id, uint32_t key, uint32_t mods) {
     const UINT other = (m & ~(UINT)MOD_WIN) | MOD_CONTROL | MOD_ALT;
     const bool ok = (m & MOD_WIN) && ask(other);
     fprintf(stderr, "[shortcut] %s is taken by another program%s%s\n", w8(name(m).c_str()).c_str(), ok ? ": " : "", ok ? w8(name(other).c_str()).c_str() : "");
-    if (ok) {
-        const std::string text = w8(i18n::trf(L"Another program uses the shortcut %s. Press %s instead.", {name(m), name(other)}).c_str()); extern std::wstring g_bundle_path;
-        std::string app = w8(g_bundle_path.substr(g_bundle_path.find_last_of(L"\\/") + 1).c_str()); app = app.substr(0, app.rfind(".app")); if (app.empty()) app = "Scion";
-        hc_ui(UI_NOTIFY, (A)app.c_str(), (A)text.c_str(), (A)app.c_str(), 0, 0);
-    }
+    const std::wstring app = app_name(), text = ok ? i18n::trf(L"Another program uses the shortcut %s. Press %s instead.", {name(m), name(other)})
+                                                   : i18n::trf(L"Another program uses the shortcut %s, so it does nothing here. Choose another one in the settings of %s, or close that program.", {name(m), app});
+    /* in a box the first time (a notification is easily missed, or turned off), and then in a notification */
+    extern std::string g_bundle_id; const std::wstring said = wide(g_bundle_id.c_str()) + L" " + name(m) + (ok ? L" -> " + name(other) : L"");
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\scion\\Notices", said.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, nullptr)) {
+        RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\scion\\Notices", said.c_str(), REG_SZ, L"1", 4);
+        std::thread([app, text] { MessageBoxW(nullptr, text.c_str(), app.c_str(), MB_ICONINFORMATION | MB_SETFOREGROUND); }).detach();
+    } else hc_ui(UI_NOTIFY, (A)w8(app.c_str()).c_str(), (A)w8(text.c_str()).c_str(), (A)w8(app.c_str()).c_str(), 0, 0);
     return ok;
 }
 static A next_event(MwEvent *out, int64_t timeout_ns) {
@@ -688,12 +693,14 @@ static A status_item(int id, int op, const MwImage *img, const char *tip) {
 }
 
 static A ui_thread_op(Req *q);
-static const ULONG_PTR OPEN_MAGIC = 0x53434F50;
+static const ULONG_PTR OPEN_MAGIC = 0x53434F50, TAKEN_MAGIC = OPEN_MAGIC + 1;   /* TAKEN: has the app taken what it was given? 1 no, 2 yes */
 static LRESULT CALLBACK msgproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     if (m == WM_APP) { Req *q = (Req *)l; q->r = ui_thread_op(q); return 0; }
     if (m == WM_INPUT) { raw_input((HRAWINPUT)l); return DefWindowProcW(h, m, wp, l); }
     if (m == WM_COPYDATA) {   /* mw_open_running */
-        const COPYDATASTRUCT *c = (const COPYDATASTRUCT *)l; if (c->dwData != OPEN_MAGIC || c->cbData > 1 << 20) return FALSE;
+        const COPYDATASTRUCT *c = (const COPYDATASTRUCT *)l;
+        if (c->dwData == TAKEN_MAGIC) { std::lock_guard<std::mutex> k(g_dropmu); return g_opens.empty() ? 2 : 1; }
+        if (c->dwData != OPEN_MAGIC || c->cbData > 1 << 20) return FALSE;
         { std::lock_guard<std::mutex> k(g_dropmu); g_opens.emplace_back((const char *)c->lpData, c->cbData); }
         MwEvent e{}; e.type = UI_EV_OPEN; push(e); return TRUE;
     }
@@ -703,7 +710,17 @@ bool mw_open_running(const std::string &id, const std::string &args) {
     HWND w = id.empty() ? nullptr : FindWindowExW(HWND_MESSAGE, nullptr, L"scion-ui", wide(id.c_str()).c_str()); if (!w) return false;
     DWORD pid = 0; GetWindowThreadProcessId(w, &pid); AllowSetForegroundWindow(pid);
     COPYDATASTRUCT c{OPEN_MAGIC, (DWORD)args.size(), (void *)args.data()}; DWORD_PTR r = 0;
-    return SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r) && r;
+    /* this window has a thread of its own, which answers when the app hangs too: whether the app itself takes it, for 5 s */
+    if (SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r)) {
+        if (!r) return false;
+        c = {TAKEN_MAGIC, 0, nullptr}; r = 1;
+        for (int i = 0; i < 50 && r == 1; i++) { if (i) Sleep(100); if (!SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r)) r = IsWindow(w) ? 1 : 2; }
+        if (r != 1) return true;   /* (0: an older Scion, which does not say) */
+    } else if (!IsWindow(w)) return false;   /* it was ending */
+    HANDLE p = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+    if (MessageBoxW(nullptr, i18n::trf(L"%s is not responding.\n\nClose it and open it again? What you did not save in it is lost.", {app_name()}).c_str(), L"Scion", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND) != IDYES) { if (p) CloseHandle(p); return true; }
+    if (p) { TerminateProcess(p, 1); WaitForSingleObject(p, 5000); CloseHandle(p); }
+    return false;
 }
 static void ui_start() {
     static std::once_flag once;

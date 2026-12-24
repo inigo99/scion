@@ -19,6 +19,7 @@ int main(void) { @autoreleasepool {
         for (NSWindow *w in [NSApp windows]) if (w.isVisible && (w.styleMask & NSWindowStyleMaskTitled)) { n++; title = w.title; if (t == 5) [w performClose:nil]; }
         if (_scion_ui(UI_TEST, 6, (uint64_t)note, sizeof note, 0, 0)) say([NSString stringWithFormat:@"NOTIFIED %s", strchr(note, '\n') + 1]);
         else if (++t > 6) say([NSString stringWithFormat:@"WINDOWS %d %@", n, title]);
+        if (t == 8 && getenv("REOPEN_HANG")) for (;;) sleep(1);
         if (t > 200) exit(0);
     }];
     [NSApp run];

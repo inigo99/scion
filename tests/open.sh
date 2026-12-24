@@ -48,4 +48,10 @@ notes() { echo "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><strin
 notes 1 '<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>note</string><key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleTypeExtensions</key><array><string>note</string></array><key>NSDocumentClass</key><string>Note</string></dict></array>'
 run "$B" >"$T/out" 2>/dev/null & P=$!; wait_for '^WINDOWS 0'; again "$B" >/dev/null 2>&1; wait_for '^WINDOWS 1 Untitled'; kill $P; wait $P 2>/dev/null
 notes 2; REOPEN_ICON=1 run "$B" >"$T/out" 2>/dev/null & P=$!; wait_for '^WINDOWS 0'; again "$B" >/dev/null 2>&1; wait_for '^NOTIFIED .*next to the clock'; kill $P; wait $P 2>/dev/null
+if [ -n "$W" ] && command -v xdotool >/dev/null; then   # one that hangs: Scion offers to close it (Return: yes) and opens it again
+  REOPEN_HANG=1 run "$B" >"$T/hung" 2>/dev/null & H=$!; for i in $(seq 100); do grep -q '^WINDOWS 0' "$T/hung" && break; sleep 0.2; done; sleep 1
+  again "$B" >"$T/out" 2>/dev/null & P=$!
+  for i in $(seq 60); do sleep 0.5; w=$(xdotool search --onlyvisible --name '^Scion$' | tail -1); [ -z "$w" ] || { xdotool windowfocus "$w"; xdotool key Return; break; }; done
+  wait_for '^WINDOWS 0'; wait $H; kill $P; wait $P 2>/dev/null
+fi
 echo "OK   an app opened again, its links, opening at login"
