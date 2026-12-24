@@ -40,21 +40,20 @@ function Libres($cuando) { foreach ($k in $combos.Keys) { "$cuando  ${k}: " + [W
   function Otra { $q = Start-Process $Scion "`"$App`"" -PassThru -WindowStyle Hidden; $null = $q.Handle; if ($q.WaitForExit(8000)) { "  la segunda salio con $($q.ExitCode)" } else { "  la segunda NO termina: $(@(Get-Process scion).Count) procesos"; $q.Kill() } }
   Est 'inicio'
   Abre; [W]::Press([byte[]](,0x1B)); Est 'Escape'
-  Abre; [W]::Click(5, 300, $false); Est 'clic fuera'
+  Abre; [W]::Click(1000, 700, $false); Est 'clic fuera'
   Abre; [W]::Press([byte[]](0x11, 0x12, 0x10, 0x43)); Est 'el atajo otra vez'
   Abre; [W]::Post($p.Id, 'scion-window', $true, 0x10, 0, 0) | Out-Null; Est 'WM_CLOSE (Alt+F4)'
-  Abre; [W]::Press([byte[]](0x12, 0x73)); Est 'Alt+F4 de verdad'
   Abre; [W]::Press([byte[]](,0x0D)); Est 'Intro (elegir)'
   Abre; [W]::Click(550, 480, $false); Est 'clic en el historial'
   $env:SCION_OPEN = '1'
   Otra; Est 'reabrir con Scion'
-  [W]::Click(5, 300, $false); Est 'clic fuera'
+  [W]::Click(1000, 700, $false); Est 'clic fuera'
   Otra; Est 'reabrir con Scion'
   Otra; Est 'reabrir otra vez'
   Abre; Otra; Est 'atajo y reabrir'
   Remove-Item Env:SCION_OPEN
   Abre; [W]::Press([byte[]](,0x1B)); Est 'Escape'
-  foreach ($i in 1..3) { [W]::Press([byte[]](0x11, 0x12, 0x10, 0x43)); Start-Sleep -Milliseconds 60; [W]::Click(5, 300, $false); Est "rapido y clic fuera $i" }
+  foreach ($i in 1..3) { [W]::Press([byte[]](0x11, 0x12, 0x10, 0x43)); Start-Sleep -Milliseconds 60; [W]::Click(1000, 700, $false); Est "rapido y clic fuera $i" }
   [W]::Post($p.Id, 'scion-tray', $false, 0x8001, 0, 0x205) | Out-Null; Est 'bandeja'
   "sigue abierto: $(-not $p.HasExited)"; if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 } *>&1 | ForEach-Object { [Console]::WriteLine("$_") }
