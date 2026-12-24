@@ -199,13 +199,30 @@ static void drags(NSWindow *w) {
     NSPoint p = [w convertScreenToBase:[w convertBaseToScreen:NSMakePoint(3, 4)]];
     CHECK(NSEqualPoints(p, NSMakePoint(3, 4)), "window to screen and back");
 }
+/* events that wait are handled before the window is drawn again (a wheel's steps); one alone is drawn */
+@interface Slow : NSView @property int drawn; @end
+@implementation Slow - (void)drawRect:(NSRect)r { _drawn++; [NSThread sleepForTimeInterval:0.01]; } @end
+static void waiting(NSWindow *w) {
+    Slow *v = [[Slow alloc] initWithFrame:w.contentView.bounds]; [w.contentView addSubview:v];
+    NSEvent *(^next)(double) = ^(double t) { return [NSApp nextEventMatchingMask:NSEventMaskApplicationDefined untilDate:[NSDate dateWithTimeIntervalSinceNow:t] inMode:NSDefaultRunLoopMode dequeue:YES]; };
+    next(0.2); v.drawn = 0; int n = 0;
+    for (int i = 0; i < 60; i++) [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil subtype:0 data1:i data2:0] atStart:NO];
+    while (n < 60 && next(1)) { n++; v.needsDisplay = YES; }
+    next(0.2); CHECK(n == 60 && v.drawn >= 1 && v.drawn < 30, "60 events drew the window %d times", v.drawn);
+    [v removeFromSuperview];
+}
+@interface NSColor (T) - (void)drawSwatchInRect:(NSRect)r; @end
+static void swatch(void) {
+    NSImage *i = [[NSImage alloc] initWithSize:NSMakeSize(4, 4)]; [i lockFocus]; [[NSColor colorWithDeviceRed:1 green:0 blue:0 alpha:1] drawSwatchInRect:NSMakeRect(0, 0, 4, 4)]; [i unlockFocus];
+    CHECK(red([[NSBitmapImageRep alloc] initWithData:i.TIFFRepresentation], 1, 1), "a color's swatch");
+}
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 100) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         [w makeKeyAndOrderFront:nil];
         CHECK(nib_scroll_view(), "a nib's scroll view shows its document");
-        images(); popups(); popup_cells(); editing(w); abandoned(w); sheets(w); drags(w);
+        images(); popups(); popup_cells(); editing(w); abandoned(w); sheets(w); drags(w); waiting(w); swatch();
         printf(fails ? "OLDER CALLS FAIL (%d)\n" : "OLDER CALLS OK\n", fails);
     }
     return fails != 0;
