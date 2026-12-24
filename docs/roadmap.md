@@ -20,7 +20,7 @@ furthest.
 | Open source | Renamed Scion, MIT-licensed, English documentation, a reproducible build and test suite. |
 | CI and releases | Every pull request is built and tested on Wine, the Linux host and Windows, with the file readers fuzzed; `v*` tags publish releases. |
 | Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs, Metal included. On Android, a command-line host built with the NDK. |
-| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Open with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. Scion updates itself. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
+| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Open with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. Scion updates itself, and the apps. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
 | At home on the desktop | Apps open once and come to the front, with their links, global shortcuts and opening at login; light and dark, keyboard layouts, files dropped on windows, screen readers. |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 

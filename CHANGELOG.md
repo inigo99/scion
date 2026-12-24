@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Check for updates** looks for new versions of your Mac apps too, not only of Scion, and lists them to choose from. An app says where they are (its Sparkle appcast);
+  for KeepingYouAwake, eul and PureMac it is their GitHub repository. Only https, only when you ask, and what arrives has to be the same app, not older, and one that
+  runs on the macOS Scion is. It is checked with the author's signature (Ed25519) when the app carries the key, or with the SHA-256 GitHub has of the file. With neither
+  it says so and leaves the box empty; one that should be signed and is not is refused. Also `scion update apps`.
+- The version of an app that an update (or a newer `.dmg`) replaces is kept, one of them: a right click, **Go back to...** Documents and settings stay in both directions.
+- "Open at login" and, on Windows, a shortcut pinned to the taskbar go on opening an app after it is updated.
+
 ## 0.6.3 (2026-12-24)
 
 - A panel (`NSPanel`) can be shown again after it is closed, as on a Mac; it was gone. Maccy opened its history once, and then neither its shortcut nor opening it again did

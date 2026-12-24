@@ -127,6 +127,7 @@ static bool resolve_inside_dir(const std::wstring &base_dir, const std::string &
 #include "diagnose.h"
 #include "known.h"
 #include "update.h"
+#include "appupdate.h"
 using i18n::tr; using i18n::trf;
 #if __has_include("version.h")
 #include "version.h"
@@ -181,9 +182,10 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
 }
 
 /* scion App.app: the executable to run, and what the run needs from the bundle */
+static std::wstring moved(const std::wstring &path);
 std::string mw_bundle_executable(const std::string &arg) {
     App a;
-    if (!load_app(widen(arg), a)) return "";
+    if (!load_app(widen(arg), a) && !load_app(moved(widen(arg)), a)) return "";
     std::wstring exe;
     if (!resolve_inside_dir(a.path + L"\\Contents\\MacOS", a.exe, exe)) return "";
     if (valid_bundle_id(a.id)) {
@@ -291,6 +293,8 @@ static bool make_shortcut(const std::wstring &lnk, const App &a, const std::wstr
     return ok;
 }
 
+/* opening at login: Windows' own list, which Settings and the Task Manager show */
+static const wchar_t *RUN_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static int install(const std::wstring &arg) {
     {   /* a .dmg, .zip or .pkg: the app inside, unpacked into Scion's data folder */
         std::string app, err; int u = mw_unpack_archive(utf8(arg), app, err);
@@ -338,8 +342,14 @@ static int install(const std::wstring &arg) {
     reg_dword(HKEY_CURRENT_USER, un, L"NoModify", 1); reg_dword(HKEY_CURRENT_USER, un, L"NoRepair", 1);
     /* what uninstall needs */
     std::wstring rec = L"Software\\scion\\Apps\\" + widen(a.id);
-    std::string before = unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Path")), apps_dir());
-    if (before != unpack::own_folder(utf8(a.path), apps_dir())) unpack::drop_folder(before);   /* the older version of an app that was updated */
+    /* the version before stays, to go back to it (installing it does); the one before that goes */
+    std::wstring was = reg_get(HKEY_CURRENT_USER, rec, L"Path"), previous = reg_get(HKEY_CURRENT_USER, rec, L"Previous");
+    std::string old = unpack::own_folder(utf8(previous), apps_dir());
+    if (App b; !was.empty() && _wcsicmp(was.c_str(), a.path.c_str()) && load_app(was, b)) previous = was;
+    if (!_wcsicmp(previous.c_str(), a.path.c_str())) previous = L"";
+    if (old != unpack::own_folder(utf8(a.path), apps_dir()) && old != unpack::own_folder(utf8(previous), apps_dir())) unpack::drop_folder(old);
+    reg_set(HKEY_CURRENT_USER, rec, L"Previous", previous);
+    if (!reg_get(HKEY_CURRENT_USER, RUN_KEY, progid.c_str()).empty()) reg_set(HKEY_CURRENT_USER, RUN_KEY, progid.c_str(), run);
     reg_set(HKEY_CURRENT_USER, rec, L"Path", a.path); reg_set(HKEY_CURRENT_USER, rec, L"Shortcut", lnk);
     reg_set(HKEY_CURRENT_USER, rec, L"Icon", icon); reg_set(HKEY_CURRENT_USER, rec, L"Extensions", list); reg_set(HKEY_CURRENT_USER, rec, L"Schemes", schemes);
     reg_set(HKEY_CURRENT_USER, rec, L"Name", safe_name(a.name));
@@ -348,8 +358,6 @@ static int install(const std::wstring &arg) {
     if (!exts.empty()) { printf("  opens: "); for (auto &e : exts) printf(".%s ", e.c_str()); printf("\n"); }
     return 0;
 }
-/* opening at login: Windows' own list, which Settings and the Task Manager show */
-static const wchar_t *RUN_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 int mw_login_item(int op) {
     if (g_bundle_id.empty() || g_bundle_path.empty()) return -1;
     std::wstring v = L"scion." + widen(g_bundle_id); wchar_t full[4096]; std::wstring path = GetFullPathNameW(g_bundle_path.c_str(), 4096, full, nullptr) ? full : g_bundle_path;
@@ -366,7 +374,7 @@ static int uninstall(const std::wstring &arg) {
     std::wstring lnk = reg_get(HKEY_CURRENT_USER, rec, L"Shortcut");
     if (lnk.empty()) { fprintf(stderr, "scion: %s is not installed\n", id_u8.c_str()); return 1; }
     std::string own = unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Path")), apps_dir());
-    DeleteFileW(lnk.c_str()); unpack::drop_folder(own);
+    DeleteFileW(lnk.c_str()); unpack::drop_folder(own); unpack::drop_folder(unpack::own_folder(utf8(reg_get(HKEY_CURRENT_USER, rec, L"Previous")), apps_dir()));
     /* under Wine the shortcut became a .desktop file (winemenubuilder), which Wine leaves behind: remove it too */
     if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) {
         std::wstring base; /* Wine hides HOME but gives it as WINEHOMEDIR (\??\Z:\home\user) */
@@ -399,7 +407,7 @@ static int uninstall(const std::wstring &arg) {
 /* ======================================================================= scion library: the installed apps, in a window */
 #define WIDEN2(s) L##s
 #define WIDEN(s) WIDEN2(s)
-struct LibEntry { std::wstring id, name, version, path, icon; };
+struct LibEntry { std::wstring id, name, version, path, icon, previous, previous_version; };
 static std::vector<LibEntry> lib_apps() {
     std::vector<LibEntry> out; HKEY h;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\scion\\Apps", 0, KEY_READ, &h)) return out;
@@ -409,11 +417,18 @@ static std::vector<LibEntry> lib_apps() {
         LibEntry e; e.id = id; e.path = reg_get(HKEY_CURRENT_USER, rec, L"Path"); e.icon = reg_get(HKEY_CURRENT_USER, rec, L"Icon");
         e.name = reg_get(HKEY_CURRENT_USER, un, L"DisplayName"); if (e.name.empty()) e.name = e.id;
         e.version = reg_get(HKEY_CURRENT_USER, un, L"DisplayVersion");
+        if (App b; load_app(reg_get(HKEY_CURRENT_USER, rec, L"Previous"), b)) { e.previous = b.path; e.previous_version = widen(b.version); }
         out.push_back(e);
     }
     RegCloseKey(h);
     std::sort(out.begin(), out.end(), [](const LibEntry &a, const LibEntry &b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
     return out;
+}
+/* a shortcut pinned to the taskbar keeps the path of a version that an update has replaced: where that app is now */
+static std::wstring moved(const std::wstring &path) {
+    if (unpack::own_folder(utf8(path), apps_dir()).empty()) return L"";
+    for (auto &e : lib_apps()) if (!_wcsicmp(e.path.substr(e.path.find_last_of(L'\\') + 1).c_str(), path.substr(path.find_last_of(L"\\/") + 1).c_str())) return e.path;
+    return L"";
 }
 static int lib_list() {   /* scion library --list: "Name (bundle id)" per line, for scripts and tests */
     for (auto &e : lib_apps()) printf("%s (%s)\n", utf8(e.name).c_str(), utf8(e.id).c_str());
@@ -496,6 +511,35 @@ static int update_command() {   /* scion update */
     printf("Downloading Scion %s...\n", r.version.c_str()); fflush(stdout);
     std::string why = install_update(r, nullptr); if (!why.empty()) { fprintf(stderr, "scion: %s\n", why.c_str()); return 1; }
     printf("Its installer is running.\n"); return 0;
+}
+/* ---- the apps' own updates (appupdate.h) */
+static bool app_source(const std::string &path, appupdate::App &s, std::string *minimum) {
+    App a; if (!load_app(widen(path), a)) return false;
+    s = {a.id, a.name, a.version, a.info.str("CFBundleVersion"), a.info.str("SUFeedURL"), a.info.str("SUPublicEDKey")};
+    if (minimum) *minimum = a.info.str("LSMinimumSystemVersion");
+    return true;
+}
+/* downloads, checks and unpacks it into Scion's folder: "" with app (its path, for install), or why not */
+static std::string app_fetch(const appupdate::App &a, const appupdate::Found &d, const std::function<void(int)> &percent, std::string &app) {
+    std::wstring file = data_dir(L"update") + L"\\" + widen(appupdate::leaf(d.url)); std::string first, why = "The update could not be saved: is the disk full?";
+    if (FILE *f = _wfopen(file.c_str(), L"wb")) { why = appupdate::download(http_get, a, d, f, percent); if (fclose(f) && why.empty()) why = "The update could not be saved: is the disk full?"; }
+    if (why.empty()) why = appupdate::unpacked(a, d, [&](std::vector<std::string> &all, std::string &err) { return mw_unpack_archive(utf8(file), first, err, &all) > 0; }, app_source, app);
+    DeleteFileW(file.c_str());
+    if (std::string own = unpack::own_folder(first, apps_dir()); !why.empty() && !own.empty()) {   /* not wanted: gone, unless an app is in the same folder */
+        bool used = false; for (auto &e : lib_apps()) used |= own == unpack::own_folder(utf8(e.path), apps_dir()) || own == unpack::own_folder(utf8(e.previous), apps_dir());
+        if (!used) unpack::drop_folder(own);
+    }
+    return why;
+}
+static std::string app_install(const std::string &path) { return install(widen(path)) ? mw_why_not(path) : ""; }
+static int apps_command(int argc, wchar_t **argv) {   /* scion update apps ... */
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    std::vector<std::string> args; for (int i = 0; i < argc; i++) args.push_back(utf8(argv[i]));
+    std::vector<char *> p; for (auto &a : args) p.push_back(a.data());
+    struct E { std::string id, name, path, previous, previous_version; }; std::vector<E> apps;
+    for (auto &e : lib_apps()) apps.push_back({utf8(e.id), utf8(e.name), utf8(e.path), utf8(e.previous), utf8(e.previous_version)});
+    return appupdate::command(argc, p.data(), apps, app_source, [](const std::vector<appupdate::App> &a) { return appupdate::look(http_get, a); },
+                              [](const appupdate::App &a, const appupdate::Found &d, std::string &app) { return app_fetch(a, d, nullptr, app); }, app_install);
 }
 namespace lib {
 enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE, ID_REPORT };
@@ -593,25 +637,95 @@ static void in_background(HWND w, const std::function<void()> &work, const std::
     while (!done) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); if (tick) tick(); for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) { TranslateMessage(&m); DispatchMessageW(&m); } }
     t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
 }
-static void on_update(HWND w) {
-    update::Release r; in_background(w, [&] { r = update::latest(http_get, "-windows-x64-setup.exe"); });
-    if (r.version.empty()) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
-    std::wstring v = widen(r.version);
-    if (!update::newer(r.version, SCION_VERSION)) { MessageBoxW(w, trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), v}).c_str(), L"Scion", MB_ICONINFORMATION); return; }
-    bool page = r.url.empty() || !installed_by_setup();
-    if (page) page = MessageBoxW(w, (trf(L"Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {v, WIDEN(SCION_VERSION)}) + L"\n\n" + tr(L"Open the page?")).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES;
-    else {
-        int b = ask3(w, trf(L"Scion %s is out (you have %s).\n\nUpdate now? It is downloaded from GitHub and checked before it is installed. Mac apps that are open will be closed: save your work first.", {v, WIDEN(SCION_VERSION)}),
-                     L"Update", L"Open the page", L"Close", MB_ICONINFORMATION);
-        page = b == IDNO;
-        if (b == IDYES) {
-            wchar_t title[256]; GetWindowTextW(w, title, 256); std::atomic<int> percent{0}; int shown = -1; std::string why;
-            in_background(w, [&] { why = install_update(r, [&](int p) { percent = p; }); }, [&] { if (shown != percent) { shown = percent; SetWindowTextW(w, trf(L"Downloading Scion %s... %s%", {v, std::to_wstring(shown)}).c_str()); } });
-            SetWindowTextW(w, title);
-            if (why.empty()) DestroyWindow(w); else MessageBoxW(w, tr(widen(why)).c_str(), L"Scion", MB_ICONERROR);
-        }
+/* the new versions, each with a box to tick; false: closed */
+struct NewRow { std::wstring name, have, version, note; bool on, can; };
+static LRESULT CALLBACK pick_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    auto *rows = (std::vector<NewRow> *)GetWindowLongPtrW(w, GWLP_USERDATA); HWND l = GetDlgItem(w, 10);
+    if (m == WM_COMMAND && (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL)) {
+        for (size_t i = 0; i < rows->size(); i++) (*rows)[i].on = ListView_GetCheckState(l, (int)i) != 0;
+        SetPropW(w, L"answer", (HANDLE)(INT_PTR)LOWORD(wp)); return 0;
     }
-    if (page) ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+    if (m == WM_CLOSE) { SetPropW(w, L"answer", (HANDLE)(INT_PTR)IDCANCEL); return 0; }
+    if (m == WM_NOTIFY && ((NMHDR *)lp)->idFrom == 10 && ((NMHDR *)lp)->code == LVN_ITEMCHANGING) {   /* one that cannot be updated is not ticked */
+        auto *n = (NMLISTVIEW *)lp; if (rows && n->iItem >= 0 && n->iItem < (int)rows->size() && !(*rows)[(size_t)n->iItem].can && (n->uNewState & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2)) return TRUE;
+    }
+    return DefWindowProcW(w, m, wp, lp);
+}
+static bool pick(HWND owner, const std::wstring &text, std::vector<NewRow> &rows) {
+    static ATOM cls; HINSTANCE hi = GetModuleHandleW(nullptr);
+    if (!cls) { WNDCLASSW wc{}; wc.lpfnWndProc = pick_proc; wc.hInstance = hi; wc.lpszClassName = L"ScionUpdates"; wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1); cls = RegisterClassW(&wc); }
+    HFONT font = (HFONT)SendMessageW(btn[0], WM_GETFONT, 0, 0); const int W = 720, M = 14; RECT t{0, 0, W - 2 * M, 0}, o; GetWindowRect(owner, &o);
+    HDC dc = GetDC(owner); HGDIOBJ old = SelectObject(dc, font); DrawTextW(dc, text.c_str(), -1, &t, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX); SelectObject(dc, old); ReleaseDC(owner, dc);
+    const int lh = 40 + 22 * (int)std::min<size_t>(rows.size(), 9), H = M + t.bottom + M + lh + M + 28 + M; RECT r{0, 0, W, H}; const DWORD st = WS_POPUP | WS_CAPTION | WS_SYSMENU; AdjustWindowRect(&r, st, FALSE);
+    HWND w = CreateWindowExW(WS_EX_DLGMODALFRAME, L"ScionUpdates", tr(L"New versions").c_str(), st, std::max<LONG>(0, (o.left + o.right - r.right + r.left) / 2), std::max<LONG>(0, (o.top + o.bottom - r.bottom + r.top) / 2), r.right - r.left, r.bottom - r.top, owner, nullptr, hi, nullptr);
+    if (!w) return false;
+    SetWindowLongPtrW(w, GWLP_USERDATA, (LONG_PTR)&rows);
+    HWND c[4] = {CreateWindowExW(0, L"STATIC", text.c_str(), WS_CHILD | WS_VISIBLE | SS_NOPREFIX, M, M, W - 2 * M, t.bottom, w, nullptr, hi, nullptr),
+        CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER, M, 2 * M + t.bottom, W - 2 * M, lh, w, (HMENU)10, hi, nullptr),
+        CreateWindowExW(0, L"BUTTON", tr(L"Update").c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, W - M - 220, H - M - 28, 104, 28, w, (HMENU)IDOK, hi, nullptr),
+        CreateWindowExW(0, L"BUTTON", tr(L"Close").c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, W - M - 104, H - M - 28, 104, 28, w, (HMENU)IDCANCEL, hi, nullptr)};
+    for (HWND k : c) SendMessageW(k, WM_SETFONT, (WPARAM)font, TRUE);
+    ListView_SetExtendedListViewStyle(c[1], LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
+    const wchar_t *heads[4] = {L"App", L"You have", L"New", L"What it is checked against"}; const int wide_[4] = {170, 80, 80, 338};
+    for (int i = 0; i < 4; i++) { std::wstring h = tr(heads[i]); LVCOLUMNW col{}; col.mask = LVCF_TEXT | LVCF_WIDTH; col.cx = wide_[i]; col.pszText = h.data(); SendMessageW(c[1], LVM_INSERTCOLUMNW, (WPARAM)i, (LPARAM)&col); }
+    for (size_t i = 0; i < rows.size(); i++) {
+        NewRow &n = rows[i]; bool on = n.on; std::wstring *cell[4] = {&n.name, &n.have, &n.version, &n.note};
+        for (int k = 0; k < 4; k++) { LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = (int)i; it.iSubItem = k; it.pszText = cell[k]->data(); if (k) SendMessageW(c[1], LVM_SETITEMW, 0, (LPARAM)&it); else SendMessageW(c[1], LVM_INSERTITEMW, 0, (LPARAM)&it); }
+        ListView_SetCheckState(c[1], (int)i, on);
+    }
+    EnableWindow(owner, FALSE); ShowWindow(w, SW_SHOW); SetFocus(c[1]); INT_PTR a = 0; MSG m;
+    while (!(a = (INT_PTR)GetPropW(w, L"answer")) && GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    EnableWindow(owner, TRUE); RemovePropW(w, L"answer"); DestroyWindow(w); SetForegroundWindow(owner); return a == IDOK;
+}
+static void on_update(HWND w) {   /* Scion and the apps, on the user's click */
+    struct NewApp { appupdate::App app; appupdate::Found found; std::string path, why; }; std::vector<NewApp> all; std::vector<appupdate::App> ask;
+    for (auto &e : apps) if (NewApp n; app_source(utf8(e.path), n.app, nullptr)) { all.push_back(n); ask.push_back(n.app); }
+    update::Release r; std::vector<appupdate::Found> found; wchar_t title[256]; GetWindowTextW(w, title, 256); SetWindowTextW(w, tr(L"Checking for updates...").c_str());
+    in_background(w, [&] { std::thread t([&] { found = appupdate::look(http_get, ask); }); r = update::latest(http_get, "-windows-x64-setup.exe"); t.join(); });
+    SetWindowTextW(w, title);
+    const std::wstring v = widen(r.version), page = L"https://github.com/inigo99/scion/releases/latest"; const bool out = update::newer(r.version, SCION_VERSION), self = out && !r.url.empty() && installed_by_setup();
+    std::vector<NewRow> rows; std::vector<int> which; std::wstring said, unknown, lost; int current = 0;   /* which: -1 is Scion */
+    if (self) { rows.push_back({L"Scion", WIDEN(SCION_VERSION), v, tr(L"checked with GitHub"), true, true}); which.push_back(-1); }
+    for (size_t i = 0; i < all.size(); i++) {
+        NewApp &n = all[i]; n.found = found[i]; auto to = [&](std::wstring &l) { l += (l.empty() ? L"" : L", ") + widen(n.app.name); };
+        if (n.found.state == appupdate::CURRENT) current++; else if (n.found.state == appupdate::NO_SOURCE) to(unknown); else if (n.found.state == appupdate::UNREACHABLE) to(lost);
+        else { rows.push_back({widen(n.app.name), widen(n.app.version), widen(n.found.version), tr(widen(appupdate::checked(n.found.how))), n.found.how == appupdate::SIGNED || n.found.how == appupdate::GITHUB, n.found.how != appupdate::REFUSED}); which.push_back((int)i); }
+    }
+    if (v.empty() && rows.empty() && !current) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
+    if (v.empty()) lost = L"Scion" + (lost.empty() ? L"" : L", " + lost);
+    else if (!out) said = trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), v});
+    else if (!self) said = trf(L"Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {v, WIDEN(SCION_VERSION)});
+    auto line = [&](const std::wstring &t) { said += (said.empty() ? L"" : L"\n") + t; };
+    if (current) line(trf(L"Your apps that are up to date: %s.", {std::to_wstring(current)}));
+    if (!lost.empty()) line(trf(L"No answer about: %s.", {lost}));
+    if (!unknown.empty()) line(trf(L"These do not say where their updates are: %s.", {unknown}));
+    if (rows.empty()) {
+        if (!out) MessageBoxW(w, said.c_str(), L"Scion", MB_ICONINFORMATION);
+        else if (MessageBoxW(w, (said + L"\n\n" + tr(L"Open the page?")).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES) ShellExecuteW(w, L"open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return;
+    }
+    std::wstring text = tr(L"There are new versions. Your documents and settings stay, and the version of an app that you have is kept, to go back to it.");
+    if (self) text += L"\n" + tr(L"Updating Scion closes the Mac apps that are open: save your work first.");
+    if (size_t p = said.find(L"\n\n"); p != std::wstring::npos) said.replace(p, 2, L" ");
+    if (!pick(w, text + (said.empty() ? L"" : L"\n\n" + said), rows)) return;
+    std::atomic<int> percent{0}, at{-1}; std::string why; int shown = -1; bool scion = false; std::vector<NewApp *> todo;
+    for (size_t k = 0; k < rows.size(); k++) if (rows[k].on && rows[k].can) { if (which[k] < 0) scion = true; else todo.push_back(&all[(size_t)which[k]]); }
+    auto tick = [&] { int a = at, p = percent; if (a >= 0 && shown != a * 1000 + p) { shown = a * 1000 + p; SetWindowTextW(w, a < (int)todo.size() ? trf(L"Downloading %s %s... %s%", {widen(todo[(size_t)a]->app.name), widen(todo[(size_t)a]->found.version), std::to_wstring(p)}).c_str() : trf(L"Downloading Scion %s... %s%", {v, std::to_wstring(p)}).c_str()); } };
+    if (!todo.empty()) {   /* the apps first, then Scion */
+        in_background(w, [&] { for (size_t i = 0; i < todo.size(); i++) { percent = 0; at = (int)i; NewApp &n = *todo[i]; n.why = app_fetch(n.app, n.found, [&](int p) { percent = p; }, n.path); } }, tick);
+        SetWindowTextW(w, title); std::wstring told; bool any = false;
+        for (NewApp *n : todo) {
+            if (n->why.empty()) n->why = app_install(n->path);
+            any |= n->why.empty(); told += (told.empty() ? L"" : L"\n") + (n->why.empty() ? trf(L"%s is now %s.", {widen(n->app.name), widen(n->found.version)}) : widen(n->app.name) + L": " + i18n::err(tr(widen(n->why))));
+        }
+        if (any) told += L"\n\n" + tr(L"Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.");
+        fill(); MessageBoxW(w, told.c_str(), L"Scion", MB_ICONINFORMATION);
+    }
+    if (scion) {
+        at = (int)todo.size(); percent = 0; in_background(w, [&] { why = install_update(r, [&](int p) { percent = p; }); }, tick);
+        SetWindowTextW(w, title);
+        if (why.empty()) DestroyWindow(w); else MessageBoxW(w, tr(widen(why)).c_str(), L"Scion", MB_ICONERROR);
+    }
 }
 /* runs the selected app for a while to see what it is missing, and offers to go on without it */
 static void on_diagnose(HWND w, const LibEntry &e) {
@@ -648,7 +762,7 @@ static void on_report(HWND w) {
 static void app_menu(HWND w, int x, int y) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
     LibEntry e = apps[i]; std::string id = utf8(e.id); HMENU m = CreatePopupMenu();
-    enum { RUN = 1, INTEL, ARM, UNFIX, FIX, LOG, FOLDER, RESET, REMOVE };
+    enum { RUN = 1, INTEL, ARM, UNFIX, FIX, LOG, FOLDER, RESET, BACK, REMOVE };
     const wchar_t *home = _wgetenv(L"USERPROFILE"); std::wstring prefs = (home ? home : L"") + (L"\\Library\\Preferences\\" + e.id + L".plist");
     auto add = [&](UINT_PTR n, const wchar_t *t) { AppendMenuW(m, MF_STRING, n, tr(t).c_str()); };
     add(RUN, L"Run"); SetMenuDefaultItem(m, RUN, FALSE);
@@ -658,6 +772,7 @@ static void app_menu(HWND w, int x, int y) {
     add(FIX, L"Try with fixes..."); add(LOG, L"Show its log"); add(FOLDER, L"Open its folder");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (GetFileAttributesW(prefs.c_str()) != INVALID_FILE_ATTRIBUTES) add(RESET, L"Reset its settings...");
+    if (!e.previous.empty()) AppendMenuW(m, MF_STRING, BACK, trf(L"Go back to %s", {e.previous_version}).c_str());
     add(REMOVE, L"Remove...");
     if (x == -1 && y == -1) { RECT r{}; r.left = LVIR_BOUNDS; SendMessageW(list, LVM_GETITEMRECT, (WPARAM)i, (LPARAM)&r); POINT p{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; ClientToScreen(list, &p); x = p.x; y = p.y; }
     int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, w, nullptr); DestroyMenu(m);
@@ -676,6 +791,10 @@ static void app_menu(HWND w, int x, int y) {
     case RESET:
         if (MessageBoxW(w, trf(L"Reset the settings of %s?\n\nIt starts as if it were new. Close it first. Its documents stay.", {e.name}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) DeleteFileW(prefs.c_str());
         break;
+    case BACK:
+        if (MessageBoxW(w, trf(L"Go back to %s %s?\n\nYour documents and settings stay. The version you have now is kept too.", {e.name, e.previous_version}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) != IDYES) break;
+        if (std::string why = app_install(utf8(e.previous)); !why.empty()) MessageBoxW(w, i18n::err(widen(why)).c_str(), L"Scion", MB_ICONERROR);
+        fill(e.id); break;
     case REMOVE: on_remove(w); break;
     }
 }
@@ -799,7 +918,7 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         std::vector<char *> p; for (auto &a : args) p.push_back(a.data());
         *rc = diagnose::main_cmd(utf8(exe_path()), (int)p.size(), p.data()); return true;
     }
-    if (!wcscmp(argv[1], L"update")) { *rc = update_command(); return true; }
+    if (!wcscmp(argv[1], L"update")) { *rc = argc > 2 && !wcscmp(argv[2], L"apps") ? apps_command(argc - 3, argv + 3) : update_command(); return true; }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */
         std::wstring p = make_report();
