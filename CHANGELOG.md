@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Windows: an app that runs already comes to the front when it is opened again from Scion's window or its shortcut (Maccy shows its history). Windows did not let it, and it
+  looked as if nothing opened.
+- Windows: when an app hangs and it is opened again, Scion offers to close it and open it anew. Nothing happened.
+- Windows: that another program has an app's shortcut is said in a box the first time, with the keys to press instead; the notification is easily missed. It is said too
+  when the Ctrl+Alt one is taken as well.
+- Windows: the Start menu entry has an icon file of its own, and the taskbar goes by it: Windows went on showing the blank icon of 0.6.1.
+- Windows: an app's log has what Scion says as it happens; it was empty until the app ended.
 - winget installs Scion with its installer, and so with the Start menu entry, `.dmg` files on a double click and the right-click entry; it unpacked the zip.
 
 ## 0.6.2 (2026-12-24)

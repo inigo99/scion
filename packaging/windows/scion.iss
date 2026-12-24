@@ -39,10 +39,12 @@ Name: addtopath; Description: "Add Scion to the PATH (to type ""scion"" in a ter
 
 [Files]
 Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "scion.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; scionw.exe without arguments asks which app to run (no console window)
-Name: "{autoprograms}\Scion"; Filename: "{app}\scionw.exe"; Comment: "Run a macOS app with Scion"
+; scionw.exe without arguments asks which app to run (no console window). The icon is a file of its own: Windows keeps the icon it once
+; saw for a path, and up to 0.6.1 scionw.exe had none. AppUserModelID: the one of Scion's window (install.cpp)
+Name: "{autoprograms}\Scion"; Filename: "{app}\scionw.exe"; IconFilename: "{app}\scion.ico"; AppUserModelID: "inigo99.Scion"; Comment: "Run a macOS app with Scion"
 
 [Registry]
 ; right click on an App.app folder: added to Scion and opened (AppliesTo keeps it off other folders). Not on a double click: to Windows

@@ -113,6 +113,8 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Scion could not start: scion.exe should be next to scionw.exe, in %s\n\nIf you moved scionw.exe, put it back or install Scion again.", L"Scion no pudo arrancar: scion.exe debería estar junto a scionw.exe, en %s\n\nSi moviste scionw.exe, devuélvelo a su sitio o vuelve a instalar Scion."},
         {L"The report is copied to the clipboard. It includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to tell what happened, and paste it there?", L"El informe está en el portapapeles. Incluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para contar qué ha pasado y pegarlo allí?"},
         {L"It is running already: its icon is next to the clock.", L"Ya está abierta: su icono está junto al reloj."},
+        {L"%s is not responding.\n\nClose it and open it again? What you did not save in it is lost.", L"%s no responde.\n\n¿Cerrarla y volver a abrirla? Se perderá lo que no hayas guardado en ella."},
+        {L"Another program uses the shortcut %s, so it does nothing here. Choose another one in the settings of %s, or close that program.", L"Otro programa usa el atajo %s, así que aquí no hace nada. Elige otro en los ajustes de %s o cierra ese programa."},
         {L"Another program uses the shortcut %s. Press %s instead.", L"Otro programa usa el atajo %s. Pulsa %s en su lugar."},
         {L"%s is in your apps now.\n\nOpen it?", L"%s ya está en tus apps.\n\n¿Abrirla?"},
         {L"Open", L"Abrir"},

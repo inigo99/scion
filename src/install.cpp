@@ -534,6 +534,7 @@ static void run(const std::wstring &path, const wchar_t *arch = nullptr) {
     std::wstring cmd = L"\"" + launcher() + L"\" \"" + path + L"\"";
     STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
     if (arch) SetEnvironmentVariableW(L"SCION_ARCH", arch);
+    AllowSetForegroundWindow(ASFW_ANY);   /* an app that runs already comes to the front (mw_open_running, two programs from here) */
     BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
     if (arch) SetEnvironmentVariableW(L"SCION_ARCH", nullptr);
     if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
@@ -738,6 +739,7 @@ int mw_library(const std::wstring &add) {
         COPYDATASTRUCT c{lib::ADD_MAGIC, (DWORD)(full.size() * sizeof(wchar_t)), full.data()};
         if (SendMessageTimeoutW(o, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r) && r) return 0;
     }
+    SetCurrentProcessExplicitAppUserModelID(L"inigo99.Scion");   /* the Start menu entry's (scion.iss): the taskbar shows its icon and name */
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX cc{sizeof cc, ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&cc);
     WNDCLASSW wc{}; wc.lpfnWndProc = lib::proc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"ScionLibrary";

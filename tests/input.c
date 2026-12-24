@@ -30,7 +30,13 @@ int main(int argc, char **argv) {
         for (i = 0; i < 150 && !app; i++) { app = FindWindowW(L"scion-window", 0); if (app && !IsWindowVisible(app)) app = 0; Sleep(200); }
         Sleep(1500); GetClassNameW(GetForegroundWindow(), c, 80); EnumWindows(show, 0);
         printf("%s it opens\n%s in front (%ls)\n", app ? "OK  " : "FAIL", wcscmp(c, L"scion-window") ? "FAIL" : "OK  ", c);
-        return !app || wcscmp(c, L"scion-window");
+        if (!app || wcscmp(c, L"scion-window")) return 1;
+        /* again, with its window behind the others: the one that runs comes to the front */
+        SetWindowPos(app, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); Sleep(1000);
+        SetCursorPos(at.x, at.y); Sleep(300); button(); Sleep(90); button();
+        for (i = 0; i < 75; i++) { Sleep(200); if (GetForegroundWindow() == app) break; }
+        GetClassNameW(GetForegroundWindow(), c, 80); printf("%s opened again, it comes to the front (%ls)\n", i < 75 ? "OK  " : "FAIL", c);
+        return i == 75;
     }
     EnumWindows(show, 0); return 0;
 }

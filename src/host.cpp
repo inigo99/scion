@@ -1273,6 +1273,7 @@ int wmain(int wargc, wchar_t **wargv) {
             DWORD n = 0; WriteFile(h, plist, sizeof plist - 1, &n, nullptr); CloseHandle(h);
         }
     }
+    setvbuf(stderr, nullptr, _IONBF, 0);   /* Windows' C library keeps what goes to a file (an app's log) until the program ends */
     g_fds.resize(3);
     DWORD stdh[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     for (int i = 0; i < 3; i++) { g_fds[i].kind = FD_FILE; g_fds[i].h = GetStdHandle(stdh[i]); }

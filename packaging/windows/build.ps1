@@ -21,7 +21,10 @@ $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($userPath -split ';') -notcontains $dir) { throw 'the install folder is not in the user PATH' }
 if (-not (Test-Path 'HKCU:\Software\Classes\Directory\shell\ScionRun\command')) { throw 'no right-click entry for .app folders' }
 if ((Get-ItemProperty 'HKCU:\Software\Classes\.dmg').'(default)' -ne 'Scion.DiskImage' -or (Get-ItemProperty 'HKCU:\Software\Classes\Scion.DiskImage\shell\open\command').'(default)' -notlike '*scionw.exe" library --add "%1"') { throw 'a .dmg does not open with Scion' }
-if (-not (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Scion.lnk' -ErrorAction SilentlyContinue)) { throw 'no Start menu shortcut' }
+$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scion.lnk"
+if (-not (Test-Path $lnk)) { throw 'no Start menu shortcut' }
+$icon = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).IconLocation -replace ',\d+$'
+if ($icon -notlike '*\scion.ico' -or -not (Test-Path (Join-Path $dir 'scion.ico'))) { throw "the Start menu shortcut's icon is '$icon'" }
 # the program runs from that folder: it refuses a file that does not exist with exit code 70 (and -Doctor: `scion doctor`
 # passes, for a zip that has it; releases before 0.4.2 do not)
 & (Join-Path $dir 'scion.exe') (Join-Path $dir 'nothing.app') 2>$null
