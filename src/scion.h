@@ -45,11 +45,12 @@ int mw_unpack_archive(const std::string &path, std::string &app, std::string &er
 int mw_library(const std::wstring &add = L"");                                       /* install.cpp: the window of installed apps */
 #ifndef _WIN32
 /* install_linux.cpp: what the library window (library_linux.cpp) needs of the installed apps */
-struct MwLibApp { std::string id, name, version, path, icon; };   /* icon: the PNG of the .desktop entry's theme icon, "" if none */
+struct MwLibApp { std::string id, name, version, path, icon, previous, previous_version; };   /* icon: the PNG of the .desktop entry's theme icon, "" if none; previous: the version before, "" if there is none */
 std::vector<MwLibApp> mw_lib_apps();
 std::vector<std::string> mw_lib_split(const std::vector<std::string> &all);   /* unpack.h, split */
 std::string mw_lib_add(const std::string &path, std::string &id);   /* install; "" or why not */
 void mw_lib_remove(const std::string &id);
+void mw_lib_drop(const std::string &path);                          /* unpacked and not wanted: gone, unless an app is in the same folder */
 bool mw_lib_is_copy(const std::string &path);                       /* the app is in Scion's own folder: removing it deletes it */
 std::string mw_self_exe();                                          /* what menu entries start: the AppImage, or scion itself */
 std::string mw_report_file();                                       /* scion report's file, "" if it could not be written */
@@ -58,6 +59,12 @@ struct MwUpdate { std::string version, url, sha256; uint64_t size = 0; bool newe
 MwUpdate mw_update_check();                          /* update_linux.cpp */
 std::string mw_update_install(const MwUpdate &u, const std::function<void(int)> &percent);   /* "" or why not */
 int mw_update_command();
+namespace appupdate { struct App; struct Found; }    /* appupdate.h: newer versions of the apps */
+bool mw_lib_source(const std::string &path, appupdate::App &a, std::string *minimum = nullptr);   /* what an App.app says of itself; minimum: the macOS it asks for */
+std::vector<appupdate::Found> mw_apps_look(const std::vector<appupdate::App> &apps);
+/* downloads, checks and unpacks it into Scion's folder: "" with app (its path, for mw_lib_add), or why not */
+std::string mw_app_fetch(const appupdate::App &a, const appupdate::Found &f, const std::function<void(int)> &percent, std::string &app);
+int mw_apps_command(int argc, char **argv);          /* scion update apps ... */
 bool mw_system_dark();                               /* ui_linux.cpp: the desktop prefers dark windows */
 int mw_library_window(const std::string &add = "");   /* library_linux.cpp (weak default: none, -1) */
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */

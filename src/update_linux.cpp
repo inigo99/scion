@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "update.h"
+#include "appupdate.h"
 #include "scion.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -56,4 +57,22 @@ int mw_update_command() {   /* scion update */
     printf("Downloading Scion %s...\n", u.version.c_str()); fflush(stdout);
     std::string why = mw_update_install(u, nullptr); if (!why.empty()) { fprintf(stderr, "scion: %s\n", why.c_str()); return 1; }
     printf("Scion is now %s.\n", u.version.c_str()); return 0;
+}
+
+/* ---- the apps' own updates (appupdate.h) */
+std::vector<appupdate::Found> mw_apps_look(const std::vector<appupdate::App> &apps) { curl_global_init(CURL_GLOBAL_DEFAULT); return appupdate::look(get, apps); }
+std::string mw_app_fetch(const appupdate::App &a, const appupdate::Found &d, const std::function<void(int)> &percent, std::string &app) {
+    const char *t = getenv("TMPDIR"); std::string base = std::string(t && *t ? t : "/tmp") + "/scion-update-XXXXXX";
+    std::vector<char> name(base.begin(), base.end()); name.push_back(0); if (!mkdtemp(name.data())) return "The update could not be saved: is the disk full?";
+    std::string folder = name.data(), file = folder + "/" + appupdate::leaf(d.url), why = "The update could not be saved: is the disk full?";
+    if (FILE *f = fopen(file.c_str(), "wb")) { why = appupdate::download(get, a, d, f, percent); if (fclose(f) && why.empty()) why = "The update could not be saved: is the disk full?"; }
+    std::string first;
+    if (why.empty()) why = appupdate::unpacked(a, d, [&](std::vector<std::string> &all, std::string &err) { return mw_unpack_archive(file, first, err, &all) > 0; }, mw_lib_source, app);
+    if (!why.empty()) mw_lib_drop(first);
+    unlink(file.c_str()); rmdir(folder.c_str()); return why;
+}
+int mw_apps_command(int argc, char **argv) {
+    std::vector<MwLibApp> apps = mw_lib_apps();
+    return appupdate::command(argc, argv, apps, mw_lib_source, mw_apps_look, [](const appupdate::App &a, const appupdate::Found &f, std::string &app) { return mw_app_fetch(a, f, nullptr, app); },
+                              [](const std::string &path) { std::string id; return mw_lib_add(path, id); });
 }

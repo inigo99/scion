@@ -7,6 +7,7 @@ each under its own license. Full license texts are in [`licenses/`](licenses/).
 
 | Path | Component | License |
 |---|---|---|
+| `src/ed25519.h` | Its arithmetic follows [TweetNaCl](https://tweetnacl.cr.yp.to/) (Bernstein, van Gastel, Janssen, Lange, Schwabe, Smetsers) | public domain |
 | `sdk/darwin/` | Headers from Apple's open-source releases (Libc, xnu, libpthread, libdispatch, libmalloc, cctools, CommonCrypto, CarbonHeaders and others), plus a few small headers written for Scion (marked "scion SDK") | Apple Public Source License 2.0 ([`licenses/APSL-2.0.txt`](licenses/APSL-2.0.txt)); some files are BSD-licensed or public domain as stated in their headers; `ptrauth.h` is from LLVM (Apache-2.0 WITH LLVM-exception) |
 | `sdk/include/Metal/` (files with an `SPDX-License-Identifier: MPL-2.0` header) | darling-metal, from the [Darling](https://github.com/darlinghq/darling-metal) project | Mozilla Public License 2.0 ([`licenses/MPL-2.0.txt`](licenses/MPL-2.0.txt)). These files stay under the MPL; changes to them are published here as source. |
 | `sdk/libcxx-config/` | libc++ configuration files, adapted from [LLVM](https://llvm.org/) | Apache-2.0 WITH LLVM-exception ([`licenses/llvm.txt`](licenses/llvm.txt)) |

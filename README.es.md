@@ -52,7 +52,9 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: una imagen de disco está dañada, una carpeta no
 es una App.app, falta una biblioteca o el driver de Vulkan. Si una app se cierra por un fallo, ofrece reabrirla o informar; y si se queda colgada en Windows y la abres otra vez, ofrece cerrarla y empezar de nuevo. La ventana de la biblioteca lo comprueba al abrirse, y
 `scion doctor` lo hace desde una terminal. **Buscar actualizaciones** (`scion update`) actualiza el Scion instalado en Windows y la AppImage en Linux, cuando lo
-descargado coincide con el SHA-256 que tiene GitHub; en una copia de un gestor de paquetes o del zip abre la página de la versión. **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
+descargado coincide con el SHA-256 que tiene GitHub; en una copia de un gestor de paquetes o del zip abre la página de la versión.
+También busca versiones nuevas de tus apps de Mac donde las publican sus autores, y tú eliges cuáles instalar; la versión que tenías se guarda, y con el clic derecho
+sobre la app se vuelve a ella. **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
 encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. Con una app elegida ofrece además **Esta app no funciona**: la ejecuta 20 segundos, anota lo que
 pide y Scion no tiene, y abre el formulario de compatibilidad. Las ventanas y los errores de Scion están en inglés, o en español cuando tu sistema lo está
 (`SCION_LANG=es` o `en` fuerza uno).
@@ -77,6 +79,7 @@ scion.exe uninstall "ruta\a\Una App.app"
 scion.exe library --list                      # las apps instaladas (también en Linux)
 scion.exe doctor                              # lo que Scion necesita y qué arreglar
 scion.exe update                              # la última versión de Scion
+scion.exe update apps                         # versiones nuevas de tus apps ("all" las instala)
 ```
 
 Con [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`

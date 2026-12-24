@@ -11,6 +11,7 @@
 #include "doctor.h"
 #include "diagnose.h"
 #include "unpack.h"
+#include "appupdate.h"
 #include "explain.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -165,13 +166,17 @@ static std::string autostart_path(const std::string &id) {
     const char *x = getenv("XDG_CONFIG_HOME"), *h = getenv("HOME");
     return (x && *x ? std::string(x) : std::string(h ? h : "/tmp") + "/.config") + "/autostart/scion-" + safe_id(id) + ".desktop";
 }
+static bool write_autostart(const App &a) {
+    std::string f = autostart_path(a.id), ex = exec_line(a.path); ex.resize(ex.size() - 3);   /* no " %U" */
+    mkdirs(f.substr(0, f.find_last_of('/')));
+    return write_file(f, "[Desktop Entry]\nType=Application\nName=" + desktop_sanitize(a.name) + "\nExec=" + ex + "\nTerminal=false\nX-Scion-Bundle=" + a.id + "\n");
+}
 int mw_login_item(int op) {
     if (g_bundle_id.empty() || g_bundle_path.empty() || in_flatpak()) return -1;   /* ponytail: a Flatpak has to ask the Background portal */
     std::string f = autostart_path(g_bundle_id), path = g_bundle_path; char *full = realpath(path.c_str(), nullptr); if (full) { path = full; free(full); }
     if (op == 1) {
-        App a; load_app(path, a); std::string ex = exec_line(path); ex.resize(ex.size() - 3);   /* no " %U" */
-        mkdirs(f.substr(0, f.find_last_of('/')));
-        if (!write_file(f, "[Desktop Entry]\nType=Application\nName=" + desktop_sanitize(a.name) + "\nExec=" + ex + "\nTerminal=false\nX-Scion-Bundle=" + g_bundle_id + "\n")) return -1;
+        App a; if (!load_app(path, a)) a.path = path;
+        a.id = g_bundle_id; if (!write_autostart(a)) return -1;
     } else if (op == 2) unlink(f.c_str());
     return exists(f) ? 1 : 0;
 }
@@ -307,10 +312,15 @@ static int install(const std::string &arg) {
     desk += "X-Scion-Bundle=" + id + "\nX-Scion-Path=" + spath + "\n";
     if (!a.version.empty()) desk += "X-Scion-Version=" + desktop_sanitize(a.version) + "\n";
     mkdirs(home + "/applications");
-    std::string df = desktop_path(id), before = unpack::own_folder(desktop_value(df, "X-Scion-Path"), apps_dir());
+    /* the version before stays, to go back to it (installing it does); the one before that goes */
+    std::string df = desktop_path(id), was = desktop_value(df, "X-Scion-Path"), previous = desktop_value(df, "X-Scion-Previous"), old = unpack::own_folder(previous, apps_dir());
+    if (App b; was != spath && load_app(was, b)) previous = was;
+    if (previous == spath) previous = "";
+    if (old == unpack::own_folder(a.path, apps_dir()) || old == unpack::own_folder(previous, apps_dir())) old = "";
+    if (!previous.empty()) desk += "X-Scion-Previous=" + previous + "\n";
     if (!write_file(df, desk)) { fprintf(stderr, "scion: could not write %s\n", df.c_str()); return 1; }
     chmod(df.c_str(), 0755);
-    if (before != unpack::own_folder(a.path, apps_dir())) unpack::drop_folder(before);   /* the older version of an app that was updated */
+    unpack::drop_folder(old); if (exists(autostart_path(id))) write_autostart(a);
     run_quiet({"update-desktop-database", home + "/applications"});
     run_quiet({"gtk-update-icon-cache", "-q", "-t", home + "/icons/hicolor"});
     printf("%s installed (%s)\n  menu entry: %s\n  icon: %s\n", sname.c_str(), id.c_str(), df.c_str(),
@@ -325,6 +335,7 @@ static int uninstall(const std::string &arg) {
     std::string df = desktop_path(id), home = data_home();
     if (!exists(df) || desktop_value(df, "X-Scion-Bundle").empty()) { fprintf(stderr, "scion: %s is not installed\n", id.c_str()); return 1; }
     std::string own = unpack::own_folder(desktop_value(df, "X-Scion-Path"), apps_dir());
+    unpack::drop_folder(unpack::own_folder(desktop_value(df, "X-Scion-Previous"), apps_dir()));
     unlink(df.c_str()); unlink(autostart_path(id).c_str()); unpack::drop_folder(own);
     for (int s : {16, 24, 32, 48, 64, 128, 256, 512, 1024}) {
         std::string p = home + "/icons/hicolor/" + std::to_string(s) + "x" + std::to_string(s) + "/apps/scion-" + id + ".png";
@@ -359,6 +370,7 @@ std::vector<MwLibApp> mw_lib_apps() {
             if (id.empty()) continue;
             MwLibApp a; a.id = id; a.name = desktop_value(f, "Name"); if (a.name.empty()) a.name = id;
             a.path = desktop_value(f, "X-Scion-Path"); a.version = desktop_value(f, "X-Scion-Version");
+            if (App b; load_app(desktop_value(f, "X-Scion-Previous"), b)) { a.previous = b.path; a.previous_version = b.version; }
             a.icon = theme_icon(desktop_value(f, "Icon"));
             out.push_back(a);
         }
@@ -382,7 +394,18 @@ std::string mw_lib_add(const std::string &path, std::string &id) {
     id = a.id;
     return "";
 }
+bool mw_lib_source(const std::string &path, appupdate::App &s, std::string *minimum) {
+    App a; if (!load_app(path, a)) return false;
+    s = {a.id, a.name, a.version, a.info.str("CFBundleVersion"), a.info.str("SUFeedURL"), a.info.str("SUPublicEDKey")};
+    if (minimum) *minimum = a.info.str("LSMinimumSystemVersion");
+    return true;
+}
 void mw_lib_remove(const std::string &id) { uninstall(id); }
+void mw_lib_drop(const std::string &path) {
+    std::string own = unpack::own_folder(path, apps_dir());
+    for (auto &a : mw_lib_apps()) if (own == unpack::own_folder(a.path, apps_dir()) || own == unpack::own_folder(a.previous, apps_dir())) return;
+    unpack::drop_folder(own);
+}
 bool mw_lib_is_copy(const std::string &path) { return !unpack::own_folder(path, apps_dir()).empty(); }
 std::string mw_self_exe() { return exe_path(); }
 std::string mw_state_dir() {
@@ -419,6 +442,7 @@ static int report() {
 __attribute__((weak)) std::string mw_choose_app() { return ""; }
 __attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
 __attribute__((weak)) int mw_update_command() { fprintf(stderr, "scion: this copy of Scion cannot update itself\n"); return 1; }
+__attribute__((weak)) int mw_apps_command(int, char **) { return mw_update_command(); }
 __attribute__((weak)) bool mw_open_running(const std::string &, const std::string &) { return false; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
@@ -445,7 +469,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
         *rc = diagnose::main_cmd(self, argc - 2, argv + 2); return true;
     }
-    if (!strcmp(argv[1], "update")) { *rc = mw_update_command(); return true; }
+    if (!strcmp(argv[1], "update")) { *rc = argc > 2 && !strcmp(argv[2], "apps") ? mw_apps_command(argc - 3, argv + 3) : mw_update_command(); return true; }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library")) {
         if (argc > 2 && !strcmp(argv[2], "--list")) { *rc = library_list(); return true; }

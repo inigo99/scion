@@ -82,6 +82,14 @@ SHA-256 with the one in the release ([how](../SECURITY.md#checking-a-download)),
 Command is the Windows key in global shortcuts, and other programs use many of those. When one has the app's shortcut, Scion takes Ctrl+Alt in place of the Windows
 key (Win+Shift+C becomes Ctrl+Alt+Shift+C) and says so in a box the first time. If that one is taken as well, choose another in the app's settings.
 
+## How are my Mac apps updated?
+
+**Check for updates** lists the new versions of the apps in Scion's window, and you tick the ones you want. An app carries the address where its author announces them
+(Sparkle's appcast, what most apps outside the App Store use); for a few without it Scion knows their GitHub repository. The rest are named as apps that do not say.
+What arrives is checked with the author's signature or GitHub's SHA-256. When there is neither, Scion says so and does not tick the app for you.
+
+A new version may ask for something that Scion does not have yet. The one you had is kept: a right click on the app, **Go back to...**
+
 ## I closed the app's window. Is it still running?
 
 Often, as on a Mac: many apps go on without a window, and the ones that live by the clock never had one. Windows hides new icons there: look behind the **^** next to
@@ -90,7 +98,8 @@ the clock. Opening the app again shows its window, or says that it is running. *
 ## Does it send anything anywhere?
 
 No telemetry, no analytics, no account. The two network features are both off by default or user-triggered:
-**Check for updates** (`scion update`) asks GitHub for the newest release when you press it, and downloads it only if you say yes; CoreLocation's
+**Check for updates** (`scion update`) asks GitHub for the newest release when you press it, and the authors' own addresses for new versions of your apps, and
+downloads only what you choose; CoreLocation's
 geocoding asks a server only if you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they
 please.
 

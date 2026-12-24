@@ -53,6 +53,8 @@ When something is missing, Scion says so in plain words instead of failing silen
 not an App.app, a library or the Vulkan driver is absent. When an app crashes, it offers to open it again or to report it, and when one hangs on Windows and you open it again, to close it and start it anew. The library window checks this when it opens, and `scion doctor`
 does it from a terminal. **Check for updates** (`scion update`) updates the installed Scion on Windows and the AppImage on Linux, once the download matches the
 SHA-256 GitHub has of it; for a copy from a package manager or the zip it opens the release page.
+It looks for new versions of your Mac apps as well, where their authors publish them, and you choose which to install; the version you had is kept, and a right click on
+the app goes back to it.
 **Report a problem** (`scion report`) writes and copies one text file with the version, the doctor's findings, your
 installed apps and the last log lines, ready to paste into an issue. With an app selected it also offers **This app
 does not work**, which runs the app for 20 seconds, notes what it asks for and Scion lacks, and opens the compatibility
@@ -79,6 +81,7 @@ scion.exe uninstall "path\to\Some App.app"
 scion.exe library --list                   # the installed apps (also on Linux)
 scion.exe doctor                           # what Scion needs, and what to fix
 scion.exe update                           # the newest Scion
+scion.exe update apps                      # new versions of your apps ("all" installs them)
 ```
 
 With [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`

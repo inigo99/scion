@@ -48,6 +48,7 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 কিছু না থাকলে Scion চুপচাপ ব্যর্থ না হয়ে সহজ ভাষায় বলে দেয়: disk image নষ্ট, ফোল্ডারটি App.app নয়, কোনো library বা Vulkan driver নেই।
 উইন্ডো খোলার সময়ই এটি যাচাই করে, আর টার্মিনালে `scion doctor` সেটা করে। কোনো অ্যাপ crash করলে সেটি আবার খোলার বা জানানোর সুযোগ দেয়; Windows-এ আটকে যাওয়া অ্যাপ আবার খুললে সেটি বন্ধ করে নতুন করে চালানোর সুযোগ দেয়।
 **Check for updates** (`scion update`) Windows-এ install করা Scion ও Linux-এ AppImage আপডেট করে, যদি ডাউনলোড করা ফাইল GitHub-এর SHA-256-এর সঙ্গে মেলে; package manager বা zip থেকে নেওয়া কপির জন্য release পেজ খোলে।
+এটি আপনার Mac অ্যাপগুলোর নতুন version-ও খোঁজে, যেখানে তাদের নির্মাতারা প্রকাশ করেন; কোনগুলো install হবে তা আপনি বেছে নেন। আগের version রাখা থাকে, অ্যাপে right-click করে সেটিতে ফেরা যায়।
 **Report a problem** (`scion report`) version, doctor-এর ফলাফল, install করা অ্যাপ ও log-এর শেষ লাইনগুলো একটি টেক্সট ফাইলে লিখে copy করে দেয়, issue-তে paste করার জন্য।
 Windows স্প্যানিশ ভাষায় থাকলে উইন্ডো স্প্যানিশে কথা বলে (`SCION_LANG=es` বা `en` দিয়ে ভাষা বাধ্য করা যায়)।
 

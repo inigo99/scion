@@ -51,7 +51,8 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 缺少什么时，Scion 会用大白话说出来，而不是悄悄失败：磁盘映像已损坏，文件夹不是 App.app，缺少某个库或缺少
 Vulkan 驱动。库窗口在打开时会检查这些，`scion doctor` 可以在终端里检查。应用崩溃时，它会提供重新打开或反馈的选项；在 Windows 上，
 应用卡死后再次打开它，Scion 会提供关闭并重新启动的选项。**Check for updates**（`scion update`）会更新 Windows 上已安装的 Scion 和 Linux 上的 AppImage，
-前提是下载的文件与 GitHub 记录的 SHA-256 一致；通过包管理器或 zip 得到的版本则打开 release 页面。**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
+前提是下载的文件与 GitHub 记录的 SHA-256 一致；通过包管理器或 zip 得到的版本则打开 release 页面。
+它也会在作者发布的地方查找你的 Mac 应用的新版本，由你选择安装哪些；旧版本会保留，右键点击应用即可退回。**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
 版本号、doctor 的发现、你安装的应用和最近的日志行，可以直接粘贴到 issue 里。选中某个应用时还会
 出现 **This app does not work**：它让应用运行 20 秒，记下它需要什么而 Scion 缺少什么，然后打开兼容性
 表单。当 Windows 说西班牙语时，窗口也会说西班牙语
@@ -77,6 +78,7 @@ scion.exe uninstall "path\to\Some App.app"
 scion.exe library --list                   # 已安装的应用（Linux 上也可以）
 scion.exe doctor                           # Scion 需要什么，以及要修复什么
 scion.exe update                           # 更新到最新的 Scion
+scion.exe update apps                      # 你的应用的新版本（"all" 全部安装）
 ```
 
 配合 [Scoop](https://scoop.sh/)，`scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`

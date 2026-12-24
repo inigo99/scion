@@ -27,7 +27,9 @@ file was built by this repository's release workflow from a given tag, and not u
 gh attestation verify scion-<version>-linux-x86_64.tar.xz --repo inigo99/scion
 ```
 
-`scion update` and **Check for updates** compare what they download with the SHA-256 that GitHub has of it, and change nothing if it is another file. The Windows
+`scion update` and **Check for updates** compare what they download with the SHA-256 that GitHub has of it, and change nothing if it is another file. New
+versions of your Mac apps come from the address in the app or its GitHub repository, over https, and are checked with the author's Ed25519 signature when the app has the
+key, or with GitHub's SHA-256; when an author gives neither, Scion says so before you choose. The Windows
 installer is not signed yet, so Windows warns about an unknown publisher.
 
 A checksum proves the file is the one the release lists; the attestation proves who built it. Neither says anything about

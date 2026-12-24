@@ -21,9 +21,9 @@ inline std::string files_url() { std::string s = server(); return s.empty() ? "h
 
 inline bool newer(const std::string &a, const std::string &b) {   /* "0.4.10" > "0.4.9": numbers, not text */
     for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
-        long x = 0, y = 0;
-        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? a[i] - '0' : 0), i++;
-        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? b[j] - '0' : 0), j++;
+        uint64_t x = 0, y = 0;   /* (a build number may be a date and time) */
+        while (i < a.size() && a[i] != '.') x = x * 10 + (isdigit((unsigned char)a[i]) ? uint64_t(a[i] - '0') : 0), i++;
+        while (j < b.size() && b[j] != '.') y = y * 10 + (isdigit((unsigned char)b[j]) ? uint64_t(b[j] - '0') : 0), j++;
         i++; j++;
         if (x != y) return x > y;
     }

@@ -9,6 +9,7 @@
 #include "diagnose.h"
 #include "explain.h"
 #include "known.h"
+#include "appupdate.h"
 #include "i18n.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -207,7 +208,8 @@ void draw_icon(Pic &pic, const Icon &ic, int x, int y, int size) {   /* scaled t
 
 /* ------------------------------------------------------------------ the window's state */
 struct Entry { MwLibApp app; Icon icon; bool has_icon = false; };
-struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; int mx = -1, my = 0; /* a menu at that point: its buttons are the items */ };
+struct Row { std::string text, note; bool on, can; };   /* a line to tick in a dialog; can: false, it only says so */
+struct Dlg { std::string text; std::vector<std::string> btn; int def = 0, cancel = -1; std::function<void(int)> done; int mx = -1, my = 0; /* a menu at that point: its buttons are the items */ std::vector<Row> rows; int row = 0, top = 0; /* the one the keys are on, the first in sight */ std::shared_ptr<std::vector<Row>> ticked; /* rows, for `done` */ };
 struct Child { pid_t pid; time_t start; std::string log, path; };
 
 std::vector<Entry> g_apps;
@@ -217,7 +219,8 @@ std::vector<Child> g_kids;
 double S = 1;
 int px_(double v) { return (int)(v * S + 0.5); }
 
-struct Update { std::atomic<int> state{0}, percent{0}; MwUpdate u; std::string why; };   /* 0 idle, 1 asking, 2 answered, 3 downloading, 4 done (why "") or not */
+struct NewApp { appupdate::App app; appupdate::Found found; std::string path, why; };   /* path: where the new one is, to be added; else why not */
+struct Update { std::atomic<int> state{0}, percent{0}, at{0}; MwUpdate u; std::string why; std::vector<NewApp> apps; std::vector<size_t> todo; bool self = false; };   /* 0 idle, 1 asking, 2 answered, 3 downloading, 4 done; todo: the apps ticked, at: which one; self: Scion too */
 Update g_upd;
 struct Diag { std::atomic<int> state{0}; std::string report, app, path, id; diagnose::Result r; };   /* 0 idle, 1 running the app, 2 report ready */
 Diag g_diag;
@@ -324,35 +327,73 @@ void on_remove() {
         if (i == 0) { mw_lib_remove(id); refresh(); }
     }, 1, 1);
 }
-void on_update() {   /* only on the user's click */
+void on_update() {   /* only on the user's click: Scion and the apps */
     if (g_upd.state) return;
-    g_upd.state = 1; ask(T("Checking for updates..."), {});
-    std::thread([] { g_upd.u = mw_update_check(); g_upd.state = 2; }).detach();
+    g_upd.state = 1; g_upd.apps.clear(); g_upd.todo.clear(); g_upd.self = false; g_upd.why.clear();
+    for (auto &e : g_apps) { NewApp n; if (mw_lib_source(e.app.path, n.app)) g_upd.apps.push_back(n); }
+    ask(T("Checking for updates..."), {});
+    std::thread([] {
+        std::vector<appupdate::App> apps; for (auto &n : g_upd.apps) apps.push_back(n.app);
+        std::vector<appupdate::Found> found; std::thread t([&] { found = mw_apps_look(apps); });
+        g_upd.u = mw_update_check(); t.join(); for (size_t i = 0; i < found.size(); i++) g_upd.apps[i].found = found[i];
+        g_upd.state = 2;
+    }).detach();
 }
 void open_releases() { SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }
+void update_start() {   /* the apps first, then Scion */
+    g_upd.percent = 0; g_upd.at = 0; g_upd.state = 3; ask(T("Downloading..."), {});
+    std::thread([] {
+        for (size_t k : g_upd.todo) {
+            NewApp &n = g_upd.apps[k]; g_upd.percent = 0; g_upd.at = (int)k + 1;
+            n.why = mw_app_fetch(n.app, n.found, [](int p) { g_upd.percent = p; }, n.path);
+        }
+        g_upd.percent = 0; g_upd.at = 0; if (g_upd.self) g_upd.why = mw_update_install(g_upd.u, [](int p) { g_upd.percent = p; });
+        g_upd.state = 4;
+    }).detach();
+}
+void update_done() {
+    std::string said; bool any = false;
+    for (size_t k : g_upd.todo) {
+        NewApp &n = g_upd.apps[k]; std::string id; if (n.why.empty()) n.why = mw_lib_add(n.path, id);
+        any |= n.why.empty(); said += (said.empty() ? "" : "\n") + (n.why.empty() ? Tf("%s is now %s.", {n.app.name, n.found.version}) : n.app.name + ": " + E(T(n.why.c_str())));
+    }
+    if (any) said += "\n\n" + T("Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.");
+    if (!g_upd.todo.empty()) refresh();
+    if (!g_upd.self || !g_upd.why.empty()) { note(said + (g_upd.why.empty() ? "" : (said.empty() ? "" : "\n\n") + T(g_upd.why.c_str()))); return; }
+    ask((said.empty() ? "" : said + "\n\n") + Tf("Scion is now %s. Apps that are open go on with the old one until you close them.\n\nOpen this window again with the new one?", {g_upd.u.version}), {T("Open again"), T("Not now")}, [](int i) {
+        if (i == 0) if (const char *a = getenv("APPIMAGE")) { std::string p = a; execl(p.c_str(), p.c_str(), "library", (char *)nullptr); }
+    }, 0, 1);
+}
 void update_answer() {
-    if (g_upd.state == 4) {   /* the download ended */
-        g_upd.state = 0; g_dlg.reset();
-        if (!g_upd.why.empty()) { note(T(g_upd.why.c_str())); return; }
-        ask(Tf("Scion is now %s. Apps that are open go on with the old one until you close them.\n\nOpen this window again with the new one?", {g_upd.u.version}), {T("Open again"), T("Not now")}, [](int i) {
-            if (i == 0) if (const char *a = getenv("APPIMAGE")) { std::string p = a; execl(p.c_str(), p.c_str(), "library", (char *)nullptr); }
-        }, 0, 1);
+    bool ended = g_upd.state == 4; g_upd.state = 0; g_dlg.reset();
+    if (ended) { update_done(); return; }
+    const MwUpdate &u = g_upd.u; std::string unknown, lost, said; int current = 0; std::vector<Row> rows; std::vector<int> which;   /* -1: Scion */
+    if (u.newer && !u.url.empty()) { rows.push_back({Tf("%s: %s, you have %s", {"Scion", u.version, SCION_VERSION}), T("checked with GitHub"), true, true}); which.push_back(-1); }
+    for (size_t i = 0; i < g_upd.apps.size(); i++) {
+        const NewApp &n = g_upd.apps[i]; auto to = [&](std::string &l) { l += (l.empty() ? "" : ", ") + n.app.name; };
+        if (n.found.state == appupdate::CURRENT) current++; else if (n.found.state == appupdate::NO_SOURCE) to(unknown); else if (n.found.state == appupdate::UNREACHABLE) to(lost);
+        else { rows.push_back({Tf("%s: %s, you have %s", {n.app.name, n.found.version, n.app.version}), T(appupdate::checked(n.found.how)), n.found.how == appupdate::SIGNED || n.found.how == appupdate::GITHUB, n.found.how != appupdate::REFUSED}); which.push_back((int)i); }
+    }
+    if (u.version.empty() && rows.empty() && !current) { note(T("Could not reach GitHub to look for a new version. Check your connection and try again.")); return; }
+    if (u.version.empty()) lost = "Scion" + (lost.empty() ? "" : ", " + lost);
+    else if (!u.newer) said = Tf("Scion %s is up to date (the newest release is %s).", {SCION_VERSION, u.version});
+    else if (u.url.empty()) said = Tf("Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {u.version, SCION_VERSION});
+    auto line = [&](const std::string &t) { said += (said.empty() ? "" : "\n") + t; };
+    if (current) line(Tf("Your apps that are up to date: %s.", {std::to_string(current)}));
+    if (!lost.empty()) line(Tf("No answer about: %s.", {lost}));
+    if (!unknown.empty()) line(Tf("These do not say where their updates are: %s.", {unknown}));
+    if (rows.empty()) {
+        if (u.newer && u.url.empty()) ask(said, {T("Open the page"), T("Close")}, [](int i) { if (i == 0) open_releases(); }, 0, 1); else note(said);
         return;
     }
-    MwUpdate u = g_upd.u; g_upd.state = 0; g_dlg.reset();
-    if (u.version.empty()) { note(T("Could not reach GitHub to look for a new version. Check your connection and try again.")); return; }
-    if (!u.newer) { note(Tf("Scion %s is up to date (the newest release is %s).", {SCION_VERSION, u.version})); return; }
-    if (u.url.empty()) {
-        ask(Tf("Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {u.version, SCION_VERSION}), {T("Open the page"), T("Close")}, [](int i) { if (i == 0) open_releases(); }, 0, 1);
-        return;
-    }
-    ask(Tf("Scion %s is out (you have %s).\n\nUpdate now? It is downloaded from GitHub and checked before it takes the place of this one.", {u.version, SCION_VERSION}),
-        {T("Update"), T("Open the page"), T("Close")}, [](int i) {
-        if (i == 1) open_releases();
+    if (size_t p = said.find("\n\n"); p != std::string::npos) said.replace(p, 2, " ");   /* room for the rows */
+    auto ticked = std::make_shared<std::vector<Row>>();   /* (the dialog is gone when its answer comes) */
+    ask(T("There are new versions. Your documents and settings stay, and the version of an app that you have is kept, to go back to it.") + (said.empty() ? "" : "\n\n" + said), {T("Update"), T("Close")}, [which, ticked](int i) {
         if (i) return;
-        g_upd.percent = 0; g_upd.state = 3; ask(T("Downloading..."), {});
-        std::thread([] { g_upd.why = mw_update_install(g_upd.u, [](int p) { g_upd.percent = p; }); g_upd.state = 4; }).detach();
-    }, 0, 2);
+        for (size_t k = 0; k < which.size(); k++) if ((*ticked)[k].on) { if (which[k] < 0) g_upd.self = true; else g_upd.todo.push_back((size_t)which[k]); }
+        if (g_upd.self || !g_upd.todo.empty()) update_start();
+    }, 0, 1);
+    g_dlg->rows = std::move(rows); g_dlg->ticked = ticked;
 }
 void on_diagnose() { if (g_sel >= 0 && g_sel < (int)g_apps.size()) report_app(g_apps[g_sel].app.path); }
 void report_app(const std::string &path) {   /* run the app for a while with the diagnosing switches on (scion diagnose) and show what it lacks */
@@ -428,6 +469,9 @@ void app_menu(int x, int y) {
         add("Reset its settings...", [a, p] {
             ask(Tf("Reset the settings of %s?\n\nIt starts as if it were new. Close it first. Its documents stay.", {a.name}), {T("Reset"), T("Cancel")}, [p](int i) { if (i == 0) remove(p.c_str()); }, 1, 1);
         });
+    if (!a.previous.empty()) { std::string was = a.previous_version, p = a.previous; items.push_back(Tf("Go back to %s", {was})); acts.push_back([a, was, p] {
+        ask(Tf("Go back to %s %s?\n\nYour documents and settings stay. The version you have now is kept too.", {a.name, was}), {T("Go back"), T("Cancel")}, [p](int i) { if (i) return; std::string id, why = mw_lib_add(p, id); if (!why.empty()) note(E(why)); refresh(id); }, 0, 1);
+    }); }
     add("Remove...", [] { on_remove(); });
     ask("", items, [acts](int i) { if (i >= 0 && i < (int)acts.size()) acts[(size_t)i](); }, 0, -2);
     g_dlg->mx = x; g_dlg->my = y;
@@ -460,10 +504,14 @@ std::vector<Btn> buttons(int W, int H) {
     }
     return out;
 }
+int row_h() { return px_(44); }
+int rows_shown(int H, int lines) {   /* those that fit; the wheel and the keys bring the rest */
+    int n = (int)g_dlg->rows.size(), room = (H - px_(24) - px_(112) - lines * px_(21)) / row_h(); return std::min(n, std::max(1, room));
+}
 void dlg_geometry(int W, int H, int &x, int &y, int &w, int &h, std::vector<std::string> &lines) {
-    w = std::min(W - px_(24), px_(460));
+    w = std::min(W - px_(24), px_(g_dlg->rows.empty() ? 460 : 560));
     lines = wrap(g_dlg->text, px_(14), w - px_(48));
-    h = px_(48) + (int)lines.size() * px_(21) + (g_dlg->btn.empty() ? 0 : px_(64));
+    h = px_(48) + (int)lines.size() * px_(21) + (g_dlg->btn.empty() ? 0 : px_(64)) + (g_dlg->rows.empty() ? 0 : rows_shown(H, (int)lines.size()) * row_h());
     x = (W - w) / 2; y = std::max(px_(12), (H - h) / 2);
 }
 std::vector<Btn> dlg_buttons(int W, int H) {
@@ -483,6 +531,18 @@ std::vector<Btn> dlg_buttons(int W, int H) {
     int bx = x + w - px_(16) - tot, by = y + h - px_(16) - bh;
     for (int i = 0; i < n && i < 8; i++) { out.push_back({g_dlg->btn[i], bx, by, nat[i], bh, true}); bx += nat[i] + gap; }
     return out;
+}
+std::vector<Btn> dlg_rows(int W, int H) {   /* the ones in sight */
+    std::vector<Btn> out; if (!g_dlg || g_dlg->rows.empty()) return out;
+    int x, y, w, h; std::vector<std::string> l; dlg_geometry(W, H, x, y, w, h, l); int n = rows_shown(H, (int)l.size());
+    g_dlg->top = std::max(0, std::min(g_dlg->top, (int)g_dlg->rows.size() - n));
+    for (int i = 0; i < n; i++) out.push_back({"", x + px_(16), y + px_(24) + (int)l.size() * px_(21) + i * row_h(), w - px_(32), row_h(), g_dlg->rows[(size_t)(g_dlg->top + i)].can});
+    return out;
+}
+void tick(int i) { if (Row &r = g_dlg->rows[(size_t)i]; r.can) r.on = !r.on; g_dlg->row = i; }
+void row_move(int d, int W, int H) {
+    int n = (int)dlg_rows(W, H).size(), &r = g_dlg->row; r = std::max(0, std::min(r + d, (int)g_dlg->rows.size() - 1));
+    if (r < g_dlg->top) g_dlg->top = r; else if (r >= g_dlg->top + n) g_dlg->top = r - n + 1;
 }
 bool inside(const Btn &b, int mx, int my) { return mx >= b.x && my >= b.y && mx < b.x + b.w && my < b.y + b.h; }
 int tile_at(int W, int H, int mx, int my) {
@@ -547,6 +607,15 @@ void draw(Pic &pic) {
         int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
         pic.round(x, y, w, h, px_(12), PAPER, LINE);
         int ty = y + px_(34); for (auto &l : lines) { text(pic, x + px_(24), ty, l, px_(14), INK); ty += px_(21); }
+        auto rs = dlg_rows(W, H);
+        for (int i = 0; i < (int)rs.size(); i++) {
+            const Btn &b = rs[(size_t)i]; const Row &r = g_dlg->rows[(size_t)(g_dlg->top + i)]; int s = px_(18), bx = b.x + px_(8), by = b.y + (b.h - s) / 2, tx = bx + s + px_(12), room = b.x + b.w - px_(8) - tx;
+            if (g_dlg->top + i == g_dlg->row) pic.round(b.x, b.y + px_(2), b.w, b.h - px_(4), px_(7), HOVER);
+            pic.round(bx, by, s, s, px_(4), !r.can ? OFF : r.on ? GREEN : PAPER, r.on ? GREEN : GREY);
+            if (r.on) for (int k = 0; k <= px_(9); k++) { int cx = bx + px_(4) + k, cy = by + px_(9) + (k <= px_(3) ? k : 2 * px_(3) - k); pic.rect(cx, cy, 1, std::max(2, px_(2)), WHITE); }
+            text(pic, tx, b.y + px_(14), ellipsize(r.text, px_(14), room, true), px_(14), r.can ? INK : GREY, true); text(pic, tx, b.y + px_(31), ellipsize(r.note, px_(12), room), px_(12), r.on || !r.can ? SOFT : AMBER);
+        }
+        if (int n = (int)g_dlg->rows.size(), v = (int)rs.size(); v && v < n) { int all = v * row_h(); pic.round(x + w - px_(12), rs[0].y + all * g_dlg->top / n, px_(5), all * v / n, px_(2), GREY); }
         auto db = dlg_buttons(W, H);
         for (int i = 0; i < (int)db.size(); i++) button(pic, db[i], i == g_hover_btn, i == g_dlg->def);
     }
@@ -562,6 +631,7 @@ void present(SDL_Window *win, Pic &pic) {
 }
 void choose(int i) {   /* a dialog button */
     if (!g_dlg) return;
+    if (g_dlg->ticked) *g_dlg->ticked = g_dlg->rows;
     auto done = std::move(g_dlg->done); g_dlg.reset();
     if (done) done(i);
 }
@@ -636,7 +706,7 @@ int mw_library_window(const std::string &add) {
                 case SDL_QUIT: quit = true; break;
                 case SDL_WINDOWEVENT: dirty = true; break;
                 case SDL_DROPFILE: if (ev.drop.file) { on_drop(ev.drop.file); SDL_free(ev.drop.file); } dirty = true; break;
-                case SDL_MOUSEWHEEL: if (!g_dlg) { g_scroll -= ev.wheel.y * px_(60); dirty = true; } break;
+                case SDL_MOUSEWHEEL: if (g_dlg && !g_dlg->rows.empty()) { g_dlg->top -= ev.wheel.y; dirty = true; } if (!g_dlg) { g_scroll -= ev.wheel.y * px_(60); dirty = true; } break;
                 case SDL_MOUSEMOTION: {
                     int hb = -1, ht = -1;
                     auto bs = g_dlg ? dlg_buttons(W, H) : buttons(W, H);
@@ -658,6 +728,9 @@ int mw_library_window(const std::string &add) {
                     if (ev.button.button != SDL_BUTTON_LEFT) break;
                     dirty = true;
                     if (g_dlg) {
+                        auto rs = dlg_rows(W, H); bool row = false;
+                        for (int i = 0; i < (int)rs.size() && !row; i++) if ((row = inside(rs[(size_t)i], ev.button.x, ev.button.y))) tick(g_dlg->top + i);
+                        if (row) break;
                         auto bs = dlg_buttons(W, H);
                         for (int i = 0; i < (int)bs.size(); i++) if (inside(bs[i], ev.button.x, ev.button.y)) { choose(i); break; }
                     } else {
@@ -674,7 +747,9 @@ int mw_library_window(const std::string &add) {
                     SDL_Keycode k = ev.key.keysym.sym; dirty = true;
                     if (g_dlg) {
                         int n = (int)g_dlg->btn.size();
-                        if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && n) choose(g_dlg->def);
+                        if (!g_dlg->rows.empty() && (k == SDLK_UP || k == SDLK_DOWN)) row_move(k == SDLK_UP ? -1 : 1, W, H);
+                        else if (!g_dlg->rows.empty() && k == SDLK_SPACE) tick(g_dlg->row);
+                        else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && n) choose(g_dlg->def);
                         else if (k == SDLK_ESCAPE && g_dlg->cancel >= 0) choose(g_dlg->cancel);
                         else if (k == SDLK_ESCAPE && g_dlg->mx >= 0) g_dlg.reset();
                         else if (k == SDLK_UP && g_dlg->mx >= 0) { g_hover_btn = -1; g_dlg->def = (g_dlg->def + n - 1) % n; }
@@ -698,7 +773,11 @@ int mw_library_window(const std::string &add) {
         }
         { bool had = (bool)g_dlg; reap(); if (!had && g_dlg) dirty = true; }
         if (g_upd.state == 2 || g_upd.state == 4) { update_answer(); dirty = true; }
-        if (static int shown = -1; g_upd.state == 3 && g_dlg && shown != g_upd.percent) { shown = g_upd.percent; g_dlg->text = Tf("Downloading Scion %s... %s%", {g_upd.u.version, std::to_string(shown)}); dirty = true; }
+        if (static int shown = -1; g_upd.state == 3 && g_dlg && shown != g_upd.at * 1000 + g_upd.percent) {
+            int at = g_upd.at, p = g_upd.percent; shown = at * 1000 + p;
+            if (at || g_upd.self) g_dlg->text = at ? Tf("Downloading %s %s... %s%", {g_upd.apps[(size_t)at - 1].app.name, g_upd.apps[(size_t)at - 1].found.version, std::to_string(p)}) : Tf("Downloading Scion %s... %s%", {g_upd.u.version, std::to_string(p)});
+            dirty = true;
+        }
         if (g_diag.state == 2) { diagnose_answer(); dirty = true; }
         if (dirty) { present(win, pic); dirty = false; }
     }
