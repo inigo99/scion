@@ -81,6 +81,7 @@ static A hotkey(int id, uint32_t key, uint32_t mods) {
     const UINT other = (m & ~(UINT)MOD_WIN) | MOD_CONTROL | MOD_ALT;
     const bool ok = (m & MOD_WIN) && ask(other);
     fprintf(stderr, "[shortcut] %s is taken by another program%s%s\n", w8(name(m).c_str()).c_str(), ok ? ": " : "", ok ? w8(name(other).c_str()).c_str() : "");
+    static std::set<std::wstring> told; if (!told.insert(name(m)).second) return ok;   /* (an app may ask for it again each time it closes its window) */
     const std::wstring app = app_name(), text = ok ? i18n::trf(L"Another program uses the shortcut %s. Press %s instead.", {name(m), name(other)})
                                                    : i18n::trf(L"Another program uses the shortcut %s, so it does nothing here. Choose another one in the settings of %s, or close that program.", {name(m), app});
     /* in a box the first time (a notification is easily missed, or turned off), and then in a notification */

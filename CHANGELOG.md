@@ -4,6 +4,8 @@
 
 ## 0.6.3 (2026-12-24)
 
+- A panel (`NSPanel`) can be shown again after it is closed, as on a Mac; it was gone. Maccy opened its history once, and then neither its shortcut nor opening it again did
+  anything.
 - Windows: an app that runs already comes to the front when it is opened again from Scion's window or its shortcut (Maccy shows its history). Windows did not let it, and it
   looked as if nothing opened.
 - Windows: when an app hangs and it is opened again, Scion offers to close it and open it anew. Nothing happened.
