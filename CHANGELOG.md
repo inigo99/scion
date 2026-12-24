@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.2 (2026-12-24)
+
 - Windows: Scion has its icon, in its window, the Start menu, the taskbar and the installer, and `scion.exe` says its version in the Explorer. The files carried none.
 - An app whose window was closed goes on running, as on a Mac, and opening it again (a double click in Scion's window, its shortcut) showed nothing: a document app such as
   Hex Fiend now gets a new window. One with only an icon next to the clock says that it is running there.
