@@ -42,4 +42,10 @@ else
   run_reg 'Microsoft\Windows\CurrentVersion\Run' /v scion.org.scion.links 2>&1 | grep -q scionw && fail "uninstall leaves the Run entry"
   run_reg 'Classes\scion-test' 2>&1 | grep -q shell && fail "uninstall leaves the link"
 fi
+# its window closed, and opened again: a new document, or a word about its icon
+B="$T/Notes.app"; mkdir -p "$B/Contents/MacOS"; cp out/tests/reopen_"$([ "$(uname -m)" = x86_64 ] && echo x86_64 || echo arm64)" "$B/Contents/MacOS/Notes"
+notes() { echo "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Notes</string><key>CFBundleIdentifier</key><string>org.scion.notes$1</string>$2</dict></plist>" > "$B/Contents/Info.plist"; }
+notes 1 '<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>note</string><key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleTypeExtensions</key><array><string>note</string></array><key>NSDocumentClass</key><string>Note</string></dict></array>'
+run "$B" >"$T/out" 2>/dev/null & P=$!; wait_for '^WINDOWS 0'; again "$B" >/dev/null 2>&1; wait_for '^WINDOWS 1 Untitled'; kill $P; wait $P 2>/dev/null
+notes 2; REOPEN_ICON=1 run "$B" >"$T/out" 2>/dev/null & P=$!; wait_for '^WINDOWS 0'; again "$B" >/dev/null 2>&1; wait_for '^NOTIFIED .*next to the clock'; kill $P; wait $P 2>/dev/null
 echo "OK   an app opened again, its links, opening at login"

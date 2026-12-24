@@ -112,6 +112,8 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Scion stopped while starting.\n", L"Scion se detuvo al arrancar.\n"},
         {L"Scion could not start: scion.exe should be next to scionw.exe, in %s\n\nIf you moved scionw.exe, put it back or install Scion again.", L"Scion no pudo arrancar: scion.exe debería estar junto a scionw.exe, en %s\n\nSi moviste scionw.exe, devuélvelo a su sitio o vuelve a instalar Scion."},
         {L"The report is copied to the clipboard. It includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to tell what happened, and paste it there?", L"El informe está en el portapapeles. Incluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para contar qué ha pasado y pegarlo allí?"},
+        {L"It is running already: its icon is next to the clock.", L"Ya está abierta: su icono está junto al reloj."},
+        {L"Another program uses the shortcut %s. Press %s instead.", L"Otro programa usa el atajo %s. Pulsa %s en su lugar."},
         {L"%s is in your apps now.\n\nOpen it?", L"%s ya está en tus apps.\n\n¿Abrirla?"},
         {L"Open", L"Abrir"},
         {L"Not now", L"Ahora no"},
@@ -176,6 +178,16 @@ inline std::wstring tr(const std::wstring &en) {
     if (!spanish()) return en;
     auto it = table().find(en);
     return it == table().end() ? en : it->second;
+}
+/* the same in UTF-8 (the texts have no character past U+FFFF) */
+inline std::string tr8(const char *en) {
+    std::string s;
+    for (wchar_t c : tr(std::wstring(en, en + strlen(en)))) {
+        if (c < 0x80) s += (char)c;
+        else if (c < 0x800) { s += (char)(0xC0 | c >> 6); s += (char)(0x80 | (c & 63)); }
+        else { s += (char)(0xE0 | c >> 12); s += (char)(0x80 | (c >> 6 & 63)); s += (char)(0x80 | (c & 63)); }
+    }
+    return s;
 }
 /* the text with each "%s" replaced by the next argument */
 inline std::wstring trf(const std::wstring &en, std::initializer_list<std::wstring> args = {}) {

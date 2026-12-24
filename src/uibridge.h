@@ -55,14 +55,16 @@ enum {
     UI_FONT_ADD,         /* const char *path (a TrueType/OpenType file or collection), char *names out, cap -> faces added (their
                             PostScript names, one per line, in names), -1: not a font file */
     UI_NOTIFY,           /* const char *title, const char *body, const char *app: a notification from the system (Windows: a balloon,
-                            a toast on 10/11, from the app's notification-area icon; Linux: notify-send) -> 1 */
+                            a toast on 10/11, from the app's notification-area icon; Linux: notify-send) -> 1.
+                            body 0: the host says that the app runs already, with only an icon */
     UI_OPEN,             /* const char *target, int how: 0 opens a URL, or a file or folder (a path), with the host's default
                             program; 1 shows a path in the file manager (Explorer selects it; Linux opens its folder) -> 1 started */
     UI_STATUS_MENU,      /* id, const MwMenuItem *items, count (0: none): status item id's menu, for the desktop to show
                             (Linux: com.canonical.dbusmenu on D-Bus; ids are the guest's) -> 1, 0 when the host shows none */
     MW_TRACE_LINE,       /* UTF-8 diagnostic and byte count. Return 1 if queued. */
     UI_HOTKEY,           /* id, mac key code (~0: forget it), modifiers (UI_MOD_*): a key combination that comes back as UI_EV_HOTKEY
-                            whatever program is in front. Command is the Windows (Super) key here -> 1, 0 when it is taken */
+                            whatever program is in front. Command is the Windows (Super) key here (Ctrl+Alt on
+                            Windows when another program has that, and the user is told) -> 1, 0 when it is taken */
     UI_DROPPED,          /* the files of the oldest UI_EV_DROP not asked for yet: paths with \n between them (UI_FREE), 0 none; a = 1: what
                             an UI_EV_OPEN brought (paths and URLs; "" the app was only opened again) */
     UI_APPEARANCE,       /* -> 1 when the system is in its dark mode, 0 in the light one (SCION_APPEARANCE=dark|light says it instead) */

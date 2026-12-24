@@ -26,7 +26,7 @@
 #include <thread>
 #include "scion.h"
 
-static std::wstring g_bundle_path;   /* its App.app */
+std::wstring g_bundle_path;   /* its App.app */
 std::string g_bundle_id;      /* the bundle being run, if any */
 std::wstring g_app_icon;      /* its installed icon (.ico), for windows and the taskbar */
 
@@ -565,11 +565,12 @@ static bool add_path(HWND w, std::wstring p, App &a) {
     return added;
 }
 static std::wstring about(const std::string &id) { const known::App *k = known::find(id); return k && *k->note ? L"\n\n" + tr(widen(k->note)) : L""; }
-/* something dropped on the window (or opened with Scion from the Explorer): an app is added, any other program just runs */
-static void on_drop(HWND w, const std::wstring &p) {
+/* something dropped on the window, or (open) opened with Scion from the Explorer: an app is added, and opened (a drop asks); any other
+ * program just runs */
+static void on_drop(HWND w, const std::wstring &p, bool open = false) {
     App a; std::string s = utf8(p);
     if (!unpack::is_archive(s) && !load_app(p, a)) { run(p); return; }
-    if (add_path(w, p, a) && MessageBoxW(w, (trf(L"%s is in your apps now.\n\nOpen it?", {widen(a.name)}) + about(a.id)).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) == IDYES) run(a.path);
+    if (add_path(w, p, a) && ((open && about(a.id).empty()) || MessageBoxW(w, (trf(L"%s is in your apps now.\n\nOpen it?", {widen(a.name)}) + about(a.id)).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION) == IDYES)) run(a.path);
 }
 static void on_add(HWND w) {
     std::wstring p = browse(w, tr(L"Choose an App.app folder, or a .dmg, .zip or .pkg that has one, to add to your apps").c_str(), true);
@@ -688,6 +689,7 @@ static void layout(HWND w) {
     MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
     for (int k = 0, x = m; k < 6; x += need[k] + spare + m, k++) MoveWindow(btn[k], x, y, need[k] + spare, bh, TRUE);
 }
+enum { ADD_MAGIC = 0x5343414C };
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_COMMAND:
@@ -705,6 +707,12 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_CONTEXTMENU: if ((HWND)wp == list) { app_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0; } break;
     case WM_SIZE: layout(w); return 0;
+    case WM_COPYDATA: {   /* mw_library, of a second Scion: this window comes to the front, with what that one was to open */
+        auto *c = (const COPYDATASTRUCT *)lp; if (c->dwData != ADD_MAGIC || !IsWindowEnabled(w)) return FALSE;
+        std::wstring p((const wchar_t *)c->lpData, c->cbData / sizeof(wchar_t)); ReplyMessage(TRUE);
+        if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+        SetForegroundWindow(w); if (!p.empty()) on_drop(w, p, true);
+        return TRUE; }
     case WM_DROPFILES: {
         std::vector<std::wstring> files;
         for (UINT i = 0, n = DragQueryFileW((HDROP)wp, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
@@ -724,6 +732,12 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
 int mw_library(const std::wstring &add) {
     DWORD pid[2];
     if (GetConsoleProcessList(pid, 2) <= 1) FreeConsole();   /* double-clicked: no console window behind it */
+    std::wstring full(add.empty() ? 0 : 32768, 0); if (!add.empty()) full.resize(GetFullPathNameW(add.c_str(), 32768, full.data(), nullptr));
+    if (HWND o = FindWindowW(L"ScionLibrary", nullptr)) {   /* one window of apps */
+        DWORD id = 0; GetWindowThreadProcessId(o, &id); AllowSetForegroundWindow(id); DWORD_PTR r = 0;
+        COPYDATASTRUCT c{lib::ADD_MAGIC, (DWORD)(full.size() * sizeof(wchar_t)), full.data()};
+        if (SendMessageTimeoutW(o, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 3000, &r) && r) return 0;
+    }
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX cc{sizeof cc, ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&cc);
     WNDCLASSW wc{}; wc.lpfnWndProc = lib::proc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"ScionLibrary";
@@ -752,7 +766,7 @@ int mw_library(const std::wstring &add) {
             reg_set(HKEY_CURRENT_USER, L"Software\\scion\\Notices", L"vulkan", L"1");
         }
     }
-    if (!add.empty()) lib::on_drop(w, add);
+    if (!full.empty()) lib::on_drop(w, full, true);
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
     return 0;

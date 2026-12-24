@@ -39,10 +39,10 @@ work today, for a growing set of programs.
 
 1. Download `scion-<version>-windows-x64-setup.exe` from the [Releases](../../releases) page and run it. It installs for your
    user (no administrator), adds a Start menu entry and, if you tick them, Scion on the PATH and a right-click
-   **Run with Scion** entry on `.app` folders.
+   **Open with Scion** entry on `.app` folders, and a double click on a `.dmg` opens it with Scion.
 2. Open **Scion** from the Start menu (or double-click `scion.exe`). A window lists your macOS apps with their icons.
 3. Drop your Mac app on the window, just as you downloaded it: a `.dmg`, a `.zip`, a `.pkg` or an `App.app` folder. Scion adds
-   it and offers to open it. (**Add an app...** does the same from a dialog.) Double-click it in the list to run it. **Run a file once...** runs a program without adding it, and
+   it and offers to open it. (**Add an app...** adds it from a dialog; a double click on a `.dmg` in the Explorer adds it and opens it.) Double-click it in the list to run it. **Run a file once...** runs a program without adding it, and
    **Remove** undoes an install.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, a Metal 3D cube and Itsycal running on Windows 11 with Scion" width="760"><br><sub>Hex Fiend (AppKit), a Metal window (<code>CAMetalLayer</code>) and Itsycal's menu bar calendar on Windows 11.</sub></p>

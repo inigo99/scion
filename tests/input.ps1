@@ -10,10 +10,13 @@ bin\scion.exe install $a; New-Item -Force HKCU:\Software\scion\Notices | Out-Nul
 Start-Process bin\scionw.exe library
 out\tests\input.exe dblclick; if ($LASTEXITCODE) { $fail++ }
 Shot dblclick; Stop-Scion
-# the shortcut: registered and heard
-$p = Start-Process bin\scion.exe out\tests\hotkey_x86_64 -RedirectStandardOutput "$o\hotkey.txt" -NoNewWindow -PassThru
-for ($i = 0; $i -lt 100 -and -not (Select-String -Quiet registered "$o\hotkey.txt"); $i++) { Start-Sleep -Milliseconds 100 }
-out\tests\input.exe hotkey; $p.WaitForExit(15000) | Out-Null; Get-Content "$o\hotkey.txt"
-if (Select-String -Quiet 'hot key 7 down' "$o\hotkey.txt") { 'OK   Win+Shift+C' } else { 'FAIL Win+Shift+C'; $fail++ }
-Stop-Scion
+# the shortcut: registered and heard, and with another program (the same one again) that has it already
+function Start-Hot($n) {
+  $script:p = Start-Process bin\scion.exe out\tests\hotkey_x86_64 -RedirectStandardOutput "$o\$n.txt" -RedirectStandardError "$o\$n.err" -NoNewWindow -PassThru
+  for ($i = 0; $i -lt 100 -and -not (Select-String -Quiet registered "$o\$n.txt"); $i++) { Start-Sleep -Milliseconds 100 }
+}
+function Heard($n, $what) { $script:p.WaitForExit(15000) | Out-Null; Select-String '\[shortcut\]' "$o\$n.err" | ForEach-Object Line; if (Select-String -Quiet 'hot key 7 down' "$o\$n.txt") { "OK   $what" } else { "FAIL $what"; $script:fail++ } }
+Start-Hot one; out\tests\input.exe hotkey; Heard one 'Win+Shift+C'; Stop-Scion
+Start-Process out\tests\input.exe take -NoNewWindow; Start-Sleep 1
+Start-Hot two; out\tests\input.exe hotkey2; Heard two 'Ctrl+Alt+Shift+C, the other being taken'; Shot taken; Stop-Scion
 exit $fail

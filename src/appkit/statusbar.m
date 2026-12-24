@@ -47,6 +47,7 @@ static NSRect g_click_rect;
 - (NSInteger)showsStateBy { return 0; }
 @end
 
+BOOL mw_has_status_item(void) { for (NSStatusItem *i in g_items) if (i.isVisible) return YES; return NO; }
 @implementation NSStatusBar
 + (NSStatusBar *)systemStatusBar { static NSStatusBar *b; if (!b) b = [[NSStatusBar alloc] init]; return b; }
 - (CGFloat)thickness { return 22; }

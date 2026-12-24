@@ -428,7 +428,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         return true;
     }
     if (!strcmp(argv[1], "open")) {   /* the desktop launcher: the app given, or one chosen in a dialog */
-        if (argc > 2 && unpack::is_archive(argv[2]) && mw_library_window(argv[2]) >= 0) { *rc = 0; return true; }   /* a .dmg from the file manager: added, and offered */
+        if (argc > 2 && unpack::is_archive(argv[2]) && mw_library_window(argv[2]) >= 0) { *rc = 0; return true; }   /* a .dmg from the file manager: added, and opened */
         if (argc < 3 && mw_library_window() >= 0) { *rc = 0; return true; }   /* the menu entry: the window of apps */
         std::string app = argc > 2 ? argv[2] : mw_choose_app();
         if (app.empty()) { *rc = 0; return true; }

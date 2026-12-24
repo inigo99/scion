@@ -139,5 +139,6 @@ void mw_drop_event(NSWindow *w, NSPoint at);    /* misc.m */
 void mw_ax_update(void);                        /* access.m: tells the screen reader, if there is one */
 void mw_ax_event(const MwEvent *e);
 void mw_open_again(void);                       /* document.m: UI_EV_OPEN */
+BOOL mw_has_status_item(void);                  /* statusbar.m: an icon in the menu bar */
 BOOL mw_apple_event_url(NSString *url);         /* session.m: YES when the app has a handler for them */
 BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */

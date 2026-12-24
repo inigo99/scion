@@ -15,6 +15,7 @@
 #include "uibridge.h"
 #include "pixelcopy.h"
 #include "fontnames.h"
+#include "i18n.h"
 #include "metal/mtlbridge.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_syswm.h>
@@ -2222,7 +2223,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         return on_ui(UI_PRESENT, a);
     }
     case UI_NOTIFY: {   /* the desktop's notification service on D-Bus, else notify-send (libnotify) when installed */
-        std::string t = a ? (const char *)a : "", m = b ? (const char *)b : "", n = c ? (const char *)c : "";
+        std::string t = a ? (const char *)a : "", m = b ? (const char *)b : i18n::tr8("It is running already: its icon is next to the clock."), n = c ? (const char *)c : "";
         { std::lock_guard<std::mutex> l(g_test_mu); g_test_notify = t + "\n" + m; }
         if (!dbus_notify(n, t, m)) run_detached({"notify-send", "--app-name", n, t, m});
         return 1;
