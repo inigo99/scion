@@ -400,6 +400,7 @@ ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
 @implementation NSMenuItem (MWRecent) - (void)setAllowsAutomaticKeyEquivalentLocalization:(BOOL)f { } - (BOOL)allowsAutomaticKeyEquivalentLocalization { return NO; } - (void)setAllowsAutomaticKeyEquivalentMirroring:(BOOL)f { } - (NSString *)userKeyEquivalent { return @""; } @end
 @implementation CALayer (MWRecent) - (void)setCornerCurve:(NSString *)c { } - (NSString *)cornerCurve { return kCACornerCurveCircular; } @end
 @implementation NSColor (MWFills)
+- (void)drawSwatchInRect:(NSRect)r { [self set]; NSRectFillUsingOperation(r, NSCompositingOperationSourceOver); }
 + (NSColor *)systemFillColor { return [[self labelColor] colorWithAlphaComponent:0.2]; } + (NSColor *)secondarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.15]; }
 + (NSColor *)tertiarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.1]; } + (NSColor *)quaternarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.06]; }
 @end

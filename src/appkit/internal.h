@@ -76,6 +76,7 @@ void mw_render_window(NSWindow *w);                      /* composites the views
 void mw_fill_round(NSRect r, CGFloat radius, NSColor *c);
 void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
 void mw_solve_layout(NSView *root);                     /* layout.m: Auto Layout for the subtree */
+NSSize mw_fitting_size(NSView *root);                   /* ... the smallest size its constraints allow; its frame without any */
 void mw_cache_display(NSView *v, NSRect r, NSBitmapImageRep *rep);
 void mw_store_binding(id o, NSString *binding, id v); /* misc.m: a value the user chose, to the bound object (if any) */
 NSMenuItem *mw_popup_choose(NSMenu *m, NSWindow *w, NSPoint p); /* menu.m: the chosen item (its action not performed) */

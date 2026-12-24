@@ -9,6 +9,10 @@
   `.app` folders, which only ran them. Neither asks first. Scion's window opens once: a second one brings it to the front.
 - Windows: when another program has an app's global shortcut, Ctrl+Alt takes the place of the Windows key (Win+Shift+C becomes Ctrl+Alt+Shift+C), and a notification says so.
   The app's log says which shortcut it got.
+- Scrolling: steps of the wheel that wait are handled before the window is drawn again. It was drawn once for each, so that a large window (Hex Fiend) was left behind and
+  looked hung (#165).
+- `-[NSView fittingSize]` is the smallest size that a view's constraints allow; it was its frame. Itsycal's About page was blank (#164).
+- Maccy ended when a color code (`#FF8800`) had been copied: `-[NSColor drawSwatchInRect:]` (#137).
 
 ## 0.6.1 (2026-12-24)
 

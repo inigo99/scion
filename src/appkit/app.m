@@ -300,7 +300,9 @@ static int pump(void) {
         if (![NSApp keyWindow] && [NSApp isActive]) [NSApp performSelector:@selector(_mwSetActive:) withObject:nil];
     }
     mw_menu_sync();
-    mw_windows_update();
+    /* input that waits is handled before the windows are drawn again, for 30 ms at most: a wheel sends steps faster than a large window draws */
+    static NSTimeInterval drawn; NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (![g_queue count] || now - drawn > 0.03 || now < drawn) { mw_windows_update(); drawn = [NSDate timeIntervalSinceReferenceDate]; }
     if (n) mw_ax_update();   /* (focus, a selection: not everything is drawn again) */
     return n;
 }

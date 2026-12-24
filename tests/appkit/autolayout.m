@@ -103,6 +103,22 @@ int main(int argc, char **argv) {
         [panel layoutSubtreeIfNeeded];
         CHECK(eq(stack.frame.origin.y, 0) && eq(stack.frame.size.height, want_h), "panel fitted to its stack %s", RS(stack.frame));
         CHECK(eq(t1.frame.origin.x, 12) && t2.frame.origin.y > t1.frame.origin.y, "the vertical stack places its labels %s %s", RS(t1.frame), RS(t2.frame));
+
+        // 8. the size that fits a view's constraints, before it has any (Itsycal's settings: a box that hugs its labels, centered)
+        {
+        NSView *page = [NSView new], *hug = [NSView new]; NSTextField *l = [NSTextField labelWithString:@"Some label"];
+        for (NSView *q in @[hug, l]) q.translatesAutoresizingMaskIntoConstraints = NO;
+        [page addSubview:hug]; [hug addSubview:l];
+        NSLayoutConstraint *thin = [hug.widthAnchor constraintEqualToConstant:0]; thin.priority = 1;
+        [NSLayoutConstraint activateConstraints:@[[l.leadingAnchor constraintEqualToAnchor:hug.leadingAnchor], [l.trailingAnchor constraintLessThanOrEqualToAnchor:hug.trailingAnchor], thin,
+            [l.topAnchor constraintEqualToAnchor:hug.topAnchor], [l.bottomAnchor constraintEqualToAnchor:hug.bottomAnchor],
+            [hug.topAnchor constraintEqualToAnchor:page.topAnchor constant:25], [page.bottomAnchor constraintEqualToAnchor:hug.bottomAnchor constant:25],
+            [hug.leadingAnchor constraintGreaterThanOrEqualToAnchor:page.leadingAnchor constant:25], [hug.centerXAnchor constraintEqualToAnchor:page.centerXAnchor]]];
+        NSRect was = l.frame; NSSize fit = page.fittingSize, want = l.intrinsicContentSize;
+        CHECK(eq(fit.height, want.height + 50) && fabs(fit.width - want.width - 50) < 1.5 && NSIsEmptyRect(page.frame) && NSEqualRects(l.frame, was), "fitting size %g x %g for a label of %g x %g", fit.width, fit.height, want.width, want.height);
+        NSView *plain = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 30, 40)];
+        CHECK(eq(plain.fittingSize.width, 30) && eq(plain.fittingSize.height, 40), "a view without constraints fits its frame");
+        }
     }
     printf(fails ? "AUTOLAYOUT FAIL (%d)\n" : "AUTOLAYOUT OK\n", fails);
     return fails != 0;

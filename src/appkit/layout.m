@@ -111,7 +111,8 @@ static void gauss(double *A, double *b, double *x, int n) {
 static double eval(const Expr *e, const double *x) { double v = e->k; for (int i = 0; i < e->n; i++) v += e->c[i] * x[e->v[i]]; return v; }
 /* rootSize: the root's size is a variable too (a window's content view): it stays put at priority 500, as a window does
    (NSLayoutPriorityWindowSizeStayPut), so required and compression-resistance constraints can change it; out: the size */
-static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize) {
+/* fit: only the size, as small as the constraints let it be (NSLayoutPriorityFittingSizeCompression); no view moves */
+static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize, BOOL fit) {
     Sys s = {root, root.isFlipped, [NSMutableArray array], NULL, 0, 0};
     NSMutableArray *cons = [NSMutableArray array];
     if (rootSize) [s.views addObject:root];
@@ -152,8 +153,8 @@ static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize) {
             Expr e = {{1}, {k}, 1, -cur[k]};
             if (k == 0 || k == 2) term(&s, e, NSLayoutRelationEqual, NSLayoutPriorityRequired);
         }
-        Expr w = {{-1, 1}, {0, 1}, 2, -(cur[1] - cur[0])}, h = {{-1, 1}, {2, 3}, 2, -(cur[3] - cur[2])};
-        term(&s, w, NSLayoutRelationEqual, 500); term(&s, h, NSLayoutRelationEqual, 500);
+        Expr w = {{-1, 1}, {0, 1}, 2, fit ? 0 : -(cur[1] - cur[0])}, h = {{-1, 1}, {2, 3}, 2, fit ? 0 : -(cur[3] - cur[2])};
+        term(&s, w, NSLayoutRelationEqual, fit ? 50 : 500); term(&s, h, NSLayoutRelationEqual, fit ? 50 : 500);
     }
     double *A = malloc((size_t)n * n * sizeof(double)), *b = malloc((size_t)n * sizeof(double));
     for (int round = 0; round < 30; round++) {
@@ -186,7 +187,7 @@ static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize) {
         CGFloat sc = root.window ? root.window.backingScaleFactor : mw_scale0();
         *rootSize = NSMakeSize(round((x[1] - x[0]) * sc) / sc, round((x[3] - x[2]) * sc) / sc);
     }
-    for (NSUInteger i = rootSize ? 1 : 0; i < [s.views count]; i++) {
+    for (NSUInteger i = rootSize ? 1 : 0; i < [s.views count] && !fit; i++) {
         NSView *v = s.views[i];
         CGFloat sc = v.window ? v.window.backingScaleFactor : mw_scale0();
         #define PX(q) (round((q) * sc) / sc)
@@ -201,13 +202,17 @@ static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize) {
     free(A); free(b); free(cur); free(x); free(s.t);
     return changed;
 }
+NSSize mw_fitting_size(NSView *root) {
+    NSSize s = root.frame.size; BOOL any = NO; solve_once(root, &any, &s, YES);
+    return any ? s : root.frame.size;
+}
 void mw_solve_layout(NSView *root) {
     BOOL any = NO;
     NSWindow *w = root.window;
     BOOL sizesWindow = w && [w _mwRootView] == root && !w.isZoomed && !(w.styleMask & NSWindowStyleMaskFullScreen);
     for (int pass = 0; pass < 3; pass++) {
         NSSize sz = root.frame.size;
-        BOOL changed = solve_once(root, &any, sizesWindow ? &sz : NULL);
+        BOOL changed = solve_once(root, &any, sizesWindow ? &sz : NULL, NO);
         if (!any) break;
         if (sizesWindow && (fabs(sz.width - root.frame.size.width) > 0.5 || fabs(sz.height - root.frame.size.height) > 0.5)) {
             /* the content needs another size: the window follows (top-left corner kept), then lay out again */
