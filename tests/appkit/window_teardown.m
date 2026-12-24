@@ -53,6 +53,11 @@ int main(void) {
         }
         CHECK(gone == nil);
 
+        /* a panel is only hidden when it is closed, unless it asks: Maccy shows its own again and again */
+        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 120, 80) styleMask:NSWindowStyleMaskNonactivatingPanel | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+        CHECK(!panel.releasedWhenClosed);
+        for (int i = 0; i < 3; i++) { [panel orderFrontRegardless]; [panel makeKeyWindow]; CHECK(panel.isVisible); [panel close]; CHECK(!panel.isVisible); }
+
         /* 2. Rapid create -> show/raise -> hide -> close teardown */
         for (int i = 0; i < ephemeralCount; i++) {
             @autoreleasepool {

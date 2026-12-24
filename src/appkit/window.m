@@ -68,7 +68,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
 - (instancetype)initWithContentRect:(NSRect)r styleMask:(NSWindowStyleMask)s backing:(NSBackingStoreType)b defer:(BOOL)d screen:(NSScreen *)sc {
     if (!(self = [super init])) return nil;
     [NSApplication sharedApplication];
-    _styleMask = s; _releasedWhenClosed = YES; _hasShadow = YES; _alphaValue = 1; _opaque = YES; _movable = YES; _restorable = YES;
+    _styleMask = s; _releasedWhenClosed = ![self isKindOfClass:[NSPanel class]];   /* a panel is only hidden: it is shown again */
+    _hasShadow = YES; _alphaValue = 1; _opaque = YES; _movable = YES; _restorable = YES;
     _canHide = YES; _autorecalculatesKeyViewLoop = YES; _contentMaxSize = _maxSize = NSMakeSize(FLT_MAX, FLT_MAX);
     _title = @""; _inside = [[NSMutableSet alloc] init];
     CGFloat s0 = mw_scale0(), h0 = mw_height0();
