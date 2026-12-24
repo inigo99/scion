@@ -1,0 +1,16 @@
+/* scion.exe and scionw.exe: the icon (packaging/scion.svg, in its sizes) and what the Explorer tells of the file */
+#include "version.h"
+1 ICON "../packaging/windows/scion.ico"
+1 VERSIONINFO
+FILEVERSION SCION_VERSION_NUMBERS
+PRODUCTVERSION SCION_VERSION_NUMBERS
+{
+  BLOCK "StringFileInfo" { BLOCK "040904b0" {
+    VALUE "ProductName", "Scion"
+    VALUE "FileDescription", "Scion"
+    VALUE "ProductVersion", SCION_VERSION
+    VALUE "FileVersion", SCION_VERSION
+    VALUE "LegalCopyright", "MIT license, https://github.com/inigo99/scion"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}

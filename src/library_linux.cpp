@@ -292,12 +292,13 @@ bool add_path(std::string p) {   /* an App.app, or those in a .dmg, .zip or .pkg
     return !added.empty();
 }
 /* something dropped on the window: an app is added, any other program just runs */
-void on_drop(const std::string &p) {
+void on_drop(const std::string &p, bool open = false) {   /* open: from the file manager, so it is not asked */
     if (!ends_with(p, ".app") && !ends_with(p, ".app/") && !ends_with(p, ".dmg") && !ends_with(p, ".zip") && !ends_with(p, ".pkg")) { run_app(p); return; }
     if (!add_path(p) || g_sel >= (int)g_apps.size()) return;
     MwLibApp a = g_apps[g_sel].app;
     const known::App *k = known::find(a.id);
     std::string about = k && *k->note ? "\n\n" + T(k->note) : "";
+    if (open && about.empty()) { run_app(a.path); return; }
     ask(Tf("%s is in your apps now.\n\nOpen it?", {a.name}) + about, {T("Open"), T("Not now")}, [a](int i) { if (i == 0) run_app(a.path); }, 0, 1);
 }
 void on_add() {
@@ -623,7 +624,7 @@ int mw_library_window(const std::string &add) {
             if (FILE *f = fopen(flag.c_str(), "w")) fclose(f);
         }
     }
-    if (!add.empty()) on_drop(add);
+    if (!add.empty()) on_drop(add, true);
     bool quit = false, dirty = true;
     SDL_Surface *s0 = SDL_GetWindowSurface(win); if (s0) pic.resize(s0->w, s0->h);
     while (!quit) {

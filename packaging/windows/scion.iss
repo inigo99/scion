@@ -26,13 +26,15 @@ OutputBaseFilename=scion-{#Version}-windows-x64-setup
 Compression=lzma2/ultra
 SolidCompression=yes
 ChangesEnvironment=yes
+ChangesAssociations=yes
 UninstallDisplayName=Scion (macOS apps on Windows)
+SetupIconFile=scion.ico
 UninstallDisplayIcon={app}\scionw.exe
 WizardStyle=modern
 
 [Tasks]
-Name: contextmenu; Description: "Add ""Run with Scion"" to the right-click menu of .app folders"
-Name: openwith; Description: "Offer Scion to open Mac disk images (.dmg)"
+Name: contextmenu; Description: "Add ""Open with Scion"" to the right-click menu of .app folders"
+Name: openwith; Description: "Open Mac disk images (.dmg) with Scion on a double click"
 Name: addtopath; Description: "Add Scion to the PATH (to type ""scion"" in a terminal)"
 
 [Files]
@@ -43,15 +45,17 @@ Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ign
 Name: "{autoprograms}\Scion"; Filename: "{app}\scionw.exe"; Comment: "Run a macOS app with Scion"
 
 [Registry]
-; right click on an App.app folder: Run with Scion (AppliesTo keeps it off other folders)
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: ""; ValueData: "Run with Scion"; Tasks: contextmenu; Flags: uninsdeletekey
+; right click on an App.app folder: added to Scion and opened (AppliesTo keeps it off other folders). Not on a double click: to Windows
+; it is a folder like any other, and only all of them can open with a program
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: ""; ValueData: "Open with Scion"; Tasks: contextmenu; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.FileName:""*.app"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\scionw.exe"""; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" ""%1"""; Tasks: contextmenu
-; a .dmg in "Open with": its app goes to Scion's window, which offers to open it
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\ScionRun\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" library --add ""%1"""; Tasks: contextmenu
+; a double click on a .dmg: its app goes to Scion's window, and opens. (Windows keeps to another program chosen by hand before)
 Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage"; ValueType: string; ValueName: ""; ValueData: "Mac disk image"; Tasks: openwith; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"""; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\Scion.DiskImage\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\scionw.exe"" library --add ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\.dmg"; ValueType: string; ValueName: ""; ValueData: "Scion.DiskImage"; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\.dmg\OpenWithProgids"; ValueType: string; ValueName: "Scion.DiskImage"; ValueData: ""; Tasks: openwith; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
@@ -75,6 +79,9 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var P, D, S: string; I: Integer;
 begin
+  { .dmg goes back only if it is still ours }
+  if (Step = usPostUninstall) and RegQueryStringValue(HKCU, 'Software\Classes\.dmg', '', P) and (P = 'Scion.DiskImage') then
+    RegDeleteValue(HKCU, 'Software\Classes\.dmg', '');
   if (Step = usPostUninstall) and RegQueryStringValue(HKCU, 'Environment', 'Path', P) then
   begin
     D := ExpandConstant('{app}');

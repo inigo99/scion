@@ -7,7 +7,8 @@
 set -e
 cd "$(dirname "$0")"
 # the version the next release will carry or the last one: the newest numbered heading of CHANGELOG.md (scion version, update check)
-printf '#define SCION_VERSION "%s"\n' "$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' ../CHANGELOG.md | head -1)" > version.h
+V=$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' ../CHANGELOG.md | head -1)
+printf '#define SCION_VERSION "%s"\n#define SCION_VERSION_NUMBERS %s,0\n' "$V" "$(echo "$V" | tr . ,)" > version.h
 DEPS=${DEPS:-../deps}
 D=${DYNARMIC:-$DEPS/dynarmic}; B=$D/build-win; L=$D/build-linux
 # scion-readers (src/readers, Rust): the readers of an app's files (Mach-O for dyld.cpp, Info.plist and .icns for
@@ -108,7 +109,8 @@ if [ -f $L/src/dynarmic/libdynarmic.a ] && pkg-config --exists sdl2 freetype2 fo
     job g++ -std=c++20 -O2 $W $DI $(pkg-config --cflags sdl2 freetype2 fontconfig libpng libcurl) -c $f.cpp -o $T/lin_$f.o
   done
 else echo "note: dynarmic for Linux (scripts/build-dynarmic.sh --linux) or SDL2/FreeType/fontconfig/libpng/libcurl are missing: skipping bin/scion"; fi
-job x86_64-w64-mingw32-g++-posix -std=c++20 -O2 -Wall -municode -mwindows launcher.cpp -o $OUT/scionw.exe -lshell32 -lole32 -luuid -static
+x86_64-w64-mingw32-windres scion.rc -o $T/win_rc.o
+job x86_64-w64-mingw32-g++-posix -std=c++20 -O2 -Wall -municode -mwindows launcher.cpp $T/win_rc.o -o $OUT/scionw.exe -lshell32 -lole32 -luuid -static
 finish
 
 # ---- 2. links, each library after those it links against

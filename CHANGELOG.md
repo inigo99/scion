@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Windows: Scion has its icon, in its window, the Start menu, the taskbar and the installer, and `scion.exe` says its version in the Explorer. The files carried none.
+- An app whose window was closed goes on running, as on a Mac, and opening it again (a double click in Scion's window, its shortcut) showed nothing: a document app such as
+  Hex Fiend now gets a new window. One with only an icon next to the clock says that it is running there.
+- Windows: a double click on a `.dmg` opens its app with Scion and keeps it in Scion's window (a task of the installer), and so does "Open with Scion", the right-click entry of
+  `.app` folders, which only ran them. Neither asks first. Scion's window opens once: a second one brings it to the front.
+- Windows: when another program has an app's global shortcut, Ctrl+Alt takes the place of the Windows key (Win+Shift+C becomes Ctrl+Alt+Shift+C), and a notification says so.
+  The app's log says which shortcut it got.
+
 ## 0.6.1 (2026-12-24)
 
 - Security: an archive could carry links that lead out of the folder it is unpacked in. On Windows, what they pointed at was copied into the app; on Linux the links

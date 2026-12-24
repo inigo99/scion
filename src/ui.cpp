@@ -7,6 +7,7 @@
 #include "uia.h"
 #include "pixelcopy.h"
 #include "fontnames.h"
+#include "i18n.h"
 #include <set>
 #include <windowsx.h>
 #include <dwmapi.h>
@@ -34,6 +35,7 @@ static void push(MwEvent e) {
     SetEvent(g_qev);
 }
 /* global key combinations (RegisterHotKey), on a thread of their own: they belong to the thread that asked for them */
+A hc_ui(A op, A a, A b, A c, A d, A e);
 struct HotKey { int id; UINT mods, vk; std::promise<bool> *done; };
 static uint8_t mac_key(UINT scan, bool ext);
 static A hotkey(int id, uint32_t key, uint32_t mods) {
@@ -56,18 +58,33 @@ static A hotkey(int id, uint32_t key, uint32_t mods) {
         }).detach();
         tid = got.get();
     }
-    std::promise<bool> done; auto ok = done.get_future();
-    HotKey h{id, 0, 0, &done};
-    if (key != ~0u) {
-        for (UINT sc = 1; sc < 0x59 && !h.vk; sc++) {
-            if (mac_key(sc, false) == key) h.vk = MapVirtualKeyW(sc, MAPVK_VSC_TO_VK);
-            else if (mac_key(sc, true) == key && mac_key(sc, false) != mac_key(sc, true)) h.vk = MapVirtualKeyW(0xE000 | sc, MAPVK_VSC_TO_VK_EX);
-        }
-        if (!h.vk) return 0;
-        h.mods = (mods & UI_MOD_COMMAND ? MOD_WIN : 0) | (mods & UI_MOD_SHIFT ? MOD_SHIFT : 0) | (mods & UI_MOD_CONTROL ? MOD_CONTROL : 0) | (mods & UI_MOD_OPTION ? MOD_ALT : 0);
+    UINT vk = 0, m = 0;
+    auto ask = [&](UINT with) {
+        std::promise<bool> done; auto ok = done.get_future(); HotKey h{id, with, vk, &done};
+        return PostThreadMessageW(tid, WM_APP, 0, (LPARAM)&h) && ok.get();
+    };
+    if (key == ~0u) return ask(0);
+    for (UINT sc = 1; sc < 0x59 && !vk; sc++) {
+        if (mac_key(sc, false) == key) vk = MapVirtualKeyW(sc, MAPVK_VSC_TO_VK);
+        else if (mac_key(sc, true) == key && mac_key(sc, false) != mac_key(sc, true)) vk = MapVirtualKeyW(0xE000 | sc, MAPVK_VSC_TO_VK_EX);
     }
-    if (!PostThreadMessageW(tid, WM_APP, 0, (LPARAM)&h)) return 0;
-    return ok.get();
+    if (!vk) return 0;
+    m = (mods & UI_MOD_COMMAND ? MOD_WIN : 0) | (mods & UI_MOD_SHIFT ? MOD_SHIFT : 0) | (mods & UI_MOD_CONTROL ? MOD_CONTROL : 0) | (mods & UI_MOD_OPTION ? MOD_ALT : 0);
+    auto name = [vk](UINT with) {
+        wchar_t k[40] = L""; UINT sc = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX); GetKeyNameTextW((LONG)((sc & 0xFF) << 16 | (sc >> 8 ? 1 << 24 : 0)), k, 40);
+        return std::wstring(with & MOD_WIN ? L"Win+" : L"") + (with & MOD_CONTROL ? L"Ctrl+" : L"") + (with & MOD_ALT ? L"Alt+" : L"") + (with & MOD_SHIFT ? L"Shift+" : L"") + k;
+    };
+    if (ask(m)) { fprintf(stderr, "[shortcut] %s\n", w8(name(m).c_str()).c_str()); return 1; }
+    /* another program has it: Ctrl+Alt in place of the Windows key, and the user is told */
+    const UINT other = (m & ~(UINT)MOD_WIN) | MOD_CONTROL | MOD_ALT;
+    const bool ok = (m & MOD_WIN) && ask(other);
+    fprintf(stderr, "[shortcut] %s is taken by another program%s%s\n", w8(name(m).c_str()).c_str(), ok ? ": " : "", ok ? w8(name(other).c_str()).c_str() : "");
+    if (ok) {
+        const std::string text = w8(i18n::trf(L"Another program uses the shortcut %s. Press %s instead.", {name(m), name(other)}).c_str()); extern std::wstring g_bundle_path;
+        std::string app = w8(g_bundle_path.substr(g_bundle_path.find_last_of(L"\\/") + 1).c_str()); app = app.substr(0, app.rfind(".app")); if (app.empty()) app = "Scion";
+        hc_ui(UI_NOTIFY, (A)app.c_str(), (A)text.c_str(), (A)app.c_str(), 0, 0);
+    }
+    return ok;
 }
 static A next_event(MwEvent *out, int64_t timeout_ns) {
     uint64_t deadline = timeout_ns < 0 ? UINT64_MAX : now_ns() + (uint64_t)timeout_ns;
@@ -1587,6 +1604,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         raw_push(*(const MwRaw *)a);
         return 0;
     case UI_NOTIFY: {
+        const std::string there = b ? "" : i18n::tr8("It is running already: its icon is next to the clock."); if (!b) b = (A)there.c_str();
         { std::lock_guard<std::mutex> l(g_test_mu); g_test_notify = std::string(a ? (const char *)a : "") + "\n" + (b ? (const char *)b : ""); }
         return on_ui(UI_NOTIFY, a, b, c);
     }

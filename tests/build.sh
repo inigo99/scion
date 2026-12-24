@@ -82,7 +82,7 @@ prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
-for t in appkit text_fields typed session drop appearance links access hotkey opengl dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
+for t in appkit text_fields typed session drop appearance links reopen access hotkey opengl dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
 # a font file for the CoreText test to register (any TrueType/OpenType font fontconfig knows; skipped without one)
 f=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null) && case $f in *.ttf|*.otf) cp "$f" $O/font.ttf;; esac
 prog older_calls appkit/older_calls.m "$OBJC -fobjc-arc" "$FW"
@@ -100,7 +100,7 @@ for t in compute triangle cube window ng texture msl metalfx; do prog $t metal/$
 # a sample app bundle (Swift fills in its executable below) and a file for the third-party app tests
 rm -rf $O/Sample.app; cp -R $T/swift/Sample.app $O/Sample.app; chmod -R u+w $O/Sample.app
 # a screen reader's side of UI Automation, for the Windows host (uia.c)
-command -v x86_64-w64-mingw32-gcc >/dev/null && x86_64-w64-mingw32-gcc -w $T/uia.c -o $O/uia.exe -lole32 -loleaut32 -luuid
+command -v x86_64-w64-mingw32-gcc >/dev/null && x86_64-w64-mingw32-gcc -w $T/uia.c -o $O/uia.exe -lole32 -loleaut32 -luuid && x86_64-w64-mingw32-gcc -w $T/input.c -o $O/input.exe -lgdi32
 # Hello.app: the smallest app bundle (hello as a universal binary), for running bundles and for scion install
 rm -rf $O/Hello.app; mkdir -p $O/Hello.app/Contents/MacOS $O/Hello.app/Contents/Resources
 ${LIPO:-llvm-lipo-18} -create $O/hello_x86_64 $O/hello_arm64 -output $O/Hello.app/Contents/MacOS/Hello

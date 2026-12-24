@@ -535,14 +535,29 @@ static BOOL open_args(NSArray *args) {
     if (urls.count) { open_urls(urls); opened = YES; }
     return opened;
 }
+/* a document app with nothing open gets an empty document, unless it says no; NO for any other app */
+static BOOL open_untitled(void) {
+    id dl = [NSApp delegate];
+    if ([dl respondsToSelector:@selector(applicationShouldOpenUntitledFile:)] && ![dl applicationShouldOpenUntitledFile:NSApp]) return NO;
+    if (![[NSDocumentController sharedDocumentController] defaultType]) return NO;
+    if ([dl respondsToSelector:@selector(applicationOpenUntitledFile:)]) return [dl applicationOpenUntitledFile:NSApp];
+    [[NSDocumentController sharedDocumentController] newDocument:nil]; return YES;
+}
+static BOOL any_window(void) { for (NSWindow *w in [NSApp windows]) if (w.isVisible && ![w isKindOfClass:NSClassFromString(@"_MWStatusWindow")]) return YES; return NO; }
 void mw_open_again(void) {
     char *s = (char *)(uintptr_t)ui(UI_DROPPED, 1, 0, 0, 0, 0); if (!s) return;
     NSArray *args = [[NSString stringWithUTF8String:s] componentsSeparatedByString:@"\n"]; ui(UI_FREE, (uint64_t)(uintptr_t)s, 0, 0, 0, 0);
     BOOL seen = NO; for (NSWindow *w in [NSApp windows]) if (w.isVisible && (w.styleMask & NSWindowStyleMaskTitled)) { seen = YES; [w makeKeyAndOrderFront:nil]; }
     if (open_args(args)) return;
+    /* an app that lives by the clock shows nothing when it is opened again, as on a Mac: said, because Windows hides those icons */
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (any_window() || !mw_has_status_item()) return;
+        NSString *app = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] ?: [[NSProcessInfo processInfo] processName];
+        ui(UI_NOTIFY, (uint64_t)(uintptr_t)app.UTF8String, 0, (uint64_t)(uintptr_t)app.UTF8String, 0, 0);
+    });
     id dl = [NSApp delegate];
     if ([dl respondsToSelector:@selector(applicationShouldHandleReopen:hasVisibleWindows:)] && ![dl applicationShouldHandleReopen:NSApp hasVisibleWindows:seen]) return;
-    if (!seen) for (NSWindow *w in [NSApp windows]) if ((w.styleMask & NSWindowStyleMaskTitled) && ![w isKindOfClass:[NSPanel class]]) { [w makeKeyAndOrderFront:nil]; break; }
+    if (!seen && !open_untitled()) for (NSWindow *w in [NSApp windows]) if ((w.styleMask & NSWindowStyleMaskTitled) && ![w isKindOfClass:[NSPanel class]]) { [w makeKeyAndOrderFront:nil]; break; }
 }
 void mw_open_launch_documents(void) {
     NSArray *args = [[NSProcessInfo processInfo] arguments];
@@ -552,11 +567,6 @@ void mw_open_launch_documents(void) {
         if ([a hasPrefix:@"-"]) { i++; continue; } /* -Key value (defaults) */
         [files addObject:a];
     }
-    id dl = [NSApp delegate];
     if ([files count] && open_args(files)) return;
-    if ([dl respondsToSelector:@selector(applicationShouldOpenUntitledFile:)] && ![dl applicationShouldOpenUntitledFile:NSApp]) return;
-    if (!g_shared_dc && ![[NSDocumentController sharedDocumentController] defaultType]) return;
-    if (![[NSDocumentController sharedDocumentController] defaultType]) return;
-    if ([dl respondsToSelector:@selector(applicationOpenUntitledFile:)]) { [dl applicationOpenUntitledFile:NSApp]; return; }
-    [[NSDocumentController sharedDocumentController] newDocument:nil];
+    open_untitled();
 }
