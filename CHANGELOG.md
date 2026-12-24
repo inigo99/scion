@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- winget installs Scion with its installer, and so with the Start menu entry, `.dmg` files on a double click and the right-click entry; it unpacked the zip.
+
 ## 0.6.2 (2026-12-24)
 
 - Windows: Scion has its icon, in its window, the Start menu, the taskbar and the installer, and `scion.exe` says its version in the Explorer. The files carried none.

@@ -31,18 +31,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Validate and install the manifest
+        timeout-minutes: 8
         shell: pwsh
         run: |
           winget settings --enable LocalManifestFiles
+          # an installer of winget's own repository is trusted; one of a local manifest is only if its site is, and SmartScreen asks about the rest
+          $z = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\github.com'; New-Item -Force $z | Out-Null; Set-ItemProperty $z https 2 -Type DWord
           winget validate --manifest packaging\winget
           winget install --manifest packaging\winget --accept-package-agreements --accept-source-agreements --disable-interactivity
-          # ArchiveBinariesDependOnPath: winget puts Scion's folder on the user's PATH, which later steps do not reload
+          if ($LASTEXITCODE) { throw "winget install failed ($LASTEXITCODE)" }
+          if (-not (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter Scion.lnk)) { throw 'no Start menu entry' }
+          if ((Get-ItemProperty 'HKCU:\Software\Classes\.dmg').'(default)' -ne 'Scion.DiskImage') { throw 'a .dmg does not open with Scion' }
+          # the installer puts Scion's folder on the user's PATH, which later steps do not reload
           [Environment]::GetEnvironmentVariable("PATH", "User").Split(";") | Where-Object { $_ -match "Scion" } | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - name: Run esbuild for macOS
         shell: bash
         run: |
           curl -sfL https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz | tar xz package/bin/esbuild
           out=$(scion.exe package/bin/esbuild --version); echo "$out"; [ "$out" = 0.28.2 ]
+      - name: Uninstall it
+        shell: pwsh
+        run: |
+          winget uninstall --manifest packaging\winget --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { throw "winget uninstall failed ($LASTEXITCODE)" }
+          for ($i = 0; $i -lt 60 -and (Test-Path "$env:LOCALAPPDATA\Programs\Scion\scion.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Scion\scion.exe") { throw 'scion.exe is still there' }
 
   aur:
     runs-on: ubuntu-24.04

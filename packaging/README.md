@@ -27,8 +27,9 @@ After the release workflow has uploaded the files of `vX.Y.Z`, `packaging/update
 dates and the SHA-256 that GitHub has). Write what changed in the Flatpak's metainfo by hand. Then:
 
 - **winget:** open a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) that adds the three files as
-  `manifests/i/Inigo99/Scion/X.Y.Z/` (or `wingetcreate update Inigo99.Scion -v X.Y.Z -u <zip URL> --submit`). Microsoft's bots
+  `manifests/i/Inigo99/Scion/X.Y.Z/` (or `wingetcreate update Inigo99.Scion -v X.Y.Z -u <setup.exe URL> --submit`). Microsoft's bots
   validate it before merging.
+  Before that, `winget install --manifest packaging\winget` shows SmartScreen's warning, because the installer is not signed; from winget's repository it does not.
 - **AUR:** push `PKGBUILD` and `.SRCINFO` to the AUR repository: `git clone ssh://aur@aur.archlinux.org/scion-macos-bin.git`, copy
   them in, commit and push (it needs an AUR account with an SSH key; the first push creates the package).
 
