@@ -16,11 +16,12 @@ furthest.
 | GUI | AppKit windows, drawing, controls, menus, keyboard and mouse, controllers with rumble, audio. |
 | Metal 4 | Enough of the `MTL4*` API, bindless argument buffers and imported memory for a real game engine's graphics tests. |
 | Swift | The Swift runtime and overlays; SwiftFormat (built by Apple) runs; Hex Fiend and Itsycal run. |
-| Concurrency and SwiftUI | Swift Concurrency; Scion's own Combine and SwiftUI with the ABI of Apple's, enough for Reminders MenuBar. |
+| Concurrency and SwiftUI | Swift Concurrency; Scion's own Combine and SwiftUI with the ABI of Apple's, enough for Reminders MenuBar, and later Whisky, PureMac, eul and, with SwiftData, Maccy. |
 | Open source | Renamed Scion, MIT-licensed, English documentation, a reproducible build and test suite. |
 | CI and releases | Every pull request is built and tested on Wine, the Linux host and Windows, with the file readers fuzzed; `v*` tags publish releases. |
 | Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs, Metal included. On Android, a command-line host built with the NDK. |
-| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Open with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
+| Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Open with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. Scion updates itself. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
+| At home on the desktop | Apps open once and come to the front, with their links, global shortcuts and opening at login; light and dark, keyboard layouts, files dropped on windows, screen readers. |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 
 ## Next
@@ -55,6 +56,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - A Direct3D 12 back end, for machines whose Vulkan drivers are poor.
 
 **Easier still**
+- A signed Windows installer, so that Windows does not warn about it, and Scion in winget's own repository.
 - Screen readers: the menus Scion draws and its library window on Linux, `NSAccessibilityElement`, text by character on Windows (TextPattern).
 - Dark menus and a dark library window on Windows; views that light up while files are dragged over them.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.

@@ -72,11 +72,26 @@ the hardened runtime are ignored. Run only what you would trust as a normal Linu
 [Flatpak build](../packaging/README.md) does add a sandbox of its own (your home folder, network, GPU and sound; nothing
 else). See [SECURITY.md](../SECURITY.md) for reporting a vulnerability and for how to check that a download is genuine.
 
+## Why does Windows warn about the installer?
+
+Because it is not signed: a certificate costs money or asks for a project with more history, so Windows says that it does not know the publisher. Compare the file's
+SHA-256 with the one in the release ([how](../SECURITY.md#checking-a-download)), and choose **More info** > **Run anyway**.
+
+## An app's shortcut does nothing on Windows
+
+Command is the Windows key in global shortcuts, and other programs use many of those. When one has the app's shortcut, Scion takes Ctrl+Alt in place of the Windows
+key (Win+Shift+C becomes Ctrl+Alt+Shift+C) and says so in a box the first time. If that one is taken as well, choose another in the app's settings.
+
+## I closed the app's window. Is it still running?
+
+Often, as on a Mac: many apps go on without a window, and the ones that live by the clock never had one. Windows hides new icons there: look behind the **^** next to
+the clock. Opening the app again shows its window, or says that it is running. **Quit** in the app's own menu ends it.
+
 ## Does it send anything anywhere?
 
 No telemetry, no analytics, no account. The two network features are both off by default or user-triggered:
-**Check for updates** only opens the releases page in your browser, and CoreLocation's geocoding asks a server only if
-you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they
+**Check for updates** (`scion update`) asks GitHub for the newest release when you press it, and downloads it only if you say yes; CoreLocation's
+geocoding asks a server only if you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they
 please.
 
 ## Why Windows and Linux, and not macOS?

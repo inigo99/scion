@@ -15,10 +15,10 @@ architectures unless noted.
 | [Biome](https://biomejs.dev/) 2.6.2 | Rust, command line | `--version`, formatting a file |
 | [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) 0.64.5 | Swift (built by Apple's toolchain), universal | linting clean and dirty files |
 | [class-dump](https://github.com/nygard/class-dump) 3.5 | Objective-C + Foundation, arm64 | dumping an Objective-C binary |
-| [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window |
+| [Hex Fiend](https://hexfiend.com/) 2.18.1 | AppKit, document-based | opens a file in a document window; by hand: scrolling, a new window when it is opened again |
 | [Itsycal](https://www.mowglii.com/itsycal/) 0.15.15 | AppKit, menu bar | status icon, its calendar popover, images from `Assets.car` |
 | [KeepingYouAwake](https://keepingyouawake.app/) 1.6.8 | AppKit, menu bar, Sparkle | status icon, and a click that turns it on (`caffeinate`, below) |
-| [Maccy](https://maccy.app/) 2.8.0 | SwiftUI, SwiftData, App Intents, menu bar | opens its history; by hand: copies from other programs, search, choosing one, preferences, its global shortcut. Text only: no images or files |
+| [Maccy](https://maccy.app/) 2.8.0 | SwiftUI, SwiftData, App Intents, menu bar | opens its history; by hand: copies from other programs, search, choosing one, preferences, its global shortcut (opening and closing it again and again, 0.6.3). Text only: no images or files |
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
@@ -70,6 +70,12 @@ If you get another app running, please add it here (and, if it can be fetched fr
   as StatusNotifierItems on D-Bus; their menus go to the desktop as D-Bus menus (`com.canonical.dbusmenu`), drawn in
   its style and brought up to date (`menuNeedsUpdate:`) when they open.
   CoreBluetooth and IOBluetooth answer that there is no Bluetooth; WidgetKit's reloads do nothing.
+- **The desktop around it:** an app opens once: a menu entry, a file or a link reaches the one that runs. Its URL schemes (`scion install` registers them), opening at login
+  (`SMAppService`, `SMLoginItemSetEnabled`), global shortcuts (`RegisterEventHotKey`, on Windows and X11), light and dark with the system, files dropped on its
+  windows, the clipboard with an app's own types, and notifications (UserNotifications; no action buttons or replies).
+- **Accessibility:** AppKit and SwiftUI windows tell screen readers their texts, buttons, fields, sliders and lists, and can be operated by them (UI Automation on Windows,
+  AT-SPI on Linux). Missing: menus Scion draws, `NSAccessibilityElement`, text by character on Windows.
+- **OpenGL:** `NSOpenGLView` with the old fixed-function calls, in opaque views as large as their window. No shaders.
 - **Text:** attributed strings with runs of attributes (`NSAttributedString`, `CFAttributedString`), drawn and measured
   with their fonts, colors, underlines, backgrounds and paragraph styles (alignment, indents, spacing, line heights,
   wrapping and truncation). CoreText: fonts and descriptors, lines, runs, typesetters, framesetters and frames, and
@@ -124,9 +130,9 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 - **Text and fonts:** each run is drawn by the host's text renderer (GDI on Windows, FreeType on Linux), so there are no
   glyph outlines (`CTFontCreatePathForGlyph`), font features or vertical text, and lines are laid out left to right
   (no bidirectional reordering). A glyph is its character. No input methods, spell checking or undo in text views.
-- **Graphics:** no OpenGL, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
+- **Graphics:** no OpenGL with shaders, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
 - **Media:** no AVFoundation, video or audio input.
-- **Services:** no iCloud, Keychain (Security), StoreKit, notifications, XPC services or login items.
+- **Services:** no iCloud, Keychain (its functions answer that nothing is stored), StoreKit or XPC services. App Intents never run.
 - **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks need
   emulation that does not exist yet. Programmable blending (a `[[color(n)]]` fragment input) works through Vulkan input
   attachments, ordered between draws but not between overlapping fragments of one draw.
@@ -137,7 +143,8 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 
 ## When an app does not start
 
-1. **Run it from a console** with `scion.exe`, not `scionw.exe`, so you see its output. Unimplemented imports, unknown
+1. **Look at its log**: a right click on the app in Scion's window, **Show its log** (`%LOCALAPPDATA%\scion\logs` on Windows). Or run it from a console with `scion.exe`,
+   not `scionw.exe`. Unimplemented imports, unknown
    Objective-C messages and crashes are reported there, crashes with a backtrace.
 2. **List what is missing** before running anything: `python3 tests/missing_symbols.py "Some App.app" arm64` (on
    Linux, with `llvm-nm-18`) prints the functions the app and its frameworks import that Scion's libraries do not

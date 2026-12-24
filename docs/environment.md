@@ -11,6 +11,7 @@ own (`HOME` points to your user profile).
 | `SCION_LIBRARY_SHOT=<file.bmp>` | Linux: `scion library` draws its window once, saves it as a BMP and exits (the test, screenshots). |
 | `SCION_APPEARANCE=light\|dark` | The appearance apps see, instead of the system's. |
 | `SCION_UPDATE_TEST=http://127.0.0.1:PORT` | Tests: `scion update` asks that server instead of GitHub (`tests/update.py`). |
+| `SCION_NO_PORTAL=1` | Linux: do not use the desktop's portals: dialogs are zenity's, and apps are light. |
 | `SCION_NO_A11Y=1` | Linux: tell screen readers nothing. |
 | `SCION_LANG=es\|en` | The language of the messages and the library window. English by default; Spanish when Windows' display language or the Linux locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) is. |
 | `SCION_ARCH=arm64` | Run the arm64 (Apple Silicon) slice of a universal binary instead of x86_64. `x86_64` forces the other one. |

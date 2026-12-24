@@ -16,8 +16,8 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
-> **Estado: experimental.** Scion ejecuta apps reales de terceros (Hex Fiend, Itsycal, Whisky, PureMac, Reminders
-> MenuBar, SwiftFormat, esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
+> **Estado: experimental.** Scion ejecuta apps reales de terceros (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake,
+> Reminders MenuBar, SwiftFormat, esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
 > app a app, como hizo Wine. Las contribuciones son muy bienvenidas: mira [CONTRIBUTING.md](CONTRIBUTING.md). Mira
 > [qué apps funcionan](docs/compatibility.md#known-to-work), y si pruebas una, [cuéntanos cómo va](../../issues/new?template=app_compatibility.yml).
 
@@ -30,7 +30,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 | **Metal sobre Vulkan** | Los shaders compilados por Apple (`.metallib`, bitcode AIR) se traducen a SPIR-V; el código Metal Shading Language se compila en tiempo de ejecución con Clang. Cómputo, render, ventanas (`CAMetalLayer`, `MTKView`), parte de Metal 4 y MetalFX. |
 | **Swift** | El runtime y la biblioteca estándar de Swift, los overlays de Darwin, Dispatch y Foundation, Swift Concurrency, y Combine y SwiftUI propios de Scion. |
 | **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. Un instalador de un solo archivo, una ventana con tus apps de Mac (para añadir una, suéltala), accesos en el menú Inicio con el icono y los tipos de archivo de cada app, y errores en palabras claras. |
-
+| **Parte de tu escritorio** | Una app se abre una sola vez, con sus propios enlaces (`myapp://`), atajos globales y «abrir al iniciar sesión». Sigue el modo claro u oscuro y la distribución de tu teclado, acepta archivos que sueltes sobre ella y cuenta a los lectores de pantalla qué hay en sus ventanas (UI Automation, AT-SPI). |
 | **Nativo en Linux** | Sin Wine: ventanas SDL2, una ventana con tus apps (añadir, ejecutar, quitar), barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
 
 ## Empezar
@@ -38,21 +38,29 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 **En Windows**, tres clics y sin terminal:
 
 1. Descarga `scion-<versión>-windows-x64-setup.exe` desde la página de [Releases](../../releases) y ejecútalo. Se instala para
-   tu usuario (sin administrador), añade una entrada al menú Inicio y, si lo marcas, Scion en el PATH y la entrada
-   **Ejecutar con Scion** al hacer clic derecho en una carpeta `.app`.
+   tu usuario (sin administrador), añade una entrada al menú Inicio y, si las dejas marcadas, Scion en el PATH, la entrada
+   **Open with Scion** al hacer clic derecho en una carpeta `.app` y los `.dmg` que se abren con Scion al hacer doble clic. El instalador aún no está firmado, así que
+   Windows puede avisar de que no conoce al editor: comprueba el archivo ([más abajo](#comprueba-tu-descarga)) y elige **Más información** > **Ejecutar de todas formas**.
 2. Abre **Scion** desde el menú Inicio (o haz doble clic en `scion.exe`). Una ventana muestra tus apps de macOS con sus iconos.
 3. Suelta tu app de Mac sobre la ventana, tal como la descargaste: un `.dmg`, un `.zip`, un `.pkg` o una carpeta `App.app`. Scion
-   la añade y te ofrece abrirla. (**Añadir una app...** hace lo mismo desde un diálogo). Haz doble clic en ella en la lista para ejecutarla. **Ejecutar un archivo una vez...** ejecuta un programa sin
+   la añade y te ofrece abrirla. (**Añadir una app...** hace lo mismo desde un diálogo; un doble clic en un `.dmg` en el Explorador la añade y la abre). Haz doble clic en ella en la lista para
+   ejecutarla; el clic derecho tiene lo demás: su versión Intel o Apple Silicon, arreglos que probar, su registro, sus ajustes. **Ejecutar un archivo una vez...** ejecuta un programa sin
    añadirlo, y **Quitar** deshace una instalación.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
 
 Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: una imagen de disco está dañada, una carpeta no
-es una App.app, falta una biblioteca o el driver de Vulkan. Si una app se cierra por un fallo, ofrece reabrirla o informar. La ventana de la biblioteca lo comprueba al abrirse, y
-`scion doctor` lo hace desde una terminal. **Buscar actualizaciones** abre la página de la última versión (nunca descarga
-nada), e **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
-encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. La ventana habla
-español cuando Windows está en español (`SCION_LANG=es` o `en` fuerza uno).
+es una App.app, falta una biblioteca o el driver de Vulkan. Si una app se cierra por un fallo, ofrece reabrirla o informar; y si se queda colgada en Windows y la abres otra vez, ofrece cerrarla y empezar de nuevo. La ventana de la biblioteca lo comprueba al abrirse, y
+`scion doctor` lo hace desde una terminal. **Buscar actualizaciones** (`scion update`) actualiza el Scion instalado en Windows y la AppImage en Linux, cuando lo
+descargado coincide con el SHA-256 que tiene GitHub; en una copia de un gestor de paquetes o del zip abre la página de la versión. **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
+encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. Con una app elegida ofrece además **Esta app no funciona**: la ejecuta 20 segundos, anota lo que
+pide y Scion no tiene, y abre el formulario de compatibilidad. Las ventanas y los errores de Scion están en inglés, o en español cuando tu sistema lo está
+(`SCION_LANG=es` o `en` fuerza uno).
+
+**Atajos globales.** En ellos Command es la tecla Windows (Super): el de Maccy es Win+Mayús+C. En Windows, si otro programa tiene el atajo, Scion usa Ctrl+Alt en
+lugar de la tecla Windows (Ctrl+Alt+Mayús+C) y te lo dice.
+
+### Comprueba tu descarga
 
 Descarga solo de [Releases](../../releases), nunca de otras webs ni de versiones reempaquetadas: cada versión incluye un
 archivo `SHA256SUMS` para comprobar la tuya (`Get-FileHash archivo.zip` en Windows, `sha256sum -c SHA256SUMS --ignore-missing`
@@ -68,6 +76,7 @@ scion.exe install "ruta\a\Una App.app"       # acceso en el menú Inicio, icono,
 scion.exe uninstall "ruta\a\Una App.app"
 scion.exe library --list                      # las apps instaladas (también en Linux)
 scion.exe doctor                              # lo que Scion necesita y qué arreglar
+scion.exe update                              # la última versión de Scion
 ```
 
 Con [Scoop](https://scoop.sh/), `scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
@@ -82,7 +91,7 @@ sus licencias abiertas), y no necesitas un Mac ni el SDK de Apple.
 
 ## En Linux
 
-<p align="center"><img src="docs/images/library-linux.png" width="640" alt="La ventana de Scion en Linux, con los iconos de las apps instaladas: eul, Hex Fiend, Itsycal, PureMac, Reminders MenuBar y Whisky"></p>
+<p align="center"><img src="docs/images/library-linux.png" width="640" alt="La ventana de Scion en Linux, con los iconos de las apps instaladas: eul, Hex Fiend, KeepingYouAwake, Maccy, PureMac, Reminders MenuBar y Whisky"></p>
 
 Scion tiene un host nativo de Linux: sin Wine y con los mismos programas y apps de macOS. Descarga
 `scion-<versión>-linux-x86_64.tar.xz` desde [Releases](../../releases), descomprímelo donde quieras y ejecuta `scion`
@@ -105,7 +114,8 @@ SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un b
 
 Los diálogos de abrir y guardar son los del escritorio (xdg-desktop-portal), o los de zenity si no tiene portal; las
 notificaciones van al escritorio (con notify-send de libnotify-bin si no tiene servicio de notificaciones) y xdg-utils
-abre los enlaces y documentos que las apps pasan al escritorio. `scion library` (o Scion desde el menú de aplicaciones, o un doble clic en el AppImage) abre una ventana con tus apps de macOS instaladas: doble clic para ejecutar una, **Añadir una app...** para instalar otra (una App.app, o un `.zip` o `.pkg` que la contenga), o suelta una App.app sobre ella. Un `.zip` o un `.pkg` instalador que contenga una App.app también se abre desde la línea de comandos. Funcionan
+abre los enlaces y documentos que las apps pasan al escritorio. `scion library` (o Scion desde el menú de aplicaciones, o un doble clic en el AppImage) abre una ventana con tus apps de macOS instaladas: doble clic para ejecutar una, **Añadir una app...** para instalar otra (una App.app, o un `.dmg`, `.zip` o `.pkg` que la contenga), o suéltala
+sobre ella. Esos archivos también se abren desde la línea de comandos. Funcionan
 programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel y de Apple Silicon, y toda la batería de
 pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus ventanas, con su barra de menús, sus
 iconos en la bandeja del escritorio y HiDPI.

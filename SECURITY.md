@@ -27,6 +27,9 @@ file was built by this repository's release workflow from a given tag, and not u
 gh attestation verify scion-<version>-linux-x86_64.tar.xz --repo inigo99/scion
 ```
 
+`scion update` and **Check for updates** compare what they download with the SHA-256 that GitHub has of it, and change nothing if it is another file. The Windows
+installer is not signed yet, so Windows warns about an unknown publisher.
+
 A checksum proves the file is the one the release lists; the attestation proves who built it. Neither says anything about
 the apps you run with Scion.
 

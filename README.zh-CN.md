@@ -16,7 +16,7 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac、Hex Fiend 和一个旋转的 Metal 立方体在 Linux 上通过 Scion 运行" width="900"><br><sub>PureMac (SwiftUI)、Hex Fiend (AppKit) 和一个 Metal 窗口：未经修改的 macOS 二进制文件在原生 Linux 主机上运行。由<a href=".github/workflows/demo.yml">一条 workflow</a> 录制。</sub></p>
 
-> **状态：实验阶段。** Scion 能运行真实的第三方应用（Hex Fiend、Itsycal、Whisky、PureMac、Reminders MenuBar、
+> **状态：实验阶段。** Scion 能运行真实的第三方应用（Maccy、Hex Fiend、Itsycal、Whisky、PureMac、KeepingYouAwake、Reminders MenuBar、
 > SwiftFormat、esbuild、Biome）并通过自己的测试套件，但大多数 macOS 应用仍然需要它尚不具备的东西。它会像
 > Wine 那样一个应用一个应用地成长。非常欢迎贡献，见 [CONTRIBUTING.md](CONTRIBUTING.md)。查看
 > [已知可用的应用](docs/compatibility.md#known-to-work)，试用过某个应用？[反馈给我们](../../issues/new?template=app_compatibility.yml)。
@@ -30,7 +30,7 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 | **基于 Vulkan 的 Metal** | Apple 编译的着色器（`.metallib`、AIR 位码）被翻译成 SPIR-V；Metal Shading Language 源码在运行时用 Clang 编译。Compute、render、窗口（`CAMetalLayer`、`MTKView`）、部分 Metal 4 和 MetalFX。 |
 | **Swift** | Swift 运行时和标准库、Darwin/Dispatch/Foundation 覆盖层、Swift Concurrency，以及 Scion 自研的 Combine 和 SwiftUI。 |
 | **像 Windows 一样自然** | 真正的 Win32 窗口、菜单、文件对话框、通知区域图标、键盘、鼠标、带震动的 XInput 手柄、WASAPI 音频。单文件安装器，一个列出你 Mac 应用的窗口（拖入即可添加），带每个应用图标和文件类型的开始菜单项，以及大白话的错误提示。 |
-
+| **融入你的桌面** | 应用只会打开一次，支持自己的链接（`myapp://`）、全局快捷键和“登录时打开”。它跟随浅色/深色模式和你的键盘布局，接受拖到窗口上的文件，并把窗口内容告诉屏幕阅读器（UI Automation、AT-SPI）。 |
 | **Linux 原生运行** | 不用 Wine：SDL2 窗口，一个管理你应用的窗口（添加、运行、移除），菜单栏，带 D-Bus 菜单的桌面托盘状态项，逐屏幕缩放的 HiDPI，通知，`scion install` 菜单项。x86_64 和 aarch64（Raspberry Pi、ARM 笔记本），以 tarball 或 AppImage 形式提供。见 [在 Linux 上](#在-linux-上)。 |
 
 ## 快速上手
@@ -38,8 +38,9 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 **在 Windows 上**，三次点击，无需终端：
 
 1. 从 [Releases](../../releases) 页面下载 `scion-<version>-windows-x64-setup.exe` 并运行。它为你的
-   用户安装（无需管理员权限），添加开始菜单项，并（如果你勾选）把 Scion 加入 PATH，以及在 `.app` 文件夹的右键
-   菜单中增加 **Run with Scion** 项。
+   用户安装（无需管理员权限），添加开始菜单项，并（如果保留勾选）把 Scion 加入 PATH，在 `.app` 文件夹的右键
+   菜单中增加 **Open with Scion** 项，并让 `.dmg` 双击即用 Scion 打开。安装程序目前没有签名，Windows 可能会提示发布者未知：
+   请先[校验文件](#校验你的下载)，再选择 **更多信息** > **仍要运行**。
 2. 从开始菜单打开 **Scion**（或双击 `scion.exe`）。一个窗口会列出你的 macOS 应用及其图标。
 3. 点击 **Add an app...** 并选择一个 `App.app` 文件夹，或包含它的 `.dmg` / `.zip` / `.pkg`。也可以直接把应用
    拖进窗口。在列表中双击即可运行。**Run a file once...** 不添加应用、直接运行一次程序，
@@ -48,12 +49,18 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend、一个 Metal 3D 立方体和 Itsycal 在 Windows 11 上通过 Scion 运行" width="760"><br><sub>Windows 11 上的 Hex Fiend (AppKit)、一个 Metal 窗口（<code>CAMetalLayer</code>）和 Itsycal 的菜单栏日历。</sub></p>
 
 缺少什么时，Scion 会用大白话说出来，而不是悄悄失败：磁盘映像已损坏，文件夹不是 App.app，缺少某个库或缺少
-Vulkan 驱动。库窗口在打开时会检查这些，`scion doctor` 可以在终端里检查。**Check for updates** 打开最新的
-release 页面（它从不下载任何东西），**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
-版本号、doctor 的发现、你安装的应用和最近的日志行，可以直接粘贴到 issue 里。在 Linux 上，选中某个应用时还会
+Vulkan 驱动。库窗口在打开时会检查这些，`scion doctor` 可以在终端里检查。应用崩溃时，它会提供重新打开或反馈的选项；在 Windows 上，
+应用卡死后再次打开它，Scion 会提供关闭并重新启动的选项。**Check for updates**（`scion update`）会更新 Windows 上已安装的 Scion 和 Linux 上的 AppImage，
+前提是下载的文件与 GitHub 记录的 SHA-256 一致；通过包管理器或 zip 得到的版本则打开 release 页面。**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
+版本号、doctor 的发现、你安装的应用和最近的日志行，可以直接粘贴到 issue 里。选中某个应用时还会
 出现 **This app does not work**：它让应用运行 20 秒，记下它需要什么而 Scion 缺少什么，然后打开兼容性
 表单。当 Windows 说西班牙语时，窗口也会说西班牙语
 （`SCION_LANG=es` 或 `en` 可以强制指定）。
+
+**全局快捷键。** Command 对应 Windows（Super）键：Maccy 的快捷键是 Win+Shift+C。在 Windows 上，如果另一个程序已占用该快捷键，Scion 会用 Ctrl+Alt 代替
+Windows 键（Ctrl+Alt+Shift+C），并告诉你。
+
+### 校验你的下载
 
 只从 [Releases](../../releases) 下载，永远不要从其他网站或重新打包的版本下载：每个 release 都带有 `SHA256SUMS`
 文件供你校验（Windows 上 `Get-FileHash file.zip`，Linux 上 `sha256sum -c SHA256SUMS --ignore-missing`）。Metal 应用
@@ -64,11 +71,12 @@ release 页面（它从不下载任何东西），**Report a problem**（`scion 
 ```powershell
 scion.exe path\to\tool --help             # 命令行程序
 scion.exe "path\to\Some App.app"          # 应用包（也可以：拖到 scion.exe 上）
-scion.exe "path\to\Some App.zip"          # 包含 App.app 的 zip 或安装包 .pkg
+scion.exe "path\to\Some App.dmg"          # 包含 App.app 的 .dmg、zip 或安装包 .pkg
 scion.exe install "path\to\Some App.app"  # 开始菜单快捷方式、图标、“打开方式”和卸载项
 scion.exe uninstall "path\to\Some App.app"
 scion.exe library --list                   # 已安装的应用（Linux 上也可以）
 scion.exe doctor                           # Scion 需要什么，以及要修复什么
+scion.exe update                           # 更新到最新的 Scion
 ```
 
 配合 [Scoop](https://scoop.sh/)，`scoop install https://raw.githubusercontent.com/inigo99/scion/main/packaging/scoop/scion.json`
@@ -82,7 +90,7 @@ Scion 运行的是你已经拥有的程序。它不包含 macOS 本身的任何�
 
 ## 在 Linux 上
 
-<p align="center"><img src="docs/images/library-linux.png" width="640" alt="Linux 上的 Scion 窗口，显示已安装应用的图标：eul、Hex Fiend、Itsycal、PureMac、Reminders MenuBar 和 Whisky"></p>
+<p align="center"><img src="docs/images/library-linux.png" width="640" alt="Linux 上的 Scion 窗口，显示已安装应用的图标：eul、Hex Fiend、KeepingYouAwake、Maccy、PureMac、Reminders MenuBar 和 Whisky"></p>
 
 Scion 有原生的 Linux 主机：不用 Wine，同样的 macOS 程序和应用程序包。从
 [Releases](../../releases) 下载 `scion-<version>-linux-x86_64.tar.xz`，解压到任何地方，从里面运行 `scion`。
@@ -106,8 +114,8 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # 通用二进制的 Apple Sil
 打开和保存对话框使用桌面自己的（xdg-desktop-portal），没有 portal 时用 zenity 的；通知
 发到桌面（没有通知服务时用 libnotify-bin 的 notify-send），xdg-utils 负责打开应用交给桌面的
 链接和文档。`scion library`（或从应用菜单打开 Scion，或双击 AppImage）会打开一个
-窗口，列出你已安装的 macOS 应用：双击其一即可运行，**Add an app...** 安装另一个（App.app，或包含它的 `.zip` / `.pkg`），也可以把一个
-App.app 拖进去。包含 App.app 的 `.zip` 或安装包 `.pkg` 同样可以从命令行打开。命令行程序、AppKit 和 SwiftUI
+窗口，列出你已安装的 macOS 应用：双击其一即可运行，**Add an app...** 安装另一个（App.app，或包含它的 `.dmg` / `.zip` / `.pkg`），也可以把它
+拖进去。这些文件同样可以从命令行打开。命令行程序、AppKit 和 SwiftUI
 应用以及 Metal 都能运行，Intel 和 Apple Silicon 皆可，完整的测试套件在 Linux 主机上通过；Whisky 和
 PureMac 这样的真实应用能打开自己的窗口，带菜单栏、桌面托盘状态项和 HiDPI。
 
