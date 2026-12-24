@@ -4,6 +4,7 @@ permissions: { contents: read }
 jobs:
   maccy:
     runs-on: windows-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - shell: powershell

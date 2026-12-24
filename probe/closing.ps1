@@ -37,6 +37,7 @@ function Libres($cuando) { foreach ($k in $combos.Keys) { "$cuando  ${k}: " + [W
   Start-Sleep 12
   function Est($q) { Start-Sleep -Milliseconds 1200; "{0,-34} popup {1,-18} atajo {2}" -f $q, [W]::Popup($p.Id), [W]::Free(7, 0x43) }
   function Abre { [W]::Press([byte[]](0x11, 0x12, 0x10, 0x43)); Est '  abro' }
+  function Otra { $q = Start-Process $Scion "`"$App`"" -PassThru -WindowStyle Hidden; $null = $q.Handle; if ($q.WaitForExit(8000)) { "  la segunda salio con $($q.ExitCode)" } else { "  la segunda NO termina: $(@(Get-Process scion).Count) procesos"; $q.Kill() } }
   Est 'inicio'
   Abre; [W]::Press([byte[]](,0x1B)); Est 'Escape'
   Abre; [W]::Click(5, 300, $false); Est 'clic fuera'
@@ -46,14 +47,14 @@ function Libres($cuando) { foreach ($k in $combos.Keys) { "$cuando  ${k}: " + [W
   Abre; [W]::Press([byte[]](,0x0D)); Est 'Intro (elegir)'
   Abre; [W]::Click(550, 480, $false); Est 'clic en el historial'
   $env:SCION_OPEN = '1'
-  Start-Process $Scion "`"$App`"" -Wait -WindowStyle Hidden; Est 'reabrir con Scion'
+  Otra; Est 'reabrir con Scion'
   [W]::Click(5, 300, $false); Est 'clic fuera'
-  Start-Process $Scion "`"$App`"" -Wait -WindowStyle Hidden; Est 'reabrir con Scion'
-  Start-Process $Scion "`"$App`"" -Wait -WindowStyle Hidden; Est 'reabrir otra vez'
-  Abre; Start-Process $Scion "`"$App`"" -Wait -WindowStyle Hidden; Est 'atajo y reabrir'
+  Otra; Est 'reabrir con Scion'
+  Otra; Est 'reabrir otra vez'
+  Abre; Otra; Est 'atajo y reabrir'
   Remove-Item Env:SCION_OPEN
   Abre; [W]::Press([byte[]](,0x1B)); Est 'Escape'
   foreach ($i in 1..3) { [W]::Press([byte[]](0x11, 0x12, 0x10, 0x43)); Start-Sleep -Milliseconds 60; [W]::Click(5, 300, $false); Est "rapido y clic fuera $i" }
   [W]::Post($p.Id, 'scion-tray', $false, 0x8001, 0, 0x205) | Out-Null; Est 'bandeja'
   "sigue abierto: $(-not $p.HasExited)"; if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-} *>&1 | Out-String -Width 200
+} *>&1 | ForEach-Object { [Console]::WriteLine("$_") }
