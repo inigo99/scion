@@ -27,6 +27,7 @@ Compression=lzma2/ultra
 SolidCompression=yes
 ChangesEnvironment=yes
 UninstallDisplayName=Scion (macOS apps on Windows)
+SetupIconFile=scion.ico
 UninstallDisplayIcon={app}\scionw.exe
 WizardStyle=modern
 

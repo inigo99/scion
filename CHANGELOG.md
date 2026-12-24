@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: Scion has its icon, in its window, the Start menu, the taskbar and the installer, and `scion.exe` says its version in the Explorer. The files carried none.
+
 ## 0.6.1 (2026-12-24)
 
 - Security: an archive could carry links that lead out of the folder it is unpacked in. On Windows, what they pointed at was copied into the app; on Linux the links

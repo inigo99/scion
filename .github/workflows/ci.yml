@@ -357,6 +357,13 @@ jobs:
           $p = Start-Process bin\scion.exe -ArgumentList 'out\tests\access_x86_64', '60' -PassThru -NoNewWindow
           out\tests\uia.exe; $rc = $LASTEXITCODE
           Stop-Process $p -ErrorAction SilentlyContinue; exit $rc
+      - name: Double click in the library, its icon and a global shortcut
+        run: powershell -ExecutionPolicy Bypass -File tests\input.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-input
+          path: out/input
 
   # The readers of files that come with an app (Mach-O, Info.plist, .icns, LZFSE), with libFuzzer, ASan and UBSan
   fuzz:
