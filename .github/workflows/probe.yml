@@ -14,7 +14,6 @@ jobs:
           New-Item -Force HKCU:\Software\scion\Notices | Out-Null; Set-ItemProperty HKCU:\Software\scion\Notices vulkan '1' -Type String
           $s = (Get-ChildItem s -Recurse -Filter scion.exe).FullName; $a = (Get-ChildItem m -Directory -Filter Maccy.app).FullName
           'hola' | Set-Clipboard
-          .\probe\maccy.ps1 -Scion $s -App $a -Out "$PWD\o"
           '===== Win+Mayus+C ocupado'
-          $t = Start-Process powershell -PassThru -WindowStyle Hidden "-Command Add-Type -Name H -Namespace X -MemberDefinition '[DllImport(\""user32.dll\"")] public static extern bool RegisterHotKey(System.IntPtr h, int i, uint m, uint v);'; [X.H]::RegisterHotKey([IntPtr]::Zero, 1, 12, 67); Start-Sleep 90"
-          Start-Sleep 6; .\probe\maccy.ps1 -Scion $s -App $a -Out "$PWD\o"
+          $t = Start-Process powershell -PassThru -WindowStyle Hidden "-Command Add-Type -Name H -Namespace X -MemberDefinition '[DllImport(\""user32.dll\"")] public static extern bool RegisterHotKey(System.IntPtr h, int i, uint m, uint v);'; [X.H]::RegisterHotKey([IntPtr]::Zero, 1, 12, 67); Start-Sleep 200"
+          Start-Sleep 6; .\probe\closing.ps1 -Scion $s -App $a -Out "$PWD\o"
