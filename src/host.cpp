@@ -589,9 +589,9 @@ struct alignas(64) SigFrameX86 {
 };
 extern "C" void sigtramp_x86();
 /* The vector registers are still the interrupted code's when sigtramp starts (neither the exception dispatcher nor
- * SetThreadContext with CONTEXT_CONTROL | CONTEXT_INTEGER changes them): XSAVE keeps all of them, the upper halves of
+ * SetThreadContext with CONTEXT_CONTROL changes them): XSAVE keeps all of them, the upper halves of
  * the YMM/ZMM registers too, which CONTEXT's FltSave does not hold and the handler may change (Go's memmove uses AVX). */
-asm(".globl sigtramp_x86\nsigtramp_x86:\n"
+asm(".globl sigtramp_x86\nsigtramp_x86:\n cld\n"   /* (the interrupted code may be in a backward copy: SysV wants DF clear) */
     " mov 32(%rsp), %rcx\n test %rcx, %rcx\n jz 1f\n mov $-1, %eax\n mov $-1, %edx\n xsave64 (%rcx)\n1:\n"
     " mov (%rsp), %rax\n mov 8(%rsp), %rdi\n mov 16(%rsp), %rsi\n mov 24(%rsp), %rdx\n mov %rsp, %rbx\n"
     " call *%rax\n"                       /* SysV: rbx survives the handler */
@@ -689,6 +689,13 @@ static LONG CALLBACK guest_veh(PEXCEPTION_POINTERS ep) {
 static std::mutex g_pendmu;
 static std::vector<std::pair<struct gthread *, int>> g_pend;
 static HANDLE g_pump_ev;
+/* A thread stopped in the middle of an exception or of a system call resumes with wrong registers when its context is changed: Windows
+ * says so in ContextFlags when it is asked (CONTEXT_EXCEPTION_REQUEST; golang/go#79249). The signal then waits for the next try.
+ * No report at all is the kernel too, except on Wine, where older versions never report. */
+static bool safe_to_redirect(const CONTEXT &c) {
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return !(c.ContextFlags & (0x08000000 /* CONTEXT_EXCEPTION_ACTIVE */ | 0x10000000 /* CONTEXT_SERVICE_ACTIVE */)) && (wine || (c.ContextFlags & 0x80000000 /* CONTEXT_EXCEPTION_REPORTING */));
+}
 static bool try_inject_x86(struct gthread *t, int sig) {
     /* POSIX blocks a signal while its handler runs: never nest an async frame inside an unfinished one.
      * ponytail: a handler that siglongjmps out leaves in_handler set (async signals then stay queued);
@@ -696,11 +703,12 @@ static bool try_inject_x86(struct gthread *t, int sig) {
     if (t->in_handler > 0) return false;
     HANDLE h = (HANDLE)t->handle;
     if (SuspendThread(h) == (DWORD)-1) return true; /* thread gone: drop */
-    CONTEXT c; c.ContextFlags = CONTEXT_ALL;
+    CONTEXT c{}; c.ContextFlags = CONTEXT_ALL | 0x40000000 /* CONTEXT_EXCEPTION_REQUEST */;
     bool done = false;
-    if (t->in_handler == 0 && GetThreadContext(h, &c) && guest_pc(c.Rip)) {
+    if (t->in_handler == 0 && GetThreadContext(h, &c) && safe_to_redirect(c) && guest_pc(c.Rip)) {
+        c.ContextFlags &= ~0xF8000000;
         if (redirect_x86(&c, sig, 0, 0, t)) {
-            c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;   /* rsp and rip: the vector registers stay as they are */
+            c.ContextFlags = CONTEXT_CONTROL;   /* rsp and rip: the other registers stay as they are */
             if (!SetThreadContext(h, &c)) { t->in_handler--; TRACE("SetThreadContext failed (%lu)\n", GetLastError()); ResumeThread(h); return false; }
             TRACE("signal %d injected into thread %llu rip=%llx\n", sig, (unsigned long long)t->tid, (unsigned long long)c.Rip);
         }

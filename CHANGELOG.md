@@ -8,6 +8,10 @@
   it says so and leaves the box empty; one that should be signed and is not is refused. Also `scion update apps`.
 - The version of an app that an update (or a newer `.dmg`) replaces is kept, one of them: a right click, **Go back to...** Documents and settings stay in both directions.
 - "Open at login" and, on Windows, a shortcut pinned to the taskbar go on opening an app after it is updated.
+- The color panel works: a click on a color well opens it, with sliders for red, green, blue and opacity, and the app hears of the color. It was an empty window. From
+  HenkPoley's fork.
+- Windows: a signal that reached a thread of an x86_64 program in the middle of a system call or an exception could leave it with wrong registers (Go programs get many).
+  It now waits. From samuelrubiodev's fork.
 
 ## 0.6.3 (2026-12-24)
 
