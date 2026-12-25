@@ -12,6 +12,7 @@
   HenkPoley's fork.
 - Windows: a signal that reached a thread of an x86_64 program in the middle of a system call or an exception could leave it with wrong registers (Go programs get many).
   It now waits. From samuelrubiodev's fork.
+- arm64 programs can read the virtual counter (`CNTVCT_EL0`). A Go program that did so stopped with "unsupported arm64 instruction", once in every forty runs of its test.
 
 ## 0.6.3 (2026-12-24)
 
