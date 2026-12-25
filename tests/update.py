@@ -105,7 +105,7 @@ def get(what, name, want, web_=None):
     if not ok: print(r.stdout)
 get('the list', '', 'Hex Fiend')
 get('not an app that is not in it', 'nope', 'is not in the list')
-get('not another file', 'maccy', 'is not the one', {'github.com/p0deje/Maccy/releases/download/2.8.0/Maccy.app.zip': app('org.p0deje.Maccy', '2.8.0')})
+get('not another file', 'maccy', 'is not the one', {'github.com/p0deje/Maccy/releases/download/2.8.0/Maccy.app.zip': b'x' * 5288775})
 get('no answer', 'hex fiend', 'scion: Hex Fiend:', {})
 left = [d for d, _, f in os.walk(os.path.join(T, 'data', 'scion-apps')) if '.scion-ok' in f] if not WIN else []
 print('OK   apps: nothing is left behind' if not left else 'FAIL apps: left behind: %s' % left); fails += bool(left)
