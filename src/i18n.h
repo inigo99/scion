@@ -36,8 +36,18 @@ inline bool spanish() {
 inline const std::map<std::wstring, std::wstring> &table() {
     static const std::map<std::wstring, std::wstring> t = {
         {L" - your macOS apps", L" - tus apps de macOS"},
-        {L"Run", L"Ejecutar"}, {L"Add an app...", L"Añadir una app..."}, {L"Run a file once...", L"Ejecutar un archivo una vez..."},
-        {L"Remove", L"Quitar"}, {L"Check for updates", L"Buscar actualizaciones"}, {L"Report a problem", L"Informar de un problema"},
+        /* the window of apps (library.h) */
+        {L"Add an app", L"Añadir una app"}, {L"Run a file once", L"Ejecutar un archivo una vez"}, {L"Updates", L"Actualizaciones"}, {L"More", L"Más"}, {L"(selected)", L"(seleccionado)"},
+        {L"Version %s", L"Versión %s"}, {L"Version that opens", L"Versión que se abre"}, {L"Automatic", L"Automática"}, {L"Not tried yet", L"Sin probar"},
+        {L"Nobody has said yet how it goes with Scion. Open it and see.", L"Nadie ha contado aún qué tal va con Scion. Ábrela y verás."},
+        {L"There is no problem with it that we know of.", L"No le conocemos ningún problema."},
+        {L"It needs something Scion does not have yet. A report helps to add it.", L"Necesita algo que Scion todavía no tiene. Un informe ayuda a añadirlo."},
+        {L"Drop a Mac app here", L"Suelta aquí una app de Mac"}, {L"A .dmg, an .app or a .zip. Scion keeps it and adds it to your menu of apps.", L"Un .dmg, un .app o un .zip. Scion la guarda y la añade a tu menú de aplicaciones."},
+        {L"Choose a file", L"Elegir un archivo"}, {L"See which apps work", L"Ver qué apps funcionan"},
+        {L"From %s to %s", L"De la %s a la %s"}, {L"Everything is up to date", L"Todo está al día"}, {L"No answer", L"Sin respuesta"}, {L"Updated", L"Actualizado"}, {L"Nothing was updated", L"No se ha actualizado nada"},
+        {L"Downloading %s %s...", L"Descargando %s %s..."}, {L"Downloading Scion %s...", L"Descargando Scion %s..."},
+        {L"Your documents and settings stay, and the version of an app that you have is kept, to go back to it.", L"Tus documentos y ajustes se conservan, y de cada app se guarda la versión que tienes, para poder volver a ella."},
+        {L"Remove", L"Quitar"}, {L"Report a problem", L"Informar de un problema"},
         {L"Scion could not start the app.", L"Scion no pudo iniciar la app."},
         {L"Choose a macOS program or App.app to run once", L"Elige un programa de macOS o un App.app para ejecutarlo una vez"},
         {L"Scion could not add it:\n\n", L"Scion no pudo añadirla:\n\n"},
@@ -58,19 +68,18 @@ inline const std::map<std::wstring, std::wstring> &table() {
          L"No se pudo conectar con GitHub para buscar una versión nueva. Comprueba tu conexión e inténtalo de nuevo."},
         {L"Scion %s is up to date (the newest release is %s).", L"Scion %s está al día (la versión más reciente es la %s)."},
         {L"Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", L"Ya está Scion %s (tienes la %s).\n\nActualízalo como lo instalaste (tu gestor de paquetes o la página de descarga)."},
-        {L"Update", L"Actualizar"}, {L"Open the page?", L"¿Abrir la página?"}, {L"Downloading...", L"Descargando..."}, {L"Downloading Scion %s... %s%", L"Descargando Scion %s... %s %"},
+        {L"Update", L"Actualizar"}, {L"Downloading...", L"Descargando..."},
         {L"Scion is now %s. Apps that are open go on with the old one until you close them.\n\nOpen this window again with the new one?", L"Scion ya es el %s. Las apps abiertas siguen con el anterior hasta que las cierres.\n\n¿Volver a abrir esta ventana con el nuevo?"},
         {L"The update could not be saved: is the disk full?", L"No se pudo guardar la actualización: ¿está lleno el disco?"},
         {L"The file that arrived is not the one GitHub has. Nothing was changed.", L"El archivo recibido no es el que tiene GitHub. No se ha cambiado nada."},
         {L"The download stopped half way. Check your connection and try again.", L"La descarga se cortó a medias. Comprueba tu conexión e inténtalo de nuevo."},
         {L"Windows did not start the installer.", L"Windows no abrió el instalador."}, {L"This copy of Scion cannot update itself.", L"Esta copia de Scion no puede actualizarse sola."},
         /* new versions of the apps */
-        {L"New versions", L"Versiones nuevas"}, {L"App", L"App"}, {L"You have", L"Tienes"}, {L"New", L"Nueva"}, {L"What it is checked against", L"Cómo se comprueba"},
-        {L"%s: %s, you have %s", L"%s: %s, tienes la %s"}, {L"Downloading %s %s... %s%", L"Descargando %s %s... %s %"}, {L"%s is now %s.", L"%s ya es la versión %s."},
+        {L"New versions", L"Versiones nuevas"},
+        {L"%s is now %s.", L"%s ya es la versión %s."},
         {L"signed by its author", L"firmada por su autor"}, {L"checked with GitHub", L"comprobada con GitHub"}, {L"its author gives nothing to check the file with", L"su autor no da nada con que comprobar el archivo"},
         {L"not signed by its author, as it should be: it is left out", L"sin la firma de su autor, que debería tener: no se instala"},
         {L"Your apps that are up to date: %s.", L"Apps tuyas que están al día: %s."}, {L"No answer about: %s.", L"Sin respuesta sobre: %s."}, {L"These do not say where their updates are: %s.", L"No dicen dónde están sus actualizaciones: %s."},
-        {L"There are new versions. Your documents and settings stay, and the version of an app that you have is kept, to go back to it.", L"Hay versiones nuevas. Tus documentos y ajustes se conservan, y de cada app se guarda la versión que tienes, por si quieres volver a ella."},
         {L"Updating Scion closes the Mac apps that are open: save your work first.", L"Al actualizar Scion se cierran las apps de Mac abiertas: guarda antes tu trabajo."},
         {L"Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.", L"Las apps abiertas siguen con la versión anterior hasta que las cierres. Si alguna no va como antes, el clic derecho sobre ella permite volver atrás."},
         {L"Go back to %s", L"Volver a la %s"}, {L"Go back", L"Volver"}, {L"Go back to %s %s?\n\nYour documents and settings stay. The version you have now is kept too.", L"¿Volver a %s %s?\n\nTus documentos y ajustes se conservan. La versión que tienes ahora también se guarda."},
@@ -135,8 +144,6 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"A program or a .dmg, .zip or .pkg file", L"Un programa o un archivo .dmg, .zip o .pkg"},
         {L"Choose a .dmg, .zip or .pkg that has an App.app, to add to your apps", L"Elige un .dmg, .zip o .pkg que tenga una App.app, para añadirla a tus apps"},
         {L"Choose a macOS program, or a .dmg, .zip or .pkg that has an App.app, to run once", L"Elige un programa de macOS, o un .dmg, .zip o .pkg que tenga una App.app, para ejecutarlo una vez"},
-        {L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets a Start menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.", L"Todavía no hay apps.\n\nSuelta aquí una app de Mac: una carpeta App.app, o el .dmg, .zip o .pkg que hayas descargado.\nO elige \"Añadir una app...\". Tendrá una entrada en el menú Inicio y aparecerá aquí.\n\n\"Ejecutar un archivo una vez...\" ejecuta un programa sin añadirlo."},
-        {L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets an application menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.", L"Todavía no hay apps.\n\nSuelta aquí una app de Mac: una carpeta App.app, o el .dmg, .zip o .pkg que hayas descargado.\nO elige \"Añadir una app...\". Tendrá una entrada en el menú de aplicaciones y aparecerá aquí.\n\n\"Ejecutar un archivo una vez...\" ejecuta un programa sin añadirlo."},
     };
     return t;
 }

@@ -106,7 +106,8 @@ scion install                      | Hello installed      | 0   | - | install He
 scion report                       | Report saved         | 0   | - | report
 scion version                      | scion 0.           | 0   | - | version
 scion library --list              | Hello (dev.scion.hello) | 0 | - | library --list
-library window (Linux host)        | LIBRARY WINDOW OK 1 app | 0 | SCION_LIBRARY_SHOT=library-window.bmp | library
+library window                     | LIBRARY WINDOW OK      | 0 | SCION_LIBRARY_SHOT=library-window.bmp | library
+library window, small, 2x, Spanish | 1600x1000 | 0 | SCION_LIBRARY_SHOT=library-small.bmp SCION_LIBRARY_SIZE=800x500 SCION_SCALE=2 SCION_LANG=es | library
 scion uninstall                    | uninstalled          | 0   | - | uninstall dev.scion.hello
 scion uninstall rejects traversal  | invalid CFBundleIdentifier | 1 | - | uninstall ../../Target
 # third-party apps (optional: tests/apps/fetch.sh)

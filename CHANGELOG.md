@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- **Check for updates** looks for new versions of your Mac apps too, not only of Scion, and lists them to choose from. An app says where they are (its Sparkle appcast);
+- Scion's window is new, and the same on Windows and Linux: your apps at the left and, for the one you choose, a page on the color of its icon, with a large **Open**, how
+  it goes with Scion, the version that opens (Intel or Apple Silicon), its fixes and its log. The sprout of the logo tells how an app goes: two leaves, it works; one, it has
+  problems. What was in dialogs, such as the new versions, has a page of its own. It is light or dark as your system is, sharp on screens with a scale, and works from the
+  keyboard.
+- **Updates** (Check for updates, before) looks for new versions of your Mac apps too, not only of Scion, and lists them to choose from. An app says where they are (its Sparkle appcast);
   for KeepingYouAwake, eul and PureMac it is their GitHub repository. Only https, only when you ask, and what arrives has to be the same app, not older, and one that
   runs on the macOS Scion is. It is checked with the author's signature (Ed25519) when the app carries the key, or with the SHA-256 GitHub has of the file. With neither
   it says so and leaves the box empty; one that should be signed and is not is refused. Also `scion update apps`.

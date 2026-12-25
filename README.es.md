@@ -43,15 +43,15 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
    Windows puede avisar de que no conoce al editor: comprueba el archivo ([más abajo](#comprueba-tu-descarga)) y elige **Más información** > **Ejecutar de todas formas**.
 2. Abre **Scion** desde el menú Inicio (o haz doble clic en `scion.exe`). Una ventana muestra tus apps de macOS con sus iconos.
 3. Suelta tu app de Mac sobre la ventana, tal como la descargaste: un `.dmg`, un `.zip`, un `.pkg` o una carpeta `App.app`. Scion
-   la añade y te ofrece abrirla. (**Añadir una app...** hace lo mismo desde un diálogo; un doble clic en un `.dmg` en el Explorador la añade y la abre). Haz doble clic en ella en la lista para
-   ejecutarla; el clic derecho tiene lo demás: su versión Intel o Apple Silicon, arreglos que probar, su registro, sus ajustes. **Ejecutar un archivo una vez...** ejecuta un programa sin
+   la añade y te ofrece abrirla. (**Añadir una app** hace lo mismo desde un diálogo; un doble clic en un `.dmg` en el Explorador la añade y la abre). Haz doble clic en ella en la lista para
+   ejecutarla; el clic derecho tiene lo demás: su versión Intel o Apple Silicon, arreglos que probar, su registro, sus ajustes. **Ejecutar un archivo una vez** ejecuta un programa sin
    añadirlo, y **Quitar** deshace una instalación.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, un cubo 3D con Metal e Itsycal ejecutándose en Windows 11 con Scion" width="760"><br><sub>Hex Fiend (AppKit), una ventana Metal (<code>CAMetalLayer</code>) y el calendario de la barra de menús de Itsycal en Windows 11.</sub></p>
 
 Cuando falta algo, Scion lo dice con palabras claras en vez de fallar en silencio: una imagen de disco está dañada, una carpeta no
 es una App.app, falta una biblioteca o el driver de Vulkan. Si una app se cierra por un fallo, ofrece reabrirla o informar; y si se queda colgada en Windows y la abres otra vez, ofrece cerrarla y empezar de nuevo. La ventana de la biblioteca lo comprueba al abrirse, y
-`scion doctor` lo hace desde una terminal. **Buscar actualizaciones** (`scion update`) actualiza el Scion instalado en Windows y la AppImage en Linux, cuando lo
+`scion doctor` lo hace desde una terminal. **Actualizaciones** (`scion update`) actualiza el Scion instalado en Windows y la AppImage en Linux, cuando lo
 descargado coincide con el SHA-256 que tiene GitHub; en una copia de un gestor de paquetes o del zip abre la página de la versión.
 También busca versiones nuevas de tus apps de Mac donde las publican sus autores, y tú eliges cuáles instalar; la versión que tenías se guarda, y con el clic derecho
 sobre la app se vuelve a ella. **Informar de un problema** (`scion report`) escribe y copia un único archivo de texto con la versión, lo que
@@ -117,7 +117,7 @@ SCION_ARCH=arm64 ./scion "ruta/a/Una App.app"   # la mitad Apple Silicon de un b
 
 Los diálogos de abrir y guardar son los del escritorio (xdg-desktop-portal), o los de zenity si no tiene portal; las
 notificaciones van al escritorio (con notify-send de libnotify-bin si no tiene servicio de notificaciones) y xdg-utils
-abre los enlaces y documentos que las apps pasan al escritorio. `scion library` (o Scion desde el menú de aplicaciones, o un doble clic en el AppImage) abre una ventana con tus apps de macOS instaladas: doble clic para ejecutar una, **Añadir una app...** para instalar otra (una App.app, o un `.dmg`, `.zip` o `.pkg` que la contenga), o suéltala
+abre los enlaces y documentos que las apps pasan al escritorio. `scion library` (o Scion desde el menú de aplicaciones, o un doble clic en el AppImage) abre una ventana con tus apps de macOS instaladas: doble clic para ejecutar una, **Añadir una app** para instalar otra (una App.app, o un `.dmg`, `.zip` o `.pkg` que la contenga), o suéltala
 sobre ella. Esos archivos también se abren desde la línea de comandos. Funcionan
 programas de línea de comandos, apps de AppKit y SwiftUI y Metal, de Intel y de Apple Silicon, y toda la batería de
 pruebas pasa en el host de Linux; apps reales como Whisky y PureMac abren sus ventanas, con su barra de menús, sus

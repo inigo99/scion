@@ -349,16 +349,14 @@ static int uninstall(const std::string &arg) {
     return 0;
 }
 
-/* the icon of an installed app, a PNG of the hicolor theme the entry names: the size nearest 64 (smaller sizes only if nothing bigger) */
+/* the icon of an installed app, a PNG of the hicolor theme the entry names: the smallest one from 256 up, or else the largest */
 static std::string theme_icon(const std::string &name) {
     if (name.empty()) return "";
-    std::string best; int bs = 0;
-    for (int sz : {64, 48, 128, 32, 256, 24, 512, 16, 1024}) {
+    for (int sz : {256, 512, 1024, 128, 64, 48, 32, 24, 16}) {
         std::string p = data_home() + "/icons/hicolor/" + std::to_string(sz) + "x" + std::to_string(sz) + "/apps/" + name + ".png";
-        if (!exists(p)) continue;
-        if (!bs || (bs < 64 && sz > bs) || (bs >= 64 && sz >= 64 && sz < bs)) { best = p; bs = sz; }
+        if (exists(p)) return p;
     }
-    return best;
+    return "";
 }
 /* the apps `scion install` made entries for, by name */
 std::vector<MwLibApp> mw_lib_apps() {

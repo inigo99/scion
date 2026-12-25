@@ -350,7 +350,7 @@ jobs:
       - run: tar xf build.tar
       - name: Run the tests (Windows)
         env:
-          SCION_SKIP: Metal|MSL|AppKit|2D drawing|library window
+          SCION_SKIP: Metal|MSL|AppKit|2D drawing
         run: powershell -ExecutionPolicy Bypass -File tests\run.ps1
       - name: What a screen reader gets (UI Automation)
         run: |

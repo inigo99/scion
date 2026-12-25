@@ -40,14 +40,14 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
    **Open with Scion** এন্ট্রি এবং ডাবল-ক্লিকে `.dmg` খোলা যোগ করে। Installer-টি এখনো sign করা নয়, তাই Windows অজানা publisher-এর সতর্কতা দেখাতে পারে: আগে `SHA256SUMS` দিয়ে ফাইলটি মিলিয়ে নিন,
    তারপর **More info** > **Run anyway**।
 2. Start menu থেকে **Scion** খুলুন (বা `scion.exe`-তে ডাবল-ক্লিক করুন)। একটি উইন্ডোতে আপনার macOS অ্যাপগুলো আইকনসহ দেখা যায়।
-3. **Add an app...** চেপে একটি `App.app` ফোল্ডার, অথবা তা ধারণকারী `.dmg`, `.zip` বা `.pkg` বেছে নিন। বা অ্যাপটি উইন্ডোর ওপর ছেড়ে দিন (drag and drop)।
-   তালিকায় ডাবল-ক্লিক করলে সেটি চলে। **Run a file once...** কোনো প্রোগ্রাম যোগ না করেই চালায়, আর **Remove** install ফিরিয়ে নেয়।
+3. **Add an app** চেপে একটি `App.app` ফোল্ডার, অথবা তা ধারণকারী `.dmg`, `.zip` বা `.pkg` বেছে নিন। বা অ্যাপটি উইন্ডোর ওপর ছেড়ে দিন (drag and drop)।
+   তালিকায় ডাবল-ক্লিক করলে সেটি চলে। **Run a file once** কোনো প্রোগ্রাম যোগ না করেই চালায়, আর **Remove** install ফিরিয়ে নেয়।
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, একটি Metal 3D cube ও Itsycal Windows 11-এ Scion দিয়ে চলছে" width="760"><br><sub>Hex Fiend (AppKit), একটি Metal উইন্ডো (<code>CAMetalLayer</code>) ও Itsycal-এর menu bar ক্যালেন্ডার Windows 11-এ।</sub></p>
 
 কিছু না থাকলে Scion চুপচাপ ব্যর্থ না হয়ে সহজ ভাষায় বলে দেয়: disk image নষ্ট, ফোল্ডারটি App.app নয়, কোনো library বা Vulkan driver নেই।
 উইন্ডো খোলার সময়ই এটি যাচাই করে, আর টার্মিনালে `scion doctor` সেটা করে। কোনো অ্যাপ crash করলে সেটি আবার খোলার বা জানানোর সুযোগ দেয়; Windows-এ আটকে যাওয়া অ্যাপ আবার খুললে সেটি বন্ধ করে নতুন করে চালানোর সুযোগ দেয়।
-**Check for updates** (`scion update`) Windows-এ install করা Scion ও Linux-এ AppImage আপডেট করে, যদি ডাউনলোড করা ফাইল GitHub-এর SHA-256-এর সঙ্গে মেলে; package manager বা zip থেকে নেওয়া কপির জন্য release পেজ খোলে।
+**Updates** (`scion update`) Windows-এ install করা Scion ও Linux-এ AppImage আপডেট করে, যদি ডাউনলোড করা ফাইল GitHub-এর SHA-256-এর সঙ্গে মেলে; package manager বা zip থেকে নেওয়া কপির জন্য release পেজ খোলে।
 এটি আপনার Mac অ্যাপগুলোর নতুন version-ও খোঁজে, যেখানে তাদের নির্মাতারা প্রকাশ করেন; কোনগুলো install হবে তা আপনি বেছে নেন। আগের version রাখা থাকে, অ্যাপে right-click করে সেটিতে ফেরা যায়।
 **Report a problem** (`scion report`) version, doctor-এর ফলাফল, install করা অ্যাপ ও log-এর শেষ লাইনগুলো একটি টেক্সট ফাইলে লিখে copy করে দেয়, issue-তে paste করার জন্য।
 Windows স্প্যানিশ ভাষায় থাকলে উইন্ডো স্প্যানিশে কথা বলে (`SCION_LANG=es` বা `en` দিয়ে ভাষা বাধ্য করা যায়)।
@@ -103,7 +103,7 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # universal বাইনার
 
 Open ও save dialog ডেস্কটপের নিজের (xdg-desktop-portal), অথবা portal না থাকলে zenity-র; notification
 ডেস্কটপে যায় (notification service না থাকলে libnotify-bin-এর notify-send), এবং xdg-utils অ্যাপের দেওয়া লিংক ও
-ডকুমেন্ট ডেস্কটপে খোলে। `scion library` (বা অ্যাপ্লিকেশন মেনু থেকে Scion, বা AppImage-এ ডাবল-ক্লিক) আপনার install করা macOS অ্যাপগুলোর একটি উইন্ডো খোলে: ডাবল-ক্লিকে অ্যাপ চলে, **Add an app...** দিয়ে আরেকটি যোগ করা যায় (একটি App.app, বা তা ধারণকারী `.dmg` / `.zip` / `.pkg`), অথবা একটি App.app উইন্ডোর ওপর ছেড়ে দিন। Command-line প্রোগ্রাম, AppKit ও SwiftUI
+ডকুমেন্ট ডেস্কটপে খোলে। `scion library` (বা অ্যাপ্লিকেশন মেনু থেকে Scion, বা AppImage-এ ডাবল-ক্লিক) আপনার install করা macOS অ্যাপগুলোর একটি উইন্ডো খোলে: ডাবল-ক্লিকে অ্যাপ চলে, **Add an app** দিয়ে আরেকটি যোগ করা যায় (একটি App.app, বা তা ধারণকারী `.dmg` / `.zip` / `.pkg`), অথবা একটি App.app উইন্ডোর ওপর ছেড়ে দিন। Command-line প্রোগ্রাম, AppKit ও SwiftUI
 অ্যাপ এবং Metal চলে, Intel ও Apple Silicon দুটোই, এবং পুরো test suite Linux host-এ পাস করে; Whisky ও PureMac-এর মতো
 বাস্তব অ্যাপ তাদের menu bar, ডেস্কটপের tray-তে status item ও HiDPI-সহ উইন্ডো খোলে।
 

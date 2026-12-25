@@ -43,15 +43,15 @@ work today, for a growing set of programs.
    may warn about an unknown publisher: check the file ([below](#check-your-download)), then **More info** > **Run anyway**.
 2. Open **Scion** from the Start menu (or double-click `scion.exe`). A window lists your macOS apps with their icons.
 3. Drop your Mac app on the window, just as you downloaded it: a `.dmg`, a `.zip`, a `.pkg` or an `App.app` folder. Scion adds
-   it and offers to open it. (**Add an app...** does it from a dialog; a double click on a `.dmg` in the Explorer adds it and opens it.) Double-click it in the list to run it; a right click
-   has the rest: its Intel or Apple Silicon version, fixes to try, its log, its settings. **Run a file once...** runs a program without adding it, and
+   it and offers to open it. (**Add an app** does it from a dialog; a double click on a `.dmg` in the Explorer adds it and opens it.) Double-click it in the list to run it; a right click
+   has the rest: its Intel or Apple Silicon version, fixes to try, its log, its settings. **Run a file once** runs a program without adding it, and
    **Remove** undoes an install.
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend, a Metal 3D cube and Itsycal running on Windows 11 with Scion" width="760"><br><sub>Hex Fiend (AppKit), a Metal window (<code>CAMetalLayer</code>) and Itsycal's menu bar calendar on Windows 11.</sub></p>
 
 When something is missing, Scion says so in plain words instead of failing silently: a disk image is damaged, a folder is
 not an App.app, a library or the Vulkan driver is absent. When an app crashes, it offers to open it again or to report it, and when one hangs on Windows and you open it again, to close it and start it anew. The library window checks this when it opens, and `scion doctor`
-does it from a terminal. **Check for updates** (`scion update`) updates the installed Scion on Windows and the AppImage on Linux, once the download matches the
+does it from a terminal. **Updates** (`scion update`) updates the installed Scion on Windows and the AppImage on Linux, once the download matches the
 SHA-256 GitHub has of it; for a copy from a package manager or the zip it opens the release page.
 It looks for new versions of your Mac apps as well, where their authors publish them, and you choose which to install; the version you had is kept, and a right click on
 the app goes back to it.
@@ -120,7 +120,7 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
 documents apps hand to the desktop. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
-with your installed macOS apps: double click one to run it, **Add an app...** to install another (an App.app, or a `.dmg`, `.zip` or `.pkg` that holds one), or drop it
+with your installed macOS apps: double click one to run it, **Add an app** to install another (an App.app, or a `.dmg`, `.zip` or `.pkg` that holds one), or drop it
 there. Those files open from the command line too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as
 Whisky and PureMac open their windows, with their menu bar, status items in the desktop's tray and HiDPI.

@@ -65,10 +65,10 @@ std::vector<appupdate::Found> mw_apps_look(const std::vector<appupdate::App> &ap
 /* downloads, checks and unpacks it into Scion's folder: "" with app (its path, for mw_lib_add), or why not */
 std::string mw_app_fetch(const appupdate::App &a, const appupdate::Found &f, const std::function<void(int)> &percent, std::string &app);
 int mw_apps_command(int argc, char **argv);          /* scion update apps ... */
-bool mw_system_dark();                               /* ui_linux.cpp: the desktop prefers dark windows */
 int mw_library_window(const std::string &add = "");   /* library_linux.cpp (weak default: none, -1) */
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */
 #endif
+bool mw_system_dark();            /* ui.cpp, ui_linux.cpp: the desktop prefers dark windows */
 std::string mw_bundle_executable(const std::string &app);
 int mw_login_item(int op);        /* install*.cpp: UI_LOGIN_ITEM, for the App.app being run */
 /* One instance of an app, as on a Mac: opened from a menu (SCION_OPEN=1) while it runs, what it is to open goes to the one that

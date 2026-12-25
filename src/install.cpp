@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <io.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <cctype>
 #include <atomic>
@@ -125,7 +126,7 @@ static bool resolve_inside_dir(const std::wstring &base_dir, const std::string &
 #include "i18n.h"
 #include "ask3.h"
 #include "diagnose.h"
-#include "known.h"
+#include "library.h"
 #include "update.h"
 #include "appupdate.h"
 using i18n::tr; using i18n::trf;
@@ -541,39 +542,73 @@ static int apps_command(int argc, wchar_t **argv) {   /* scion update apps ... *
     return appupdate::command(argc, p.data(), apps, app_source, [](const std::vector<appupdate::App> &a) { return appupdate::look(http_get, a); },
                               [](const appupdate::App &a, const appupdate::Found &d, std::string &app) { return app_fetch(a, d, nullptr, app); }, app_install);
 }
-namespace lib {
-enum { ID_LIST = 1, ID_RUN, ID_ADD, ID_FILE, ID_REMOVE, ID_UPDATE, ID_REPORT };
-static HWND list, btn[6], hint;
-static HIMAGELIST images;
-static std::vector<LibEntry> apps;
-
-static std::wstring caption(const LibEntry &e);
-static void fill(const std::wstring &select = L"") {
-    ListView_DeleteAllItems(list);
-    if (images) ImageList_Destroy(images);
-    images = ImageList_Create(32, 32, ILC_COLOR32 | ILC_MASK, 8, 8);
-    ListView_SetImageList(list, images, LVSIL_NORMAL);
-    ListView_SetIconSpacing(list, GetSystemMetrics(SM_CXICONSPACING) * 3 / 2, GetSystemMetrics(SM_CYICONSPACING) + 14);   /* room for "Does not start yet" under the name */
-    apps = lib_apps();
-    int sel = 0;
-    for (size_t i = 0; i < apps.size(); i++) {
-        HICON ic = apps[i].icon.empty() ? nullptr : (HICON)LoadImageW(nullptr, apps[i].icon.c_str(), IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
-        int img = ImageList_AddIcon(images, ic ? ic : LoadIconW(nullptr, MAKEINTRESOURCEW(32512)));
-        if (ic) DestroyIcon(ic);
-        LVITEMW it{}; it.mask = LVIF_TEXT | LVIF_IMAGE; it.iItem = (int)i; it.iImage = img; std::wstring cap = caption(apps[i]); it.pszText = cap.data();
-        ListView_InsertItem(list, &it);
-        if (apps[i].id == select) sel = (int)i;
+/* text, into the bitmap the window is drawn on */
+static HDC g_dc; static HBITMAP g_bits;
+static HFONT lib_font(int px, bool bold) {
+    static std::map<int, HFONT> fonts; HFONT &f = fonts[px * 2 + bold];
+    if (!f) f = CreateFontW(-px, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    return f;
+}
+int view::text_width(const std::string &s, int px, bool bold) {
+    if (!g_dc) g_dc = CreateCompatibleDC(nullptr);
+    std::wstring w = widen(s); SIZE z{}; SelectObject(g_dc, lib_font(px, bold)); GetTextExtentPoint32W(g_dc, w.c_str(), (int)w.size(), &z); return z.cx;
+}
+void view::text(Pic &, int x, int y, const std::string &s, int px, uint32_t c, bool bold) {
+    std::wstring w = widen(s); SelectObject(g_dc, lib_font(px, bold)); SetBkMode(g_dc, TRANSPARENT); SetTextAlign(g_dc, TA_BASELINE | TA_LEFT);
+    SetTextColor(g_dc, RGB(c >> 16 & 255, c >> 8 & 255, c & 255)); TextOutW(g_dc, x, y + px * 3 / 8, w.c_str(), (int)w.size()); GdiFlush();   /* (its pixels are written by hand too) */
+}
+static bool load_ico(const std::wstring &file, view::Icon &ic) {
+    HICON h = file.empty() ? nullptr : (HICON)LoadImageW(nullptr, file.c_str(), IMAGE_ICON, 256, 256, LR_LOADFROMFILE); ICONINFO ii{}; if (!h) return false;
+    BITMAP b{}; bool ok = GetIconInfo(h, &ii) && ii.hbmColor && GetObjectW(ii.hbmColor, sizeof b, &b) && b.bmWidth > 0 && b.bmHeight > 0;
+    if (ok) {
+        ic.w = b.bmWidth; ic.h = b.bmHeight; ic.px.resize((size_t)ic.w * ic.h); BITMAPINFO bi{}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), ic.w, -ic.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+        HDC dc = GetDC(nullptr); ok = GetDIBits(dc, ii.hbmColor, 0, (UINT)ic.h, ic.px.data(), &bi, DIB_RGB_COLORS) == ic.h; ReleaseDC(nullptr, dc);
     }
-    if (!apps.empty()) ListView_SetItemState(list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-    ShowWindow(hint, apps.empty() ? SW_SHOW : SW_HIDE);
-    ShowWindow(list, apps.empty() ? SW_HIDE : SW_SHOW);
+    DeleteObject(ii.hbmColor); DeleteObject(ii.hbmMask); DestroyIcon(h); if (!ok) ic = {}; return ok;
 }
-/* the text under an icon: the name, and what is known of the app */
-static std::wstring caption(const LibEntry &e) {
-    const known::App *k = known::find(utf8(e.id));
-    return k ? e.name + L"\n" + tr(widen(known::label(k->state))) : e.name;
+
+namespace lib {
+using view::G;
+static HWND win; static view::Pic pic; static std::map<int, HWND> kids;   /* a button for each thing that can be clicked, by its act: the keyboard and screen readers know them; what they look like is a piece of the picture */
+static std::vector<LibEntry> apps;   /* as G.apps */
+static bool keys;   /* the last input was a key: the focused button is marked */
+static std::function<void()> upd_ok;   /* what the button of the updates page does */
+static int selected() { return G.sel >= 0 && G.sel < (int)apps.size() ? G.sel : -1; }
+
+/* the window as it is now: the picture, and a button over each thing in it */
+static void show() {
+    RECT r; GetClientRect(win, &r); if (r.right <= 0 || r.bottom <= 0) return;
+    if (r.right != pic.w || r.bottom != pic.h) {
+        BITMAPINFO bi{}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), r.right, -r.bottom, 1, 32, BI_RGB, 0, 0, 0, 0, 0}; void *p = nullptr;
+        HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &p, nullptr, 0); if (!b) return;
+        if (!g_dc) g_dc = CreateCompatibleDC(nullptr);
+        SelectObject(g_dc, b); if (g_bits) DeleteObject(g_bits);
+        g_bits = b; pic.resize(r.right, r.bottom, (uint32_t *)p);
+    }
+    auto hs = view::hits(pic.w, pic.h); std::map<int, HWND> gone; gone.swap(kids); HWND before = HWND_TOP, focus = GetFocus();
+    for (auto &h : hs) {
+        std::wstring say = widen((h.say.empty() ? h.label : h.say) + (h.on ? " " + view::T("(selected)") : "")); HWND &k = kids[h.act];
+        if (auto it = gone.find(h.act); it != gone.end()) {
+            k = it->second; gone.erase(it); wchar_t t[512]; GetWindowTextW(k, t, 512); if (say != t) SetWindowTextW(k, say.c_str());
+        } else k = CreateWindowExW(0, L"BUTTON", say.c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, h.x, h.y, h.w, h.h, win, (HMENU)(INT_PTR)h.act, GetModuleHandleW(nullptr), nullptr);
+        SetWindowPos(k, before, h.x, h.y, h.w, h.h, SWP_NOACTIVATE); before = k;
+    }
+    for (auto &[act, k] : gone) { if (k == focus) SetFocus(kids.count(view::APP + G.sel) ? kids[view::APP + G.sel] : win); DestroyWindow(k); }
+    view::draw(pic); RedrawWindow(win, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
-static int selected() { return ListView_GetNextItem(list, -1, LVNI_SELECTED); }
+static void hover(int act) { if (act == G.hover) return; G.hover = act; show(); if (act) SetTimer(win, 1, 100, nullptr); else KillTimer(win, 1); }
+static void fill(const std::wstring &select = L"") {
+    std::vector<view::App> was = std::move(G.apps); std::string keep = !select.empty() ? utf8(select) : selected() >= 0 ? utf8(apps[(size_t)G.sel].id) : "";
+    apps = lib_apps(); G.apps.clear(); G.sel = 0;
+    for (auto &e : apps) {
+        view::App v; v.id = utf8(e.id); v.name = utf8(e.name); v.version = utf8(e.version); v.fixes = diagnose::has_fixes(v.id); v.universal = mw_is_universal(mw_bundle_executable(utf8(e.path)));
+        for (auto &w : was) if (w.id == v.id) v.arch = w.arch;
+        load_ico(e.icon, v.icon); v.color = view::tint(v.icon); if (v.id == keep) G.sel = (int)G.apps.size();
+        G.apps.push_back(std::move(v));
+    }
+    if (!select.empty()) G.updates = false;
+    if (win) { RECT r; GetClientRect(win, &r); view::app_in_sight(r.bottom); show(); }
+}
 static void run(const std::wstring &path, const wchar_t *arch = nullptr) {
     std::wstring cmd = L"\"" + launcher() + L"\" \"" + path + L"\"";
     STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi;
@@ -593,7 +628,7 @@ static std::wstring browse(HWND w, const wchar_t *title, bool files) {
     bool ok = SHGetPathFromIDListW(pidl, path); CoTaskMemFree(pidl);
     return ok ? path : L"";
 }
-static void on_run() { int i = selected(); if (i >= 0 && i < (int)apps.size()) run(apps[i].path); }
+static void on_run() { int i = selected(); if (i >= 0) run(apps[i].path, G.apps[i].arch ? G.apps[i].arch == 1 ? L"x86_64" : L"arm64" : nullptr); }
 /* adds an App.app, or those inside a .dmg, .zip or .pkg (a: the last one); false when it could add none (it says why) */
 static bool add_path(HWND w, std::wstring p, App &a) {
     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)));   /* the hourglass: a large image takes a few seconds */
@@ -637,61 +672,52 @@ static void in_background(HWND w, const std::function<void()> &work, const std::
     while (!done) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); if (tick) tick(); for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) { TranslateMessage(&m); DispatchMessageW(&m); } }
     t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
 }
-/* the new versions, each with a box to tick; false: closed */
-struct NewRow { std::wstring name, have, version, note; bool on, can; };
-static LRESULT CALLBACK pick_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
-    auto *rows = (std::vector<NewRow> *)GetWindowLongPtrW(w, GWLP_USERDATA); HWND l = GetDlgItem(w, 10);
-    if (m == WM_COMMAND && (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL)) {
-        for (size_t i = 0; i < rows->size(); i++) (*rows)[i].on = ListView_GetCheckState(l, (int)i) != 0;
-        SetPropW(w, L"answer", (HANDLE)(INT_PTR)LOWORD(wp)); return 0;
-    }
-    if (m == WM_CLOSE) { SetPropW(w, L"answer", (HANDLE)(INT_PTR)IDCANCEL); return 0; }
-    if (m == WM_NOTIFY && ((NMHDR *)lp)->idFrom == 10 && ((NMHDR *)lp)->code == LVN_ITEMCHANGING) {   /* one that cannot be updated is not ticked */
-        auto *n = (NMLISTVIEW *)lp; if (rows && n->iItem >= 0 && n->iItem < (int)rows->size() && !(*rows)[(size_t)n->iItem].can && (n->uNewState & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2)) return TRUE;
-    }
-    return DefWindowProcW(w, m, wp, lp);
+static void page(const std::wstring &title, const std::wstring &text = L"", const std::wstring &ok = L"", const std::wstring &close = L"") {
+    G.updates = true; G.upd.title = utf8(title); G.upd.text = utf8(text); G.upd.ok = utf8(ok); G.upd.close = utf8(close); G.upd.percent = -1; G.upd.rows.clear(); upd_ok = nullptr;
 }
-static bool pick(HWND owner, const std::wstring &text, std::vector<NewRow> &rows) {
-    static ATOM cls; HINSTANCE hi = GetModuleHandleW(nullptr);
-    if (!cls) { WNDCLASSW wc{}; wc.lpfnWndProc = pick_proc; wc.hInstance = hi; wc.lpszClassName = L"ScionUpdates"; wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1); cls = RegisterClassW(&wc); }
-    HFONT font = (HFONT)SendMessageW(btn[0], WM_GETFONT, 0, 0); const int W = 720, M = 14; RECT t{0, 0, W - 2 * M, 0}, o; GetWindowRect(owner, &o);
-    HDC dc = GetDC(owner); HGDIOBJ old = SelectObject(dc, font); DrawTextW(dc, text.c_str(), -1, &t, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX); SelectObject(dc, old); ReleaseDC(owner, dc);
-    const int lh = 40 + 22 * (int)std::min<size_t>(rows.size(), 9), H = M + t.bottom + M + lh + M + 28 + M; RECT r{0, 0, W, H}; const DWORD st = WS_POPUP | WS_CAPTION | WS_SYSMENU; AdjustWindowRect(&r, st, FALSE);
-    HWND w = CreateWindowExW(WS_EX_DLGMODALFRAME, L"ScionUpdates", tr(L"New versions").c_str(), st, std::max<LONG>(0, (o.left + o.right - r.right + r.left) / 2), std::max<LONG>(0, (o.top + o.bottom - r.bottom + r.top) / 2), r.right - r.left, r.bottom - r.top, owner, nullptr, hi, nullptr);
-    if (!w) return false;
-    SetWindowLongPtrW(w, GWLP_USERDATA, (LONG_PTR)&rows);
-    HWND c[4] = {CreateWindowExW(0, L"STATIC", text.c_str(), WS_CHILD | WS_VISIBLE | SS_NOPREFIX, M, M, W - 2 * M, t.bottom, w, nullptr, hi, nullptr),
-        CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER, M, 2 * M + t.bottom, W - 2 * M, lh, w, (HMENU)10, hi, nullptr),
-        CreateWindowExW(0, L"BUTTON", tr(L"Update").c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, W - M - 220, H - M - 28, 104, 28, w, (HMENU)IDOK, hi, nullptr),
-        CreateWindowExW(0, L"BUTTON", tr(L"Close").c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, W - M - 104, H - M - 28, 104, 28, w, (HMENU)IDCANCEL, hi, nullptr)};
-    for (HWND k : c) SendMessageW(k, WM_SETFONT, (WPARAM)font, TRUE);
-    ListView_SetExtendedListViewStyle(c[1], LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
-    const wchar_t *heads[4] = {L"App", L"You have", L"New", L"What it is checked against"}; const int wide_[4] = {170, 80, 80, 338};
-    for (int i = 0; i < 4; i++) { std::wstring h = tr(heads[i]); LVCOLUMNW col{}; col.mask = LVCF_TEXT | LVCF_WIDTH; col.cx = wide_[i]; col.pszText = h.data(); SendMessageW(c[1], LVM_INSERTCOLUMNW, (WPARAM)i, (LPARAM)&col); }
-    for (size_t i = 0; i < rows.size(); i++) {
-        NewRow &n = rows[i]; bool on = n.on; std::wstring *cell[4] = {&n.name, &n.have, &n.version, &n.note};
-        for (int k = 0; k < 4; k++) { LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = (int)i; it.iSubItem = k; it.pszText = cell[k]->data(); if (k) SendMessageW(c[1], LVM_SETITEMW, 0, (LPARAM)&it); else SendMessageW(c[1], LVM_INSERTITEMW, 0, (LPARAM)&it); }
-        ListView_SetCheckState(c[1], (int)i, on);
+struct NewApp { appupdate::App app; appupdate::Found found; std::string path, why; };
+static struct { std::vector<NewApp> all; std::vector<int> which; update::Release r; } upd;   /* which: of each row, -1 is Scion */
+static void update_go(HWND w) {   /* the apps ticked first, then Scion */
+    std::atomic<int> percent{0}, at{-1}; std::string why; int shown = -1; bool scion = false, any = false; std::vector<NewApp *> todo; std::wstring told; const std::wstring v = widen(upd.r.version);
+    for (size_t k = 0; k < upd.which.size(); k++) if (const view::Row &r = G.upd.rows[k]; r.on && r.can) { if (upd.which[k] < 0) scion = true; else todo.push_back(&upd.all[(size_t)upd.which[k]]); }
+    if (!scion && todo.empty()) return;
+    auto tick = [&] {
+        int a = at, p = percent; if (a < 0 || shown == a * 1000 + p) return;
+        shown = a * 1000 + p; G.upd.percent = p; G.upd.title = a < (int)todo.size() ? view::Tf("Downloading %s %s...", {todo[(size_t)a]->app.name, todo[(size_t)a]->found.version}) : view::Tf("Downloading Scion %s...", {upd.r.version}); show();
+    };
+    page(tr(L"Downloading...")); G.upd.percent = 0; show();
+    if (!todo.empty()) {
+        in_background(w, [&] { for (size_t i = 0; i < todo.size(); i++) { percent = 0; at = (int)i; NewApp &n = *todo[i]; n.why = app_fetch(n.app, n.found, [&](int p) { percent = p; }, n.path); } }, tick);
+        for (NewApp *n : todo) {
+            if (n->why.empty()) n->why = app_install(n->path);
+            any |= n->why.empty(); told += (told.empty() ? L"" : L"\n") + (n->why.empty() ? trf(L"%s is now %s.", {widen(n->app.name), widen(n->found.version)}) : widen(n->app.name) + L": " + i18n::err(tr(widen(n->why))));
+        }
+        if (any) told += L"\n\n" + tr(L"Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.");
+        fill();
     }
-    EnableWindow(owner, FALSE); ShowWindow(w, SW_SHOW); SetFocus(c[1]); INT_PTR a = 0; MSG m;
-    while (!(a = (INT_PTR)GetPropW(w, L"answer")) && GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
-    EnableWindow(owner, TRUE); RemovePropW(w, L"answer"); DestroyWindow(w); SetForegroundWindow(owner); return a == IDOK;
+    if (scion) {
+        at = (int)todo.size(); percent = 0; in_background(w, [&] { why = install_update(upd.r, [&](int p) { percent = p; }); }, tick);
+        if (why.empty()) { DestroyWindow(w); return; }
+        told += (told.empty() ? L"" : L"\n\n") + tr(widen(why));
+    }
+    page(tr(any ? L"Updated" : L"Nothing was updated"), told, L"", tr(L"Close")); show();
 }
-static void on_update(HWND w) {   /* Scion and the apps, on the user's click */
-    struct NewApp { appupdate::App app; appupdate::Found found; std::string path, why; }; std::vector<NewApp> all; std::vector<appupdate::App> ask;
-    for (auto &e : apps) if (NewApp n; app_source(utf8(e.path), n.app, nullptr)) { all.push_back(n); ask.push_back(n.app); }
-    update::Release r; std::vector<appupdate::Found> found; wchar_t title[256]; GetWindowTextW(w, title, 256); SetWindowTextW(w, tr(L"Checking for updates...").c_str());
-    in_background(w, [&] { std::thread t([&] { found = appupdate::look(http_get, ask); }); r = update::latest(http_get, "-windows-x64-setup.exe"); t.join(); });
-    SetWindowTextW(w, title);
-    const std::wstring v = widen(r.version), page = L"https://github.com/inigo99/scion/releases/latest"; const bool out = update::newer(r.version, SCION_VERSION), self = out && !r.url.empty() && installed_by_setup();
-    std::vector<NewRow> rows; std::vector<int> which; std::wstring said, unknown, lost; int current = 0;   /* which: -1 is Scion */
-    if (self) { rows.push_back({L"Scion", WIDEN(SCION_VERSION), v, tr(L"checked with GitHub"), true, true}); which.push_back(-1); }
-    for (size_t i = 0; i < all.size(); i++) {
-        NewApp &n = all[i]; n.found = found[i]; auto to = [&](std::wstring &l) { l += (l.empty() ? L"" : L", ") + widen(n.app.name); };
+static void on_update(HWND w) {   /* Scion and the apps, on the user's click. With new versions listed, it shows them */
+    G.updates = true; if (!G.upd.rows.empty()) { show(); return; }
+    std::vector<appupdate::App> ask; upd.all.clear(); upd.which.clear(); upd.r = {};
+    for (auto &e : apps) if (NewApp n; app_source(utf8(e.path), n.app, nullptr)) { upd.all.push_back(n); ask.push_back(n.app); }
+    std::vector<appupdate::Found> found; page(tr(L"Checking for updates...")); show();
+    in_background(w, [&] { std::thread t([&] { found = appupdate::look(http_get, ask); }); upd.r = update::latest(http_get, "-windows-x64-setup.exe"); t.join(); });
+    const update::Release &r = upd.r; const std::wstring v = widen(r.version); const bool out = update::newer(r.version, SCION_VERSION), self = out && !r.url.empty() && installed_by_setup();
+    std::vector<view::Row> rows; std::wstring said, unknown, lost; int current = 0;
+    auto versions = [](const std::string &from, const std::string &to, const char *how) { return view::Tf("From %s to %s", {from, to}) + ", " + view::T(how); };
+    if (self) { rows.push_back({"Scion", versions(SCION_VERSION, r.version, "checked with GitHub"), true, true, ""}); upd.which.push_back(-1); }
+    for (size_t i = 0; i < upd.all.size(); i++) {
+        NewApp &n = upd.all[i]; n.found = found[i]; auto to = [&](std::wstring &l) { l += (l.empty() ? L"" : L", ") + widen(n.app.name); };
         if (n.found.state == appupdate::CURRENT) current++; else if (n.found.state == appupdate::NO_SOURCE) to(unknown); else if (n.found.state == appupdate::UNREACHABLE) to(lost);
-        else { rows.push_back({widen(n.app.name), widen(n.app.version), widen(n.found.version), tr(widen(appupdate::checked(n.found.how))), n.found.how == appupdate::SIGNED || n.found.how == appupdate::GITHUB, n.found.how != appupdate::REFUSED}); which.push_back((int)i); }
+        else { rows.push_back({n.app.name, versions(n.app.version, n.found.version, appupdate::checked(n.found.how)), n.found.how == appupdate::SIGNED || n.found.how == appupdate::GITHUB, n.found.how != appupdate::REFUSED, n.app.id}); upd.which.push_back((int)i); }
     }
-    if (v.empty() && rows.empty() && !current) { MessageBoxW(w, tr(L"Could not reach GitHub to look for a new version. Check your connection and try again.").c_str(), L"Scion", MB_ICONWARNING); return; }
+    if (v.empty() && rows.empty() && !current) { page(tr(L"No answer"), tr(L"Could not reach GitHub to look for a new version. Check your connection and try again."), L"", tr(L"Close")); show(); return; }
     if (v.empty()) lost = L"Scion" + (lost.empty() ? L"" : L", " + lost);
     else if (!out) said = trf(L"Scion %s is up to date (the newest release is %s).", {WIDEN(SCION_VERSION), v});
     else if (!self) said = trf(L"Scion %s is out (you have %s).\n\nUpdate it the way you installed it (your package manager, or the download page).", {v, WIDEN(SCION_VERSION)});
@@ -700,32 +726,14 @@ static void on_update(HWND w) {   /* Scion and the apps, on the user's click */
     if (!lost.empty()) line(trf(L"No answer about: %s.", {lost}));
     if (!unknown.empty()) line(trf(L"These do not say where their updates are: %s.", {unknown}));
     if (rows.empty()) {
-        if (!out) MessageBoxW(w, said.c_str(), L"Scion", MB_ICONINFORMATION);
-        else if (MessageBoxW(w, (said + L"\n\n" + tr(L"Open the page?")).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES) ShellExecuteW(w, L"open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        return;
+        page(tr(out ? L"New versions" : L"Everything is up to date"), said, out ? tr(L"Open the page") : L"", tr(L"Close"));
+        if (out) upd_ok = [w] { ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/releases/latest", nullptr, nullptr, SW_SHOWNORMAL); };
+        show(); return;
     }
-    std::wstring text = tr(L"There are new versions. Your documents and settings stay, and the version of an app that you have is kept, to go back to it.");
+    std::wstring text = tr(L"Your documents and settings stay, and the version of an app that you have is kept, to go back to it.");
     if (self) text += L"\n" + tr(L"Updating Scion closes the Mac apps that are open: save your work first.");
-    if (size_t p = said.find(L"\n\n"); p != std::wstring::npos) said.replace(p, 2, L" ");
-    if (!pick(w, text + (said.empty() ? L"" : L"\n\n" + said), rows)) return;
-    std::atomic<int> percent{0}, at{-1}; std::string why; int shown = -1; bool scion = false; std::vector<NewApp *> todo;
-    for (size_t k = 0; k < rows.size(); k++) if (rows[k].on && rows[k].can) { if (which[k] < 0) scion = true; else todo.push_back(&all[(size_t)which[k]]); }
-    auto tick = [&] { int a = at, p = percent; if (a >= 0 && shown != a * 1000 + p) { shown = a * 1000 + p; SetWindowTextW(w, a < (int)todo.size() ? trf(L"Downloading %s %s... %s%", {widen(todo[(size_t)a]->app.name), widen(todo[(size_t)a]->found.version), std::to_wstring(p)}).c_str() : trf(L"Downloading Scion %s... %s%", {v, std::to_wstring(p)}).c_str()); } };
-    if (!todo.empty()) {   /* the apps first, then Scion */
-        in_background(w, [&] { for (size_t i = 0; i < todo.size(); i++) { percent = 0; at = (int)i; NewApp &n = *todo[i]; n.why = app_fetch(n.app, n.found, [&](int p) { percent = p; }, n.path); } }, tick);
-        SetWindowTextW(w, title); std::wstring told; bool any = false;
-        for (NewApp *n : todo) {
-            if (n->why.empty()) n->why = app_install(n->path);
-            any |= n->why.empty(); told += (told.empty() ? L"" : L"\n") + (n->why.empty() ? trf(L"%s is now %s.", {widen(n->app.name), widen(n->found.version)}) : widen(n->app.name) + L": " + i18n::err(tr(widen(n->why))));
-        }
-        if (any) told += L"\n\n" + tr(L"Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.");
-        fill(); MessageBoxW(w, told.c_str(), L"Scion", MB_ICONINFORMATION);
-    }
-    if (scion) {
-        at = (int)todo.size(); percent = 0; in_background(w, [&] { why = install_update(r, [&](int p) { percent = p; }); }, tick);
-        SetWindowTextW(w, title);
-        if (why.empty()) DestroyWindow(w); else MessageBoxW(w, tr(widen(why)).c_str(), L"Scion", MB_ICONERROR);
-    }
+    if (size_t p = said.find(L"\n\n"); p != std::wstring::npos) said.replace(p, 2, L" ");   /* room for the rows */
+    page(tr(L"New versions"), text + (said.empty() ? L"" : L"\n" + said), tr(L"Update"), tr(L"Not now")); G.upd.rows = std::move(rows); upd_ok = [w] { update_go(w); }; show();
 }
 /* runs the selected app for a while to see what it is missing, and offers to go on without it */
 static void on_diagnose(HWND w, const LibEntry &e) {
@@ -739,7 +747,7 @@ static void on_diagnose(HWND w, const LibEntry &e) {
     if (!r.sels.empty() && (!profile::readable(diagnose::fixes_path(id)) || diagnose::has_fixes(id))) {
         int b = ask3(w, trf(L"%s asks for %s things Scion does not have.\n\nScion can start it telling it that they are not there, instead of stopping: it may work in part. Nothing in the app changes, and the fixes can be removed from this menu.\n\nThe report is copied to the clipboard and saved as\n%s",
                                {e.name, std::to_wstring(r.sels.size()), file}), L"Try with fixes", L"Open the page", L"Close", MB_ICONINFORMATION);
-        if (b == IDYES && !diagnose::write_fixes(id, r).empty()) run(e.path);
+        if (b == IDYES && !diagnose::write_fixes(id, r).empty()) { run(e.path); fill(e.id); }
         if (b != IDNO) return;
     } else if (MessageBoxW(w, trf(L"The report is copied to the clipboard and saved as\n%s\n\nIt lists what the app asks for and Scion lacks, and a shims.conf to try (docs/shims.md). "
                                   L"It includes folder paths: read it before you post it.\n\nOpen the page to tell how it went, to paste it there?", {file}).c_str(), L"Scion", MB_YESNO | MB_ICONINFORMATION) != IDYES) return;
@@ -758,14 +766,20 @@ static void on_report(HWND w) {
                     L"Scion", MB_YESNO | MB_ICONINFORMATION) == IDYES)
         ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/issues/new/choose", nullptr, nullptr, SW_SHOWNORMAL);
 }
-/* the app's own menu: a right click on it, or the menu key */
+static void show_log(HWND w, const LibEntry &e) {
+    std::wstring l = data_dir(L"logs") + L"\\" + e.path.substr(e.path.find_last_of(L"\\/") + 1) + L".log";
+    if (GetFileAttributesW(l.c_str()) == INVALID_FILE_ATTRIBUTES) MessageBoxW(w, tr(L"It has not been opened from Scion yet: there is no log.").c_str(), L"Scion", MB_ICONINFORMATION);
+    else ShellExecuteW(w, nullptr, L"notepad.exe", (L"\"" + l + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+static void remove_fixes(const LibEntry &e) { remove(diagnose::fixes_path(utf8(e.id)).c_str()); fill(e.id); }   /* (written with fopen: the same narrow path) */
+/* the app's own menu: its button, a right click on it, or the menu key */
 static void app_menu(HWND w, int x, int y) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
     LibEntry e = apps[i]; std::string id = utf8(e.id); HMENU m = CreatePopupMenu();
     enum { RUN = 1, INTEL, ARM, UNFIX, FIX, LOG, FOLDER, RESET, BACK, REMOVE };
     const wchar_t *home = _wgetenv(L"USERPROFILE"); std::wstring prefs = (home ? home : L"") + (L"\\Library\\Preferences\\" + e.id + L".plist");
     auto add = [&](UINT_PTR n, const wchar_t *t) { AppendMenuW(m, MF_STRING, n, tr(t).c_str()); };
-    add(RUN, L"Run"); SetMenuDefaultItem(m, RUN, FALSE);
+    add(RUN, L"Open"); SetMenuDefaultItem(m, RUN, FALSE);
     if (mw_is_universal(mw_bundle_executable(utf8(e.path)))) { add(INTEL, L"Open the Intel version"); add(ARM, L"Open the Apple Silicon version"); }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (diagnose::has_fixes(id)) add(UNFIX, L"Remove the fixes");
@@ -774,19 +788,15 @@ static void app_menu(HWND w, int x, int y) {
     if (GetFileAttributesW(prefs.c_str()) != INVALID_FILE_ATTRIBUTES) add(RESET, L"Reset its settings...");
     if (!e.previous.empty()) AppendMenuW(m, MF_STRING, BACK, trf(L"Go back to %s", {e.previous_version}).c_str());
     add(REMOVE, L"Remove...");
-    if (x == -1 && y == -1) { RECT r{}; r.left = LVIR_BOUNDS; SendMessageW(list, LVM_GETITEMRECT, (WPARAM)i, (LPARAM)&r); POINT p{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; ClientToScreen(list, &p); x = p.x; y = p.y; }
+    if (x == -1 && y == -1 && kids.count(view::MORE)) { RECT r; GetWindowRect(kids[view::MORE], &r); x = r.left; y = r.bottom + 6; }
     int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, w, nullptr); DestroyMenu(m);
     switch (c) {
     case RUN: run(e.path); break;
     case INTEL: run(e.path, L"x86_64"); break;
     case ARM: run(e.path, L"arm64"); break;
-    case UNFIX: remove(diagnose::fixes_path(id).c_str()); break;   /* (written with fopen: the same narrow path) */
+    case UNFIX: remove_fixes(e); break;
     case FIX: on_diagnose(w, e); break;
-    case LOG: {
-        std::wstring l = data_dir(L"logs") + L"\\" + e.path.substr(e.path.find_last_of(L"\\/") + 1) + L".log";
-        if (GetFileAttributesW(l.c_str()) == INVALID_FILE_ATTRIBUTES) MessageBoxW(w, tr(L"It has not been opened from Scion yet: there is no log.").c_str(), L"Scion", MB_ICONINFORMATION);
-        else ShellExecuteW(w, nullptr, L"notepad.exe", (L"\"" + l + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
-        break; }
+    case LOG: show_log(w, e); break;
     case FOLDER: ShellExecuteW(w, nullptr, L"explorer.exe", (L"/select,\"" + e.path + L"\"").c_str(), nullptr, SW_SHOWNORMAL); break;
     case RESET:
         if (MessageBoxW(w, trf(L"Reset the settings of %s?\n\nIt starts as if it were new. Close it first. Its documents stay.", {e.name}).c_str(), L"Scion", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) DeleteFileW(prefs.c_str());
@@ -798,35 +808,72 @@ static void app_menu(HWND w, int x, int y) {
     case REMOVE: on_remove(w); break;
     }
 }
-static void layout(HWND w) {
-    RECT r; GetClientRect(w, &r);
-    int m = 10, bh = 28, y = r.bottom - m - bh, need[6], all = 0;   /* each button as wide as its text asks, the rest shared */
-    HDC dc = GetDC(w); HGDIOBJ old = SelectObject(dc, (HGDIOBJ)SendMessageW(btn[0], WM_GETFONT, 0, 0));
-    for (int k = 0; k < 6; k++) { wchar_t t[128]; int n = GetWindowTextW(btn[k], t, 128); SIZE s{}; GetTextExtentPoint32W(dc, t, n, &s); all += need[k] = s.cx + 16; }
-    SelectObject(dc, old); ReleaseDC(w, dc);
-    int spare = (int)std::max<LONG>(0, r.right - 7 * m - all) / 6;
-    MoveWindow(list, m, m, r.right - 2 * m, y - 2 * m, TRUE);
-    MoveWindow(hint, m, m, r.right - 2 * m, y - 2 * m, TRUE);
-    for (int k = 0, x = m; k < 6; x += need[k] + spare + m, k++) MoveWindow(btn[k], x, y, need[k] + spare, bh, TRUE);
+static void act(HWND w, int a) {   /* a click on something of the window */
+    int i = selected();
+    if (a >= view::APP) { view::pick_app(a - view::APP); show(); return; }
+    if (a >= view::ROW) { view::tick(a - view::ROW); show(); return; }
+    if (a >= view::ARCH && a <= view::ARCH_LAST) { if (i >= 0) G.apps[i].arch = a - view::ARCH; show(); return; }
+    switch (a) {
+    case view::OPEN: on_run(); break;
+    case view::MORE: app_menu(w, -1, -1); break;
+    case view::FIX: if (i >= 0) { if (G.apps[i].fixes) remove_fixes(apps[i]); else on_diagnose(w, apps[i]); } break;
+    case view::LOG: if (i >= 0) show_log(w, apps[i]); break;
+    case view::REPORT: on_report(w); break;
+    case view::ADD: on_add(w); break;
+    case view::RUN_FILE: { std::wstring p = browse(w, tr(L"Choose a macOS program or App.app to run once").c_str(), true); if (!p.empty()) run(p); break; }
+    case view::UPDATES: on_update(w); break;
+    case view::UPD_OK: if (auto f = upd_ok) f(); break;
+    case view::UPD_CLOSE: G.updates = false; show(); break;
+    case view::COMPAT: ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/blob/main/docs/compatibility.md", nullptr, nullptr, SW_SHOWNORMAL); break;
+    }
+}
+/* the keys that are not Tab and Space, which the buttons know: true when it took it */
+static bool key(HWND w, const MSG &m) {
+    if (m.message == WM_KEYDOWN) keys = true; else if (m.message == WM_LBUTTONDOWN || m.message == WM_RBUTTONDOWN) keys = false;
+    if (m.message != WM_KEYDOWN || (m.hwnd != w && GetParent(m.hwnd) != w)) return false;
+    int k = (int)m.wParam, on = GetDlgCtrlID(m.hwnd);
+    if (k == VK_UP || k == VK_DOWN || k == VK_HOME || k == VK_END) {
+        view::pick_app(k == VK_HOME ? 0 : k == VK_END ? (int)G.apps.size() - 1 : G.sel + (k == VK_UP ? -1 : 1)); view::app_in_sight(pic.h); show();
+        if (kids.count(view::APP + G.sel)) SetFocus(kids[view::APP + G.sel]);
+    } else if (k == VK_RETURN) act(w, m.hwnd == w ? (G.updates ? view::UPD_OK : view::OPEN) : on >= view::APP ? view::OPEN : on);
+    else if (k == VK_ESCAPE) { G.updates = false; show(); }
+    else if (k == VK_DELETE && !G.updates) on_remove(w);
+    else if (k == VK_F5) fill();
+    else return false;
+    return true;
+}
+static void dress(HWND w) {   /* light or dark, as Windows is */
+    view::C = mw_system_dark() ? view::DARK : view::LIGHT; BOOL d = view::is_dark(); DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d);
+    for (auto &a : G.apps) a.color = view::tint(a.icon);
 }
 enum { ADD_MAGIC = 0x5343414C };
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_COMMAND:
-        switch (LOWORD(wp)) {
-        case ID_RUN: on_run(); return 0;
-        case ID_ADD: on_add(w); return 0;
-        case ID_FILE: { std::wstring p = browse(w, tr(L"Choose a macOS program or App.app to run once").c_str(), true); if (!p.empty()) run(p); return 0; }
-        case ID_REMOVE: on_remove(w); return 0;
-        case ID_UPDATE: on_update(w); return 0;
-        case ID_REPORT: on_report(w); return 0;
-        }
-        break;
-    case WM_NOTIFY:
-        if (((NMHDR *)lp)->idFrom == ID_LIST && ((NMHDR *)lp)->code == NM_DBLCLK) { on_run(); return 0; }
-        break;
-    case WM_CONTEXTMENU: if ((HWND)wp == list) { app_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0; } break;
-    case WM_SIZE: layout(w); return 0;
+        if (LOWORD(wp) < view::OPEN) return 0;   /* IDOK and IDCANCEL of IsDialogMessage */
+        if (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == BN_DOUBLECLICKED) PostMessageW(w, WM_APP + 1, LOWORD(wp) >= view::APP && HIWORD(wp) == BN_DOUBLECLICKED ? view::OPEN : LOWORD(wp), 0);   /* (after the button is done: it may go) */
+        return 0;
+    case WM_APP + 1: act(w, (int)wp); return 0;
+    case WM_DRAWITEM: {   /* a button is its piece of the picture; the focused one, when keys are used, with a line around */
+        auto *d = (const DRAWITEMSTRUCT *)lp; RECT r = d->rcItem; POINT p{0, 0}; MapWindowPoints(d->hwndItem, w, &p, 1);
+        BitBlt(d->hDC, 0, 0, r.right, r.bottom, g_dc, p.x, p.y, SRCCOPY);
+        int f = (d->itemState & ODS_FOCUS) && keys ? (int)d->CtlID : 0; HWND now = GetFocus();
+        if (f ? G.focus != f : G.focus == (int)d->CtlID && (!keys || d->hwndItem != now)) { G.focus = f; PostMessageW(w, WM_APP, 0, 0); }
+        return TRUE; }
+    case WM_APP: show(); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps); if (pic.w) BitBlt(dc, 0, 0, pic.w, pic.h, g_dc, 0, 0, SRCCOPY); EndPaint(w, &ps); return 0; }
+    case WM_SETCURSOR: hover((HWND)wp != w && GetParent((HWND)wp) == w ? GetDlgCtrlID((HWND)wp) : 0); break;
+    case WM_TIMER: { POINT p; GetCursorPos(&p); HWND at = WindowFromPoint(p); if (GetParent(at) != w) hover(0); return 0; }
+    case WM_MOUSEWHEEL: { POINT p{(short)LOWORD(lp), (short)HIWORD(lp)}; ScreenToClient(w, &p); (p.x < view::geo(pic.w, pic.h).side ? G.top : G.upd.top) -= (short)HIWORD(wp) / WHEEL_DELTA; show(); return 0; }
+    case WM_CONTEXTMENU: {
+        int a = GetDlgCtrlID((HWND)wp); if ((HWND)wp == w || G.updates) return 0;
+        if (a >= view::APP) act(w, a);
+        app_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0; }
+    case WM_GETMINMAXINFO: ((MINMAXINFO *)lp)->ptMinTrackSize = {view::px_(816), view::px_(540)}; return 0;
+    case WM_SIZE: show(); return 0;
+    case WM_SETTINGCHANGE: if ((mw_system_dark() ? 1 : 0) != (view::is_dark() ? 1 : 0)) { dress(w); show(); } break;
+    case WM_DPICHANGED: { view::S = LOWORD(wp) / 96.0; auto *r = (const RECT *)lp; SetWindowPos(w, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); show(); return 0; }
     case WM_COPYDATA: {   /* mw_library, of a second Scion: this window comes to the front, with what that one was to open */
         auto *c = (const COPYDATASTRUCT *)lp; if (c->dwData != ADD_MAGIC || !IsWindowEnabled(w)) return FALSE;
         std::wstring p((const wchar_t *)c->lpData, c->cbData / sizeof(wchar_t)); ReplyMessage(TRUE);
@@ -848,7 +895,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
 }
 }  // namespace lib
 
-/* the window: Run, Add an app..., Run a file once..., Remove; double click runs; an app dropped on it (or `add`) is added */
+/* the window (library.h draws it); an app dropped on it (or `add`) is added */
 int mw_library(const std::wstring &add) {
     DWORD pid[2];
     if (GetConsoleProcessList(pid, 2) <= 1) FreeConsole();   /* double-clicked: no console window behind it */
@@ -860,22 +907,21 @@ int mw_library(const std::wstring &add) {
     }
     SetCurrentProcessExplicitAppUserModelID(L"inigo99.Scion");   /* the Start menu entry's (scion.iss): the taskbar shows its icon and name */
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    INITCOMMONCONTROLSEX cc{sizeof cc, ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&cc);
+    if (auto f = (BOOL(WINAPI *)(HANDLE))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4 /* PER_MONITOR_AWARE_V2 */);
     WNDCLASSW wc{}; wc.lpfnWndProc = lib::proc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"ScionLibrary";
-    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); wc.hbrBackground = nullptr;
     wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
     RegisterClassW(&wc);
-    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", (std::wstring(L"Scion " WIDEN(SCION_VERSION)) + tr(L" - your macOS apps")).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 860, 460,
-                             nullptr, nullptr, wc.hInstance, nullptr);
-    lib::list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP, 0, 0, 0, 0, w, (HMENU)lib::ID_LIST, wc.hInstance, nullptr);
-    lib::hint = CreateWindowExW(0, L"STATIC", tr(L"No apps yet.\n\nDrop a Mac app here: an App.app folder, or the .dmg, .zip or .pkg you downloaded.\nOr choose \"Add an app...\". It gets a Start menu entry and shows up here.\n\n\"Run a file once...\" runs a program without adding it.").c_str(), WS_CHILD, 0, 0, 0, 0, w, nullptr, wc.hInstance, nullptr);
-    const wchar_t *labels[6] = {L"Run", L"Add an app...", L"Run a file once...", L"Remove", L"Check for updates", L"Report a problem"};
-    const int ids[6] = {lib::ID_RUN, lib::ID_ADD, lib::ID_FILE, lib::ID_REMOVE, lib::ID_UPDATE, lib::ID_REPORT};
-    for (int k = 0; k < 6; k++) lib::btn[k] = CreateWindowExW(0, L"BUTTON", tr(labels[k]).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, 0, 0, 0, w, (HMENU)(INT_PTR)ids[k], wc.hInstance, nullptr);
-    NONCLIENTMETRICSW nm{}; nm.cbSize = sizeof nm;   /* the font of Windows' own dialogs */
-    HFONT f = SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof nm, &nm, 0) ? CreateFontIndirectW(&nm.lfMessageFont) : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    for (HWND c : {lib::list, lib::hint, lib::btn[0], lib::btn[1], lib::btn[2], lib::btn[3], lib::btn[4], lib::btn[5]}) SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
-    lib::layout(w); lib::fill();
+    const char *shot = getenv("SCION_LIBRARY_SHOT"), *e = getenv("SCION_SCALE");
+    { HDC dc = GetDC(nullptr); view::S = e && atof(e) >= 1 && atof(e) <= 4 ? atof(e) : GetDeviceCaps(dc, LOGPIXELSX) / 96.0; ReleaseDC(nullptr, dc); }
+    int cw = 1000, ch = 640; if (const char *z = shot ? getenv("SCION_LIBRARY_SIZE") : nullptr) sscanf(z, "%dx%d", &cw, &ch);
+    RECT r{0, 0, view::px_(cw), view::px_(ch)}, area{0, 0, 4096, 4096}; const DWORD st = shot ? WS_POPUP : WS_OVERLAPPEDWINDOW; AdjustWindowRect(&r, st, FALSE);
+    if (!shot) SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    HWND w = CreateWindowExW(WS_EX_ACCEPTFILES, L"ScionLibrary", (std::wstring(L"Scion " WIDEN(SCION_VERSION)) + tr(L" - your macOS apps")).c_str(), st | WS_CLIPCHILDREN, shot ? 0 : CW_USEDEFAULT, shot ? 0 : CW_USEDEFAULT,
+                             std::min(r.right - r.left, area.right - area.left), std::min(r.bottom - r.top, area.bottom - area.top), nullptr, nullptr, wc.hInstance, nullptr);
+    if (!w) { fprintf(stderr, "scion: cannot open a window (%lu)\n", GetLastError()); return 1; }
+    lib::win = w; lib::dress(w); lib::fill();
+    if (shot) { if (!full.empty()) lib::on_drop(w, full); lib::show(); int rc = view::shot(lib::pic, shot); fflush(stdout); return rc; }   /* draws once, saves it (tests, screenshots) */
     ShowWindow(w, SW_SHOW);
     { /* the first words a new user hears: what is missing, and (once) what only Metal apps need */
         std::string dir = utf8(exe_path()); dir.resize(dir.find_last_of("\\/"));
@@ -889,7 +935,7 @@ int mw_library(const std::wstring &add) {
     }
     if (!full.empty()) lib::on_drop(w, full, true);
     MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) { if (!lib::key(w, msg) && !IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
     return 0;
 }
 
