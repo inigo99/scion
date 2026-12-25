@@ -1,0 +1,34 @@
+name: Action
+on:
+  pull_request:
+    paths: [action.yml, .github/workflows/action.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+# action.yml as another repository would use it: the newest release, a Mac program and a Mac app
+permissions:
+  contents: read
+jobs:
+  action:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: A Mac app
+        shell: bash
+        run: curl -fsSL --retry 3 -o hex.dmg https://github.com/HexFiend/HexFiend/releases/download/v2.18.1/Hex_Fiend_2.18.1.dmg
+      - uses: ./
+        with:
+          app: hex.dmg
+          screenshot: hex.png
+      - name: A Mac program
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.28.2.tgz | tar xz
+          scion package/bin/esbuild --version | grep 0.28.2
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with: { name: "action-${{ matrix.os }}", path: hex.png }

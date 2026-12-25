@@ -1,0 +1,50 @@
+name: Scion
+description: Run macOS programs and apps in a Linux or Windows job, without a Mac
+branding: { icon: play, color: green }
+# Puts `scion` on the PATH, from this repository's releases, once its SHA-256 matches. With `app`, it opens that app too, and fails if it
+# ends by itself or shows no window. docs/for-developers.md has an example.
+inputs:
+  version: { description: "A release, such as 0.7.0; the newest when empty", default: "" }
+  app: { description: "An App.app, a Mach-O program, or a .dmg, .zip or .pkg with an app inside, to open", default: "" }
+  seconds: { description: "How long the app stays open", default: "15" }
+  screenshot: { description: "Linux: where to save a picture of the screen (.png)", default: "" }
+runs:
+  using: composite
+  steps:
+    - name: Get Scion
+      shell: bash
+      env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ inputs.version }}" }
+      run: |
+        set -euo pipefail
+        v=${VERSION#v}; [ -n "$v" ] || { v=$(gh release view -R inigo99/scion --json tagName -q .tagName); v=${v#v}; }
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) f=scion-$v-x86_64.AppImage;; Linux-ARM64) f=scion-$v-aarch64.AppImage;; Windows-X64) f=scion-$v-windows-x64.zip;;
+          *) echo "::error::Scion has no build for $RUNNER_OS $RUNNER_ARCH"; exit 1;;
+        esac
+        mkdir -p "$RUNNER_TEMP/scion"; cd "$RUNNER_TEMP/scion"
+        gh release download "v$v" -R inigo99/scion -p "$f" -p SHA256SUMS --clobber
+        grep " [*]\?$f\$" SHA256SUMS | sha256sum -c -
+        if [ "$RUNNER_OS" = Linux ]; then   # unpacked, so that it needs no FUSE
+          chmod +x "$f"; ./"$f" --appimage-extract >/dev/null; mkdir -p bin
+          printf '#!/bin/sh\nexec "%s/squashfs-root/AppRun" "$@"\n' "$PWD" > bin/scion; chmod +x bin/scion; echo "$PWD/bin" >> "$GITHUB_PATH"; bin/scion version
+        else
+          7z x -y -oapp "$f" >/dev/null; d=$(dirname "$(find app -name scion.exe | head -1)"); (cd "$d" && pwd -W) >> "$GITHUB_PATH"; "$d/scion.exe" version
+        fi
+    - name: Open the app
+      if: inputs.app != ''
+      shell: bash
+      env: { APP: "${{ inputs.app }}", SECONDS_OPEN: "${{ inputs.seconds }}", PICTURE: "${{ inputs.screenshot }}" }
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_OS" = Linux ]; then
+          command -v Xvfb >/dev/null && command -v xdotool >/dev/null && command -v import >/dev/null || { sudo apt-get update -qq; sudo apt-get install -qq -y xvfb xdotool imagemagick >/dev/null; }
+          Xvfb :97 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & screen=$!; export DISPLAY=:97; sleep 1
+        fi
+        scion "$APP" > "$RUNNER_TEMP/scion-app.log" 2>&1 & app=$!
+        sleep "$SECONDS_OPEN"; ok=1; kill -0 $app 2>/dev/null || { ok=; echo "::error::the app ended by itself"; }
+        if [ "$RUNNER_OS" = Linux ]; then
+          [ -n "$(xdotool search --onlyvisible --name . 2>/dev/null)" ] || { ok=; echo "::error::the app shows no window"; }
+          [ -z "$PICTURE" ] || import -window root "$PICTURE"
+        fi
+        kill $app 2>/dev/null || true; [ "$RUNNER_OS" != Linux ] || kill $screen 2>/dev/null || true
+        [ -n "$ok" ] || { cat "$RUNNER_TEMP/scion-app.log"; exit 1; }

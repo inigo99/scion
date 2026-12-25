@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Does my Mac app work on Windows or Linux? Scion</title>
+<meta name="description" content="Look up a Mac app and see whether it runs on Windows and Linux with Scion, and why not when it does not.">
+<meta property="og:title" content="Does my Mac app work with Scion?">
+<meta property="og:description" content="Look up a Mac app: whether it runs on Windows and Linux, and why not when it does not.">
+<meta property="og:image" content="https://inigo99.github.io/scion/social-preview.png">
+<meta property="og:url" content="https://inigo99.github.io/scion/apps.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="scion.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Poppins:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #f3f7f3;      /* cool leaf-white, the page */
+  --ink: #15261e;        /* deep forest, text */
+  --ink-soft: #4a5d53;
+  --leaf: #1f9d6b;       /* the logo's green */
+  --sprout: #7ee08a;
+  --chrome: #2c3a48;     /* the icon's window bar */
+  --glass: #1a232d;      /* the icon's window */
+  --rule: #d5e2d8;
+  --code-bg: #e6eee8;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 300 18px/1.6 Poppins, system-ui, sans-serif;
+}
+a { color: var(--leaf); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; border-radius: 4px; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.82em; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* header */
+header .wrap { display: flex; align-items: center; justify-content: space-between; padding-top: 22px; }
+header img { height: 44px; display: block; }
+header nav { display: flex; gap: 28px; font-weight: 400; font-size: 16px; }
+header nav a { color: var(--ink); text-decoration: none; }
+header nav a:hover { color: var(--leaf); }
+
+main.wrap { max-width: 860px; padding-top: 72px; padding-bottom: 96px; }
+h1 { font-weight: 300; font-size: clamp(36px, 4.4vw, 52px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 18px; }
+.lede { color: var(--ink-soft); max-width: 36em; margin: 0 0 32px; }
+#q { width: 100%; height: 64px; padding: 0 26px; border: 1.5px solid var(--ink); border-radius: 32px; background: #fff; color: var(--ink); font: 400 20px Poppins, system-ui, sans-serif; }
+.states { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 30px; }
+.states button { font: 400 15px Poppins, system-ui, sans-serif; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--code-bg); color: var(--ink); cursor: pointer; }
+.states button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 14px; padding: 16px 0; border-top: 1px solid var(--rule); }
+li svg { width: 26px; height: 26px; grid-row: span 2; margin-top: 1px; }
+li b { font-weight: 500; } li b span { font-weight: 300; color: var(--ink-soft); }
+li p { margin: 0; font-size: 16px; color: var(--ink-soft); }
+#none { border-top: 1px solid var(--rule); padding: 24px 0; }
+footer { border-top: 1px solid var(--rule); padding: 40px 0 56px; font-size: 14px; color: var(--ink-soft); }
+@media (max-width: 860px) { header nav { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a href="./" aria-label="Scion home"><img src="logo.svg" alt="Scion"></a>
+    <nav aria-label="Sections">
+      <a href="./#easy">Easy</a><a href="./#apps">Apps</a><a href="./#install">Install</a><a href="./#how">How it works</a><a href="./#contribute">Contribute</a>
+      <a href="https://github.com/inigo99/scion">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>Does my Mac app work?</h1>
+  <p class="lede">What is known of each app on Windows and Linux with Scion. Most Mac apps do not run yet, so look yours up before you install.</p>
+  <label for="q" style="position:absolute;width:1px;height:1px;overflow:hidden">Name of the app</label>
+  <input id="q" type="search" placeholder="Name of the app" autocomplete="off">
+  <div class="states" id="states" role="group" aria-label="Show"></div>
+  <ul id="list" aria-live="polite"></ul>
+  <p id="none" hidden>Nobody has said how <b></b> goes. <a>Try it and tell us</a>: Scion runs it for a few seconds and writes what it lacks.</p>
+  <noscript><p>The list is in <a href="apps.json">apps.json</a> and in <a href="https://github.com/inigo99/scion/blob/main/docs/compatibility.md">compatibility.md</a>.</p></noscript>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Scion is free and open source, under the <a href="https://github.com/inigo99/scion/blob/main/LICENSE">MIT license</a>.
+      It contains no code or binaries from Apple's closed-source software.</p>
+    <p>Scion is an independent project, not affiliated with, endorsed by or sponsored by Apple Inc. Apple, macOS, Metal,
+      Swift, SwiftUI, AppKit and Apple Silicon are trademarks of Apple Inc., used here only to describe compatibility.</p>
+  </div>
+</footer>
+<script>
+const STATES = { works: ['Works', '#1b7f56'], problems: ['With problems', '#96610a'], no: ['Not yet', '#a3362e'], apple: ['Never', '#a3362e'], native: ['Has its own version', '#4a5d53'], untried: ['Not tried', '#4a5d53'] };
+const LEFT = 'M12 13C7 13 4 10 3.5 5.5C8.5 5.5 12 8 12 13Z', RIGHT = 'M12 11C12.4 6.6 15.5 4 20.5 4.2C20.2 9 17 11.6 12 11Z';
+const sprout = (s) => { const c = STATES[s][1], stem = (d) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`;
+  const inner = s === 'works' ? `<path d="${LEFT}${RIGHT}" fill="${c}"/>` + stem('M12 21V11') : s === 'problems' ? `<path d="${RIGHT}" fill="${c}"/>` + stem('M12 21V11') : s === 'no' || s === 'apple' ? stem('M12 21V12C12 8 9 6.5 6 9.5') : `<circle cx="12" cy="12" r="4" fill="${c}"/>`;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`; };
+const q = document.getElementById('q'), list = document.getElementById('list'), none = document.getElementById('none'), bar = document.getElementById('states');
+let apps = [], state = '';
+const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+function show() {
+  const t = plain(q.value), found = apps.filter((a) => (!state || a.state === state) && plain(a.name).includes(t));
+  list.replaceChildren(...found.map((a) => { const li = document.createElement('li'); li.innerHTML = sprout(a.state) + '<b></b><p></p>'; li.querySelector('b').textContent = a.name; const s = document.createElement('span'); s.textContent = ' · ' + STATES[a.state][0]; li.querySelector('b').append(s); li.querySelector('p').textContent = a.note; return li; }));
+  none.hidden = found.length > 0; none.querySelector('b').textContent = q.value.trim() || 'it';
+  none.querySelector('a').href = 'https://github.com/inigo99/scion/issues/new?template=app_compatibility.yml&title=' + encodeURIComponent(q.value.trim());
+}
+for (const [id, name] of [['', 'All'], ...Object.entries(STATES).map(([k, v]) => [k, v[0]])]) {
+  const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', id === ''); bar.append(b);
+  b.onclick = () => { state = id; for (const o of bar.children) o.setAttribute('aria-pressed', o === b); show(); };
+}
+q.oninput = show;
+fetch('apps.json').then((r) => r.json()).then((d) => { apps = d; q.value = new URLSearchParams(location.search).get('q') || ''; show(); });
+</script>
+</body>
+</html>
