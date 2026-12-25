@@ -891,6 +891,7 @@ int main(int argc, char **argv) {
                         "       scion library                the window of your installed apps (scion library --list prints them)\n"
                         "       scion open [App.app]           runs the app, or opens that window\n"
                         "       scion version / report       the version / what a bug report needs (version, checks, apps), saved in a file\n"
+                        "       scion get [name...]          apps that work, from their authors: the list, or gets one\n"
                         "       scion doctor                 checks what Scion needs on this machine (libraries, Vulkan)\n"
                         "   SCION_TRACE=1 traces the program; SCION_ARCH=arm64 runs the arm64 slice of a universal binary.\n"
 #ifdef __aarch64__

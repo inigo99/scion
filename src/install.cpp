@@ -606,7 +606,7 @@ static void fill(const std::wstring &select = L"") {
         load_ico(e.icon, v.icon); v.color = view::tint(v.icon); if (v.id == keep) G.sel = (int)G.apps.size();
         G.apps.push_back(std::move(v));
     }
-    if (!select.empty()) G.updates = false;
+    if (!select.empty()) G.page = view::AN_APP;
     if (win) { RECT r; GetClientRect(win, &r); view::app_in_sight(r.bottom); show(); }
 }
 static void run(const std::wstring &path, const wchar_t *arch = nullptr) {
@@ -673,7 +673,7 @@ static void in_background(HWND w, const std::function<void()> &work, const std::
     t.join(); EnableWindow(w, TRUE); SetForegroundWindow(w);
 }
 static void page(const std::wstring &title, const std::wstring &text = L"", const std::wstring &ok = L"", const std::wstring &close = L"") {
-    G.updates = true; G.upd.title = utf8(title); G.upd.text = utf8(text); G.upd.ok = utf8(ok); G.upd.close = utf8(close); G.upd.percent = -1; G.upd.rows.clear(); upd_ok = nullptr;
+    G.page = view::NEW_VERSIONS; G.upd.title = utf8(title); G.upd.text = utf8(text); G.upd.ok = utf8(ok); G.upd.close = utf8(close); G.upd.percent = -1; G.upd.rows.clear(); upd_ok = nullptr;
 }
 struct NewApp { appupdate::App app; appupdate::Found found; std::string path, why; };
 static struct { std::vector<NewApp> all; std::vector<int> which; update::Release r; } upd;   /* which: of each row, -1 is Scion */
@@ -703,7 +703,7 @@ static void update_go(HWND w) {   /* the apps ticked first, then Scion */
     page(tr(any ? L"Updated" : L"Nothing was updated"), told, L"", tr(L"Close")); show();
 }
 static void on_update(HWND w) {   /* Scion and the apps, on the user's click. With new versions listed, it shows them */
-    G.updates = true; if (!G.upd.rows.empty()) { show(); return; }
+    G.page = view::NEW_VERSIONS; if (!G.upd.rows.empty()) { show(); return; }
     std::vector<appupdate::App> ask; upd.all.clear(); upd.which.clear(); upd.r = {};
     for (auto &e : apps) if (NewApp n; app_source(utf8(e.path), n.app, nullptr)) { upd.all.push_back(n); ask.push_back(n.app); }
     std::vector<appupdate::Found> found; page(tr(L"Checking for updates...")); show();
@@ -736,6 +736,16 @@ static void on_update(HWND w) {   /* Scion and the apps, on the user's click. Wi
     page(tr(L"New versions"), text + (said.empty() ? L"" : L"\n" + said), tr(L"Update"), tr(L"Not now")); G.upd.rows = std::move(rows); upd_ok = [w] { update_go(w); }; show();
 }
 /* runs the selected app for a while to see what it is missing, and offers to go on without it */
+static void on_diagnose(HWND w, const LibEntry &e);
+static void on_get(HWND w, int i) {   /* an app of catalog.h: there it is opened, or else brought */
+    const catalog::Item &o = catalog::all()[(size_t)i];
+    for (size_t k = 0; k < apps.size(); k++) if (utf8(apps[k].id) == o.id) { view::pick_app((int)k); show(); run(apps[k].path); return; }
+    if (G.getting >= 0) return;
+    std::atomic<int> percent{0}; std::string why, path; G.getting = i; G.got = 0; show();
+    in_background(w, [&] { why = app_fetch(catalog::app(o), catalog::found(o), [&](int p) { percent = p; }, path); }, [&] { if (int p = percent; p != G.got) { G.got = p; show(); } });
+    if (why.empty()) why = app_install(path);
+    G.getting = -1; if (why.empty()) fill(widen(o.id)); else { show(); MessageBoxW(w, (tr(L"Scion could not add it:\n\n") + i18n::err(tr(widen(why)))).c_str(), L"Scion", MB_ICONERROR); }
+}
 static void on_diagnose(HWND w, const LibEntry &e) {
     if (MessageBoxW(w, trf(L"Running %s for 20 seconds to see what it is missing...\n\nThe app opens by itself and is closed afterwards.", {e.name}).c_str(), L"Scion", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     std::string self = utf8(exe_path()), path = utf8(e.path), id = utf8(e.id); diagnose::Result r;
@@ -811,6 +821,7 @@ static void app_menu(HWND w, int x, int y) {
 static void act(HWND w, int a) {   /* a click on something of the window */
     int i = selected();
     if (a >= view::APP) { view::pick_app(a - view::APP); show(); return; }
+    if (a >= view::OFFER_) { on_get(w, a - view::OFFER_); return; }
     if (a >= view::ROW) { view::tick(a - view::ROW); show(); return; }
     if (a >= view::ARCH && a <= view::ARCH_LAST) { if (i >= 0) G.apps[i].arch = a - view::ARCH; show(); return; }
     switch (a) {
@@ -819,11 +830,12 @@ static void act(HWND w, int a) {   /* a click on something of the window */
     case view::FIX: if (i >= 0) { if (G.apps[i].fixes) remove_fixes(apps[i]); else on_diagnose(w, apps[i]); } break;
     case view::LOG: if (i >= 0) show_log(w, apps[i]); break;
     case view::REPORT: on_report(w); break;
+    case view::GET: G.page = view::GET_APPS; show(); break;
     case view::ADD: on_add(w); break;
     case view::RUN_FILE: { std::wstring p = browse(w, tr(L"Choose a macOS program or App.app to run once").c_str(), true); if (!p.empty()) run(p); break; }
     case view::UPDATES: on_update(w); break;
     case view::UPD_OK: if (auto f = upd_ok) f(); break;
-    case view::UPD_CLOSE: G.updates = false; show(); break;
+    case view::UPD_CLOSE: G.page = view::AN_APP; show(); break;
     case view::COMPAT: ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/blob/main/docs/compatibility.md", nullptr, nullptr, SW_SHOWNORMAL); break;
     }
 }
@@ -835,9 +847,9 @@ static bool key(HWND w, const MSG &m) {
     if (k == VK_UP || k == VK_DOWN || k == VK_HOME || k == VK_END) {
         view::pick_app(k == VK_HOME ? 0 : k == VK_END ? (int)G.apps.size() - 1 : G.sel + (k == VK_UP ? -1 : 1)); view::app_in_sight(pic.h); show();
         if (kids.count(view::APP + G.sel)) SetFocus(kids[view::APP + G.sel]);
-    } else if (k == VK_RETURN) act(w, m.hwnd == w ? (G.updates ? view::UPD_OK : view::OPEN) : on >= view::APP ? view::OPEN : on);
-    else if (k == VK_ESCAPE) { G.updates = false; show(); }
-    else if (k == VK_DELETE && !G.updates) on_remove(w);
+    } else if (k == VK_RETURN) act(w, m.hwnd == w ? (G.page == view::NEW_VERSIONS ? view::UPD_OK : view::OPEN) : on >= view::APP ? view::OPEN : on);
+    else if (k == VK_ESCAPE) { G.page = view::AN_APP; show(); }
+    else if (k == VK_DELETE && G.page == view::AN_APP) on_remove(w);
     else if (k == VK_F5) fill();
     else return false;
     return true;
@@ -865,9 +877,9 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps); if (pic.w) BitBlt(dc, 0, 0, pic.w, pic.h, g_dc, 0, 0, SRCCOPY); EndPaint(w, &ps); return 0; }
     case WM_SETCURSOR: hover((HWND)wp != w && GetParent((HWND)wp) == w ? GetDlgCtrlID((HWND)wp) : 0); break;
     case WM_TIMER: { POINT p; GetCursorPos(&p); HWND at = WindowFromPoint(p); if (GetParent(at) != w) hover(0); return 0; }
-    case WM_MOUSEWHEEL: { POINT p{(short)LOWORD(lp), (short)HIWORD(lp)}; ScreenToClient(w, &p); (p.x < view::geo(pic.w, pic.h).side ? G.top : G.upd.top) -= (short)HIWORD(wp) / WHEEL_DELTA; show(); return 0; }
+    case WM_MOUSEWHEEL: { POINT p{(short)LOWORD(lp), (short)HIWORD(lp)}; ScreenToClient(w, &p); (p.x < view::geo(pic.w, pic.h).side ? G.top : G.page == view::GET_APPS ? G.get_top : G.upd.top) -= (short)HIWORD(wp) / WHEEL_DELTA; show(); return 0; }
     case WM_CONTEXTMENU: {
-        int a = GetDlgCtrlID((HWND)wp); if ((HWND)wp == w || G.updates) return 0;
+        int a = GetDlgCtrlID((HWND)wp); if ((HWND)wp == w || G.page != view::AN_APP) return 0;
         if (a >= view::APP) act(w, a);
         app_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0; }
     case WM_GETMINMAXINFO: ((MINMAXINFO *)lp)->ptMinTrackSize = {view::px_(816), view::px_(540)}; return 0;
@@ -965,6 +977,11 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         *rc = diagnose::main_cmd(utf8(exe_path()), (int)p.size(), p.data()); return true;
     }
     if (!wcscmp(argv[1], L"update")) { *rc = argc > 2 && !wcscmp(argv[2], L"apps") ? apps_command(argc - 3, argv + 3) : update_command(); return true; }
+    if (!wcscmp(argv[1], L"get")) {   /* the apps of catalog.h */
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
+        std::vector<char *> p; for (auto &a : args) p.push_back(a.data());
+        *rc = catalog::command((int)p.size(), p.data(), [](const appupdate::App &a, const appupdate::Found &d, std::string &app) { return app_fetch(a, d, nullptr, app); }, app_install); return true;
+    }
     if (!wcscmp(argv[1], L"version") || !wcscmp(argv[1], L"--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!wcscmp(argv[1], L"report")) {   /* a bug report's facts, in a file and on the clipboard */
         std::wstring p = make_report();
