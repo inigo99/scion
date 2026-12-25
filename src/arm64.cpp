@@ -272,6 +272,7 @@ struct ArmEnv final : Dynarmic::A64::UserCallbacks {
            signs, so adding, checking or stripping a signature leaves the value as it is (clang emits XPACI for
            __builtin_return_address on Apple targets) */
         if ((insn & 0xffff0000) == 0xdac10000 && ((insn >> 10) & 0x3f) <= 0x11) { jit->SetPC(pc + 4); return; }
+        if ((insn & ~31u) == 0xd53be040) { setreg(insn & 31, GetCNTPCT()); jit->SetPC(pc + 4); return; }   /* MRS Xt, CNTVCT_EL0: the clock Go's profiler reads */
         fprintf(stderr, "scion: unsupported arm64 instruction %08x at pc=%llx\n", rd<uint32_t>(pc), (unsigned long long)pc);
         hc_exit(126, 0, 0, 0, 0, 0);
     }
