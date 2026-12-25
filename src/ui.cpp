@@ -230,6 +230,7 @@ static bool system_dark() {
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &n);
     return !light;
 }
+bool mw_system_dark() { return system_dark(); }
 static void appearance_changed() {
     static int last = -1; int d = system_dark(); if (d == last) return;   /* every window hears of it */
     last = d; MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)d; push(m);

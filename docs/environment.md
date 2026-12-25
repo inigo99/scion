@@ -8,7 +8,7 @@ own (`HOME` points to your user profile).
 
 | Variable | Effect |
 |---|---|
-| `SCION_LIBRARY_SHOT=<file.bmp>` | Linux: `scion library` draws its window once, saves it as a BMP and exits (the test, screenshots). |
+| `SCION_LIBRARY_SHOT=<file.bmp>` | `scion library` draws its window once, saves it as a BMP and exits (the tests, screenshots); `SCION_LIBRARY_SIZE=800x500` gives its size, `SCION_SCALE=2` the scale. |
 | `SCION_APPEARANCE=light\|dark` | The appearance apps see, instead of the system's. |
 | `SCION_UPDATE_TEST=http://127.0.0.1:PORT` | Tests: `scion update` asks that server instead of GitHub (`tests/update.py`). |
 | `SCION_NO_PORTAL=1` | Linux: do not use the desktop's portals: dialogs are zenity's, and apps are light. |

@@ -42,15 +42,15 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
    菜单中增加 **Open with Scion** 项，并让 `.dmg` 双击即用 Scion 打开。安装程序目前没有签名，Windows 可能会提示发布者未知：
    请先[校验文件](#校验你的下载)，再选择 **更多信息** > **仍要运行**。
 2. 从开始菜单打开 **Scion**（或双击 `scion.exe`）。一个窗口会列出你的 macOS 应用及其图标。
-3. 点击 **Add an app...** 并选择一个 `App.app` 文件夹，或包含它的 `.dmg` / `.zip` / `.pkg`。也可以直接把应用
-   拖进窗口。在列表中双击即可运行。**Run a file once...** 不添加应用、直接运行一次程序，
+3. 点击 **Add an app** 并选择一个 `App.app` 文件夹，或包含它的 `.dmg` / `.zip` / `.pkg`。也可以直接把应用
+   拖进窗口。在列表中双击即可运行。**Run a file once** 不添加应用、直接运行一次程序，
    **Remove** 则撤销一次安装。
 
 <p align="center"><img src="docs/images/screenshot.png" alt="Hex Fiend、一个 Metal 3D 立方体和 Itsycal 在 Windows 11 上通过 Scion 运行" width="760"><br><sub>Windows 11 上的 Hex Fiend (AppKit)、一个 Metal 窗口（<code>CAMetalLayer</code>）和 Itsycal 的菜单栏日历。</sub></p>
 
 缺少什么时，Scion 会用大白话说出来，而不是悄悄失败：磁盘映像已损坏，文件夹不是 App.app，缺少某个库或缺少
 Vulkan 驱动。库窗口在打开时会检查这些，`scion doctor` 可以在终端里检查。应用崩溃时，它会提供重新打开或反馈的选项；在 Windows 上，
-应用卡死后再次打开它，Scion 会提供关闭并重新启动的选项。**Check for updates**（`scion update`）会更新 Windows 上已安装的 Scion 和 Linux 上的 AppImage，
+应用卡死后再次打开它，Scion 会提供关闭并重新启动的选项。**Updates**（`scion update`）会更新 Windows 上已安装的 Scion 和 Linux 上的 AppImage，
 前提是下载的文件与 GitHub 记录的 SHA-256 一致；通过包管理器或 zip 得到的版本则打开 release 页面。
 它也会在作者发布的地方查找你的 Mac 应用的新版本，由你选择安装哪些；旧版本会保留，右键点击应用即可退回。**Report a problem**（`scion report`）会写出并复制一个文本文件，包含
 版本号、doctor 的发现、你安装的应用和最近的日志行，可以直接粘贴到 issue 里。选中某个应用时还会
@@ -116,7 +116,7 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # 通用二进制的 Apple Sil
 打开和保存对话框使用桌面自己的（xdg-desktop-portal），没有 portal 时用 zenity 的；通知
 发到桌面（没有通知服务时用 libnotify-bin 的 notify-send），xdg-utils 负责打开应用交给桌面的
 链接和文档。`scion library`（或从应用菜单打开 Scion，或双击 AppImage）会打开一个
-窗口，列出你已安装的 macOS 应用：双击其一即可运行，**Add an app...** 安装另一个（App.app，或包含它的 `.dmg` / `.zip` / `.pkg`），也可以把它
+窗口，列出你已安装的 macOS 应用：双击其一即可运行，**Add an app** 安装另一个（App.app，或包含它的 `.dmg` / `.zip` / `.pkg`），也可以把它
 拖进去。这些文件同样可以从命令行打开。命令行程序、AppKit 和 SwiftUI
 应用以及 Metal 都能运行，Intel 和 Apple Silicon 皆可，完整的测试套件在 Linux 主机上通过；Whisky 和
 PureMac 这样的真实应用能打开自己的窗口，带菜单栏、桌面托盘状态项和 HiDPI。
