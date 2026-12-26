@@ -644,7 +644,7 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
 #ifdef _WIN32
         PROCESSENTRY32 e{}; e.dwSize = sizeof e; A r = 1; HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         for (BOOL ok = Process32First(h, &e); ok; ok = Process32Next(h, &e)) if (e.th32ProcessID == GetCurrentProcessId()) { r = (A)e.th32ParentProcessID; break; }
-        CloseHandle(h); return r;
+        CloseHandle(h); return r ? r : 1;   /* (started from outside Wine: none) */
 #else
         return getppid();
 #endif

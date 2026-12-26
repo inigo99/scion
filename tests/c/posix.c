@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     snprintf(a, sizeof a, "%s/a", d); snprintf(b, sizeof b, "%s/b", d); int f = open(a, O_CREAT | O_WRONLY, 0644); write(f, "x", 1); struct flock k = {.l_type = F_WRLCK};
     CHECK(!fcntl(f, F_GETLK, &k) && k.l_type == F_UNLCK); close(f);
     CHECK(readlink(a, t, sizeof t) == -1 && errno == EINVAL && readlink("/no/such", t, sizeof t) == -1 && errno == ENOENT);
-    if (!symlink("a", b)) { n = readlink(b, t, sizeof t); CHECK((n == 1 && *t == 'a') || errno == EINVAL); unlink(b); }   /* (links are not read on Windows) */
+    if (!symlink("a", b)) { n = readlink(b, t, sizeof t); CHECK(n == 1 ? *t == 'a' : n == -1); unlink(b); }   /* (links are not read on Windows) */
     unlink(a); rmdir(d);
     f = open("/System/Library/CoreServices/SystemVersion.plist", O_RDONLY); n = read(f, h, sizeof h - 1); CHECK(n > 100); close(f);
     /* text and dates */
