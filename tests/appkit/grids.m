@@ -25,6 +25,14 @@ extern const KeyCalls NSIntegerMapKeyCallBacks, NSObjectMapKeyCallBacks; extern 
 - (id)collectionView:(id)v itemForRepresentedObjectAtIndexPath:(NSIndexPath *)p { Item *i = [v makeItemWithIdentifier:@"x" forIndexPath:p]; i.representedObject = @(p.item); return i; }
 - (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)x { hits++; }
 @end
+typedef const void *CP; typedef struct { CFIndex v; CP (*retain)(CFAllocatorRef, CP); void (*release)(CFAllocatorRef, CP); CP description; Boolean (*equal)(CP, CP); CFHashCode (*hash)(CP); } keycalls;
+extern const char kCFTypeDictionaryValueCallBacks[]; typedef CFComparisonResult (*cmpfn)(CP, CP, void *); typedef struct __CFSet *MSet;
+extern CFMutableDictionaryRef CFDictionaryCreateMutable(CFAllocatorRef, CFIndex, CP, CP); extern CFDictionaryRef CFDictionaryCreateCopy(CFAllocatorRef, CFDictionaryRef); extern void CFDictionarySetValue(CFMutableDictionaryRef, CP, CP), CFDictionaryRemoveValue(CFMutableDictionaryRef, CP); extern CP CFDictionaryGetValue(CFDictionaryRef, CP); extern Boolean CFDictionaryGetValueIfPresent(CFDictionaryRef, CP, CP *), CFDictionaryContainsKey(CFDictionaryRef, CP); extern CFIndex CFDictionaryGetCount(CFDictionaryRef);
+extern CFMutableArrayRef CFArrayCreateMutable(CFAllocatorRef, CFIndex, CP); extern void CFArrayAppendValue(CFMutableArrayRef, CP), CFArraySortValues(CFMutableArrayRef, CFRange, cmpfn, void *); extern CP CFArrayGetValueAtIndex(CFArrayRef, CFIndex); extern CFIndex CFArrayGetFirstIndexOfValue(CFArrayRef, CFRange, CP), CFArrayBSearchValues(CFArrayRef, CFRange, CP, cmpfn, void *);
+extern MSet CFSetCreateMutable(CFAllocatorRef, CFIndex, CP); extern void CFSetAddValue(MSet, CP); extern Boolean CFSetContainsValue(MSet, CP); extern int strcasecmp(const char *, const char *);
+static int kept, eq; static const void *up(CFAllocatorRef a, const void *p) { kept++; return p; } static void down(CFAllocatorRef a, const void *p) { kept--; }
+static Boolean ci(const void *a, const void *b) { eq++; return !strcasecmp(a, b); } static CFHashCode ch(const void *a) { return strlen(a); }
+static CFComparisonResult less(const void *a, const void *b, void *c) { return a < b ? kCFCompareLessThan : a > b; }
 int main(void) { @autoreleasepool {
     [NSApplication sharedApplication]; Owner *o = [[Owner alloc] init]; NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     NSButtonCell *p = [[NSButtonCell alloc] init]; NSMatrix *m = [[NSMatrix alloc] initWithFrame:NSMakeRect(0, 0, 200, 60) mode:0 prototype:p numberOfRows:3 numberOfColumns:1]; [w.contentView addSubview:m]; m.target = o; m.action = @selector(pick:);
@@ -61,5 +69,12 @@ int main(void) { @autoreleasepool {
     /* a layer's clock, and an app that has not finished starting */
     CALayer *clock = [CALayer layer], *inner = [CALayer layer]; [clock addSublayer:inner]; CHECK(clock.speed == 1 && [clock convertTime:9 fromLayer:nil] == 9); clock.speed = 2; clock.beginTime = 3; clock.timeOffset = 1; CHECK([inner convertTime:9 fromLayer:nil] == 13 && [inner convertTime:13 toLayer:nil] == 9);
     CHECK(![NSRunningApplication currentApplication].finishedLaunching); [NSApp finishLaunching]; CHECK([NSRunningApplication currentApplication].finishedLaunching);
+    /* CoreFoundation collections of C pointers and numbers (OmniGraffle's bundles by mach header), with no calls or the caller's */
+    CFMutableDictionaryRef raw = CFDictionaryCreateMutable(NULL, 0, NULL, NULL); for (long i = 0; i < 100; i++) CFDictionarySetValue(raw, (void *)(i << 32), (void *)i); const void *got = (void *)9;
+    CHECK(CFDictionaryGetCount(raw) == 100 && CFDictionaryGetValue(raw, (void *)(1l << 32)) == (void *)1 && CFDictionaryGetValueIfPresent(raw, NULL, &got) && !got && !CFDictionaryContainsKey(raw, (void *)3));
+    for (long i = 0; i < 100; i += 2) CFDictionaryRemoveValue(raw, (void *)(i << 32)); int ok = CFDictionaryGetCount(raw) == 50; for (long i = 0; i < 100; i++) ok &= CFDictionaryContainsKey(raw, (void *)(i << 32)) == (i & 1); CHECK(ok); CFDictionaryRef dup = CFDictionaryCreateCopy(NULL, raw); CFRelease(raw); CHECK(CFDictionaryGetValue(dup, (void *)(7l << 32)) == (void *)7); CFRelease(dup);
+    keycalls kc = {0, up, down, NULL, ci, ch}; raw = CFDictionaryCreateMutable(NULL, 0, &kc, kCFTypeDictionaryValueCallBacks); CFDictionarySetValue(raw, "Name", @"a"); CFDictionarySetValue(raw, "NAME", @"b"); CHECK(kept == 1 && eq && CFDictionaryGetCount(raw) == 1 && [(__bridge id)CFDictionaryGetValue(raw, "name") isEqual:@"b"]); CFRelease(raw); CHECK(kept == 0);
+    CFMutableArrayRef list = CFArrayCreateMutable(NULL, 0, NULL); for (long i = 5; i--;) CFArrayAppendValue(list, (void *)i); CFArraySortValues(list, CFRangeMake(0, 5), less, NULL); CHECK(CFArrayGetValueAtIndex(list, 0) == NULL && CFArrayGetValueAtIndex(list, 4) == (void *)4 && CFArrayGetFirstIndexOfValue(list, CFRangeMake(0, 5), (void *)3) == 3 && CFArrayBSearchValues(list, CFRangeMake(0, 5), (void *)2, less, NULL) == 2); CFRelease(list);
+    MSet set = CFSetCreateMutable(NULL, 0, NULL); CFSetAddValue(set, (void *)3); CFSetAddValue(set, (void *)3); CFSetAddValue(set, NULL); CHECK(CFSetGetCount(set) == 2 && CFSetContainsValue(set, NULL) && !CFSetContainsValue(set, (void *)4)); CFRelease(set);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }

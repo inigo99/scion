@@ -265,18 +265,11 @@ CFIndex CFNumberGetType(CFNumberRef n) {   /* kCFNumberSInt8Type 1 … kCFNumber
 
 /* ---------------- collections ---------------- */
 void CFArrayApplyFunction(CFArrayRef a, CFRange r, void (*f)(const void *, void *), void *c) { for (CFIndex i = r.location; i < r.location + r.length; i++) f([(NSArray *)a objectAtIndex:(NSUInteger)i], c); }
-void CFDictionaryApplyFunction(CFDictionaryRef d, void (*f)(const void *, const void *, void *), void *c) { for (id k in [(NSDictionary *)d allKeys]) f(k, [(NSDictionary *)d objectForKey:k], c); }
-CFMutableSetRef CFSetCreateMutable(CFAllocatorRef a, CFIndex n, const void *cb) { return (CFMutableSetRef)[[NSMutableSet alloc] init]; }
 CFMutableSetRef CFSetCreateMutableCopy(CFAllocatorRef a, CFIndex n, CFSetRef s) { return (CFMutableSetRef)[(NSSet *)s mutableCopy]; }
 void CFSetAddValue(CFMutableSetRef s, const void *v) { if (![(NSMutableSet *)s containsObject:(id)v]) [(NSMutableSet *)s addObject:(id)v]; }
 void CFSetRemoveValue(CFMutableSetRef s, const void *v) { [(NSMutableSet *)s removeObject:(id)v]; }
 Boolean CFSetContainsValue(CFSetRef s, const void *v) { return [(NSSet *)s containsObject:(id)v]; }
-void CFSetApplyFunction(CFSetRef s, void (*f)(const void *, void *), void *c) { for (id o in [(NSSet *)s allObjects]) f(o, c); }
-/* a bag: how many times each value was added */
 const struct { CFIndex v; const void *f[5]; } kCFTypeBagCallBacks = {0, {(void *)1, (void *)1, (void *)1, (void *)1, (void *)1}};
-void *CFBagCreateMutable(CFAllocatorRef a, CFIndex n, const void *cb) { return [[NSMutableDictionary alloc] init]; }
-CFIndex CFBagGetCountOfValue(void *b, const void *v) { return [[(NSDictionary *)b objectForKey:(id)v] longValue]; }
-void CFBagAddValue(void *b, const void *v) { [(NSMutableDictionary *)b setObject:[NSNumber numberWithLong:CFBagGetCountOfValue(b, v) + 1] forKey:(id)v]; }
 /* bits: one byte each */
 void *CFBitVectorCreateMutable(CFAllocatorRef a, CFIndex n) { return [[NSMutableData alloc] init]; }
 const void *CFBitVectorCreateCopy(CFAllocatorRef a, const void *b) { return [(NSData *)b copy]; }

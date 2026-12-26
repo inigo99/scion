@@ -750,7 +750,7 @@ uint64_t scion_missing(const char *name) {
 /* ---------- stack protector ---------- */
 char scion_lib_dir[1024];   /* where these libraries are (the host fills it): icu_init.c */
 uint64_t __stack_chk_guard = 0x2f8a0c1d5e6b7a39ull;
-void __stack_chk_fail(void) { H(log, "stack smashing detectado"); H(exit, 134); for (;;) ; }
+void __stack_chk_fail(void) { H(log, "stack smashing detected", __builtin_frame_address(0)); H(exit, 134); for (;;) ; }
 
 /* ---------- malloc: power-of-two classes 16 B .. 64 KB with free lists; bigger blocks come straight from mmap.
  * ponytail: global lock and no coalescing; swap for mimalloc-style per-thread heaps when allocation-heavy apps arrive */

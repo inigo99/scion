@@ -1,11 +1,12 @@
 /* cf.m — more of CoreFoundation, on the toll-free bridged Foundation objects: mutable arrays and dictionaries, preferences,
  * UUIDs, encodings, bundle info, Uniform Type Identifiers, and the CFString constants of the C frameworks stubbed in
- * libSystem (stubs.c). Callback structs are accepted and ignored: CF collections here always retain like NS ones. */
+ * libSystem (stubs.c). Collections with the caller's own calls: cfcoll.m. */
 #include "internal.h"
 #undef kCFAllocatorDefault
 #undef CFSTR
 #define CFSTR(s) ((CFStringRef)@s)
 
+CFArrayRef CFArrayCreate(CFAllocatorRef a, const void **v, CFIndex n, const void *cb);   /* cfcoll.m */
 NSStringEncoding ns_encoding(CFStringEncoding e); /* swift.m */
 const CFAllocatorRef kCFAllocatorDefault = 0;
 const double kCFCoreFoundationVersionNumber = 1953.3; /* macOS 13-era */
@@ -17,14 +18,12 @@ const CFStringRef kCFPreferencesAnyApplication = CFSTR("kCFPreferencesAnyApplica
     kCFPreferencesAnyUser = CFSTR("kCFPreferencesAnyUser"), kCFPreferencesCurrentUser = CFSTR("kCFPreferencesCurrentUser");
 typedef struct { CFIndex version; const void *retain, *release, *copyDescription, *equal, *hash; } mw_cb;
 const mw_cb kCFTypeDictionaryKeyCallBacks = {0, (void *)1, (void *)1, (void *)1, (void *)1, (void *)1},
-    kCFCopyStringDictionaryKeyCallBacks = {0, (void *)1, (void *)1, (void *)1, (void *)1, (void *)1},
+    kCFCopyStringDictionaryKeyCallBacks = {0, (void *)2, (void *)1, (void *)1, (void *)1, (void *)1},
     kCFTypeDictionaryValueCallBacks = {0, (void *)1, (void *)1, (void *)1, (void *)1, 0},
     kCFTypeArrayCallBacks = {0, (void *)1, (void *)1, (void *)1, (void *)1, 0},
     kCFTypeSetCallBacks = {0, (void *)1, (void *)1, (void *)1, (void *)1, (void *)1};
 
 /* ---------------- arrays ---------------- */
-CFMutableArrayRef CFArrayCreateMutable(CFAllocatorRef a, CFIndex cap, const void *cb) { return (CFMutableArrayRef)[[NSMutableArray alloc] init]; }
-CFArrayRef CFArrayCreate(CFAllocatorRef a, const void **v, CFIndex n, const void *cb) { return (CFArrayRef)[[NSArray alloc] initWithObjects:(id *)v count:(NSUInteger)n]; }
 CFMutableArrayRef CFArrayCreateMutableCopy(CFAllocatorRef a, CFIndex cap, CFArrayRef s) { return (CFMutableArrayRef)[(NSArray *)s mutableCopy]; }
 const void *CFArrayGetValueAtIndex(CFArrayRef a, CFIndex i) { return [(NSArray *)a objectAtIndex:(NSUInteger)i]; }
 void CFArrayGetValues(CFArrayRef a, CFRange r, const void **v) { [(NSArray *)a getObjects:(id *)v range:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length)]; }
@@ -35,19 +34,6 @@ void CFArraySetValueAtIndex(CFMutableArrayRef a, CFIndex i, const void *v) {
 }
 void CFArrayRemoveValueAtIndex(CFMutableArrayRef a, CFIndex i) { [(NSMutableArray *)a removeObjectAtIndex:(NSUInteger)i]; }
 void CFArrayRemoveAllValues(CFMutableArrayRef a) { [(NSMutableArray *)a removeAllObjects]; }
-void CFArrayAppendArray(CFMutableArrayRef a, CFArrayRef o, CFRange r) {
-    [(NSMutableArray *)a addObjectsFromArray:[(NSArray *)o subarrayWithRange:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length)]];
-}
-void CFArrayReplaceValues(CFMutableArrayRef a, CFRange r, const void **v, CFIndex n) {
-    [(NSMutableArray *)a replaceObjectsInRange:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length) withObjectsFromArray:[NSArray arrayWithObjects:(id *)v count:(NSUInteger)n]];
-}
-Boolean CFArrayContainsValue(CFArrayRef a, CFRange r, const void *v) {
-    return [[(NSArray *)a subarrayWithRange:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length)] containsObject:(id)v];
-}
-CFIndex CFArrayGetFirstIndexOfValue(CFArrayRef a, CFRange r, const void *v) {
-    for (CFIndex i = r.location; i < r.location + r.length; i++) if ([[(NSArray *)a objectAtIndex:(NSUInteger)i] isEqual:(id)v]) return i;
-    return -1;
-}
 typedef CFComparisonResult (*CFComparatorFunction)(const void *, const void *, void *);
 /* where v would be inserted to keep the range sorted (CF's documented result) */
 CFIndex CFArrayBSearchValues(CFArrayRef a, CFRange r, const void *v, CFComparatorFunction cmp, void *ctx) {
@@ -55,35 +41,10 @@ CFIndex CFArrayBSearchValues(CFArrayRef a, CFRange r, const void *v, CFComparato
     while (lo < hi) { CFIndex m = lo + (hi - lo) / 2; if (cmp([(NSArray *)a objectAtIndex:(NSUInteger)m], v, ctx) < 0) lo = m + 1; else hi = m; }
     return lo;
 }
-void CFArraySortValues(CFMutableArrayRef a, CFRange r, CFComparatorFunction cmp, void *ctx) {
-    NSMutableArray *m = (NSMutableArray *)a;
-    NSRange nr = NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length);
-    NSArray *s = [[m subarrayWithRange:nr] sortedArrayUsingComparator:^NSComparisonResult(id x, id y) { return (NSComparisonResult)cmp(x, y, ctx); }];
-    [m replaceObjectsInRange:nr withObjectsFromArray:s];
-}
 
 /* ---------------- dictionaries ---------------- */
-CFMutableDictionaryRef CFDictionaryCreateMutable(CFAllocatorRef a, CFIndex cap, const void *kcb, const void *vcb) { return (CFMutableDictionaryRef)[[NSMutableDictionary alloc] init]; }
-CFDictionaryRef CFDictionaryCreate(CFAllocatorRef a, const void **k, const void **v, CFIndex n, const void *kcb, const void *vcb) {
-    return (CFDictionaryRef)[[NSDictionary alloc] initWithObjects:(id *)v forKeys:(id *)k count:(NSUInteger)n];
-}
 CFMutableDictionaryRef CFDictionaryCreateMutableCopy(CFAllocatorRef a, CFIndex cap, CFDictionaryRef d) { return (CFMutableDictionaryRef)[(NSDictionary *)d mutableCopy]; }
-const void *CFDictionaryGetValue(CFDictionaryRef d, const void *k) { return k ? [(NSDictionary *)d objectForKey:(id)k] : NULL; }
-Boolean CFDictionaryGetValueIfPresent(CFDictionaryRef d, const void *k, const void **v) {
-    id o = k ? [(NSDictionary *)d objectForKey:(id)k] : nil;
-    if (o && v) *v = o;
-    return o != nil;
-}
-Boolean CFDictionaryContainsKey(CFDictionaryRef d, const void *k) { return k && [(NSDictionary *)d objectForKey:(id)k] != nil; }
-void CFDictionarySetValue(CFMutableDictionaryRef d, const void *k, const void *v) { if (k && v) [(NSMutableDictionary *)d setObject:(id)v forKey:(id)k]; else if (k) [(NSMutableDictionary *)d removeObjectForKey:(id)k]; }
-void CFDictionaryAddValue(CFMutableDictionaryRef d, const void *k, const void *v) { if (k && v && ![(NSDictionary *)d objectForKey:(id)k]) [(NSMutableDictionary *)d setObject:(id)v forKey:(id)k]; }
-void CFDictionaryReplaceValue(CFMutableDictionaryRef d, const void *k, const void *v) { if (k && v && [(NSDictionary *)d objectForKey:(id)k]) [(NSMutableDictionary *)d setObject:(id)v forKey:(id)k]; }
-void CFDictionaryRemoveValue(CFMutableDictionaryRef d, const void *k) { if (k) [(NSMutableDictionary *)d removeObjectForKey:(id)k]; }
 void CFDictionaryRemoveAllValues(CFMutableDictionaryRef d) { [(NSMutableDictionary *)d removeAllObjects]; }
-void CFDictionaryGetKeysAndValues(CFDictionaryRef d, const void **k, const void **v) {
-    NSUInteger i = 0;
-    for (id key in (NSDictionary *)d) { if (k) k[i] = key; if (v) v[i] = [(NSDictionary *)d objectForKey:key]; i++; }
-}
 
 /* ---------------- strings, encodings, URLs, UUIDs ---------------- */
 CFStringEncoding CFStringConvertNSStringEncodingToEncoding(NSStringEncoding e) {
@@ -281,7 +242,6 @@ CFIndex CFStringGetBytes(CFStringRef str, CFRange r, CFStringEncoding e, UInt8 l
     if (used) *used = out;
     return done;
 }
-CFSetRef CFSetCreate(CFAllocatorRef a, const void **v, CFIndex n, const void *cb) { return (CFSetRef)[[NSSet alloc] initWithObjects:(id *)v count:(NSUInteger)n]; }
 typedef struct { UInt8 b[16]; } mw_uuid;
 mw_uuid CFUUIDGetUUIDBytes(const void *u) { mw_uuid r; [(NSUUID *)u getUUIDBytes:r.b]; return r; }
 const void *CFUUIDCreateFromUUIDBytes(CFAllocatorRef a, mw_uuid b) { return [[NSUUID alloc] initWithUUIDBytes:b.b]; }
