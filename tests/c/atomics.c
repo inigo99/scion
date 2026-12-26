@@ -1,6 +1,6 @@
 /* atomics.c: every atomic read-modify-write at 1, 2, 4 and 8 bytes (on arm64: the ARMv8.1 LSE instructions CAS,
  * LDADD, LDCLR, LDEOR, LDSET, LDSMAX/LDSMIN, LDUMAX/LDUMIN, SWP and the LDAPR load), single-threaded with known results,
- * then four threads hammering one counter and one CAS lock. Prints ATOMICS OK. */
+ * then four threads hammering one counter and one CAS lock, and what pthread_join gives back. Prints ATOMICS OK. */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,14 +44,19 @@ static void *worker(void *a) {
     return a;
 }
 
+static void *leaves(void *a) { pthread_exit(a); }
+
 int main(void) {
     s8(); u8(); s16(); u16(); s32(); u32(); s64(); u64();
     pthread_t t[4];
     for (int i = 0; i < 4; i++) pthread_create(&t[i], 0, worker, 0);
     for (int i = 0; i < 4; i++) pthread_join(t[i], 0);
-    CHECK(counter == 800000);
-    CHECK(plain == 800000);
-    CHECK(counter32 == 800000);
+    void *res = 0;   /* pthread_join gives what the thread returned, or passed to pthread_exit */
+    pthread_create(&t[0], 0, worker, (void *)0x1122334455); pthread_join(t[0], &res); CHECK(res == (void *)0x1122334455);
+    pthread_create(&t[0], 0, leaves, (void *)42); pthread_join(t[0], &res); CHECK(res == (void *)42);
+    CHECK(counter == 1000000);
+    CHECK(plain == 1000000);
+    CHECK(counter32 == 1000000);
     printf(fails ? "ATOMICS FAIL\n" : "ATOMICS OK\n");
     return fails;
 }
