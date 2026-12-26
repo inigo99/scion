@@ -55,7 +55,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `sysctl` basics, the machine's memory, CPU and load (`host_statistics`, `host_info`, `processor_set_statistics`,
   `getloadavg`). IOKit: an empty I/O Registry (no SMC, sensors or devices) and real power sources (the host's
   battery, `IOPSCopyPowerSourcesInfo`).
-- **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2 and libncurses' terminfo calls.
+- **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2, libxml2 and libncurses' terminfo calls.
 - **When something is missing:** a C function that Scion lacks stops the program when it is called, with its name. A class or an Objective-C message of the system that it lacks
   is said once, `[scion] this program uses ..., which Scion does not have yet: it goes on without`, and answers nil, 0 or NO.
 - **Networking:** BSD sockets (TCP and UDP, IPv4 and IPv6, Unix-domain on Linux), name resolution (`getaddrinfo`),
@@ -81,7 +81,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
 - **AppKit:** windows, views, controls (buttons, switches, sliders, segmented controls, text fields with a field editor and an
   `NSTextView` with styled text; caret, selection, copy and paste in both), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),
-  CoreGraphics drawing, `MTKView`, `CVDisplayLink`; a main storyboard's menu and app delegate (not its windows yet).
+  CoreGraphics drawing, `MTKView`, `CVDisplayLink`; storyboards.
   The menu bar is a native one on Windows; on Linux Scion draws it at the top of each window, with its menus, submenus
   and context menus (pointer and keys), Metal windows included. HiDPI: per screen, on Windows from the system and on
   Linux from `SCION_SCALE` (X11 has no scale per screen of its own; else `GDK_SCALE` or `Xft.dpi` for all). Status items show in the notification

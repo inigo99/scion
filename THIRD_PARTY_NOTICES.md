@@ -32,6 +32,7 @@ Nothing below is stored in this repository; the build downloads it from upstream
 | [ICU](https://icu.unicode.org/) 78.2 (`src/build_libs.sh`, as the four below) | `lib/libicucore.A.dylib` and `lib/icudt78l.dat`, Unicode for Mac programs | Unicode-3.0 ([`licenses/icu.txt`](licenses/icu.txt)) |
 | [SQLite](https://sqlite.org/) 3.50.2 | `lib/libsqlite3.dylib` | public domain |
 | [zlib](https://zlib.net/) 1.3.1 | `lib/libz.1.dylib` | Zlib ([`licenses/zlib.txt`](licenses/zlib.txt)) |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2) 2.13.8 | `lib/libxml2.2.dylib` | MIT ([`licenses/libxml2.txt`](licenses/libxml2.txt)) |
 | [bzip2](https://sourceware.org/bzip2/) 1.0.8 | `lib/libbz2.1.0.dylib` | bzip2-1.0.6 ([`licenses/bzip2.txt`](licenses/bzip2.txt)) |
 | [Monocypher](https://monocypher.org/) 4.0.2 | `lib/libmonocypher.dylib`, the ciphers and signatures of CryptoKit | CC0-1.0 or BSD-2-Clause ([`licenses/monocypher.txt`](licenses/monocypher.txt)) |
 | [LLVM and Clang](https://github.com/llvm/llvm-project) 20.1.2 | shader translation and the MSL compiler, linked into `scion-metal.dll` and `scion-msl.dll` | Apache-2.0 WITH LLVM-exception ([`licenses/llvm.txt`](licenses/llvm.txt)) |
