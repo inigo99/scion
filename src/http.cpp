@@ -404,36 +404,35 @@ static bool ders(uint64_t list, uint64_t n, std::vector<Der> &out) {
 }
 #ifdef _WIN32
 static A verify(const std::vector<Der> &certs, const std::vector<Der> &anchors, const std::string &host, int64_t when, bool only) {
-    HCERTSTORE mid = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr), roots = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr);
+    HCERTSTORE mid = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr);   /* the server's and the program's own */
     const DWORD enc = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
-    PCCERT_CONTEXT leaf = nullptr; A r = DV_NOT_TRUSTED; bool ok = mid && roots;
+    PCCERT_CONTEXT leaf = nullptr; A r = DV_NOT_TRUSTED; bool ok = mid != nullptr;
     for (size_t i = 0; ok && i < certs.size(); i++) ok = CertAddEncodedCertificateToStore(mid, enc, certs[i].data(), (DWORD)certs[i].size(), CERT_STORE_ADD_ALWAYS, i ? nullptr : &leaf);
-    for (size_t i = 0; ok && i < anchors.size(); i++) ok = CertAddEncodedCertificateToStore(roots, enc, anchors[i].data(), (DWORD)anchors[i].size(), CERT_STORE_ADD_ALWAYS, nullptr);
+    for (size_t i = 0; ok && i < anchors.size(); i++) ok = CertAddEncodedCertificateToStore(mid, enc, anchors[i].data(), (DWORD)anchors[i].size(), CERT_STORE_ADD_ALWAYS, nullptr);
     FILETIME at, *t = nullptr;
     if (when) { uint64_t x = (uint64_t)(when + 11644473600ll) * 10000000; at.dwLowDateTime = (DWORD)x; at.dwHighDateTime = (DWORD)(x >> 32); t = &at; }
-    for (int pass = only ? 1 : 0; ok && leaf && pass < (anchors.empty() ? 1 : 2) && r != 0; pass++) {   /* the system's roots; then the program's own */
-        HCERTCHAINENGINE engine = nullptr;
-        if (pass) {
-            CERT_CHAIN_ENGINE_CONFIG c{}; c.cbSize = sizeof c; c.hExclusiveRoot = roots;
-            if (!CertCreateCertificateChainEngine(&c, &engine)) break;
-        }
-        LPSTR use[] = {(LPSTR)szOID_PKIX_KP_SERVER_AUTH};
-        CERT_CHAIN_PARA para{}; para.cbSize = sizeof para; para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND; para.RequestedUsage.Usage.cUsageIdentifier = 1; para.RequestedUsage.Usage.rgpszUsageIdentifier = use;
-        PCCERT_CHAIN_CONTEXT chain = nullptr;
-        if (CertGetCertificateChain(engine, leaf, t, mid, &para, 0, nullptr, &chain)) {
+    LPSTR use[] = {(LPSTR)szOID_PKIX_KP_SERVER_AUTH};
+    CERT_CHAIN_PARA para{}; para.cbSize = sizeof para; para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND; para.RequestedUsage.Usage.cUsageIdentifier = 1; para.RequestedUsage.Usage.rgpszUsageIdentifier = use;
+    PCCERT_CHAIN_CONTEXT chain = nullptr;
+    if (ok && leaf && CertGetCertificateChain(nullptr, leaf, t, mid, &para, 0, nullptr, &chain) && chain->cChain) {
+        /* Windows says yes with no error at all; or the only one is that it does not know the root, and the root is one of the program's */
+        DWORD e = chain->TrustStatus.dwErrorStatus; bool own = false;
+        const CERT_SIMPLE_CHAIN *line = chain->rgpChain[chain->cChain - 1];
+        if (line->cElement) { PCCERT_CONTEXT root = line->rgpElement[line->cElement - 1]->pCertContext; for (auto &a : anchors) own = own || (a.size() == root->cbCertEncoded && !memcmp(a.data(), root->pbCertEncoded, a.size())); }
+        if (own) e &= ~(DWORD)CERT_TRUST_IS_UNTRUSTED_ROOT; else if (only) e |= CERT_TRUST_IS_UNTRUSTED_ROOT;
+        if (e) r = e & (CERT_TRUST_IS_UNTRUSTED_ROOT | CERT_TRUST_IS_PARTIAL_CHAIN | CERT_TRUST_IS_NOT_SIGNATURE_VALID) ? DV_NOT_TRUSTED : e & CERT_TRUST_IS_NOT_TIME_VALID ? DV_EXPIRED : e & CERT_TRUST_IS_NOT_VALID_FOR_USAGE ? DV_USAGE : DV_NOT_TRUSTED;
+        else {
             std::wstring name(host.begin(), host.end());   /* (a host name in a certificate is ASCII) */
             SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl{}; ssl.cbSize = sizeof ssl; ssl.dwAuthType = AUTHTYPE_SERVER; ssl.pwszServerName = name.empty() ? nullptr : &name[0];
-            CERT_CHAIN_POLICY_PARA pp{}; pp.cbSize = sizeof pp; pp.pvExtraPolicyPara = &ssl;
+            CERT_CHAIN_POLICY_PARA pp{}; pp.cbSize = sizeof pp; pp.dwFlags = own ? CERT_CHAIN_POLICY_ALLOW_UNKNOWN_CA_FLAG : 0; pp.pvExtraPolicyPara = &ssl;
             CERT_CHAIN_POLICY_STATUS st{}; st.cbSize = sizeof st;
             if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &pp, &st))
                 r = st.dwError == 0 ? 0 : st.dwError == (DWORD)CERT_E_EXPIRED ? DV_EXPIRED : st.dwError == (DWORD)CERT_E_CN_NO_MATCH ? DV_HOST : st.dwError == (DWORD)CERT_E_WRONG_USAGE ? DV_USAGE : DV_NOT_TRUSTED;
-            CertFreeCertificateChain(chain);
         }
-        if (engine) CertFreeCertificateChainEngine(engine);
     }
+    if (chain) CertFreeCertificateChain(chain);
     if (leaf) CertFreeCertificateContext(leaf);
     if (mid) CertCloseStore(mid, 0);
-    if (roots) CertCloseStore(roots, 0);
     return r;
 }
 #else

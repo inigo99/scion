@@ -411,30 +411,46 @@ static A nameinfo(A argp) {
 }
 
 /* ======================================================================= poll */
+#ifdef _WIN32
+/* a pipe with something to read (*n bytes; -1: its other end is closed); writing, files and the console: always. ponytail: a full pipe and an
+ * idle console say so too */
+static bool other_ready(int fd, int filter, int64_t *n) {
+    HANDLE h = host_fd_handle(fd); *n = 65536;
+    if (filter != D_EVFILT_READ || GetFileType(h) != FILE_TYPE_PIPE) return true;
+    DWORD avail = 0; if (!PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr)) { *n = -1; return true; }
+    *n = avail; return avail > 0;
+}
+#endif
+
 /* Darwin and Linux poll bits agree except the band/normal write bits; Winsock has its own */
 static A do_poll(A fdsp, A n, A timeout) {
     dpollfd *p = GP<dpollfd>(fdsp);
 #ifdef _WIN32
-    /* sockets through WSAPoll; anything else counts as ready (ponytail: pipes and consoles are not polled) */
+    /* sockets through WSAPoll; what is not one, looked at every 5 ms (other_ready) */
+    using clk = std::chrono::steady_clock; const auto deadline = clk::now() + std::chrono::nanoseconds(timeout < 0 ? 0 : timeout);
+again:
     std::vector<WSAPOLLFD> w; std::vector<int> idx;
-    A ready = 0;
+    A ready = 0; bool quiet = false;
     for (A i = 0; i < n; i++) {
         p[i].revents = 0;
         if (p[i].fd < 0) continue;
         Sock s = sock_of(p[i].fd);
-        if (s == BAD_SOCK) { if ((p[i].revents = p[i].events & 5)) ready++; continue; }
+        if (s == BAD_SOCK) {
+            int64_t have = 0; p[i].revents = p[i].events & 4;
+            if (p[i].events & (1 | 0x40)) { if (!other_ready(p[i].fd, D_EVFILT_READ, &have)) quiet = true; else p[i].revents |= have < 0 ? 0x10 : p[i].events & (1 | 0x40); }
+            if (p[i].revents) ready++;
+            continue;
+        }
         WSAPOLLFD x{}; x.fd = s;
         if (p[i].events & (1 | 0x40)) x.events |= POLLRDNORM;
         if (p[i].events & 4) x.events |= POLLWRNORM;
         w.push_back(x); idx.push_back((int)i);
     }
-    if (w.empty()) {
-        if (!ready && timeout != 0) std::this_thread::sleep_for(std::chrono::nanoseconds(timeout < 0 ? 1000000000ll : timeout));
-        return ready;
-    }
-    int ms = ready ? 0 : timeout < 0 ? -1 : (int)((timeout + 999999) / 1000000);
-    int r = WSAPoll(w.data(), (ULONG)w.size(), ms);
-    if (r < 0) return neg();
+    int64_t left = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - clk::now()).count();
+    int ms = ready ? 0 : timeout < 0 ? -1 : (int)((std::max<int64_t>(0, left) + 999999) / 1000000);
+    if (quiet && (ms < 0 || ms > 5)) ms = 5;
+    if (w.empty()) { if (ms) Sleep(ms < 0 ? 1000 : (DWORD)ms); }
+    else if (WSAPoll(w.data(), (ULONG)w.size(), ms) < 0) return neg();
     for (size_t k = 0; k < w.size(); k++) {
         dpollfd &q = p[idx[k]]; short rv = w[k].revents;
         if (rv & (POLLRDNORM | POLLRDBAND)) q.revents |= q.events & (1 | 0x40);
@@ -444,6 +460,7 @@ static A do_poll(A fdsp, A n, A timeout) {
         if (rv & POLLNVAL) q.revents |= 0x20;
         if (q.revents) ready++;
     }
+    if (!ready && (timeout < 0 || clk::now() < deadline)) goto again;
     return ready;
 #else
     std::vector<pollfd> h((size_t)n);
@@ -564,17 +581,6 @@ static int nread(Sock s) {
     int n = 0; ioctl(s, FIONREAD, &n); return n;
 #endif
 }
-
-#ifdef _WIN32
-/* a pipe with something to read (*n bytes; -1: its other end is closed); writing, files and the console: always. ponytail: a full pipe and an
- * idle console say so too */
-static bool other_ready(int fd, int filter, int64_t *n) {
-    HANDLE h = host_fd_handle(fd); *n = 65536;
-    if (filter != D_EVFILT_READ || GetFileType(h) != FILE_TYPE_PIPE) return true;
-    DWORD avail = 0; if (!PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr)) { *n = -1; return true; }
-    *n = avail; return avail > 0;
-}
-#endif
 
 HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
     auto k = kq_of(kqfd); if (!k) return -D_EBADF;

@@ -5,6 +5,7 @@
 #include <grp.h>
 #include <iconv.h>
 #include <malloc/malloc.h>
+#include <poll.h>
 #include <pwd.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -41,7 +42,8 @@ int main(int argc, char **argv) {
     /* a pipe in a kqueue: quiet, then something to read, then its end */
     int pp[2]; char one; struct timespec none = {0, 20000000}; CHECK(!pipe(pp) && (kq = kqueue()) >= 0);
     EV_SET(&e, (uintptr_t)pp[0], EVFILT_READ, EV_ADD, 0, 0, 0); CHECK(!kevent(kq, &e, 1, 0, 0, 0) && kevent(kq, 0, 0, &got, 1, &none) == 0);
-    write(pp[1], "x", 1); CHECK(kevent(kq, 0, 0, &got, 1, &soon) == 1 && got.ident == (uintptr_t)pp[0] && got.data == 1); read(pp[0], &one, 1);
+    struct pollfd pf = {pp[0], POLLIN, 0}; CHECK(poll(&pf, 1, 20) == 0);
+    write(pp[1], "x", 1); CHECK(poll(&pf, 1, 5000) == 1 && pf.revents == POLLIN); CHECK(kevent(kq, 0, 0, &got, 1, &soon) == 1 && got.ident == (uintptr_t)pp[0] && got.data == 1); read(pp[0], &one, 1);
     close(pp[1]); CHECK(kevent(kq, 0, 0, &got, 1, &soon) == 1 && got.flags & EV_EOF); close(pp[0]); close(kq);
     /* a child looked at, and then waited for */
     int pid, st = 0; char *av[] = {argv[0], "child", 0}; siginfo_t si;
