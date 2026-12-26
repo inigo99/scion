@@ -30,6 +30,11 @@ int main(void) { @autoreleasepool {
     CHECK(TECConvertText(c, "ma\xC3\xB1o", 5, &used, out, 3, &made) == -8785 && used == 4 && made == 3); CHECK(TECConvertText(c, "a\xE4\xB8\xAD", 4, &used, out, 16, &made) == -8754 && used == 1 && made == 1);
     CHECK(TECConvertText(c, "ab\xFFz", 4, &used, out, 16, &made) == -8739 && used == 2 && made == 2); TECDisposeConverter(c);
 
+    /* the same in Foundation: what is not UTF-8 is nobody's guess, and older encodings are read and written */
+    NSData *latin = [NSData dataWithBytes:"a\xF1o" length:3]; CHECK(![[NSString alloc] initWithData:latin encoding:NSUTF8StringEncoding] && [[[NSString alloc] initWithData:latin encoding:NSISOLatin1StringEncoding] isEqual:@"a\u00F1o"]);
+    CHECK([[@"\u20AC" dataUsingEncoding:NSWindowsCP1252StringEncoding] isEqual:[NSData dataWithBytes:"\x80" length:1]] && [[@"\u00F1" dataUsingEncoding:NSMacOSRomanStringEncoding] isEqual:[NSData dataWithBytes:"\x96" length:1]] && ![@"\u4E2D" dataUsingEncoding:NSWindowsCP1252StringEncoding]);
+    CHECK([[@"\u4E2D" dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:YES] isEqual:[@"?" dataUsingEncoding:4]]); NSData *sjis = [@"\u65E5\u672C" dataUsingEncoding:NSShiftJISStringEncoding]; CHECK(sjis.length == 4 && [[[NSString alloc] initWithData:sjis encoding:NSShiftJISStringEncoding] isEqual:@"\u65E5\u672C"]);
+
     CGRect a = {{0, 0}, {10, 10}}, b = {{5, 5}, {10, 10}}, box; CFTypeRef A = HIShapeCreateWithRect(&a), B = HIShapeCreateWithRect(&b), M = HIShapeCreateMutableWithRect(&a);
     CHECK(size_of(HIShapeCreateDifference(A, B)) == 75 && size_of(HIShapeCreateXor(A, B)) == 150); HIShapeUnionWithRect(M, &b); CHECK(size_of(M) == 175 && !HIShapeIsRectangular(M));
     CGPoint in = {12, 12}, no = {12, 2}; CHECK(HIShapeContainsPoint(M, &in) && !HIShapeContainsPoint(M, &no) && CGRectEqualToRect(*HIShapeGetBounds(M, &box), CGRectMake(0, 0, 15, 15)));

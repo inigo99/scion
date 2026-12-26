@@ -288,7 +288,11 @@ Boolean CFNumberGetValue(CFNumberRef n, CFIndex type, void *v) {   /* false: it 
 #undef CFStringGetLength
 CFIndex CFStringGetLength(CFStringRef s) { return (CFIndex)[(NSString *)s length]; }
 CFIndex CFStringGetBytes(CFStringRef str, CFRange r, CFStringEncoding e, UInt8 loss, Boolean external, UInt8 *buf, CFIndex max, CFIndex *used) {
-    NSString *s = (NSString *)str; NSStringEncoding enc = ns_encoding(e); CFIndex done = 0, out = 0;   /* whole characters, as many as fit */
+    NSString *s = (NSString *)str; NSStringEncoding enc = ns_encoding(e == kCFStringEncodingUTF16 ? kCFStringEncodingUTF16LE : e); CFIndex done = 0, out = 0;
+    if (external && e == kCFStringEncodingUTF16) { if (buf) { if (max < 2) { if (used) *used = 0; return 0; } buf[0] = 0xFF; buf[1] = 0xFE; } out = 2; }
+    NSData *all = r.length ? [[s substringWithRange:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length)] dataUsingEncoding:enc] : nil;
+    if (all && (!buf || out + (CFIndex)[all length] <= max)) { if (buf) memcpy(buf + out, [all bytes], [all length]); if (used) *used = out + (CFIndex)[all length]; return r.length; }
+    /* no room for it all, or something the encoding lacks: whole characters, as many as fit */
     while (done < r.length) {
         NSUInteger at = (NSUInteger)(r.location + done), k = 1; unichar c = [s characterAtIndex:at];
         if ((c & 0xFC00) == 0xD800 && done + 1 < r.length) k = 2;

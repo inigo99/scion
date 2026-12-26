@@ -1507,9 +1507,9 @@ struct sincos_ret __sincos_stret(double x) { struct sincos_ret r = {sin(x), cos(
 /* ---------- CoreFoundation / CoreServices: stubs (file watching, run loops unsupported) ---------- */
 #define STUB(name) void *name() { return 0; }
 STUB(CFArrayInsertValueAtIndex) STUB(CFArrayRemoveValueAtIndex) STUB(CFRunLoopGetCurrent) STUB(CFRunLoopIsWaiting)
-STUB(CFRunLoopStop) STUB(CFStringCompare) STUB(CFURLCopyAbsoluteURL) STUB(CFURLCopyFileSystemPath)
-STUB(CFURLCopyLastPathComponent) STUB(CFURLCreateCopyAppendingPathComponent) STUB(CFURLCreateCopyDeletingLastPathComponent)
-STUB(CFURLCreateFilePathURL) STUB(CFURLCreateFileReferenceURL) STUB(CFURLCreateFromFileSystemRepresentation) STUB(CFURLResourceIsReachable)
+STUB(CFRunLoopStop) 
+
+STUB(CFURLCreateFromFileSystemRepresentation) 
 STUB(FSEventStreamCreate) STUB(FSEventStreamGetDeviceBeingWatched) STUB(FSEventStreamInvalidate) STUB(FSEventStreamRelease)
 STUB(FSEventStreamScheduleWithRunLoop) STUB(FSEventStreamStart) STUB(FSEventStreamStop) STUB(FSEventsGetCurrentEventId)
 STUB(FSEventsPurgeEventsForDeviceUpToEventId)

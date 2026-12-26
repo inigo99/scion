@@ -151,11 +151,11 @@ NSStringEncoding ns_encoding(CFStringEncoding e) {
     switch (e) {
     case kCFStringEncodingASCII: return NSASCIIStringEncoding;
     case kCFStringEncodingUTF8: return NSUTF8StringEncoding;
-    case kCFStringEncodingISOLatin1: case kCFStringEncodingWindowsLatin1: return NSISOLatin1StringEncoding;
+    case kCFStringEncodingISOLatin1: return NSISOLatin1StringEncoding;
     case kCFStringEncodingUTF16LE: return NSUTF16LittleEndianStringEncoding;
     case kCFStringEncodingUTF16: return NSUTF16StringEncoding;
     }
-    return NSUTF8StringEncoding;
+    extern NSStringEncoding CFStringConvertEncodingToNSStringEncoding(CFStringEncoding); return CFStringConvertEncodingToNSStringEncoding(e);
 }
 CFStringRef CFStringCreateWithBytes(CFAllocatorRef a, const UInt8 *bytes, CFIndex n, CFStringEncoding e, Boolean ext) {
     return (CFStringRef)[[NSString alloc] initWithBytes:bytes length:(NSUInteger)n encoding:ns_encoding(e)];

@@ -59,7 +59,7 @@ static int convert(const struct TEC *c, const uint8_t *in, ByteCount n, ByteCoun
     *used = *made = 0; if (!n) return 0;
     CFStringRef s = NULL; CFIndex k = (CFIndex)n; int status = 0;
     for (; k > 0 && k > (CFIndex)n - 4 && !s; k--) s = CFStringCreateWithBytes(NULL, in, k, c->from, false);   /* the last character may be cut */
-    if (s) { k++; if (k < (CFIndex)n) status = kPartial; }
+    if (s) { k++; if (k < (CFIndex)n) { int b = in[k], whole = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC2 ? 2 : 1; status = (c->from == kCFStringEncodingUTF8 && (b > 0xF4 || whole <= (int)((CFIndex)n - k))) ? kMalformed : kPartial; } }
     else {   /* wrong somewhere: up to there. ponytail: halves, so a stateful encoding may stop a little early */
         CFIndex lo = 0, hi = (CFIndex)n; while (hi - lo > 1) { CFIndex m = (lo + hi) / 2; CFStringRef t = NULL; for (CFIndex j = m; j > lo && j > m - 4 && !t; j--) { t = CFStringCreateWithBytes(NULL, in, j, c->from, false); if (t) m = j; } if (t) { lo = m; CFRelease(t); } else hi = m; }
         status = kMalformed; if (!lo || !(s = CFStringCreateWithBytes(NULL, in, k = lo, c->from, false))) return status;

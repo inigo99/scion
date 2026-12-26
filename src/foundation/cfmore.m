@@ -8,7 +8,7 @@
 #define NR(r) NSMakeRange((NSUInteger)(r).location, (NSUInteger)(r).length)
 #define CR(r) ((CFRange){(r).location == NSNotFound ? -1 : (CFIndex)(r).location, (CFIndex)(r).length})
 NSStringEncoding ns_encoding(CFStringEncoding e); /* swift.m */
-CFStringEncoding CFStringConvertNSStringEncodingToEncoding(NSStringEncoding e); /* cf.m */
+CFStringEncoding CFStringConvertNSStringEncodingToEncoding(NSStringEncoding e); /* cf.m */ CFStringRef CFStringConvertEncodingToIANACharSetName(CFStringEncoding e);
 typedef int32_t SInt32; typedef uint32_t UInt32;
 extern const CFAllocatorRef kCFAllocatorNull;
 void *dlopen(const char *, int); void *dlsym(void *, const char *); int printf(const char *, ...); int access(const char *, int);
@@ -35,6 +35,39 @@ NSString *mw_transform(NSString *s, NSString *id_, BOOL reverse) {
         free(u); close_(t); if (err > 0) { free(o); return nil; }
         return mw_str_take(o, (NSUInteger)len);
     }
+}
+/* text of the encodings that NSString does not do by itself */
+static void *converter(NSStringEncoding e, BOOL lossy, int *err) {
+    static const struct { uint32_t e; const char *n; } more[] = {{6, "x-mac-greek"}, {7, "x-mac-cyrillic"}, {29, "x-mac-centraleurroman"}, {35, "x-mac-turkish"}, {0x0210, "iso-8859-16"}, {0x020A, "iso-8859-10"}, {0x020B, "iso-8859-11"}, {0x020E, "iso-8859-14"},
+        {0x0400, "ibm437"}, {0x0410, "ibm850"}, {0x0411, "ibm852"}, {0x0415, "ibm860"}, {0x0419, "ibm866"}, {0x041D, "windows-874"}, {0x0508, "windows-1258"}, {0x0420, "windows-31j"}, {0x0421, "windows-936"}, {0x0422, "windows-949"}, {0x0423, "windows-950"}, {0x0628, "shift_jis"}, {0x0A06, "big5-hkscs"}};
+    void *(*open_)(const char *, int *) = icu("ucnv_open"); if (!open_) return NULL;
+    CFStringEncoding c = CFStringConvertNSStringEncodingToEncoding(e); NSString *n = (NSString *)CFStringConvertEncodingToIANACharSetName(c); const char *name = [n UTF8String];
+    for (size_t i = 0; !name && i < sizeof more / sizeof *more; i++) if (more[i].e == c) name = more[i].n;
+    if (!name) return NULL;
+    void *v = open_(name, err); if (*err > 0 || !v) return NULL;
+    void (*from)(void *, void *, const void *, void *, void *, int *) = icu("ucnv_setFromUCallBack"), (*to)(void *, void *, const void *, void *, void *, int *) = icu("ucnv_setToUCallBack"), (*sub)(void *, const char *, signed char, int *) = icu("ucnv_setSubstChars");
+    to(v, icu("UCNV_TO_U_CALLBACK_STOP"), NULL, NULL, NULL, err); if (!lossy) from(v, icu("UCNV_FROM_U_CALLBACK_STOP"), NULL, NULL, NULL, err); else { int no = 0; sub(v, "?", 1, &no); }
+    return v;
+}
+unichar *mw_icu_decode(NSStringEncoding e, const void *b, NSUInteger n, NSUInteger *outn) {
+    int err = 0; void *v = converter(e, NO, &err); if (!v) return NULL; void (*shut)(void *) = icu("ucnv_close"); int (*conv)(void *, unichar *, int, const void *, int, int *) = icu("ucnv_toUChars");
+    int cap = (int)n * 2 + 8; unichar *u = malloc((size_t)cap * 2); int k = conv(v, u, cap, b, (int)n, &err); shut(v);
+    if (err > 0) { free(u); return NULL; } *outn = (NSUInteger)k; return u;
+}
+NSData *mw_icu_encode(NSStringEncoding e, NSString *s, BOOL lossy) {
+    int err = 0; void *v = converter(e, lossy, &err); if (!v) return nil; void (*shut)(void *) = icu("ucnv_close"); int (*conv)(void *, void *, int, const unichar *, int, int *) = icu("ucnv_fromUChars");
+    NSUInteger n; unichar *u = mw_chars(s, &n); int cap = (int)n * 8 + 16; char *b = malloc((size_t)cap); int k = conv(v, b, cap, u, (int)n, &err); shut(v); free(u);
+    if (err > 0) { free(b); return nil; } return [NSData dataWithBytesNoCopy:b length:(NSUInteger)k freeWhenDone:YES];
+}
+BOOL mw_is_utf8(const unsigned char *p, size_t n) {
+    for (size_t i = 0; i < n;) {
+        unsigned c = p[i]; if (c < 0x80) { i++; continue; }
+        size_t k = c >= 0xC2 && c < 0xE0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0; if (!k || i + k > n) return NO;
+        for (size_t j = 1; j < k; j++) if ((p[i + j] & 0xC0) != 0x80) return NO;
+        if ((c == 0xE0 && p[i + 1] < 0xA0) || (c == 0xED && p[i + 1] > 0x9F) || (c == 0xF0 && p[i + 1] < 0x90) || (c == 0xF4 && p[i + 1] > 0x8F)) return NO;
+        i += k;
+    }
+    return YES;
 }
 
 /* ---------------- memory ---------------- */
@@ -134,6 +167,7 @@ Boolean CFStringHasSuffix(CFStringRef s, CFStringRef p) { return ![S(p) length] 
 CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r, CFOptionFlags o, CFLocaleRef l) {
     return (CFComparisonResult)[S(a) compare:S(b) options:(NSStringCompareOptions)o range:NR(r)];
 }
+CFComparisonResult CFStringCompare(CFStringRef a, CFStringRef b, CFOptionFlags o) { return CFStringCompareWithOptionsAndLocale(a, b, CFRangeMake(0, (CFIndex)[S(a) length]), o, NULL); }
 CFComparisonResult CFStringCompareWithOptions(CFStringRef a, CFStringRef b, CFRange r, CFOptionFlags o) { return CFStringCompareWithOptionsAndLocale(a, b, r, o, NULL); }
 Boolean CFStringFindWithOptions(CFStringRef s, CFStringRef f, CFRange r, CFOptionFlags o, CFRange *out) {
     NSRange x = [S(s) rangeOfString:S(f) options:(NSStringCompareOptions)o range:NR(r)]; if (x.location == NSNotFound) return false;
@@ -316,6 +350,13 @@ CFStringRef CFURLCopyNetLocation(CFURLRef u) {
     if ([U(u) user]) r = [NSString stringWithFormat:@"%@%@%@@%@", [U(u) user], [U(u) password] ? @":" : @"", [U(u) password] ?: @"", h];
     return COPY([U(u) port] ? [NSString stringWithFormat:@"%@:%@", r, [U(u) port]] : r);
 }
+CFURLRef CFURLCopyAbsoluteURL(CFURLRef u) { return COPY([U(u) absoluteURL]); }
+CFStringRef CFURLCopyFileSystemPath(CFURLRef u, CFIndex style) { NSString *p = [U(u) path]; return COPY(style == 2 ? [p stringByReplacingOccurrencesOfString:@"/" withString:@"\\"] : style == 1 ? [@"Macintosh HD" stringByAppendingString:[p stringByReplacingOccurrencesOfString:@"/" withString:@":"]] : p); }   /* POSIX, HFS, Windows */
+CFStringRef CFURLCopyLastPathComponent(CFURLRef u) { return COPY([U(u) lastPathComponent]); }
+CFURLRef CFURLCreateCopyAppendingPathComponent(CFAllocatorRef a, CFURLRef u, CFStringRef c, Boolean dir) { return COPY([U(u) URLByAppendingPathComponent:S(c) isDirectory:dir]); }
+CFURLRef CFURLCreateCopyDeletingLastPathComponent(CFAllocatorRef a, CFURLRef u) { return COPY([U(u) URLByDeletingLastPathComponent]); }
+CFURLRef CFURLCreateFilePathURL(CFAllocatorRef a, CFURLRef u, CFErrorRef *e) { return COPY([U(u) isFileURL] ? U(u) : nil); } CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef a, CFURLRef u, CFErrorRef *e) { return CFURLCreateFilePathURL(a, u, e); }
+Boolean CFURLResourceIsReachable(CFURLRef u, CFErrorRef *e) { NSString *p = [U(u) path]; if (p && !access([p fileSystemRepresentation], 0)) return true; if (e) *e = (CFErrorRef)[[NSError alloc] initWithDomain:NSCocoaErrorDomain code:260 userInfo:nil]; return false; }
 Boolean CFURLHasDirectoryPath(CFURLRef u) { return [U(u) hasDirectoryPath]; }
 CFDataRef CFURLCreateData(CFAllocatorRef a, CFURLRef u, CFStringEncoding e, Boolean esc) { return (CFDataRef)[[[U(u) absoluteString] dataUsingEncoding:ns_encoding(e)] retain]; }
 CFStringRef CFURLCreateStringByReplacingPercentEscapes(CFAllocatorRef a, CFStringRef s, CFStringRef leave) { return COPY([S(s) stringByRemovingPercentEncoding]); }   /* ponytail: `leave` is always "" in practice */

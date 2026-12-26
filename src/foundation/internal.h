@@ -28,6 +28,7 @@ void *objc_autoreleasePoolPush(void); void objc_autoreleasePoolPop(void *);
 @interface __NSCFConstantString : NSString { @public uint32_t _info, _pad; const void *_str; long _len; } @end
 
 unichar *mw_utf8_to_utf16(const char *s, size_t n, NSUInteger *outn);
+BOOL mw_is_utf8(const unsigned char *p, size_t n); unichar *mw_icu_decode(NSStringEncoding e, const void *b, NSUInteger n, NSUInteger *outn); NSData *mw_icu_encode(NSStringEncoding e, NSString *s, BOOL lossy);   /* cfmore.m; NULL: not text of that encoding */
 char *mw_utf16_to_utf8(const unichar *u, NSUInteger n, size_t *outn);
 unichar *mw_chars(NSString *s, NSUInteger *n);
 NSString *mw_str_take(unichar *u, NSUInteger n);
