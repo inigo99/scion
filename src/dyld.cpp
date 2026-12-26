@@ -292,6 +292,38 @@ int patch_gs_tsd(Image &im, DWORD tls_idx) {
     return n;
 }
 
+/* Windows writes the record of an exception on the stack that faults, below rsp, and runs our handler there: several KB. A goroutine's
+ * stack ends 928 bytes (0x3a0, stackGuard) below the lowest rsp Go lets it have, since a Mac has signal stacks, and the record went over
+ * the stack next to it. Go itself keeps 4 KB more on Windows (stackSystem). This does it to a program built for a Mac: every
+ * place that sets the limit is "add r, 0x3a0" (or lea r, [x + 0x3a0]) and "mov [g + 0x10 or 0x18], r".
+ * ponytail: a stack the collector has just shrunk has less until its next function call */
+int patch_go_guard(Image &im) {
+    if (im.arm) return 0;
+    const uint32_t mac = 0x3a0, more = 0x2000;   /* the record with AVX-512, the dispatcher and guest_veh */
+    int n = 0; bool go = false;
+    for (seg64 *s : im.segs) for (uint32_t i = 0; i < s->nsects; i++) if (!strncmp(((sect64 *)(s + 1))[i].sectname, "__gopclntab", 16)) go = true;
+    if (go) for (seg64 *s : im.segs) {
+        if (!s->maxprot) continue;
+        sect64 *sc = (sect64 *)(s + 1);
+        for (uint32_t i = 0; i < s->nsects; i++) {
+            if (strncmp(sc[i].sectname, "__text", 16) || sc[i].size < 11) continue;
+            uint8_t *t = (uint8_t *)im.vm(sc[i].addr), *e = t + sc[i].size - 8;
+            for (uint8_t *p = t + 3; p < e; p++) {
+                if (*p != (mac & 0xff) || memcmp(p, &mac, 4)) continue;
+                int r = -1;   /* the register with the limit */
+                if (p[-2] == 0x48 && p[-1] == 0x05) r = 0;                                                       /* add rax */
+                else if ((p[-3] & 0xFE) == 0x48 && p[-2] == 0x81 && (p[-1] & 0xF8) == 0xC0) r = (p[-3] & 1) * 8 + (p[-1] & 7);   /* add r */
+                else if ((p[-3] & 0xFA) == 0x48 && p[-2] == 0x8D && (p[-1] & 0xC0) == 0x80 && (p[-1] & 7) != 4) r = (p[-3] >> 2 & 1) * 8 + (p[-1] >> 3 & 7);   /* lea r */
+                const uint8_t *m = p + 4;   /* mov [x + disp8], r */
+                if (r < 0 || (m[0] & 0xFA) != 0x48 || m[1] != 0x89 || (m[2] & 0xC0) != 0x40 || (m[2] & 7) == 4 || (m[3] != 0x10 && m[3] != 0x18)) continue;
+                if ((m[0] >> 2 & 1) * 8 + (m[2] >> 3 & 7) != r) continue;
+                *(uint32_t *)p = mac + more; n++;
+            }
+        }
+    }
+    return n;
+}
+
 
 /* Mach-O thread-local variables: point every descriptor at libSystem's scion_tlv_get_addr with a per-image key */
 static int g_tlv_images;
