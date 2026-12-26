@@ -28,6 +28,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $GET = 18; $OPEN = 10; $OFFER = 2000; $APP = 5000
 (New-Object -ComObject Shell.Application).MinimizeAll()
 New-Item -Force HKCU:\Software\scion\Notices | Out-Null; Set-ItemProperty HKCU:\Software\scion\Notices vulkan '1' -Type String
+bin\scion.exe version; "scion.exe: $LASTEXITCODE"
 Start-Process bin\scionw.exe library
 for ($i = 0; $i -lt 100 -and ($w = [U]::FindWindowW('ScionLibrary', [NullString]::Value)) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100 }
 [U]::MoveWindow($w, 30, 20, 1000, 640, $true) | Out-Null; [U]::SetForegroundWindow($w) | Out-Null; [U]::SetCursorPos(1100, 640) | Out-Null; Start-Sleep 2
@@ -46,4 +47,5 @@ $f.WaitForExit(60000) | Out-Null
 ffmpeg -y -loglevel error -i "$o\raw.mkv" -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart "$o\demo-windows.mp4"
 ffmpeg -y -loglevel error -ss 14 -i "$o\raw.mkv" -frames:v 1 "$o\demo-windows.png"
 Get-Process scion, scionw -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-MpThreatDetection -ErrorAction SilentlyContinue | Select-Object ThreatID, Resources | Format-List
 Get-ChildItem $o; exit 0

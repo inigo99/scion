@@ -133,6 +133,7 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Report...", L"Informar..."},
         {L"Scion could not run %s:\n\n%s\nDetails: %s", L"Scion no pudo ejecutar %s:\n\n%s\nDetalles: %s"},
         {L"Scion stopped while starting.\n", L"Scion se detuvo al arrancar.\n"},
+        {L"Windows did not let Scion start (error %s): %s\n\nIf an antivirus stopped it, tell us at github.com/inigo99/scion/issues", L"Windows no dejó arrancar Scion (error %s): %s\n\nSi lo paró un antivirus, avísanos en github.com/inigo99/scion/issues"},
         {L"Scion could not start: scion.exe should be next to scionw.exe, in %s\n\nIf you moved scionw.exe, put it back or install Scion again.", L"Scion no pudo arrancar: scion.exe debería estar junto a scionw.exe, en %s\n\nSi moviste scionw.exe, devuélvelo a su sitio o vuelve a instalar Scion."},
         {L"The report is copied to the clipboard. It includes folder paths (and so your user name): read it before you post it.\n\nOpen the page to tell what happened, and paste it there?", L"El informe está en el portapapeles. Incluye rutas de carpetas (y por tanto tu nombre de usuario): léelo antes de publicarlo.\n\n¿Abrir la página para contar qué ha pasado y pegarlo allí?"},
         {L"It is running already: its icon is next to the clock.", L"Ya está abierta: su icono está junto al reloj."},
