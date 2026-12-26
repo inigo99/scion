@@ -275,7 +275,7 @@ void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn) {
         if (_scion_main_wake) _scion_main_wake();
     }
 }
-static void run_and_release(void *b) { call_block(b); _Block_release(b); }
+int snprintf(char *, unsigned long, const char *, ...); long write(int, const void *, unsigned long); int dladdr(const void *, void *); static void run_and_release(void *b) { uint64_t *q = b; static int on = -1; char *getenv(const char *); if (on < 0) on = getenv("SCION_DBGQ") != 0; if (on) { char t[700]; struct { const char *f; void *b; const char *s; void *a; } d = {0}; dladdr((void *)q[2], &d); int n = snprintf(t, sizeof t, "[block] %p invoke %llx cap %llx %llx %s +%llx %s\n", b, q[2], q[4], q[5], d.f ? d.f : "?", q[2] - (uint64_t)d.b, d.s ? d.s : "?"); write(2, t, n); } call_block(b); _Block_release(b); }
 void dispatch_barrier_async_f(struct dqueue *q, void *ctx, dfunc fn) { if (q->serial || is_global(q)) dispatch_async_f(q, ctx, fn); else conc_push(q, ctx, fn, 1, 0); }
 static int barrier_block(const void *b);   /* made with DISPATCH_BLOCK_BARRIER */
 void dispatch_async(struct dqueue *q, void *block) { (barrier_block(block) ? dispatch_barrier_async_f : dispatch_async_f)(q, _Block_copy(block), run_and_release); }

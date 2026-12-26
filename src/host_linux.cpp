@@ -85,7 +85,7 @@ A host_open_flags(A fl) {
     if (fl & D_O_CLOEXEC) f |= O_CLOEXEC;
     return f;
 }
-HC hc_write(A fd, A buf, A n, A, A, A) { return chk(write((int)fd, (const void *)G(buf), (size_t)n)); }
+HC hc_write(A fd, A buf, A n, A, A, A) { static int m = getenv("SCION_ERR") != nullptr; if (m && fd == 2 && n < 4000) fprintf(stderr, "[err] %.*s\n", (int)n, (const char *)G(buf)); return chk(write((int)fd, (const void *)G(buf), (size_t)n)); }
 HC hc_read(A fd, A buf, A n, A, A, A) {
     ssize_t k = read((int)fd, (void *)G(buf), (size_t)n);
     if (k < 0 && errno == EIO) { if (isatty((int)fd)) return 0; errno = EIO; }   /* a terminal whose other end closed: the end, on a Mac */
@@ -582,6 +582,7 @@ asm(".globl sigtramp_x86\nsigtramp_x86:\n"
     " call *%rax\n"                        /* SysV: rbx survives the handler */
     " mov 24(%rbx), %rdi\n mov %rbx, %rsp\n and $-16, %rsp\n"
     " call hc_sigreturn_entry\n ud2\n");
+static void dbg_stack(uint64_t sp, const char *w, greg_t *g);
 static bool redirect_x86(ucontext_t *uc, int sig, int code, uint64_t addr, struct gthread *t) {
     greg_t *g = uc->uc_mcontext.gregs;
     struct dsigaction a; { std::lock_guard<std::mutex> l(g_sigmu); a = g_sig[sig]; if (a.flags & D_SA_RESETHAND) g_sig[sig].handler = 0; }
@@ -589,7 +590,7 @@ static bool redirect_x86(ucontext_t *uc, int sig, int code, uint64_t addr, struc
     if (a.handler <= 1) {   /* SIG_DFL */
         if (dsig_default_ignored(sig)) return false;
         fprintf(stderr, "scion: %s (pc=%llx addr=%llx)\n", signame(sig), (unsigned long long)g[REG_RIP], (unsigned long long)addr);
-        guest_backtrace((uint64_t)g[REG_RIP], (uint64_t)g[REG_RBP]);
+        guest_backtrace((uint64_t)g[REG_RIP], (uint64_t)g[REG_RBP]); dbg_stack((uint64_t)g[REG_RSP], "guest", g);
         hc_exit(128 + sig, 0, 0, 0, 0, 0);
     }
     uint64_t rsp = (uint64_t)g[REG_RSP];
@@ -631,7 +632,18 @@ extern "C" [[noreturn]] void hc_sigreturn_entry(struct ducontext *uc) {
     __builtin_unreachable();
 }
 HC hc_sigreturn(A uc, A, A, A, A, A) { hc_sigreturn_entry((struct ducontext *)uc); }
+static void dbg_stack(uint64_t sp, const char *w, greg_t *g) {
+    static std::mutex dm; std::lock_guard<std::mutex> l(dm);
+    uint64_t top = tl_self ? tl_self->stack_top : 0, lo = tl_self ? top - tl_self->stack_size : 0;
+    fprintf(stderr, "[dbg] %s thread %p stack %llx..%llx sp %llx\n[dbg] regs", w, (void *)tl_self, (unsigned long long)lo, (unsigned long long)top, (unsigned long long)sp);
+    for (int i = 0; i < 17; i++) fprintf(stderr, " %d=%llx", i, (unsigned long long)g[i]);
+    fprintf(stderr, "\n");
+    for (uint64_t p = top - 8, n = 0; p > top - 262144 && p > lo && n < 90; p -= 8) { if (!readable(p, 8)) break; uint64_t v = *(uint64_t *)p, isa;
+        if (guest_pc(v)) { n++; fprintf(stderr, "[dbg] own -%llx", (unsigned long long)(top - p)); print_guest_addr("", v); }
+        else if (v > 0x100000000ull && !(v & 7) && readable(v, 8) && (isa = *(uint64_t *)v) && guest_pc(isa)) { n++; fprintf(stderr, "[dbg] own -%llx", (unsigned long long)(top - p)); print_guest_addr(" ->", isa); } }
+}
 static void host_crash(int sig, siginfo_t *si, ucontext_t *uc) {
+    dbg_stack((uint64_t)uc->uc_mcontext.gregs[REG_RSP], "host", uc->uc_mcontext.gregs);
     fprintf(stderr, "[scion] signal %d in the host, address %p, pc %llx\n", sig, si->si_addr, (unsigned long long)uc->uc_mcontext.gregs[REG_RIP]);
     signal(sig, SIG_DFL);   /* returning re-faults with the default action: a core dump for a debugger */
 }

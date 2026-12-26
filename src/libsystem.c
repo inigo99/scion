@@ -224,7 +224,7 @@ int __cxa_atexit(void (*f)(void *), void *arg, void *dso) { if (ncxa >= 256) ret
 void __cxa_finalize(void *dso) { }
 int __cxa_thread_atexit_impl(void (*f)(void *), void *o, void *dso) { return 0; } /* ponytail: thread_local destructors are not run */
 static void call_noarg(void *f) { ((void (*)(void))f)(); }
-void exit(int c) { while (ncxa) { ncxa--; cxa_fns[ncxa].fn(cxa_fns[ncxa].arg); } _exit(c); }
+void scion_dbg_bt(const char *m); void exit(int c) { scion_dbg_bt("exit"); while (ncxa) { ncxa--; cxa_fns[ncxa].fn(cxa_fns[ncxa].arg); } _exit(c); }
 int getpid(void) { return (int)H(getpid); }
 int issetugid(void) { return 0; }
 int64_t scion_hostname(char *b, size_t n) { return H(net, NET_HOSTNAME, b, n); }
@@ -833,7 +833,19 @@ static void tc_flush(void) {   /* a thread ends: its cached blocks go back to ev
     *(void **)th = freelist[th->cls & 0xFF]; freelist[th->cls & 0xFF] = th;
     gunlock((uint32_t *)&malloc_lock);
 }
+static int guard_on(void) { static int g = -1; extern char **environ; if (g < 0 && !environ) return 0; if (g < 0) { g = getenv("SCION_GUARD") != 0; } return g; }
+static void *guard_malloc(size_t n) {
+    size_t r = (n + 15) & ~(size_t)15, need = (r + sizeof(struct mhdr) + 4095) & ~(size_t)4095;
+    char *b = mmap(0, need + 4096, 3, D_MAP_ANON | D_MAP_PRIVATE, -1, 0); if (b == (void *)-1) return 0;
+    mprotect(b + need, 4096, 0); char *p = b + need - r; struct mhdr *h = (struct mhdr *)p - 1; h->size = n; h->cls = 0xFD; memset(p, 0xA5, r); return p;
+}
+static void guard_free(char *p, struct mhdr *h) {
+    size_t n = h->size, r = (n + 15) & ~(size_t)15, need = (r + sizeof(struct mhdr) + 4095) & ~(size_t)4095;
+    for (size_t i = n; i < r; i++) if ((unsigned char)p[i] != 0xA5) { H(log, "guard: written past the end of a block", __builtin_frame_address(0)); H(exit, 77); }
+    mmap(p + r - need, need, 0, D_MAP_ANON | D_MAP_PRIVATE | 0x10, -1, 0);
+}
 void *malloc(size_t n) {
+    if (guard_on()) return guard_malloc(n);
     size_t need = n + sizeof(struct mhdr);
     if (need > (16u << (NCLS - 1))) {
         struct mhdr *h = mmap(0, need, 3, D_MAP_ANON | D_MAP_PRIVATE, -1, 0);
@@ -863,6 +875,7 @@ void *malloc(size_t n) {
 void free(void *p) {
     if (!p) return;
     struct mhdr *h = (struct mhdr *)p - 1;
+    if ((h->cls & 0xFF) == 0xFD) { guard_free(p, h); return; }
     if (h->cls == NCLS) { munmap(h, h->size + sizeof *h); return; }
     if ((h->cls & 0xFF) == ALIGNED) { free((char *)p - (h->cls >> 32)); return; }
     if (h->cls & 0x100) __builtin_trap();   /* freed twice: stop here (with a backtrace), not later in malloc */
@@ -1971,3 +1984,5 @@ const unsigned char in6addr_any[16] = {0};
 const unsigned char in6addr_loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 /* FD_SET and friends check the descriptor first */
 int __darwin_check_fd_set_overflow(int fd, const void *set, int unlimited) { return fd >= 0 && (unlimited || fd < 1024); }
+
+void scion_dbg_bt(const char *m) { H(log, m, __builtin_frame_address(0)); }

@@ -502,8 +502,9 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     }
     _running = NO;
 }
-- (void)stop:(id)s { _stop = YES; main_wake(); }
-- (void)terminate:(id)s {
+extern void scion_dbg_bt(const char *);
+- (void)stop:(id)s { scion_dbg_bt("stop:"); _stop = YES; main_wake(); }
+- (void)terminate:(id)s { scion_dbg_bt("terminate:");
     if ([(id)_delegate respondsToSelector:@selector(applicationShouldTerminate:)] && [_delegate applicationShouldTerminate:self] != NSTerminateNow) return;
     [[NSNotificationCenter defaultCenter] postNotificationName:NSApplicationWillTerminateNotification object:self];
     [[NSUserDefaults standardUserDefaults] synchronize];

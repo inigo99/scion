@@ -1,0 +1,25 @@
+name: Try apps
+on: { push: { branches: [try-apps] } }
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with: { path: deps, key: "deps-${{ hashFiles('scripts/fetch-deps.sh', 'scripts/build-dynarmic.sh', 'patches/**') }}", restore-keys: deps- }
+      - uses: actions/cache@v6
+        with: { path: out/libs, key: "libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c') }}" }
+      - name: Build
+        run: |
+          scripts/ci-packages.sh clang-18 lld-18 llvm-18 clang-20 mingw-w64 cmake ninja-build libboost-dev python3 golang libsdl2-dev libfreetype-dev libfontconfig-dev libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev llvm-20-dev libvulkan-dev libzstd-dev xvfb imagemagick xdotool p7zip-full mesa-vulkan-drivers >/dev/null
+          sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100; sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-18 100
+          scripts/fetch-deps.sh; [ -f deps/dynarmic/build-win/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh; [ -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh --linux
+          scripts/rust-targets.sh x86_64-pc-windows-gnu; src/build.sh 2>&1 | tail -3; src/build_metal.sh --linux 2>&1 | tail -2
+          gh release download --pattern '*windows-x64.zip' --dir /tmp/r && unzip -q /tmp/r/*.zip -d /tmp/r/x && cp --update=none /tmp/r/x/*/lib/*.dylib bin/lib/ && tar xJf sw.txz -C bin/lib
+      - name: Try
+        run: |
+          set +e +o pipefail; mkdir -p a
+          curl -sfL -A Mozilla/5.0 -o b.dmg https://s3.amazonaws.com/BBSW-download/BBEdit_16.1.1.dmg; curl -sfL -A Mozilla/5.0 -o o.dmg https://downloads.omnigroup.com/software/macOS/14/OmniGraffle-7.26.1.dmg; ls -la *.dmg
+          export DISPLAY=:9; Xvfb :9 -screen 0 1280x900x24 & sleep 2
+          bash tests/../try.sh
