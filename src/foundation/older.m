@@ -137,6 +137,7 @@ static id set_proxy(id owner, NSString *k, BOOL path) { ScionSetProxy *p = [[[Sc
 @implementation NSMutableSet (ScionOlder) - (void)setSet:(NSSet *)s { s = [[s copy] autorelease]; [self removeAllObjects]; [self unionSet:s]; } @end
 @implementation NSMutableDictionary (ScionOlder) + (instancetype)dictionaryWithSharedKeySet:(id)s { return [self dictionary]; } @end
 @implementation NSString (ScionOlder)
++ (instancetype)stringWithContentsOfURL:(NSURL *)u { return [self stringWithContentsOfURL:u usedEncoding:NULL error:NULL]; } - (instancetype)initWithContentsOfURL:(NSURL *)u { [self release]; return [[[self class] stringWithContentsOfURL:u] retain]; }
 + (instancetype)stringWithContentsOfURL:(NSURL *)u usedEncoding:(NSStringEncoding *)e error:(NSError **)err { return [[[self alloc] initWithContentsOfURL:u usedEncoding:e error:err] autorelease]; }
 - (instancetype)initWithCStringNoCopy:(char *)c length:(NSUInteger)n freeWhenDone:(BOOL)f { id s = [self initWithBytes:c length:n encoding:NSMacOSRomanStringEncoding]; if (f) free(c); return s; }
 - (instancetype)initWithCharactersNoCopy:(unichar *)c length:(NSUInteger)n deallocator:(void (^)(unichar *, NSUInteger))d { id s = [self initWithCharacters:c length:n]; if (d) d(c, n); return s; }
@@ -164,3 +165,13 @@ void CFArrayExchangeValuesAtIndices(CFMutableArrayRef a, CFIndex i, CFIndex j) {
 CFStringRef CFCopyTypeIDDescription(CFTypeID t) { return (CFStringRef)[[NSString stringWithUTF8String:class_getName((Class)t)] retain]; } const unsigned char *CFStringGetPascalStringPtr(CFStringRef s, uint32_t e) { return NULL; }   /* (callers copy the bytes then) */
 uint32_t CFStringGetFastestEncoding(CFStringRef s) { return kCFStringEncodingUTF16; } uint32_t CFStringGetSmallestEncoding(CFStringRef s) { return [(NSString *)s canBeConvertedToEncoding:NSASCIIStringEncoding] ? kCFStringEncodingASCII : kCFStringEncodingUTF8; } Boolean CFURLCanBeDecomposed(CFURLRef u) { return [[(NSURL *)u absoluteString] rangeOfString:@":/"].length != 0; }
 NSString *NSOpenStepRootDirectory(void) { return @"/"; } void *NSAllocateMemoryPages(NSUInteger n) { return calloc(1, (n + 16383) & ~16383ul); } void NSDeallocateMemoryPages(void *p, NSUInteger n) { free(p); }
+
+/* there is no Spotlight index here: a search does not start, and startQuery says so */
+@interface NSMetadataQuery : NSObject @property (copy) NSPredicate *predicate; @property (copy) NSArray *sortDescriptors, *searchScopes, *valueListAttributes, *groupingAttributes, *searchItems; @property double notificationBatchingInterval; @property (retain) NSOperationQueue *operationQueue; @property (assign) id delegate; @end
+@implementation NSMetadataQuery
+- (void)dealloc { [_predicate release]; [_sortDescriptors release]; [_searchScopes release]; [_valueListAttributes release]; [_groupingAttributes release]; [_searchItems release]; [_operationQueue release]; [super dealloc]; }
+- (BOOL)startQuery { return NO; } - (void)stopQuery { } - (void)disableUpdates { } - (void)enableUpdates { }
+- (BOOL)isStarted { return NO; } - (BOOL)isGathering { return NO; } - (BOOL)isStopped { return YES; }
+- (NSUInteger)resultCount { return 0; } - (NSArray *)results { return @[]; } - (id)resultAtIndex:(NSUInteger)i { return nil; } - (NSUInteger)indexOfResult:(id)r { return NSNotFound; }
+- (NSDictionary *)valueLists { return @{}; } - (NSArray *)groupedResults { return @[]; } - (void)enumerateResultsUsingBlock:(void (^)(id, NSUInteger, BOOL *))b { }
+@end

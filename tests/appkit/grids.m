@@ -76,5 +76,9 @@ int main(void) { @autoreleasepool {
     keycalls kc = {0, up, down, NULL, ci, ch}; raw = CFDictionaryCreateMutable(NULL, 0, &kc, kCFTypeDictionaryValueCallBacks); CFDictionarySetValue(raw, "Name", @"a"); CFDictionarySetValue(raw, "NAME", @"b"); CHECK(kept == 1 && eq && CFDictionaryGetCount(raw) == 1 && [(__bridge id)CFDictionaryGetValue(raw, "name") isEqual:@"b"]); CFRelease(raw); CHECK(kept == 0);
     CFMutableArrayRef list = CFArrayCreateMutable(NULL, 0, NULL); for (long i = 5; i--;) CFArrayAppendValue(list, (void *)i); CFArraySortValues(list, CFRangeMake(0, 5), less, NULL); CHECK(CFArrayGetValueAtIndex(list, 0) == NULL && CFArrayGetValueAtIndex(list, 4) == (void *)4 && CFArrayGetFirstIndexOfValue(list, CFRangeMake(0, 5), (void *)3) == 3 && CFArrayBSearchValues(list, CFRangeMake(0, 5), (void *)2, less, NULL) == 2); CFRelease(list);
     MSet set = CFSetCreateMutable(NULL, 0, NULL); CFSetAddValue(set, (void *)3); CFSetAddValue(set, (void *)3); CFSetAddValue(set, NULL); CHECK(CFSetGetCount(set) == 2 && CFSetContainsValue(set, NULL) && !CFSetContainsValue(set, (void *)4)); CFRelease(set);
+    /* a property list written by hand, and a standard set of characters that can be changed */
+    const char *xml = "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict> <key>a</key><!-- > --><array><!-- #mark one --> <string>x<!-- y -->z</string><true></true><integer >7</integer><array /></array></dict></plist>";
+    NSDictionary *byhand = [NSPropertyListSerialization propertyListWithData:[NSData dataWithBytes:xml length:strlen(xml)] options:0 format:NULL error:NULL]; CHECK([byhand isEqual:(@{@"a": @[@"xz", @YES, @7, @[]]})]);
+    NSMutableCharacterSet *letters = (id)[NSMutableCharacterSet letterCharacterSet]; [letters addCharactersInString:@"-"]; CHECK([letters characterIsMember:'-'] && [letters characterIsMember:'q'] && ![letters characterIsMember:'4']);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }

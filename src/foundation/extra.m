@@ -11,6 +11,12 @@ NSString *const NSUnderlyingErrorKey = @"NSUnderlyingError";
 /* ================================================================ NSMutableCharacterSet: union of parts, optionally inverted */
 @implementation NSMutableCharacterSet { NSMutableArray *_parts; BOOL _minv; }
 - (instancetype)init { _parts = [[NSMutableArray alloc] init]; return self; }
+/* the standard sets, of this class: one that can be changed */
+#define OWN(n) + (id)n { return [[[super n] mutableCopy] autorelease]; }
+OWN(whitespaceCharacterSet) OWN(whitespaceAndNewlineCharacterSet) OWN(newlineCharacterSet) OWN(decimalDigitCharacterSet) OWN(letterCharacterSet) OWN(alphanumericCharacterSet) OWN(punctuationCharacterSet)
+OWN(uppercaseLetterCharacterSet) OWN(lowercaseLetterCharacterSet) OWN(controlCharacterSet) OWN(decomposableCharacterSet) OWN(illegalCharacterSet) OWN(capitalizedLetterCharacterSet) OWN(symbolCharacterSet) OWN(nonBaseCharacterSet)
+OWN(URLUserAllowedCharacterSet) OWN(URLPasswordAllowedCharacterSet) OWN(URLHostAllowedCharacterSet) OWN(URLPathAllowedCharacterSet) OWN(URLQueryAllowedCharacterSet) OWN(URLFragmentAllowedCharacterSet)
++ (id)characterSetWithCharactersInString:(NSString *)s { return [[[super characterSetWithCharactersInString:s] mutableCopy] autorelease]; } + (id)characterSetWithRange:(NSRange)r { return [[[super characterSetWithRange:r] mutableCopy] autorelease]; }
 - (void)dealloc { [_parts release]; [super dealloc]; }
 - (BOOL)characterIsMember:(unichar)c {
     for (NSCharacterSet *p in _parts) if ([p characterIsMember:c]) return !_minv;

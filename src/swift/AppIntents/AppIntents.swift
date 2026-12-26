@@ -210,7 +210,7 @@ extension IntentParameter where Value.ValueType == String {
 extension IntentParameter where Value.ValueType: AppEnum {
     public convenience init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, default defaultValue: _const Value.UnwrappedType? = nil,
                             requestValueDialog: IntentDialog? = nil, requestDisambiguationDialog: IntentDialog? = nil,
-                            inputConnectionBehavior: _const InputConnectionBehavior = .default, supportedValues: [Value.UnwrappedType] = []) { self.init(title, defaultValue) }
+                            inputConnectionBehavior: _const InputConnectionBehavior = .default, supportedValues: [Value.ValueType] = []) { self.init(title, defaultValue) }
 }
 
 public protocol ParameterSummary { associatedtype Intent: AppIntent }
