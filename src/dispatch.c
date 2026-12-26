@@ -117,7 +117,8 @@ static void call_block(void *b) { ((void (*)(void *))((struct Block_layout *)b)-
 
 /* ===================================================================== libdispatch */
 typedef void (*dfunc)(void *);
-struct ditem { dfunc fn; void *ctx; struct ditem *next; };
+struct dqueue; struct sync_ctx;
+struct ditem { dfunc fn; void *ctx; struct ditem *next; struct dqueue *q; int barrier; struct sync_ctx *grant; };   /* the last three: of a concurrent queue of the program's */
 /* Every dispatch object starts with an isa: libobjc copies its OS_dispatch_object class here, so ARC code can
  * objc_retain/objc_release queues, groups and semaphores (as on macOS, where they are Objective-C objects). */
 void *_dispatch_object_class[32];
@@ -132,6 +133,8 @@ struct dqueue {
     void *isa; uint64_t magic; const char *label; int serial, running, is_main, refs;
     pthread_mutex_t lock; struct ditem *head, *tail;
     int suspend, inactive;   /* suspended: its items wait (a concurrent queue's too, in the same list) */
+    int active, excl;        /* a concurrent queue: how many of its items run, and whether a barrier does, alone */
+    struct dqueue *target;   /* the program's own queue (or the main one) where its items run, or 0 for the pool */
 };
 /* set by AppKit: wakes the main thread when it sleeps in the event loop */
 void (*_scion_main_wake)(void);
@@ -203,14 +206,52 @@ int pthread_key_create(unsigned long *, void (*)(void *)); void *pthread_getspec
 static unsigned long cur_key; static long cur_once;
 static void cur_key_init(void *u) { pthread_key_create(&cur_key, 0); }
 void dispatch_once_f(volatile long *pred, void *ctx, dfunc fn);
-static void set_current(struct dqueue *q) { dispatch_once_f(&cur_once, 0, cur_key_init); pthread_setspecific(cur_key, q); }
+int pthread_main_np(void); void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn); void dispatch_sync_f(struct dqueue *q, void *ctx, dfunc fn);
+static struct dqueue *current(void) { dispatch_once_f(&cur_once, 0, cur_key_init); return pthread_getspecific(cur_key); }
+static struct dqueue *set_current(struct dqueue *q) { struct dqueue *old = current(); pthread_setspecific(cur_key, q); return old; }
+static void run_on(struct dqueue *t, dfunc fn, void *ctx) { if (t) dispatch_async_f(t, ctx, fn); else pool_push(fn, ctx); }
+/* on this thread, as an item of q, and of q's target when this thread is not in it already */
+static void run_here(struct dqueue *q, void *ctx, dfunc fn) {
+    struct dqueue *old = current(), *t = q->target, *c = old;
+    while (c && c != t) c = c->target;
+    pthread_setspecific(cur_key, q);
+    if (t && !c && !(t->is_main && pthread_main_np())) dispatch_sync_f(t, ctx, fn); else fn(ctx);
+    pthread_setspecific(cur_key, old);
+}
+
+/* a concurrent queue of the program's: its items start in order and run together, except a barrier, which waits for those before it
+ * and runs alone: a dictionary read with dispatch_sync and written with dispatch_barrier_async is safe only so */
+struct sync_ctx { dfunc fn; void *ctx; pthread_mutex_t m; pthread_cond_t cv; int done; };
+static void sync_done(struct sync_ctx *s) { pthread_mutex_lock(&s->m); s->done = 1; pthread_cond_signal(&s->cv); pthread_mutex_unlock(&s->m); }
+static void sync_wait(struct sync_ctx *s) { pthread_mutex_lock(&s->m); while (!s->done) pthread_cond_wait(&s->cv, &s->m); pthread_mutex_unlock(&s->m); }
+static struct ditem *conc_ready(struct dqueue *q) {   /* with its lock held: those that can start now */
+    struct ditem *first = 0, **end = &first;
+    while (!q->suspend && q->head && !q->excl && !(q->head->barrier && q->active)) {
+        struct ditem *it = q->head; q->head = it->next; if (!q->head) q->tail = 0;
+        if (it->barrier) q->excl = 1; else q->active++;
+        it->next = 0; *end = it; end = &it->next;
+    }
+    return first;
+}
+static void conc_run(void *p);
+static void conc_start(struct ditem *it) { while (it) { struct ditem *n = it->next; if (it->grant) { sync_done(it->grant); free(it); } else run_on(it->q->target, conc_run, it); it = n; } }
+static void conc_end(struct dqueue *q, int barrier) {
+    pthread_mutex_lock(&q->lock); if (barrier) q->excl = 0; else q->active--;
+    struct ditem *it = conc_ready(q); pthread_mutex_unlock(&q->lock); conc_start(it);
+}
+static void conc_run(void *p) { struct ditem *it = p; struct dqueue *old = set_current(it->q); it->fn(it->ctx); set_current(old); conc_end(it->q, it->barrier); free(it); }
+static void conc_push(struct dqueue *q, void *ctx, dfunc fn, int barrier, struct sync_ctx *grant) {
+    struct ditem *it = malloc(sizeof *it); *it = (struct ditem){fn, ctx, 0, q, barrier, grant};
+    pthread_mutex_lock(&q->lock); if (q->tail) q->tail->next = it; else q->head = it; q->tail = it;
+    it = conc_ready(q); pthread_mutex_unlock(&q->lock); conc_start(it);
+}
+static int is_global(void *q) { return q >= (void *)global_q && q < (void *)(global_q + 6); }
 static void drain(void *qp) { /* runs a serial queue's items one at a time on a worker */
-    struct dqueue *q = qp;
-    set_current(q);
+    struct dqueue *q = qp, *old = set_current(q);
     for (;;) {
         pthread_mutex_lock(&q->lock);
         struct ditem *it = q->suspend ? 0 : q->head;
-        if (!it) { q->running = 0; pthread_mutex_unlock(&q->lock); set_current(0); return; }
+        if (!it) { q->running = 0; pthread_mutex_unlock(&q->lock); set_current(old); return; }
         q->head = it->next; if (!q->head) q->tail = 0;
         pthread_mutex_unlock(&q->lock);
         it->fn(it->ctx);
@@ -218,7 +259,8 @@ static void drain(void *qp) { /* runs a serial queue's items one at a time on a 
     }
 }
 void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn) {
-    if (!q->serial && !q->suspend) { pool_push(fn, ctx); return; }
+    if (is_global(q)) { pool_push(fn, ctx); return; }
+    if (!q->serial) { conc_push(q, ctx, fn, 0, 0); return; }
     struct ditem *it = malloc(sizeof *it); it->fn = fn; it->ctx = ctx; it->next = 0;
     pthread_mutex_lock(&q->lock);
     if (q->tail) q->tail->next = it; else q->head = it;
@@ -226,7 +268,7 @@ void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn) {
     int start = !q->running && !q->is_main && !q->suspend;
     if (start) q->running = 1;
     pthread_mutex_unlock(&q->lock);
-    if (start) pool_push(drain, q);
+    if (start) run_on(q->target, drain, q);
     if (q->is_main) {
         pthread_mutex_lock(&q->lock); pthread_cond_broadcast(&main_cv); pthread_mutex_unlock(&q->lock);   /* dispatch_main */
         if (_scion_main_rl_wake) _scion_main_rl_wake();
@@ -234,8 +276,10 @@ void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn) {
     }
 }
 static void run_and_release(void *b) { call_block(b); _Block_release(b); }
-void dispatch_async(struct dqueue *q, void *block) { dispatch_async_f(q, _Block_copy(block), run_and_release); }
-void dispatch_barrier_async(struct dqueue *q, void *block) { dispatch_async(q, block); } /* ponytail: concurrent barriers are not ordered */
+void dispatch_barrier_async_f(struct dqueue *q, void *ctx, dfunc fn) { if (q->serial || is_global(q)) dispatch_async_f(q, ctx, fn); else conc_push(q, ctx, fn, 1, 0); }
+static int barrier_block(const void *b);   /* made with DISPATCH_BLOCK_BARRIER */
+void dispatch_async(struct dqueue *q, void *block) { (barrier_block(block) ? dispatch_barrier_async_f : dispatch_async_f)(q, _Block_copy(block), run_and_release); }
+void dispatch_barrier_async(struct dqueue *q, void *block) { dispatch_barrier_async_f(q, _Block_copy(block), run_and_release); }
 
 /* main queue: drained by whoever runs the main run loop (dispatch_main, CFRunLoopRun, NSApplication) */
 int _scion_dispatch_drain_main(void) {
@@ -258,34 +302,37 @@ void dispatch_main(void) {
     }
 }
 
-struct sync_ctx { dfunc fn; void *ctx; pthread_mutex_t m; pthread_cond_t cv; int done; };
-static void sync_tramp(void *p) {
-    struct sync_ctx *s = p; s->fn(s->ctx);
-    pthread_mutex_lock(&s->m); s->done = 1; pthread_cond_signal(&s->cv); pthread_mutex_unlock(&s->m);
+static void sync_tramp(void *p) { struct sync_ctx *s = p; s->fn(s->ctx); sync_done(s); }
+static void conc_sync(struct dqueue *q, void *ctx, dfunc fn, int barrier) {   /* on the calling thread, when its turn comes */
+    pthread_mutex_lock(&q->lock);
+    int now = !q->suspend && !q->head && !q->excl && !(barrier && q->active);
+    if (now) { if (barrier) q->excl = 1; else q->active++; }
+    pthread_mutex_unlock(&q->lock);
+    if (!now) { struct sync_ctx s = {0}; conc_push(q, 0, 0, barrier, &s); sync_wait(&s); }
+    run_here(q, ctx, fn); conc_end(q, barrier);
 }
 void dispatch_sync_f(struct dqueue *q, void *ctx, dfunc fn) {
-    if (!q->serial && !q->suspend) { fn(ctx); return; }
+    if (is_global(q)) { fn(ctx); return; }
+    if (!q->serial) { conc_sync(q, ctx, fn, 0); return; }
     if (!q->is_main) { /* like GCD: an idle serial queue runs the block on the calling thread (no worker needed) */
         pthread_mutex_lock(&q->lock);
         if (!q->running && !q->head && !q->suspend) {
             q->running = 1; pthread_mutex_unlock(&q->lock);
-            dispatch_once_f(&cur_once, 0, cur_key_init);
-            void *prev = pthread_getspecific(cur_key);
-            set_current(q); fn(ctx); set_current(prev);
+            run_here(q, ctx, fn);
             pthread_mutex_lock(&q->lock);
             int more = q->head != 0; if (!more) q->running = 0;
             pthread_mutex_unlock(&q->lock);
-            if (more) pool_push(drain, q); /* items queued meanwhile: the queue stays running for them */
+            if (more) run_on(q->target, drain, q); /* items queued meanwhile: the queue stays running for them */
             return;
         }
         pthread_mutex_unlock(&q->lock);
     }
     struct sync_ctx s = {fn, ctx};
-    dispatch_async_f(q, &s, sync_tramp);
-    pthread_mutex_lock(&s.m); while (!s.done) pthread_cond_wait(&s.cv, &s.m); pthread_mutex_unlock(&s.m);
+    dispatch_async_f(q, &s, sync_tramp); sync_wait(&s);
 }
-void dispatch_sync(struct dqueue *q, void *block) { dispatch_sync_f(q, block, call_block); }
-void dispatch_barrier_sync(struct dqueue *q, void *block) { dispatch_sync(q, block); }
+void dispatch_barrier_sync_f(struct dqueue *q, void *ctx, dfunc fn) { if (q->serial || is_global(q)) dispatch_sync_f(q, ctx, fn); else conc_sync(q, ctx, fn, 1); }
+void dispatch_sync(struct dqueue *q, void *block) { (barrier_block(block) ? dispatch_barrier_sync_f : dispatch_sync_f)(q, block, call_block); }
+void dispatch_barrier_sync(struct dqueue *q, void *block) { dispatch_barrier_sync_f(q, block, call_block); }
 
 struct dqueue *dispatch_get_global_queue(long id, unsigned long flags) {
     switch (id) { case 0x21: return &global_q[1]; case 0x19: case 2: return &global_q[2]; case 0x11: case -2: return &global_q[3];
@@ -298,7 +345,8 @@ struct dqueue *dispatch_queue_create(const char *label, struct dqueue_attr *attr
     if (attr && attr->inactive) q->suspend = q->inactive = 1;
     return q;
 }
-struct dqueue *dispatch_queue_create_with_target(const char *l, struct dqueue_attr *a, void *t) { return dispatch_queue_create(l, a); }
+void dispatch_set_target_queue(void *o, void *q);
+struct dqueue *dispatch_queue_create_with_target(const char *l, struct dqueue_attr *a, void *t) { struct dqueue *q = dispatch_queue_create(l, a); dispatch_set_target_queue(q, t); return q; }
 struct dqueue_attr *dispatch_queue_attr_make_with_qos_class(struct dqueue_attr *a, int qos, int prio) { return a; }
 struct dqueue_attr *dispatch_queue_attr_make_initially_inactive(struct dqueue_attr *a) {
     static struct dqueue_attr in[2] = {{_dispatch_object_class, 0, 1}, {_dispatch_object_class, 1, 1}};
@@ -309,7 +357,6 @@ const char *dispatch_queue_get_label(struct dqueue *q) {   /* no queue: the one 
     return q ? q->label : pthread_main_np() ? "com.apple.main-thread" : "com.apple.root.default-qos";
 }
 struct dqueue *dispatch_get_current_queue(void) { return &global_q[0]; }
-void dispatch_set_target_queue(void *o, void *q) {}
 void dispatch_retain(void *o) {}
 void dispatch_release(void *o) {} /* ponytail: dispatch objects are never freed */
 
@@ -622,16 +669,20 @@ uintptr_t dispatch_source_get_handle(struct dsource *s) { return s ? s->handle :
 unsigned long dispatch_source_get_mask(struct dsource *s) { return s ? s->mask : 0; }
 
 /* generic object calls */
-static int is_queue(void *o) { return o && ((struct dqueue *)o)->magic == QUEUE_MAGIC && !(o >= (void *)global_q && o < (void *)(global_q + 6)); }   /* (one that can be suspended) */
+static int is_queue(void *o) { return o && ((struct dqueue *)o)->magic == QUEUE_MAGIC && !is_global(o); }   /* (one that can be suspended) */
+void dispatch_set_target_queue(void *o, void *t) {   /* (the global queues are the pool, whatever their priority) */
+    if (is_queue(o)) { if (o != t) ((struct dqueue *)o)->target = is_queue(t) ? t : 0; }
+    else if (is_source(o) && t) ((struct dsource *)o)->q = t;
+}
 static void queue_resume(struct dqueue *q) {
     pthread_mutex_lock(&q->lock);
     if (!q->suspend || --q->suspend) { pthread_mutex_unlock(&q->lock); return; }
     q->inactive = 0;
     struct ditem *it = 0; int start = 0;
-    if (!q->serial) { it = q->head; q->head = q->tail = 0; } else if (q->head && !q->running && !q->is_main) start = q->running = 1;
+    if (!q->serial) it = conc_ready(q); else if (q->head && !q->running && !q->is_main) start = q->running = 1;
     pthread_mutex_unlock(&q->lock);
-    while (it) { struct ditem *n = it->next; pool_push(it->fn, it->ctx); free(it); it = n; }
-    if (start) pool_push(drain, q);
+    conc_start(it);
+    if (start) run_on(q->target, drain, q);
     if (q->is_main && _scion_main_rl_wake) _scion_main_rl_wake();
     if (q->is_main && _scion_main_wake) _scion_main_wake();
 }
@@ -769,13 +820,14 @@ void *dispatch_get_specific(const void *key) {
     dispatch_once_f(&cur_once, 0, cur_key_init);
     struct dqueue *q = pthread_getspecific(cur_key);
     if (!q && pthread_main_np()) q = &_dispatch_main_q; /* the main thread is the main queue's */
-    return q ? dispatch_queue_get_specific(q, key) : 0;
+    void *v = 0; for (; q && !(v = dispatch_queue_get_specific(q, key)); q = q->target) ;
+    return v;
 }
 
 /* ======================================================================= dispatch blocks (DispatchWorkItem)
  * dispatch_block_create wraps a block in a malloc block whose invoke runs it unless cancelled, then wakes waiters and
  * schedules the notification blocks. */
-struct dblock_state { pthread_mutex_t m; pthread_cond_t cv; int cancelled, done; struct timer *notify; };
+struct dblock_state { pthread_mutex_t m; pthread_cond_t cv; int cancelled, done, barrier; struct timer *notify; };
 struct dblock { struct Block_layout h; struct dblock_state *st; void *inner; };
 static void dblock_invoke(struct dblock *b) {
     struct dblock_state *st = b->st;
@@ -793,7 +845,7 @@ void *dispatch_block_create(unsigned long flags, void *block) {
     struct dblock *b = malloc(sizeof *b);
     b->h.isa = _NSConcreteMallocBlock; b->h.flags = BLOCK_NEEDS_FREE | BLOCK_HAS_COPY_DISPOSE | 2; b->h.reserved = 0;
     b->h.invoke = (void (*)(void *, ...))dblock_invoke; b->h.descriptor = &dblock_desc;
-    b->st = calloc(1, sizeof *b->st); b->inner = _Block_copy(block);
+    b->st = calloc(1, sizeof *b->st); b->st->barrier = flags & 1; b->inner = _Block_copy(block);
     return b;
 }
 void *dispatch_block_create_with_qos_class(unsigned long flags, unsigned qos, int relpri, void *block) { return dispatch_block_create(flags, block); }
@@ -801,6 +853,7 @@ static struct dblock_state *dblock_of(void *p) {
     struct dblock *b = p;
     return b && b->h.invoke == (void (*)(void *, ...))dblock_invoke ? b->st : 0;
 }
+static int barrier_block(const void *b) { struct dblock_state *st = dblock_of((void *)b); return st && st->barrier; }
 void dispatch_block_cancel(void *blk) { struct dblock_state *st = dblock_of(blk); if (st) __atomic_store_n(&st->cancelled, 1, __ATOMIC_RELEASE); }
 long dispatch_block_testcancel(void *blk) { struct dblock_state *st = dblock_of(blk); return st && __atomic_load_n(&st->cancelled, __ATOMIC_ACQUIRE); }
 long dispatch_block_wait(void *blk, uint64_t timeout) {

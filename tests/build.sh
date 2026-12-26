@@ -52,6 +52,7 @@ prog remap c/remap.c
 prog net c/net.c
 prog spawn c/spawn.c
 prog sources gcd/sources.c
+prog barrier gcd/barrier.c
 prog audio audio/audio.c "-Wno-four-char-constants" "$L/AudioToolbox.dylib"
 prog sound audio/sound.m "$OBJC -fobjc-arc" "$FW"
 # a dylib found through @rpath, with a thread-local variable in the executable
