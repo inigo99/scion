@@ -806,6 +806,12 @@ static void flush_all(void) { @synchronized([NSUserDefaults class]) { for (NSUse
     [_l lock]; id o = _args[k]; if (!o) o = _d[k]; if (!o) o = _reg[k]; o = [[o retain] autorelease]; [_l unlock];
     return o || !mw_defaults_system_hook ? o : mw_defaults_system_hook(k);
 }
+/* a value is stored as it is now, whatever the program does later with the containers in it */
+static id frozen(id o) {
+    if ([o isKindOfClass:[NSDictionary class]]) { NSMutableDictionary *d = [NSMutableDictionary dictionary]; for (id k in [o allKeys]) d[k] = frozen([o objectForKey:k]); return [[d copy] autorelease]; }
+    if ([o isKindOfClass:[NSArray class]]) { NSMutableArray *a = [NSMutableArray array]; for (id e in o) [a addObject:frozen(e)]; return [[a copy] autorelease]; }
+    return [[o copy] autorelease];
+}
 - (void)setObject:(id)o forKey:(NSString *)k {
     if (!k) return;
     if (o && ![NSPropertyListSerialization propertyList:o isValidForFormat:NSPropertyListBinaryFormat_v1_0])
@@ -813,7 +819,7 @@ static void flush_all(void) { @synchronized([NSUserDefaults class]) { for (NSUse
     /* observers hear of a new value only, as on macOS: a control bound both ways writes back what it was just given */
     [_l lock]; BOOL same = o ? [_d[k] isEqual:o] : !_d[k]; [_l unlock];
     if (!same) { [self willChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, NO); }
-    [_l lock]; id copy = [o copy]; [_d setObject:copy forKeyedSubscript:k]; [copy release]; _dirty = YES; [_l unlock];
+    id copy = frozen(o); [_l lock]; [_d setObject:copy forKeyedSubscript:k]; _dirty = YES; [_l unlock];
     if (!same) { [self didChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, YES); }
     [[NSNotificationCenter defaultCenter] postNotificationName:NSUserDefaultsDidChangeNotification object:self];
 }
