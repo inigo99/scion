@@ -92,8 +92,17 @@ HC hc_read(A fd, A buf, A n, A, A, A) {
     return chk(k);
 }
 HC hc_pread(A fd, A buf, A n, A off, A, A) { return chk(pread((int)fd, (void *)G(buf), (size_t)n, off)); }
+/* /System/Library/CoreServices/SystemVersion.plist, which Linux does not have: a file in memory (host.cpp writes a real one) */
+static int system_version(A path) {
+    if (!path || strcmp((const char *)path, "/System/Library/CoreServices/SystemVersion.plist")) return -1;
+    static const char plist[] = SYSTEM_VERSION_PLIST;
+    int fd = memfd_create("SystemVersion.plist", MFD_CLOEXEC);
+    if (fd >= 0) { if (write(fd, plist, sizeof plist - 1)) {} lseek(fd, 0, SEEK_SET); }
+    return fd;
+}
 HC hc_open(A dirfd, A path, A flags, A mode, A, A) {
     TRACE("open %s\n", (const char *)path);
+    if (int fd = system_version(path); fd >= 0) return fd;
     return chk(openat(dfd(dirfd), (const char *)path, (int)host_open_flags(flags), (mode_t)mode));
 }
 /* readdir state of directory descriptors */
@@ -120,13 +129,19 @@ static void fill_stat(struct dstat *d, const struct stat &s) {
 }
 HC hc_stat(A dirfd, A path, A stp, A flags, A, A) {
     struct stat s;
+    if (int fd = system_version(path); fd >= 0) { fstat(fd, &s); close(fd); fill_stat((struct dstat *)stp, s); return 0; }
     int r = path ? fstatat(dfd(dirfd), (const char *)path, &s, (flags & D_AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0)
                  : fstat((int)dirfd, &s);
     if (r < 0) return derr();
     fill_stat((struct dstat *)stp, s);
     return 0;
 }
-HC hc_dup(A fd, A want, A, A, A, A) { return chk(want < 0 ? dup((int)fd) : dup2((int)fd, (int)want)); }
+HC hc_dup(A fd, A want, A, A, A, A) {
+    if (want >= 0 && want != fd) net_fd_closed((int)want);
+    A r = chk(want < 0 ? dup((int)fd) : dup2((int)fd, (int)want));
+    if (r >= 0 && r != fd) net_fd_duped((int)fd, (int)r);
+    return r;
+}
 HC hc_getcwd(A buf, A size, A, A, A, A) { if (!getcwd((char *)buf, (size_t)size)) return derr(); return (A)strlen((char *)buf); }
 HC hc_mkdir(A path, A mode, A, A, A, A) { return chk(mkdir((const char *)path, mode ? (mode_t)mode : 0777)); }
 HC hc_unlink(A path, A isdir, A dirfd, A, A, A) {
@@ -171,7 +186,7 @@ HC hc_realpath(A path, A out, A fd, A, A, A) {   /* path == 0: the path of descr
     return 0;
 }
 HC hc_pipe(A fds, A, A, A, A, A) { return chk(pipe((int *)fds)); }
-HC hc_link(A sym, A from, A to, A, A, A) { return chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
+HC hc_link(A sym, A from, A to, A n, A, A) { return sym == 2 ? chk(readlink((const char *)from, (char *)to, (size_t)n)) : chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
 /* extended attributes: Linux's user.* namespace */
 HC hc_xattr(A op, A fd, A path, A name, A buf, A size) {
     const char *p = (const char *)path;
@@ -273,7 +288,7 @@ bool host_mem_query(uint64_t a, uint64_t *lo, uint64_t *hi, int *prot) {
 HC hc_mmap(A addr, A len, A prot, A flags, A fd, A off) {
     int f = (flags & D_MAP_SHARED ? MAP_SHARED : MAP_PRIVATE) | (flags & D_MAP_ANON ? MAP_ANONYMOUS : 0);
     int pr = (int)(prot & 7), hfd = flags & D_MAP_ANON ? -1 : (int)fd;
-    if (!pr) f |= MAP_NORESERVE;
+    if (!pr || flags & D_MAP_ANON) f |= MAP_NORESERVE;   /* macOS commits nothing: Haskell's runtime takes a terabyte to begin with */
     void *p;
     if (flags & D_MAP_FIXED) {
         if (g_guest_arm) { arm64_alias_set((uint64_t)addr, ((uint64_t)len + 0xFFF) & ~0xFFFull, 0); arm64_invalidate((uint64_t)addr, (uint64_t)len); }
@@ -830,6 +845,14 @@ extern "C" void __attribute__((noreturn)) jump_unixthread(uint64_t sp, uint64_t 
 asm(".globl jump_unixthread\njump_unixthread:\n mov %rdi, %rsp\n xor %eax, %eax\n xor %ebx, %ebx\n xor %ebp, %ebp\n jmp *%rsi\n");
 #endif
 
+/* macOS's page of facts about the machine, at its fixed address: Go programs read it to know whether there is AVX-512 (no: the capability
+ * bits stay 0). The layout is XNU's cpu_capabilities.h. x86_64 only */
+static void commpage() {
+    uint8_t *p = (uint8_t *)mmap((void *)0x7FFFFFE00000, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (p == MAP_FAILED) return;   /* taken: such a program will say where it stopped */
+    memcpy(p, "commpage 64-bit", 16); *(uint16_t *)(p + 0x1E) = 13;
+    p[0x22] = p[0x34] = p[0x35] = p[0x36] = (uint8_t)std::min(255, (int)sysconf(_SC_NPROCESSORS_ONLN)); *(uint16_t *)(p + 0x26) = 64;
+}
 struct Startup { Image *main; std::vector<std::string> argv, envp, apple; };
 static void *guest_main(void *p) {
     Startup &s = *(Startup *)p;
@@ -934,13 +957,13 @@ int main(int argc, char **argv) {
     g_guest_arm = main->arm;
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");
+    g_missing_fn = g_libsys->syms["_scion_missing"];
     if (main->arm) {   /* host calls arrive as SVC #n through these thunks (arm64.cpp) */
         arm64_init(mainpath);
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)(g_arm_thunks + 2 * i);
-        g_missing_stub = (uint64_t)(g_arm_thunks + 2 * HC_exit);   /* exit(x0) */
     } else {
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)g_hc[i];
-        g_missing_stub = g_libsys->syms["_dyld_stub_binder"];
+        commpage();
     }
     *(uint64_t *)g_libsys->syms["_scion_tsd_off"] = 0;   /* %gs:0 = TSD slot 0 = the struct gthread itself */
     for (size_t k = 0; k < g_images.size(); k++) prepare_image(g_images[k]);

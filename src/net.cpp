@@ -137,6 +137,9 @@ static int msg_flags(int f) {
 uintptr_t host_fd_socket(int fd);                                  /* INVALID_SOCKET if fd is not a socket */
 int host_fd_add_socket(uintptr_t s, std::shared_ptr<void> owner);   /* a descriptor for s; owner closes it with the last */
 int host_fd_add_kqueue();
+#ifdef _WIN32
+HANDLE host_fd_handle(int fd);
+#endif
 /* Windows cannot ask a socket whether it is non-blocking or what it is doing: kept here, per socket */
 struct SockInfo { bool stream = true, nonblock = false; int state = 0; };   /* state: 0 new, 1 connecting, 2 connected, 3 listening, 4 failed */
 static std::mutex g_sockmu;
@@ -408,30 +411,46 @@ static A nameinfo(A argp) {
 }
 
 /* ======================================================================= poll */
+#ifdef _WIN32
+/* a pipe with something to read (*n bytes; -1: its other end is closed); writing, files and the console: always. ponytail: a full pipe and an
+ * idle console say so too */
+static bool other_ready(int fd, int filter, int64_t *n) {
+    HANDLE h = host_fd_handle(fd); *n = 65536;
+    if (filter != D_EVFILT_READ || GetFileType(h) != FILE_TYPE_PIPE) return true;
+    DWORD avail = 0; if (!PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr)) { *n = -1; return true; }
+    *n = avail; return avail > 0;
+}
+#endif
+
 /* Darwin and Linux poll bits agree except the band/normal write bits; Winsock has its own */
 static A do_poll(A fdsp, A n, A timeout) {
     dpollfd *p = GP<dpollfd>(fdsp);
 #ifdef _WIN32
-    /* sockets through WSAPoll; anything else counts as ready (ponytail: pipes and consoles are not polled) */
+    /* sockets through WSAPoll; what is not one, looked at every 5 ms (other_ready) */
+    using clk = std::chrono::steady_clock; const auto deadline = clk::now() + std::chrono::nanoseconds(timeout < 0 ? 0 : timeout);
+again:
     std::vector<WSAPOLLFD> w; std::vector<int> idx;
-    A ready = 0;
+    A ready = 0; bool quiet = false;
     for (A i = 0; i < n; i++) {
         p[i].revents = 0;
         if (p[i].fd < 0) continue;
         Sock s = sock_of(p[i].fd);
-        if (s == BAD_SOCK) { if ((p[i].revents = p[i].events & 5)) ready++; continue; }
+        if (s == BAD_SOCK) {
+            int64_t have = 0; p[i].revents = p[i].events & 4;
+            if (p[i].events & (1 | 0x40)) { if (!other_ready(p[i].fd, D_EVFILT_READ, &have)) quiet = true; else p[i].revents |= have < 0 ? 0x10 : p[i].events & (1 | 0x40); }
+            if (p[i].revents) ready++;
+            continue;
+        }
         WSAPOLLFD x{}; x.fd = s;
         if (p[i].events & (1 | 0x40)) x.events |= POLLRDNORM;
         if (p[i].events & 4) x.events |= POLLWRNORM;
         w.push_back(x); idx.push_back((int)i);
     }
-    if (w.empty()) {
-        if (!ready && timeout != 0) std::this_thread::sleep_for(std::chrono::nanoseconds(timeout < 0 ? 1000000000ll : timeout));
-        return ready;
-    }
-    int ms = ready ? 0 : timeout < 0 ? -1 : (int)((timeout + 999999) / 1000000);
-    int r = WSAPoll(w.data(), (ULONG)w.size(), ms);
-    if (r < 0) return neg();
+    int64_t left = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - clk::now()).count();
+    int ms = ready ? 0 : timeout < 0 ? -1 : (int)((std::max<int64_t>(0, left) + 999999) / 1000000);
+    if (quiet && (ms < 0 || ms > 5)) ms = 5;
+    if (w.empty()) { if (ms) Sleep(ms < 0 ? 1000 : (DWORD)ms); }
+    else if (WSAPoll(w.data(), (ULONG)w.size(), ms) < 0) return neg();
     for (size_t k = 0; k < w.size(); k++) {
         dpollfd &q = p[idx[k]]; short rv = w[k].revents;
         if (rv & (POLLRDNORM | POLLRDBAND)) q.revents |= q.events & (1 | 0x40);
@@ -441,6 +460,7 @@ static A do_poll(A fdsp, A n, A timeout) {
         if (rv & POLLNVAL) q.revents |= 0x20;
         if (q.revents) ready++;
     }
+    if (!ready && (timeout < 0 || clk::now() < deadline)) goto again;
     return ready;
 #else
     std::vector<pollfd> h((size_t)n);
@@ -469,12 +489,14 @@ struct Kq {
 #ifdef _WIN32
     Sock wake_rx = BAD_SOCK, wake_tx = BAD_SOCK; int waiting = 0;
     void wake() { if (waiting) { char b = 0; send(wake_tx, &b, 1, 0); } }
+    ~Kq() { closesocket(wake_rx); closesocket(wake_tx); }
 #else
     int ep = -1, evfd = -1;
+    ~Kq() { close(ep); close(evfd); }
 #endif
 };
 static std::mutex g_kqmu;
-static std::unordered_map<int, std::shared_ptr<Kq>> g_kqs;   /* by descriptor */
+static std::unordered_map<int, std::shared_ptr<Kq>> g_kqs;   /* by descriptor: several, when one was duplicated (mio, under tokio, does) */
 static std::shared_ptr<Kq> kq_of(A fd) { std::lock_guard<std::mutex> l(g_kqmu); auto it = g_kqs.find((int)fd); return it == g_kqs.end() ? nullptr : it->second; }
 
 #ifdef _WIN32
@@ -499,38 +521,34 @@ HCABI A hc_kqueue(A, A, A, A, A, A) {
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); int al = sizeof a;
     if (k->wake_rx == BAD_SOCK || k->wake_tx == BAD_SOCK || bind(k->wake_rx, (sockaddr *)&a, sizeof a)
         || getsockname(k->wake_rx, (sockaddr *)&a, &al) || connect(k->wake_tx, (sockaddr *)&a, sizeof a)) {
-        A e = neg(); closesocket(k->wake_rx); closesocket(k->wake_tx); return e;
+        return neg();
     }
     u_long one = 1; ioctlsocket(k->wake_rx, FIONBIO, &one);
     int fd = host_fd_add_kqueue();
 #else
     k->ep = epoll_create1(EPOLL_CLOEXEC);
     k->evfd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-    if (k->ep < 0 || k->evfd < 0) { A e = neg(); close(k->ep); close(k->evfd); return e; }
+    if (k->ep < 0 || k->evfd < 0) return neg();
     epoll_event e{}; e.events = EPOLLIN; e.data.fd = k->evfd;
     epoll_ctl(k->ep, EPOLL_CTL_ADD, k->evfd, &e);
-    int fd = k->ep;
+    int fd = fcntl(k->ep, F_DUPFD_CLOEXEC, 0); if (fd < 0) return neg();   /* the guest's own: it may close it and go on with a duplicate */
 #endif
     std::lock_guard<std::mutex> l(g_kqmu); g_kqs[fd] = k;
     return fd;
 }
 
+/* fd was duplicated as other: the same kqueue */
+void net_fd_duped(int fd, int other) { std::lock_guard<std::mutex> l(g_kqmu); auto it = g_kqs.find(fd); if (it != g_kqs.end()) { auto k = it->second; g_kqs[other] = k; } }
+
 /* a descriptor was closed (host.cpp / host_linux.cpp hc_close): its kqueue, or its registrations, go */
 void net_fd_closed(int fd) {
-    std::shared_ptr<Kq> gone;
+    std::shared_ptr<Kq> gone;   /* (its sockets or descriptors go with the last one) */
     std::vector<std::shared_ptr<Kq>> kqs;
     {
         std::lock_guard<std::mutex> l(g_kqmu);
         auto it = g_kqs.find(fd);
         if (it != g_kqs.end()) { gone = it->second; g_kqs.erase(it); }
         for (auto &k : g_kqs) kqs.push_back(k.second);
-    }
-    if (gone) {
-#ifdef _WIN32
-        closesocket(gone->wake_rx); closesocket(gone->wake_tx);
-#else
-        close(gone->evfd);   /* (ep is fd itself: hc_close closes it) */
-#endif
     }
     for (auto &k : kqs) {
         std::lock_guard<std::mutex> l(k->mu);
@@ -593,7 +611,9 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
                 auto key = std::make_pair(fd, (int)c.filter);
                 auto it = k->regs.find(key);
 #ifdef _WIN32
-                if (sock_of(fd) == BAD_SOCK) err = (c.flags & D_EV_DELETE) ? D_ENOENT : D_EINVAL;   /* sockets only */
+                /* what is not a socket (pipes, files, the console) is looked at now and then, below. Edge-triggered, no: who asks for that (Go,
+                 * mio) then reads until EAGAIN, and a pipe's read waits here; they go on without a kqueue */
+                if (sock_of(fd) == BAD_SOCK && (c.flags & D_EV_CLEAR || host_fd_handle(fd) == INVALID_HANDLE_VALUE)) err = (c.flags & D_EV_DELETE) ? D_ENOENT : D_EINVAL;
                 else
 #endif
                 if (c.flags & D_EV_ADD) {
@@ -630,6 +650,7 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
 #ifdef _WIN32
         std::vector<WSAPOLLFD> w;
         std::vector<int> fds;   /* w[i + 1] polls fds[i] */
+        bool others = false;    /* registrations of what is not a socket */
         {
             std::lock_guard<std::mutex> l(k->mu);
             if (k->user_on && k->user_fired) ms = 0;
@@ -637,7 +658,11 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             for (auto &r : k->regs) {
                 if (!r.second.enabled) continue;
                 Sock s = sock_of(r.first.first);
-                if (s == BAD_SOCK) continue;
+                if (s == BAD_SOCK) {
+                    others = true;
+                    if (int64_t n; other_ready(r.first.first, r.first.second, &n)) ms = 0;
+                    continue;
+                }
                 SockInfo si = info_of(s);
                 bool rd = r.first.second == D_EVFILT_READ;
                 /* an edge-triggered read registration on a connected socket with nothing left to read: whatever comes
@@ -651,6 +676,7 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             }
             k->waiting++;
         }
+        if (others && (ms < 0 || ms > 5)) ms = 5;
         int r = WSAPoll(w.data(), (ULONG)w.size(), ms);
         std::lock_guard<std::mutex> l(k->mu);
         k->waiting--;
@@ -684,6 +710,13 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
                 else if (it->second.flags & D_EV_DISPATCH) it->second.enabled = false;
                 else if (it->second.flags & D_EV_CLEAR) it->second.armed = false;
             }
+        }
+        if (others) for (auto it = k->regs.begin(); it != k->regs.end() && out < nev;) {
+            auto r = it++; int64_t n;
+            if (!r->second.enabled || sock_of(r->first.first) != BAD_SOCK || !other_ready(r->first.first, r->first.second, &n)) continue;
+            dkevent e{}; e.ident = (uint64_t)r->first.first; e.filter = (int16_t)r->first.second; e.udata = r->second.udata; e.data = n < 0 ? 0 : n; e.flags = n < 0 ? D_EV_EOF : 0;
+            emit(e);
+            if (r->second.flags & D_EV_ONESHOT) k->regs.erase(r); else if (r->second.flags & D_EV_DISPATCH) r->second.enabled = false;
         }
 #else
         epoll_event e[64];
@@ -899,6 +932,7 @@ HCABI A hc_net(A op, A a, A b, A c, A d, A e) {
         return (fl & O_ACCMODE) | (fl & O_NONBLOCK ? D_O_NONBLOCK : 0) | (fl & O_APPEND ? D_O_APPEND : 0);
 #endif
     }
+    case NET_HOSTNAME: { char *h = GP<char>(a); if (!h || b <= 0 || gethostname(h, (int)b)) return neg(); h[b - 1] = 0; return 0; }
     case NET_NREAD: {
         Sock s = sock_of(a);
         if (s == BAD_SOCK) return -D_ENOTSOCK;

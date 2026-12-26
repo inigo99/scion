@@ -149,11 +149,11 @@ Guest লাইব্রেরিগুলো আসল Mach-O dylib, যা App
 
 | | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
 |---|---|---|---|
-| চালায় | macOS অ্যাপ, একবারে একটি | macOS প্রোগ্রাম, command-line আগে | পুরো macOS, Linux-এর ভেতরে |
+| চালায় | macOS অ্যাপ, একবারে একটি | macOS প্রোগ্রাম, ক্রমশ বেশি GUI অ্যাপ-সহ | পুরো macOS, Linux-এর ভেতরে |
 | কীভাবে | একটি সাধারণ প্রসেসে নিজস্ব macOS লাইব্রেরি (AppKit, SwiftUI, Metal…) | macOS-এর open-source userland, kernel-এর জায়গায় একটি server (darlingserver) সহ | XNU, macOS-এর kernel, Linux kernel module হিসেবে |
-| Host | Linux (x86_64 ও ARM) ও Windows | Linux x86_64 | Linux arm64 |
+| Host | Linux (x86_64 ও ARM) ও Windows | Linux (x86_64 ও ARM) | Linux arm64 |
 | Apple থেকে দরকার | কিছুই না | কিছুই না | আপনার নিজের macOS ইনস্টলেশন ও তা প্রস্তুত করতে একটি Mac |
-| অ্যাপ দেখতে | আপনার ডেস্কটপের উইন্ডো, তার মেনু, tray ও dialog-সহ | বেশিরভাগই একটি terminal; GUI অ্যাপ প্রাথমিক পর্যায়ে | আলাদা একটি macOS ডেস্কটপ |
+| অ্যাপ দেখতে | আপনার ডেস্কটপের উইন্ডো, তার মেনু, tray ও dialog-সহ | Linux ডেস্কটপের উইন্ডো (Steam, VLC, গেম…) | আলাদা একটি macOS ডেস্কটপ |
 
 XNULinux Apple-এর নিজের সিস্টেম চালায়, ফলে অনেক বেশি অ্যাপ কাজ করে; Scion Apple-এর কিছু ছাড়াই, বেশি মেশিনে চলে, এবং
 প্রতিটি অ্যাপ আপনার ডেস্কটপে যোগ দেয়।

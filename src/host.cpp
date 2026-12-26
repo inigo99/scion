@@ -329,10 +329,12 @@ static A hc_stat(A dirfd, A path, A stp, A flags, A, A) {
 static A hc_dup(A fd, A want, A, A, A, A) {
     Fd *f = fd_get(fd); if (!f) return -D_EBADF;
     Fd n = *f; n.find = INVALID_HANDLE_VALUE;
-    if (f->kind == FD_KQ) return -D_EBADF;   /* ponytail: kqueue state is per descriptor (net.cpp) */
-    if (f->kind != FD_SOCK && !DuplicateHandle(GetCurrentProcess(), f->h, GetCurrentProcess(), &n.h, 0, FALSE, DUPLICATE_SAME_ACCESS)) return err_from_win();
+    if (f->kind != FD_SOCK && f->kind != FD_KQ && !DuplicateHandle(GetCurrentProcess(), f->h, GetCurrentProcess(), &n.h, 0, FALSE, DUPLICATE_SAME_ACCESS)) return err_from_win();
+    bool kq = f->kind == FD_KQ;
     if (want >= 0) hc_close(want, 0, 0, 0, 0, 0);
-    return fd_alloc(std::move(n), (int)want);
+    int r = fd_alloc(std::move(n), (int)want);
+    if (kq && r >= 0) net_fd_duped((int)fd, r);
+    return r;
 }
 static A hc_getcwd(A buf, A size, A, A, A, A) {
     wchar_t w[32768]; GetCurrentDirectoryW(32768, w);
@@ -424,6 +426,10 @@ static A hc_mmap(A addr, A len, A prot, A flags, A fd, A off) {
         DWORD type = MEM_RESERVE | (commit ? MEM_COMMIT : 0), pr = commit ? wp : PAGE_NOACCESS;
         if (addr) p = VirtualAlloc((void *)addr, n, type, pr);
         if (!p) p = low_alloc(n, type, pr);
+        if (!p && commit && flags & D_MAP_ANON && n >= 1ull << 30) {   /* macOS commits nothing: a terabyte to begin with (Haskell's runtime) is only reserved, and mapped again, piece by piece, for use */
+            p = low_alloc(n, MEM_RESERVE, PAGE_NOACCESS);
+            if (!p && !g_guest_arm) p = VirtualAlloc(nullptr, n, MEM_RESERVE, PAGE_NOACCESS);
+        }
         if (!p) return -D_ENOMEM;
     }
     if (fd >= 0 && !(flags & D_MAP_ANON)) { /* ponytail: private copy of the file, no shared mappings */
@@ -744,6 +750,7 @@ static A hc_math(A, A, A, A, A, A);
 static A hc_safecopy(A, A, A, A, A, A); static A hc_thread_ctl(A, A, A, A, A, A);
 
 static A hc_link(A sym, A from, A to, A, A, A) {
+    if (sym == 2) return GetFileAttributesW(darwin_to_win((const char *)from, -1).c_str()) == INVALID_FILE_ATTRIBUTES ? err_from_win() : -D_EINVAL;   /* ponytail: links are followed, never read */
     std::wstring f = darwin_to_win((const char *)from, -1), t = darwin_to_win((const char *)to, -1);
     if (!sym) return CreateHardLinkW(t.c_str(), f.c_str(), nullptr) ? 0 : err_from_win();
     std::wstring probe = f; /* a relative target is relative to the link's directory */
@@ -1078,6 +1085,14 @@ static A hc_math(A op, A a, A b, A c, A, A) {
 }
 
 /* ======================================================================= startup */
+/* macOS's page of facts about the machine, at its fixed address: Go programs read it to know whether there is AVX-512 (no: the capability
+ * bits stay 0). The layout is XNU's cpu_capabilities.h. x86_64 only */
+static void commpage() {
+    uint8_t *p = (uint8_t *)VirtualAlloc((void *)0x7FFFFFE00000, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!p) return;   /* taken: such a program will say where it stopped */
+    memcpy(p, "commpage 64-bit", 16); *(uint16_t *)(p + 0x1E) = 13;
+    p[0x22] = p[0x34] = p[0x35] = p[0x36] = (uint8_t)std::min(255, (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)); *(uint16_t *)(p + 0x26) = 64;
+}
 struct Startup { Image *main; int argc; std::vector<std::string> argv, envp, apple; };
 
 /* call guest code from the host on the current thread (initializers, objc registration) */
@@ -1270,15 +1285,7 @@ int wmain(int wargc, wchar_t **wargv) {
         std::wstring f = widen(d + "\\SystemVersion.plist");
         HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
         if (h != INVALID_HANDLE_VALUE) {
-            static const char plist[] =
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                "<plist version=\"1.0\">\n<dict>\n"
-                "\t<key>ProductBuildVersion</key>\n\t<string>23G80</string>\n"
-                "\t<key>ProductName</key>\n\t<string>macOS</string>\n"
-                "\t<key>ProductUserVisibleVersion</key>\n\t<string>14.6</string>\n"
-                "\t<key>ProductVersion</key>\n\t<string>14.6</string>\n"
-                "</dict>\n</plist>\n";
+            static const char plist[] = SYSTEM_VERSION_PLIST;
             DWORD n = 0; WriteFile(h, plist, sizeof plist - 1, &n, nullptr); CloseHandle(h);
         }
     }
@@ -1320,13 +1327,13 @@ int wmain(int wargc, wchar_t **wargv) {
     /* hostcall table inside the guest libSystem */
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");
+    g_missing_fn = g_libsys->syms["_scion_missing"];
     if (main->arm) {
         arm64_init(mainpath);
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)(g_arm_thunks + 2 * i);
-        g_missing_stub = (uint64_t)(g_arm_thunks + 2 * HC_exit); /* exit(x0) */
     } else {
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)g_hc[i];
-        g_missing_stub = g_libsys->syms["_dyld_stub_binder"];
+        commpage();
     }
     *(uint64_t *)g_libsys->syms["_scion_tsd_off"] = 0x1480 + 8 * g_tls_self;
     for (size_t k = 0; k < g_images.size(); k++) prepare_image(g_images[k]);
@@ -1346,8 +1353,10 @@ int wmain(int wargc, wchar_t **wargv) {
         std::string kv = narrow(e);
         if (kv[0] == '=' || kv.rfind("SCION_RAW_ARGS=", 0) == 0) continue;
         std::string k = kv.substr(0, kv.find('='));
-        if (k == "USERPROFILE") s.envp.push_back("HOME=" + win_to_darwin(kv.substr(k.size() + 1)));
-        if (k == "TEMP") s.envp.push_back("TMPDIR=" + win_to_darwin(kv.substr(k.size() + 1)));
+        /* Git Bash and others give these as Windows paths */
+        if ((k == "HOME" || k == "TMPDIR" || k == "PWD" || k.rfind("XDG_", 0) == 0) && kv.size() > k.size() + 2 && kv[k.size() + 2] == ':') kv = k + "=" + win_to_darwin(kv.substr(k.size() + 1));
+        if (k == "USERPROFILE" && !getenv("HOME")) s.envp.push_back("HOME=" + win_to_darwin(kv.substr(k.size() + 1)));
+        if (k == "TEMP" && !getenv("TMPDIR")) s.envp.push_back("TMPDIR=" + win_to_darwin(kv.substr(k.size() + 1)));
         s.envp.push_back(kv);
     }
     FreeEnvironmentStringsW(env);

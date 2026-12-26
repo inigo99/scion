@@ -608,7 +608,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 @property(getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
 @property(getter=isDocumentEdited) BOOL documentEdited;
 @property BOOL hasShadow, acceptsMouseMovedEvents, ignoresMouseEvents, titlebarAppearsTransparent, hidesOnDeactivate, preservesContentDuringLiveResize,
-    showsResizeIndicator, allowsConcurrentViewDrawing, displaysWhenScreenProfileChanges, canHide, worksWhenModal, autorecalculatesKeyViewLoop;
+    showsResizeIndicator, allowsConcurrentViewDrawing, allowsToolTipsWhenApplicationIsInactive, displaysWhenScreenProfileChanges, canHide, worksWhenModal, autorecalculatesKeyViewLoop;
 @property CGFloat alphaValue;
 @property NSWindowTitleVisibility titleVisibility;
 @property NSWindowTabbingMode tabbingMode;
@@ -1124,6 +1124,10 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 - (NSRect)boundingRectWithSize:(NSSize)s options:(NSStringDrawingOptions)o attributes:(nullable NSDictionary<NSAttributedStringKey, id> *)a context:(nullable id)c;
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(nullable NSDictionary<NSAttributedStringKey, id> *)a;
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(nullable NSDictionary<NSAttributedStringKey, id> *)a context:(nullable id)c;
+@end
+@interface NSMutableAttributedString (AppKitAdditions)
+- (void)setAlignment:(NSTextAlignment)a range:(NSRange)r;
+- (void)fixAttributesInRange:(NSRange)r;
 @end
 @interface NSAttributedString (AppKitDrawing)
 - (NSSize)size; - (void)drawAtPoint:(NSPoint)p; - (void)drawInRect:(NSRect)r;
@@ -1796,7 +1800,11 @@ enum { NSNoCellMask = 0, NSContentsCellMask = 1, NSPushInCellMask = 2, NSChangeG
 @property NSControlSize controlSize;
 - (void)startAnimation:(nullable id)s; - (void)stopAnimation:(nullable id)s; - (void)incrementBy:(double)d; - (void)sizeToFit;
 @end
+typedef NS_ENUM(NSUInteger, NSImageAlignment) { NSImageAlignCenter, NSImageAlignTop, NSImageAlignTopLeft, NSImageAlignTopRight, NSImageAlignLeft, NSImageAlignBottom, NSImageAlignBottomLeft, NSImageAlignBottomRight, NSImageAlignRight };
+typedef NS_ENUM(NSUInteger, NSImageFrameStyle) { NSImageFrameNone, NSImageFramePhoto, NSImageFrameGrayBezel, NSImageFrameGroove, NSImageFrameButton };
 @interface NSImageView : NSControl
+@property NSImageAlignment imageAlignment;
+@property NSImageFrameStyle imageFrameStyle;   /* kept: no frame is drawn */
 + (instancetype)imageViewWithImage:(NSImage *)i;
 @property(nullable, retain) NSImage *image;
 @property NSImageScaling imageScaling;
@@ -2063,6 +2071,8 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 - (void)scrollRangeToVisible:(NSRange)r;
 - (NSUInteger)characterIndexForInsertionAtPoint:(NSPoint)p;
 @property NSSize textContainerInset;
+@property BOOL usesFontPanel, usesAdaptiveColorMappingForDarkAppearance;
+@property(getter=isContinuousSpellCheckingEnabled) BOOL continuousSpellCheckingEnabled;   /* kept: there is no spelling checker */
 @property(nullable, assign) id<NSTextViewDelegate> delegate;
 @property(nullable, readonly) NSTextStorage *textStorage;
 @property(nullable, readonly) NSLayoutManager *layoutManager;

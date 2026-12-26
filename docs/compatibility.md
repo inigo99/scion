@@ -26,6 +26,18 @@ architectures unless noted.
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
+### Command-line programs
+
+`tests/cli.sh` downloads the Mac versions of 37 popular programs from their authors and gives each a small job (`tests/cli.txt`: search a folder, turn Markdown into HTML, back a
+folder up, serve a file...), on Intel and Apple Silicon builds.
+
+- **36 do it**: age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
+  ripgrep, ruff, ast-grep, shellcheck, shfmt, starship, trivy, typst, uv, xh, yq, zellij and zoxide.
+- **bun does not**: it needs Apple's ICU library, and Mach messages.
+- helix, k9s, lazygit, micro and trivy are only asked to start.
+- HTTPS works, for Go programs too: whether a server's certificate is good is asked of the host (Windows' own store; on Linux, OpenSSL with the system's CA files). Revocation is not looked at.
+- zellij has no libcurl to download plugins with.
+
 Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
 permission, event taps, other apps' windows or list of the Mac's processes (Rectangle, KeyCastr, Sloth, Amethyst...).
 

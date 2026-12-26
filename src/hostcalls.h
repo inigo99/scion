@@ -51,7 +51,7 @@
     X(safecopy)   /* dst, src, n, need_writable_dst -> 0 / -errno (never faults) */ \
     X(thread_ctl) /* port, op (0 suspend, 1 resume, 2 get_state, 3 set_state), flavor, state* */ \
     X(dl)         /* op (0 dlopen path|0, 1 dlsym handle name, 2 dladdr addr Dl_info*, 3 last error buf n) */ \
-    X(link)       /* symbolic, from, to                                  */ \
+    X(link)       /* symbolic, from, to; 2: readlink(from, buf, n)       */ \
     X(futex)      /* addr(u32*), op (0 wait if *addr==val, 1 wake one, 2 wake all), val, timeout_ns (-1 inf) -> 0 / -ETIMEDOUT */ \
     X(icache)     /* addr, len: guest code changed (sys_icache_invalidate / __clear_cache) */ \
     X(alias)      /* dst (0 = anywhere), len, src, fixed, int *cur_prot -> dst / -errno: vm_remap(copy=FALSE), arm64 only */ \
@@ -142,6 +142,7 @@ enum {
     NET_POLL,       /* struct dpollfd *, n, timeout_ns (-1 inf) -> ready */
     NET_FLAGS,      /* fd, set (-1: get), Darwin O_ flags (only O_NONBLOCK changes) -> flags */
     NET_NREAD,      /* fd -> bytes ready to read (FIONREAD) */
+    NET_HOSTNAME,   /* buf, size -> 0: the machine's name (gethostname) */
     /* HTTP(S) for URLSession, on the host's HTTP stack (http.cpp: WinHTTP, libcurl), which follows redirects, speaks
      * TLS with the host's certificates, uses the host's proxy settings and decompresses bodies. Errors are
      * NSURLErrorDomain codes (< 0). */
@@ -150,6 +151,7 @@ enum {
     NET_HTTP_READ,  /* handle, buf, n -> bytes of the (decoded) body, 0 at its end */
     NET_HTTP_CANCEL,/* handle: a SEND or READ blocked on it in another thread returns NSURLErrorCancelled */
     NET_HTTP_CLOSE, /* handle */
+    NET_VERIFY,     /* struct dverify * -> 0 only when the host trusts the certificates; else a DV_ code */
 };
 struct dnetio { uint64_t buf, len; int32_t flags; uint32_t addrlen; uint64_t addr; };   /* send(to), recv(from) */
 struct dnethints { int32_t flags, family, socktype, protocol; uint64_t canon, canonlen; };
@@ -163,6 +165,10 @@ struct dhttpreq {
     int32_t status, flags;          /* out (SEND): the status, the headers ("Name: value\r\n" lines, cut at the */
     uint64_t resp_headers, resp_headers_cap, final_url, final_url_cap;   /* capacity), the URL after redirects */
 };                                  /* flags (in, NEW): NET_HTTP_* below */
+/* NET_VERIFY: a server's certificates (DER, its own first) checked with the host's trust store (Windows' own; on Linux OpenSSL's) */
+struct dblob { uint64_t p, n; };
+struct dverify { uint64_t certs, ncerts, anchors, nanchors /* struct dblob[] */, host; int64_t when /* Unix time; 0: now */; uint64_t only_anchors; };
+enum { DV_NOT_TRUSTED = -1, DV_EXPIRED = -2, DV_HOST = -3, DV_USAGE = -4 };
 enum { NET_HTTP_NO_REDIRECT = 1 };  /* a redirect is the response (Foundation follows it, for cookies and its delegate) */
 
 /* Darwin ABI values used by both sides. */
@@ -197,6 +203,7 @@ enum {
     PROC_TTY,   /* op TTY_*, fd or pid, its argument */
     PROC_CHILD, /* waits until a child ends or stops (SIGCHLD); -ENOSYS where there is no such signal */
     PROC_LOCATION, /* struct dlocation *, timeout ms -> 0, -D_EACCES (no location service or it refused), -60 (no fix in time) */
+    PROC_PPID,  /* -> the parent's pid */
 };
 /* PROC_LOCATION: where the machine is. SCION_LOCATION="lat,lon[,accuracy m[,altitude m]]" sets it ("off": none); else
  * the host's service (GeoClue on Linux). Unknown values are -1 (accuracies, speed, course) or 0 */

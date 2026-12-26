@@ -8,6 +8,8 @@ int64_t _scion_stats(struct dstats *s);
 typedef uint32_t io_object_t;
 enum { kIOReturnSuccess = 0, kIOReturnUnsupported = (int)0xe00002c7, kIOReturnNotFound = (int)0xe00002f0 };
 const uint32_t kIOMasterPortDefault = 0, kIOMainPortDefault = 0;
+kern_return_t IOMasterPort(mach_port_t boot, mach_port_t *p) { *p = 0; return KERN_SUCCESS; }
+kern_return_t IOMainPort(mach_port_t boot, mach_port_t *p) { *p = 0; return KERN_SUCCESS; }
 
 CFMutableDictionaryRef IOServiceMatching(const char *name) {
     return (CFMutableDictionaryRef)[@{ @"IOProviderClass": @(name ?: "") } mutableCopy];

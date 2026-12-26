@@ -136,7 +136,7 @@ ssize_t pwrite(int fd, const void *b, size_t n, off_t o) {
 int rmdir(const char *p) { return (int)ret(H(unlink, p, 1, D_AT_FDCWD)); }
 int unlink(const char *p) { return (int)ret(H(unlink, p, 0, D_AT_FDCWD)); }
 int chmod(const char *p, int m) { return 0; }
-ssize_t readlink(const char *p, char *b, size_t n) { return fail(D_EINVAL); } /* ponytail: no symlinks on the host side yet */
+ssize_t readlink(const char *p, char *b, size_t n) { return ret(H(link, 2, p, b, n)); }
 
 /* DIR* is opaque to callers: we hand out fd+1 */
 typedef struct DIR DIR;
@@ -181,7 +181,8 @@ int fcntl(int fd, int cmd, ...) {
     case F_GETFD: { int64_t r = H(proc, PROC_FDFLAGS, fd, -1); return r < 0 ? 0 : (int)r; }
     case F_SETFD: { va_list ap; va_start(ap, cmd); int fl = va_arg(ap, int); va_end(ap); H(proc, PROC_FDFLAGS, fd, fl & 1); return 0; }
     case F_SETFL: { va_list ap; va_start(ap, cmd); int fl = va_arg(ap, int); va_end(ap); return ret(H(net, NET_FLAGS, fd, fl)) < 0 ? -1 : 0; }
-    case 7: case 8: case 9:                   /* F_GETLK / F_SETLK / F_SETLKW: no advisory locks (ponytail) */
+    case 7: { va_list ap; va_start(ap, cmd); short *l = va_arg(ap, short *); va_end(ap); l[10] = 2; return 0; }   /* F_GETLK: l_type F_UNLCK, nobody has it (SQLite's WAL asks) */
+    case 8: case 9:                           /* F_SETLK / F_SETLKW: no advisory locks (ponytail) */
     case 44: case 45: case 48: case 73: case 74: return 0;   /* F_RDADVISE, F_RDAHEAD, F_NOCACHE, F_SETNOSIGPIPE, F_GETNOSIGPIPE: hints */
     case 51: case 85: return fsync(fd);       /* F_FULLFSYNC, F_BARRIERFSYNC */
     case F_GETFL: return (int)ret(H(net, NET_FLAGS, fd, -1));
@@ -226,6 +227,7 @@ static void call_noarg(void *f) { ((void (*)(void))f)(); }
 void exit(int c) { while (ncxa) { ncxa--; cxa_fns[ncxa].fn(cxa_fns[ncxa].arg); } _exit(c); }
 int getpid(void) { return (int)H(getpid); }
 int issetugid(void) { return 0; }
+int64_t scion_hostname(char *b, size_t n) { return H(net, NET_HOSTNAME, b, n); }
 void arc4random_buf(void *b, size_t n) { H(random, b, n); }
 /* uuid (RFC 4122 version 4) */
 void uuid_generate_random(unsigned char u[16]) { arc4random_buf(u, 16); u[6] = (u[6] & 0x0f) | 0x40; u[8] = (u[8] & 0x3f) | 0x80; }
@@ -265,7 +267,9 @@ uint64_t clock_gettime_nsec_np(int clk) { return (uint64_t)H(clock, clock_kind(c
 int getpagesize(void);
 int flock(int fd, int op) { return 0; } /* ponytail: one process per data directory, nothing to lock against */
 struct rlimit { uint64_t cur, max; };
-int getrlimit(int r, struct rlimit *l) { l->cur = 256; l->max = 0x7fffffffffffffffull; return 0; }
+int getrlimit(int r, struct rlimit *l) {   /* files 256, as a Mac's shell gives; stack 8 MB; no limit on the rest (memory, CPU...) */
+    r &= 0xfff; l->max = 0x7fffffffffffffffull; l->cur = r == 8 ? 256 : r == 3 ? 8 << 20 : r == 7 ? 2666 : r == 4 ? 0 : l->max; return 0;
+}
 int setrlimit(int r, const struct rlimit *l) { return 0; }
 /* the machine's and this process's memory and CPU time (PROC_STATS) */
 static struct dstats host_stats(void) { struct dstats s; memset(&s, 0, sizeof s); H(proc, PROC_STATS, &s); return s; }
@@ -728,18 +732,16 @@ int proc_regionfilename() { return 0; }
 int notify_is_valid_token(int t) { return 0; }
 void *xpc_date_create_from_current(void) { return 0; }
 
-/* ---------- CoreFoundation / Security stubs (Go's crypto/x509 only) ---------- */
-#define STUB(name) void *name() { return 0; }
-STUB(CFArrayAppendValue) STUB(CFArrayCreateMutable) STUB(CFArrayGetCount) STUB(CFArrayGetValueAtIndex)
-STUB(CFDataCreate) STUB(CFDataGetBytePtr) STUB(CFDataGetLength) STUB(CFDateCreate) STUB(CFErrorCopyDescription)
-STUB(CFErrorGetCode) STUB(CFRelease) STUB(CFStringCreateExternalRepresentation) STUB(CFStringCreateWithBytes)
-STUB(SecCertificateCopyData) STUB(SecCertificateCreateWithData) STUB(SecPolicyCreateSSL)
-STUB(SecTrustCopyCertificateChain) STUB(SecTrustCreateWithCertificates) STUB(SecTrustEvaluateWithError)
-STUB(SecTrustSetVerifyDate)
-
 /* dyld calls this through LC_LOAD_DYLINKER-less binaries' lazy stubs; we bind eagerly */
 void dyld_stub_binder(void) __asm__("dyld_stub_binder");
 void dyld_stub_binder(void) { H(log, "dyld_stub_binder called: unresolved lazy bind"); H(exit, 127); }
+
+/* what a program lands on when it calls something Scion does not have (dyld.cpp makes one stub per name) */
+void scion_missing(const char *name) {
+    char b[512] = "this program needs "; size_t n = strlen(b), l = strlen(name); if (l > 400) l = 400;
+    memcpy(b + n, name, l); memcpy(b + n + l, ", which Scion does not have yet", 31);
+    H(log, b); H(exit, 134); for (;;) ;
+}
 
 /* ---------- stack protector ---------- */
 uint64_t __stack_chk_guard = 0x2f8a0c1d5e6b7a39ull;
@@ -752,6 +754,7 @@ static void *freelist[NCLS];
 static uint64_t malloc_lock;
 static char *arena, *arena_end;
 struct mhdr { uint64_t size, cls; };
+#define ALIGNED 0xFE /* in mhdr.cls: a block inside another (posix_memalign), which starts as many bytes before as the top half says */
 /* Arena chunks are 4 MB, aligned, and registered, so a pointer can be known to be a block's start for sure: each
  * chunk opens with a bitmap of the blocks that hold Objective-C objects (_scion_obj_mark), whose reference count then
  * lives in their header (_scion_obj_rc) instead of the runtime's side table. Under malloc_lock. */
@@ -856,6 +859,7 @@ void free(void *p) {
     if (!p) return;
     struct mhdr *h = (struct mhdr *)p - 1;
     if (h->cls == NCLS) { munmap(h, h->size + sizeof *h); return; }
+    if ((h->cls & 0xFF) == ALIGNED) { free((char *)p - (h->cls >> 32)); return; }
     if (h->cls & 0x100) __builtin_trap();   /* freed twice: stop here (with a backtrace), not later in malloc */
     if (h->cls & OBJ_FLAG) { uint8_t m, *bit = obj_bit(p, &m); if (bit) __atomic_fetch_and(bit, (uint8_t)~m, __ATOMIC_RELEASE); }
     int c = (int)(h->cls & 0xFF);
@@ -867,6 +871,14 @@ void free(void *p) {
     gunlock((uint32_t *)&malloc_lock);
 }
 void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
+int posix_memalign(void **p, size_t al, size_t n) {
+    if (al & (al - 1) || al < sizeof(void *)) return D_EINVAL;
+    if (al <= 16) { *p = malloc(n); return *p ? 0 : D_ENOMEM; }
+    char *r = malloc(n + al); if (!r) return D_ENOMEM;
+    char *q = (char *)(((uintptr_t)r + al) & ~(uintptr_t)(al - 1));   /* 16 bytes or more after r: a header fits before it */
+    struct mhdr *h = (struct mhdr *)q - 1; h->size = n; h->cls = ALIGNED | (uint64_t)(q - r) << 32;
+    *p = q; return 0;
+}
 void *realloc(void *p, size_t n) {
     if (!p) return malloc(n);
     struct mhdr *h = (struct mhdr *)p - 1;
@@ -940,8 +952,18 @@ void __bzero(void *p, size_t n) { memset(p, 0, n); }
 void bzero(void *p, size_t n) { memset(p, 0, n); }
 void memset_pattern16(void *d, const void *pat, size_t n) { char *a = d; const char *b = pat; for (size_t i = 0; i < n; i++) a[i] = b[i & 15]; }
 int strerror_r(int e, char *b, size_t n) {
-    const char *m = e == D_ENOENT ? "No such file or directory" : e == D_EACCES ? "Permission denied" : e == D_EEXIST ? "File exists"
-                  : e == D_ENOTDIR ? "Not a directory" : e == D_EISDIR ? "Is a directory" : e == D_ENOSYS ? "Function not implemented" : "Error";
+    static const char *const t[] = {"Undefined error: 0", "Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error",
+        "Device not configured", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource deadlock avoided", "Cannot allocate memory",
+        "Permission denied", "Bad address", "Block device required", "Resource busy", "File exists", "Cross-device link", "Operation not supported by device", "Not a directory",
+        "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large",
+        "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical argument out of domain", "Result too large",
+        "Resource temporarily unavailable", "Operation now in progress", "Operation already in progress", "Socket operation on non-socket", "Destination address required",
+        "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Socket type not supported", "Operation not supported",
+        "Protocol family not supported", "Address family not supported by protocol family", "Address already in use", "Can't assign requested address", "Network is down",
+        "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available",
+        "Socket is already connected", "Socket is not connected", "Can't send after socket shutdown", "Too many references: can't splice", "Operation timed out", "Connection refused",
+        "Too many levels of symbolic links", "File name too long", "Host is down", "No route to host", "Directory not empty"};
+    const char *m = e >= 0 && (size_t)e < sizeof t / sizeof *t ? t[e] : e == D_ENOSYS ? "Function not implemented" : e == 92 ? "Illegal byte sequence" : "Unknown error";
     size_t l = strlen(m); if (l >= n) l = n - 1; memcpy(b, m, l); b[l] = 0; return 0;
 }
 
@@ -967,7 +989,7 @@ char *realpath_x(const char *p, char *out) __asm__("_realpath$DARWIN_EXTSN");
 char *realpath_x(const char *p, char *out) { return realpath(p, out); }
 int pipe(int fds[2]) { return (int)ret(H(pipe, fds)); }
 #define ENOTSUP_FN(name) int name() { return fail(45); }
-ENOTSUP_FN(fcopyfile) ENOTSUP_FN(fclonefileat)
+ENOTSUP_FN(fclonefileat)
 /* extended attributes (host: per-file store); position and options are ignored */
 ssize_t getxattr(const char *p, const char *n, void *b, size_t sz, uint32_t pos, int o) { return ret(H(xattr, 0, -1, p, n, b, sz)); }
 ssize_t fgetxattr(int fd, const char *n, void *b, size_t sz, uint32_t pos, int o) { return ret(H(xattr, 0, fd, 0, n, b, sz)); }
@@ -1109,7 +1131,9 @@ static void *children(void *x) { while (H(proc, PROC_CHILD) == 0) raise_self(20)
 int sigaction(int sig, const struct dsigaction *act, struct dsigaction *old) {
     static volatile int watching; pthread_t t;
     int r = (int)ret(H(sigaction, sig, act, old));
-    if (sig == 20 && !r && act && act->handler > 1 && !__sync_lock_test_and_set(&watching, 1)) pthread_create(&t, 0, children, 0);
+    /* Go's handler (on a signal stack of the thread's) stops the program on a thread that Go did not start, and Go waits for its
+     * children by itself. ponytail: signal.Notify(SIGCHLD) hears nothing */
+    if (sig == 20 && !r && act && act->handler > 1 && !(act->flags & 1 /* SA_ONSTACK */) && !__sync_lock_test_and_set(&watching, 1)) pthread_create(&t, 0, children, 0);
     return r;
 }
 void *signal(int sig, void *h) { struct dsigaction a = {(uint64_t)h, 0, 2 /* SA_RESTART */}, old = {0}; return sigaction(sig, &a, &old) ? (void *)-1 : (void *)old.handler; }
@@ -1218,7 +1242,17 @@ int posix_spawn(int *pid, const char *path, void *const *fa, void *const *attr, 
 int posix_spawnp(int *pid, const char *path, void *const *fa, void *const *attr, char *const argv[], char *const envp[]) {
     return spawn(pid, path, fa, attr, argv, envp, 1);
 }
-int waitpid(int pid, int *st, int options) { return (int)ret(H(proc, PROC_WAIT, pid, st, options)); }
+/* children waitid(WNOWAIT) looked at: they were waited for, so waitpid gives their status from here */
+static struct { int pid, st; } unwaited[16];
+void scion_unwait(int pid, int st) { for (int i = 0; i < 16; i++) if (__sync_bool_compare_and_swap(&unwaited[i].pid, 0, -1)) { unwaited[i].st = st; __atomic_store_n(&unwaited[i].pid, pid, __ATOMIC_RELEASE); return; } }
+int waitpid(int pid, int *st, int options) {
+    for (int i = 0; i < 16; i++) {
+        int p = __atomic_load_n(&unwaited[i].pid, __ATOMIC_ACQUIRE), s = unwaited[i].st;
+        if (p > 0 && (pid == -1 || pid == p) && __sync_bool_compare_and_swap(&unwaited[i].pid, p, 0)) { if (st) *st = s; return p; }
+    }
+    return (int)ret(H(proc, PROC_WAIT, pid, st, options));
+}
+int64_t scion_getppid(void) { return H(proc, PROC_PPID); }
 int waitpid_nc(int pid, int *st, int options) __asm__("_waitpid$NOCANCEL");
 int waitpid_nc(int pid, int *st, int options) { return waitpid(pid, st, options); }
 int wait(int *st) { return waitpid(-1, st, 0); }
@@ -1467,6 +1501,7 @@ struct sincos_ret { double s, c; };
 struct sincos_ret __sincos_stret(double x) { struct sincos_ret r = {sin(x), cos(x)}; return r; }
 
 /* ---------- CoreFoundation / CoreServices: stubs (file watching, run loops unsupported) ---------- */
+#define STUB(name) void *name() { return 0; }
 STUB(CFArrayInsertValueAtIndex) STUB(CFArrayRemoveValueAtIndex) STUB(CFRunLoopGetCurrent) STUB(CFRunLoopIsWaiting)
 STUB(CFRunLoopStop) STUB(CFStringCompare) STUB(CFURLCopyAbsoluteURL) STUB(CFURLCopyFileSystemPath)
 STUB(CFURLCopyLastPathComponent) STUB(CFURLCreateCopyAppendingPathComponent) STUB(CFURLCreateCopyDeletingLastPathComponent)
@@ -1656,10 +1691,6 @@ void memset_pattern8(void *d, const void *pat, size_t n) { char *a = d; const ch
 void memset_pattern4(void *d, const void *pat, size_t n) { char *a = d; const char *b = pat; for (size_t i = 0; i < n; i++) a[i] = b[i & 3]; }
 struct os_system_version_s { unsigned major, minor, patch; };
 int os_system_version_get_current_version(struct os_system_version_s *v) { v->major = 14; v->minor = 6; v->patch = 0; return 0; }
-/* one malloc zone (ponytail: every pointer is said to come from it) */
-static struct { void *reserved[2]; const char *zone_name; } mw_zone = {{0, 0}, "DefaultMallocZone"};
-void *malloc_default_zone(void) { return &mw_zone; }
-void *malloc_zone_from_ptr(const void *p) { return p ? &mw_zone : 0; }
 /* dyld: built against a recent SDK; no shared cache, so no ObjC constants in it */
 typedef struct { uint32_t platform, version; } dyld_build_version_t;
 int dyld_program_sdk_at_least(dyld_build_version_t v) { return 1; }

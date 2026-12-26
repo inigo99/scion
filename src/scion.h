@@ -103,6 +103,17 @@ A http_op(A op, A a, A b, A c);
 HCABI A hc_proc(A op, A a, A b, A c, A d, A e);
 HCABI A hc_kqueue(A, A, A, A, A, A);
 HCABI A hc_kevent(A kq, A changes, A nchanges, A events, A nevents, A timeout_ns);
+/* what programs read the macOS version from: the 14.6 of -[NSProcessInfo operatingSystemVersion] */
+#define SYSTEM_VERSION_PLIST \
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" \
+    "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" \
+    "<plist version=\"1.0\">\n<dict>\n" \
+    "\t<key>ProductBuildVersion</key>\n\t<string>23G80</string>\n" \
+    "\t<key>ProductName</key>\n\t<string>macOS</string>\n" \
+    "\t<key>ProductUserVisibleVersion</key>\n\t<string>14.6</string>\n" \
+    "\t<key>ProductVersion</key>\n\t<string>14.6</string>\n" \
+    "</dict>\n</plist>\n"
+void net_fd_duped(int fd, int other);
 void net_fd_closed(int fd);   /* every close: a kqueue, or registrations of the descriptor, go */
 A net_sock_io(int fd, uintptr_t s, void *buf, size_t n, bool write);   /* Windows: read/write on a socket descriptor */
 extern DWORD g_tls_self;
@@ -164,7 +175,7 @@ bool guest_pc(uint64_t pc);
 /* ---- signals (host.cpp) ---- */
 extern struct dsigaction g_sig[64];
 struct gthread *cur_gthread();
-extern uint64_t g_missing_stub;
+extern uint64_t g_missing_fn;
 extern std::vector<std::string> g_missing;
 extern std::set<std::string> g_missing_weak;
 

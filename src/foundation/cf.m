@@ -313,3 +313,22 @@ void *CFBundleGetDataPointerForName(const void *b, CFStringRef n) { return dlsym
 /* FileHandle.seekToEnd() throws -> UInt64: Swift's side of it, for programs built with the newer SDKs */
 __attribute__((swiftcall)) unsigned long long mw_seek_to_end(__attribute__((swift_context)) NSFileHandle *self, __attribute__((swift_error_result)) void **error) __asm__("_$sSo12NSFileHandleC10FoundationE9seekToEnds6UInt64VyKF");
 __attribute__((swiftcall)) unsigned long long mw_seek_to_end(__attribute__((swift_context)) NSFileHandle *self, __attribute__((swift_error_result)) void **error) { return [self seekToEndOfFile]; }
+
+/* ---------------- odds and ends that command-line programs in Rust take from CoreFoundation and SystemConfiguration ---------------- */
+const CFTimeInterval kCFAbsoluteTimeIntervalSince1970 = 978307200.0, kCFAbsoluteTimeIntervalSince1904 = 3061152000.0;
+void CFDataGetBytes(CFDataRef d, CFRange r, UInt8 *b) { [(NSData *)d getBytes:b range:NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length)]; }
+/* no proxies of the system's: programs also read https_proxy, where Linux and Windows users set theirs */
+const CFStringRef kSCDynamicStoreUseSessionKeys = CFSTR("UseSessionKeys"), kSCPropNetProxiesHTTPEnable = CFSTR("HTTPEnable"), kSCPropNetProxiesHTTPPort = CFSTR("HTTPPort"),
+    kSCPropNetProxiesHTTPProxy = CFSTR("HTTPProxy"), kSCPropNetProxiesHTTPSEnable = CFSTR("HTTPSEnable"), kSCPropNetProxiesHTTPSPort = CFSTR("HTTPSPort"),
+    kSCPropNetProxiesHTTPSProxy = CFSTR("HTTPSProxy"), kSCPropNetProxiesExceptionsList = CFSTR("ExceptionsList");
+CFTypeRef SCDynamicStoreCreateWithOptions(CFAllocatorRef a, CFStringRef name, CFDictionaryRef o, void *cb, void *ctx) { return (CFTypeRef)[[NSDictionary alloc] initWithObjectsAndKeys:@"scion", @"store", nil]; }
+CFTypeRef SCDynamicStoreCreate(CFAllocatorRef a, CFStringRef name, void *cb, void *ctx) { return SCDynamicStoreCreateWithOptions(a, name, 0, cb, ctx); }
+CFDictionaryRef SCDynamicStoreCopyProxies(CFTypeRef store) { return (CFDictionaryRef)[[NSDictionary alloc] init]; }
+CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone systemTimeZone] retain]; }
+CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
+void CFTimeZoneResetSystem(void) { }   /* ponytail: the zone is read once */
+CFStringRef CFTimeZoneGetName(CFTimeZoneRef z) { return (CFStringRef)[(NSTimeZone *)z name]; }
+CFDateRef CFDateCreate(CFAllocatorRef a, CFAbsoluteTime t) { return (CFDateRef)[[NSDate alloc] initWithTimeIntervalSinceReferenceDate:t]; }
+CFStringRef CFStringCreateWithBytesNoCopy(CFAllocatorRef a, const UInt8 *b, CFIndex n, CFStringEncoding e, Boolean ext, CFAllocatorRef freer) {   /* (copied: the bytes stay the caller's) */
+    extern CFStringRef CFStringCreateWithBytes(CFAllocatorRef, const UInt8 *, CFIndex, CFStringEncoding, Boolean); return CFStringCreateWithBytes(a, b, n, e, ext);
+}

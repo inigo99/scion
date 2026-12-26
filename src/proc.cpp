@@ -102,6 +102,7 @@ static A proc_spawn(dspawn *s) {
     for (const char *d : {"/bin/", "/usr/bin/", "/usr/local/bin/", "/sbin/", "/usr/sbin/", "/opt/homebrew/bin/"})
         if (path.rfind(d, 0) == 0 && slash == strlen(d) - 1) unix_bin = true;
     std::wstring wp = slash == std::string::npos && s->search ? std::wstring() : darwin_to_win(path.c_str(), D_AT_FDCWD);
+    if (!wp.empty() && !exists(wp) && exists(wp + L".exe")) wp += L".exe";   /* found on the PATH by its Unix name */
     if (!cmd.empty()) {
     } else if (!wp.empty() && exists(wp)) {
         HANDLE f = CreateFileW(wp.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -639,6 +640,15 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
     case PROC_TTY: return proc_tty(a, b, c);
     case PROC_CHILD: return proc_child();
 #endif
+    case PROC_PPID: {
+#ifdef _WIN32
+        PROCESSENTRY32 e{}; e.dwSize = sizeof e; A r = 1; HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        for (BOOL ok = Process32First(h, &e); ok; ok = Process32Next(h, &e)) if (e.th32ProcessID == GetCurrentProcessId()) { r = (A)e.th32ParentProcessID; break; }
+        CloseHandle(h); return r ? r : 1;   /* (started from outside Wine: none) */
+#else
+        return getppid();
+#endif
+    }
     case PROC_STATS: { dstats *s = GP<dstats>(a); if (!s) return -D_EINVAL; *s = dstats{}; return proc_stats(s); }
     case PROC_LOCATION: { dlocation *l = GP<dlocation>(a); return l ? proc_location(l, (int)b) : -D_EINVAL; }
     }

@@ -167,11 +167,11 @@ PureMac 这样的真实应用能打开自己的窗口，带菜单栏、桌面托
 
 | | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
 |---|---|---|---|
-| 运行对象 | macOS 应用，一次一个 | macOS 程序，以命令行为主 | 整个 macOS，装在 Linux 里 |
+| 运行对象 | macOS 应用，一次一个 | macOS 程序，包括越来越多的图形应用 | 整个 macOS，装在 Linux 里 |
 | 方式 | 自研 macOS 库（AppKit、SwiftUI、Metal…）跑在普通进程里 | macOS 的开源用户态，用一个服务器（darlingserver）代替内核的位置 | XNU（macOS 的内核）作为 Linux 内核模块 |
-| 支持的主机 | Linux（x86_64 和 ARM）与 Windows | Linux x86_64 | Linux arm64 |
+| 支持的主机 | Linux（x86_64 和 ARM）与 Windows | Linux（x86_64 和 ARM） | Linux arm64 |
 | 需要 Apple 提供 | 什么都不需要 | 什么都不需要 | 你自有的 macOS 安装和一台用来准备的 Mac |
-| 应用的样子 | 你桌面上的窗口，带其菜单、托盘和对话框 | 主要是终端；图形应用还在早期 | 一个独立的 macOS 桌面 |
+| 应用的样子 | 你桌面上的窗口，带其菜单、托盘和对话框 | Linux 桌面上的窗口（Steam、VLC、游戏……） | 一个独立的 macOS 桌面 |
 
 XNULinux 运行的是 Apple 自己的系统，因此能用的应用多得多；Scion 不需要 Apple 的任何东西、能跑在更多机器上，
 而且每个应用都融入你的桌面。

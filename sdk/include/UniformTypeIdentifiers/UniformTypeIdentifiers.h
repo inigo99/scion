@@ -1,4 +1,4 @@
 /* scion: UniformTypeIdentifiers subset (the image types). In AppKit.dylib; the UTType class is declared in Foundation.h. */
 #pragma once
 #import <Foundation/Foundation.h>
-extern UTType *UTTypePNG, *UTTypeJPEG, *UTTypeTIFF, *UTTypeGIF, *UTTypeBMP, *UTTypeImage, *UTTypeData; /* set when AppKit loads */
+extern UTType *UTTypePNG, *UTTypeJPEG, *UTTypeTIFF, *UTTypeGIF, *UTTypeBMP, *UTTypeImage, *UTTypeData, *UTTypeItem, *UTTypeContent, *UTTypeDirectory, *UTTypeFolder, *UTTypeVolume, *UTTypePackage, *UTTypeBundle, *UTTypeApplication, *UTTypeApplicationBundle, *UTTypeExecutable, *UTTypeUnixExecutable, *UTTypeText, *UTTypePlainText, *UTTypeUTF8PlainText, *UTTypeSourceCode, *UTTypeHTML, *UTTypeXML, *UTTypeJSON, *UTTypeYAML, *UTTypeRTF, *UTTypeRTFD, *UTTypeFlatRTFD, *UTTypePropertyList, *UTTypeCommaSeparatedText, *UTTypePDF, *UTTypeURL, *UTTypeFileURL, *UTTypeSVG, *UTTypeHEIC, *UTTypeWebP, *UTTypeICO, *UTTypeICNS, *UTTypeMovie, *UTTypeVideo, *UTTypeAudio, *UTTypeMP3, *UTTypeMPEG4Movie, *UTTypeQuickTimeMovie, *UTTypeWAV, *UTTypeArchive, *UTTypeZIP, *UTTypeGZIP, *UTTypeDiskImage, *UTTypeFont, *UTTypeShellScript; /* set when AppKit loads */

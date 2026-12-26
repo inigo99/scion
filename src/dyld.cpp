@@ -93,7 +93,7 @@ bool guest_pc(uint64_t pc) {
     for (Image *i : g_images) if (pc >= (uint64_t)i->base && pc < (uint64_t)i->base + i->size) return true;
     return false;
 }
-uint64_t g_missing_stub; /* address that reports an unimplemented import if called */
+uint64_t g_missing_fn; /* libSystem's scion_missing: a missing import, when called, says its name there */
 std::vector<std::string> g_missing;
 std::set<std::string> g_missing_weak; /* weak imports bound to NULL (an app calls them only where the OS is new enough) */
 
@@ -108,6 +108,24 @@ static uint64_t find_export(Image *im, const std::string &name, int depth = 0) {
         if (im->dep_reexport[i]) if (uint64_t v = find_export(im->deps[i], name, depth + 1)) return v;
     return 0;
 }
+/* a few instructions that call scion_missing(name): what an import that Scion lacks is bound to */
+static uint64_t missing_stub(const char *name, bool arm) {
+    static std::map<std::string, uint64_t> made; static uint8_t *at, *end;
+    auto it = made.emplace(name, 0).first; uint64_t &s = it->second; if (s) return s;
+    if (at == end) { at = (uint8_t *)image_alloc(0, 65536); end = at + 65536; }
+    uint64_t n = (uint64_t)(it->first.c_str() + (*name == '_')), fn = (uint64_t)&g_missing_fn;
+    if (arm) {   /* ldr x0, name; ldr x16, fn; ldr x16, [x16]; br x16; name; fn */
+        const uint32_t c[4] = {0x58000080, 0x580000B0, 0xF9400210, 0xD61F0200};
+        memcpy(at, c, 16); memcpy(at + 16, &n, 8); memcpy(at + 24, &fn, 8);
+#ifdef __aarch64__
+        __builtin___clear_cache((char *)at, (char *)at + 32);
+#endif
+    } else {     /* mov rdi, name; mov rax, fn; jmp [rax] */
+        const uint8_t c[22] = {0x48, 0xBF, 0, 0, 0, 0, 0, 0, 0, 0, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0x20};
+        memcpy(at, c, 22); memcpy(at + 2, &n, 8); memcpy(at + 12, &fn, 8);
+    }
+    s = (uint64_t)at; at += 32; return s;
+}
 /* two-level lookup by library ordinal; scion falls back to a flat search because its libraries
  * do not always place a symbol in the same dylib Apple does */
 static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false) {
@@ -116,7 +134,7 @@ static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false)
     for (Image *i : g_images) if (i != target) if (uint64_t v = find_export(i, name)) return v;
     if (weak) { g_missing_weak.insert(name); return 0; } /* weak import not provided: NULL, like dyld */
     g_missing.push_back(name);
-    return g_missing_stub;
+    return missing_stub(name, im.arm);
 }
 
 static std::string dir_of(const std::string &p) { size_t k = p.find_last_of("\\/"); return k == std::string::npos ? "." : p.substr(0, k); }

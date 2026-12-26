@@ -144,6 +144,20 @@ programs and the arm64 half of universal ones, Metal included: download `scion-<
 `scion-<version>-aarch64.AppImage` from [Releases](../../releases) (from 0.3.0 on), or build the host as [docs/building.md](docs/building.md)
 explains.
 
+## Mac programs in your CI, without a Mac
+
+Do you publish a Go, Rust or Swift program for the Mac that you build on Linux? Scion runs it on the same Linux or Windows job, so that you know it starts before your
+users do. A macOS runner costs [about ten times](https://docs.github.com/en/billing/reference/actions-runner-pricing) as much as a Linux one.
+
+```yaml
+- run: GOOS=darwin GOARCH=arm64 go build -o mytool .
+- uses: inigo99/scion@v0.7.0
+- run: scion ./mytool --version
+```
+
+[For developers](docs/for-developers.md#in-your-ci-without-a-mac-runner) has it for Rust, and for apps with windows. `gh`, `ripgrep`, `jq`, `fzf`, `deno`, `pandoc` and about thirty more
+[run](docs/compatibility.md#command-line-programs).
+
 ## How it works
 
 ```
@@ -172,13 +186,14 @@ All of them run macOS software on another system, in different ways:
 | | Scion | [WSM](https://github.com/mxhm11cr/WSM) | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
 |---|---|---|---|---|
 | How | its own macOS libraries (AppKit, SwiftUI, Metal…) in a normal process | a virtual machine with macOS, whose windows are shown on your desktop | macOS's open-source userland, with a server in the kernel's place | XNU, macOS's kernel, as a Linux kernel module |
-| Hosts | Windows x64, Linux x86_64 and ARM | Windows | Linux x86_64 | Linux arm64 |
+| Hosts | Windows x64, Linux x86_64 and ARM | Windows (on ARM, with slower emulation) | Linux x86_64 and ARM | Linux arm64 |
 | Needs from Apple | nothing | macOS, which its setup downloads | nothing | your own macOS installation and a Mac to prepare it |
 | Before the first app | a 36 MB installer | about 20 GB and 40 to 60 minutes, by its README | a package | preparing the installation |
-| Apps that run | [a short list](https://inigo99.github.io/scion/apps.html) | far more, Apple's own included | mostly command line, some with windows | far more |
+| Apps that run | [a short list](https://inigo99.github.io/scion/apps.html) | far more, Apple's own included; not those only for Apple Silicon | more, and growing fast: Steam, VLC, games, old Mac apps, the first steps of Xcode | far more |
 
 Whatever has macOS inside runs more apps. Scion has none of it: it is small, opens an app in under a second, and an app is a window like any other, with your
-menus, tray and dialogs. The price is that each app needs what Scion has written so far. If you need Xcode or GarageBand on Windows, use WSM.
+menus, tray and dialogs. The price is that each app needs what Scion has written so far. If you need Xcode or GarageBand on Windows, use WSM;
+if you are on Linux and an app does not open with Scion, try Darling, which [moves fast](https://blog.darlinghq.org/). (As of December 2026.)
 
 ## Documentation
 

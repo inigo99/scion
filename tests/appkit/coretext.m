@@ -154,6 +154,11 @@ static void frames(void) {
     CHECK([(__bridge id)ps isKindOfClass:[NSParagraphStyle class]] && ((__bridge NSParagraphStyle *)ps).alignment == NSTextAlignmentCenter, "an NSParagraphStyle");
     NSMutableAttributedString *p = [text(@"one\ntwo", 14) mutableCopy];
     [p addAttribute:NSParagraphStyleAttributeName value:(__bridge id)ps range:NSMakeRange(0, p.length)];
+    {
+        NSMutableAttributedString *q = [p mutableCopy]; [q setAlignment:NSTextAlignmentRight range:NSMakeRange(0, 3)];
+        NSParagraphStyle *a = [q attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL], *z = [q attribute:NSParagraphStyleAttributeName atIndex:4 effectiveRange:NULL];
+        CHECK(a.alignment == NSTextAlignmentRight && a.firstLineHeadIndent == 20 && z.alignment == NSTextAlignmentCenter, "setAlignment:range: keeps the rest of the style");
+    }
     fs = CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef)p);
     path = CGPathCreateWithRect(CGRectMake(0, 0, 200, 200), NULL);
     f = CTFramesetterCreateFrame(fs, CFRangeMake(0, 0), path, NULL);

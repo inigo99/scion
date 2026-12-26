@@ -45,6 +45,28 @@ jobs:
       - run: scion path/to/a-mac-tool --version
 ```
 
+A command-line program needs only its name. This job builds one for both kinds of Mac on Linux and runs both; for Rust it uses
+[cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild), which links Mac programs without Apple's SDK as long as they need no framework:
+
+```yaml
+jobs:
+  mac:
+    runs-on: ubuntu-24.04
+    strategy: { matrix: { arch: [amd64, arm64] } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+      - run: GOOS=darwin GOARCH=${{ matrix.arch }} go build -o mytool .
+      # Rust: rustup target add aarch64-apple-darwin; pip install cargo-zigbuild ziglang; cargo zigbuild --release --target aarch64-apple-darwin
+      - uses: inigo99/scion@v0.7.0
+      - run: |
+          scion ./mytool --version
+          scion ./mytool some/input > out.txt && diff out.txt expected.txt
+```
+
+What it finds: a program that does not start, a wrong build tag, a missing file, a different answer on the Mac's side of an `#if`. What it does not: anything that depends on
+a real Mac, such as signing, notarization and the Keychain.
+
 It is a quick check that a build opens, not a replacement for testing on macOS: an app can work here and fail there, and the other way round.
 
 ## What to keep in mind
