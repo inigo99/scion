@@ -363,7 +363,8 @@ int pthread_attr_getstacksize(const uint64_t *a, size_t *s) { *s = a[1]; return 
 int pthread_attr_setstacksize(uint64_t *a, size_t s) { a[1] = s; return 0; }
 int pthread_attr_setdetachstate(uint64_t *a, int d) { return 0; }
 int pthread_attr_destroy(uint64_t *a) { return 0; }
-/* every thread starts here, so pthread_exit can jump back out of it (TSD slot 120: Apple-reserved, unused here) */
+/* every thread starts here, so pthread_exit can jump back out of it (TSD slot 120: Apple-reserved, unused here;
+ * slot 121 keeps the result for pthread_join: the thread's block outlives the thread) */
 struct tstart { void *(*fn)(void *); void *arg, *ret; uint64_t jb[64]; };
 int setjmp(uint64_t *jb) __attribute__((returns_twice)); void longjmp(uint64_t *jb, int v) __attribute__((noreturn));
 static int next_key = 256; /* keys below 256 are Apple-reserved TSD slots */
@@ -382,7 +383,7 @@ static void *thread_trampoline(void *p) {
     self()->tsd[120] = (uint64_t)t;
     if (!setjmp(t->jb)) r = t->fn(t->arg); else r = t->ret;
     run_key_dtors();
-    self()->tsd[120] = 0;
+    self()->tsd[120] = 0; self()->tsd[121] = (uint64_t)r;
     free(t);
     tc_flush();
     return r;
@@ -403,7 +404,7 @@ int pthread_create(pthread_t *t, const uint64_t *a, void *(*start)(void *), void
     return 0;
 }
 int pthread_kill(pthread_t t, int sig) { return t == self() ? raise_self(sig) : (int)-H(tkill, t, sig); }
-int pthread_join(pthread_t t, void **res) { if (res) *res = 0; return (int)-H(join, t); }
+int pthread_join(pthread_t t, void **res) { int r = (int)-H(join, t); if (res) *res = r ? 0 : (void *)t->tsd[121]; return r; }
 int pthread_detach(pthread_t t) { return 0; }
 int pthread_setname_np(const char *n) { return 0; }
 int pthread_threadid_np(pthread_t t, uint64_t *id) { *id = (t ? t : self())->tid; return 0; }
