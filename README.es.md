@@ -14,6 +14,8 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>En la página de la versión: <code>scion-&lt;versión&gt;-windows-x64-setup.exe</code> para Windows, <code>.AppImage</code> para Linux. Los demás archivos son para gestores de paquetes y scripts.</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Scion en Windows: «Consigue apps» trae Hex Fiend y Maccy, y las dos se abren" width="816"><br><sub>En Windows: Scion trae Hex Fiend y Maccy de sus autores, y se abren. Programas de Mac tal cual, sin Mac y sin máquina virtual.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
 > **Estado: experimental.** Scion ejecuta apps reales de terceros (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake,

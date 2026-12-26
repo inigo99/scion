@@ -47,7 +47,8 @@ foreach ($t in 'No Mac, no virtual machine', 'Mac apps, on Windows', 'https://gi
 [U]::Keys(0x5B, 0x10, 0x43)                      # Win+Shift+C: its history
 Start-Sleep 4
 $f.WaitForExit(60000) | Out-Null
-ffmpeg -y -loglevel error -i "$o\raw.mkv" -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart "$o\demo-windows.mp4"
-ffmpeg -y -loglevel error -ss 14 -i "$o\raw.mkv" -frames:v 1 "$o\demo-windows.png"
+ffmpeg -y -loglevel error -i "$o\raw.mkv" -c:v libx264 -vf crop=1088:720:0:0 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart "$o\demo-windows.mp4"
+ffmpeg -y -loglevel error -ss 24 -i "$o\raw.mkv" -vf crop=1088:720:0:0 -frames:v 1 "$o\demo-windows.png"
+ffmpeg -y -loglevel error -i "$o\demo-windows.mp4" -vf "fps=8,scale=816:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$o\demo-windows.gif"
 Get-Process scion, scionw -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-ChildItem $o; exit 0

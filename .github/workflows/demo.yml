@@ -73,7 +73,7 @@ jobs:
       - name: Commit the demo to the branch
         shell: bash
         run: |
-          cp out/demo/demo-windows.mp4 out/demo/demo-windows.png docs/images/
+          cp out/demo/demo-windows.* docs/images/
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/images/demo-windows.mp4 docs/images/demo-windows.png
+          git add docs/images/demo-windows.*
           git commit -m "docs/images: the demo on Windows, recorded by demo.yml" && git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"

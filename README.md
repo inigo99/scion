@@ -14,6 +14,8 @@ work today, for a growing set of programs.
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>On the release page: <code>scion-&lt;version&gt;-windows-x64-setup.exe</code> for Windows, <code>.AppImage</code> for Linux. The other files are for package managers and scripts.</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Scion on Windows: Get apps brings Hex Fiend and Maccy, and both open" width="816"><br><sub>On Windows: Get apps brings Hex Fiend and Maccy from their authors, and they open. Mac programs as they are, with no Mac and no virtual machine.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
 > **Status: experimental.** Scion runs real third-party apps (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake, Reminders
