@@ -604,17 +604,62 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
 }
 @end
 
+/* ======================================================================= storyboards: a folder with a nib for each scene, whose owner
+ * is told its controller. ponytail: segues between scenes are not made (a window's or a tab's own contents are) */
+@interface NSStoryboard : NSObject { @public NSString *_dir; NSBundle *_bundle; } @end
+static NSStoryboard *g_scene;   /* the storyboard whose scene is being read */
+@interface _MWSceneOwner : NSObject { @public id controller; } @end
+@implementation _MWSceneOwner - (void)setValue:(id)v forKey:(NSString *)k { if ([k isEqualToString:@"sceneController"]) controller = v; } @end
+@interface NSNibExternalObjectPlaceholder : NSObject @end
+@implementation NSNibExternalObjectPlaceholder - (instancetype)initWithCoder:(NSCoder *)c { [self release]; return (id)([[c decodeObjectForKey:@"NSExternalObjectPlaceholderIdentifier"] isEqual:@"NSStoryboardPlaceholder"] && g_scene ? [g_scene retain] : [[NSNull null] retain]); } @end
+@interface NSIBUserDefinedRuntimeAttributesConnector : NSNibConnector { id _object; NSArray *_paths, *_values; } @end
+@implementation NSIBUserDefinedRuntimeAttributesConnector   /* "User Defined Runtime Attributes": key paths and their values */
+- (instancetype)initWithCoder:(NSCoder *)c { _object = [[c decodeObjectForKey:@"NSObject"] retain]; _paths = [[c decodeObjectForKey:@"NSKeyPaths"] retain]; _values = [[c decodeObjectForKey:@"NSValues"] retain]; return self; } - (void)dealloc { [_object release]; [_paths release]; [_values release]; [super dealloc]; }
+- (void)establishConnection { for (NSUInteger i = 0; i < _paths.count && i < _values.count; i++) @try { [real(_object) setValue:_values[i] == [NSNull null] ? nil : real(_values[i]) forKeyPath:_paths[i]]; } @catch (NSException *e) { NSLog(@"Failed to set (%@) user defined inspected property on (%@): %@", _paths[i], [real(_object) class], e.reason); } }
+@end
+@implementation NSViewController (MWNib)
+- (instancetype)initWithCoder:(NSCoder *)c {
+    NSString *n = [c decodeObjectForKey:@"NSNibName"], *b = [c decodeObjectForKey:@"NSNibBundleIdentifier"]; if (g_scene && [n length]) n = [g_scene->_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]];
+    self = [self initWithNibName:n bundle:g_scene ? g_scene->_bundle : [b length] ? [NSBundle bundleWithIdentifier:b] : nil]; NSString *t = [c decodeObjectForKey:@"NSTitle"]; if ([t isKindOfClass:[NSString class]]) self.title = t; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
+    return self;
+}
+- (NSStoryboard *)storyboard { return objc_getAssociatedObject(self, "mw_storyboard"); }
+@end
+@implementation NSWindowController (MWNib)
+- (instancetype)initWithCoder:(NSCoder *)c {
+    id w = [c decodeObjectForKey:@"IBWindowTemplate"], v = [c decodeObjectForKey:@"IBWindowTemplateContentViewController"]; self = [self initWithWindow:[w isKindOfClass:[NSWindow class]] ? w : nil]; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
+    if ([v isKindOfClass:[NSViewController class]]) self.contentViewController = v; return self;
+}
+- (NSStoryboard *)storyboard { return objc_getAssociatedObject(self, "mw_storyboard"); }
+@end
+@implementation NSStoryboard
++ (instancetype)storyboardWithName:(NSString *)n bundle:(NSBundle *)b { b = b ?: [NSBundle mainBundle]; NSString *d = [b pathForResource:n ofType:@"storyboardc"]; if (!d) [NSException raise:NSInvalidArgumentException format:@"Could not find a storyboard named '%@' in bundle %@", n, b]; NSStoryboard *s = [[[self alloc] init] autorelease]; s->_dir = [d copy]; s->_bundle = [b retain]; return s; }
++ (instancetype)mainStoryboard { NSString *n = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainStoryboardFile"]; return [n length] ? [self storyboardWithName:n bundle:nil] : nil; }
+- (void)dealloc { [_dir release]; [_bundle release]; [super dealloc]; }
+- (NSDictionary *)_info { return [NSDictionary dictionaryWithContentsOfFile:[_dir stringByAppendingPathComponent:@"Info.plist"]]; }
+- (id)instantiateInitialController { NSString *i = [self _info][@"NSStoryboardDesignatedEntryPointIdentifier"]; return i ? [self instantiateControllerWithIdentifier:i] : nil; }
+- (id)instantiateInitialControllerWithCreator:(id)b { return [self instantiateInitialController]; } - (id)instantiateControllerWithIdentifier:(NSString *)i creator:(id)b { return [self instantiateControllerWithIdentifier:i]; }
+- (id)instantiateControllerWithIdentifier:(NSString *)i {
+    NSString *n = [self _info][@"NSViewControllerIdentifiersToNibNames"][i], *p = n ? mw_nib_path([_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]], nil) : nil; if (!p) [NSException raise:NSInvalidArgumentException format:@"Storyboard (%@) doesn't contain a controller with identifier '%@'", self, i];
+    _MWSceneOwner *o = [[[_MWSceneOwner alloc] init] autorelease]; NSNib *nib = [[[NSNib alloc] initWithNibData:[NSData dataWithContentsOfFile:p] bundle:_bundle] autorelease]; NSStoryboard *was = g_scene; g_scene = self; NSArray *top = nil; [nib instantiateWithOwner:o topLevelObjects:&top]; g_scene = was;
+    return [[o->controller retain] autorelease];
+}
+@end
+
 /* the main nib named in Info.plist, with the application as File's Owner */
 void mw_load_main_nib(void) {
     NSString *main = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"];
     NSString *sb = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainStoryboardFile"];
     if (![main length] && [sb length]) {
-        /* a main storyboard: its compiled folder names the main menu's nib (which holds the app delegate);
-           ponytail: no NSStoryboard, so an initial window controller is not instantiated */
+        /* a main storyboard: its compiled folder names the main menu's nib (which holds the app delegate) */
         NSString *d = [[NSBundle mainBundle] pathForResource:sb ofType:@"storyboardc"];
         NSString *menu = d ? [NSDictionary dictionaryWithContentsOfFile:[d stringByAppendingPathComponent:@"Info.plist"]][@"NSStoryboardMainMenu"] : nil;
         if ([menu isKindOfClass:[NSString class]]) main = [d stringByAppendingPathComponent:[menu stringByAppendingPathExtension:@"nib"]];
     }
     if (![main length]) return;
     if (![[NSBundle mainBundle] loadNibNamed:main owner:NSApp topLevelObjects:NULL]) NSLog(@"Unable to load nib file: %@, exiting", main);
+    if (![[[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"] length] && [sb length]) {   /* and its first window, if it has one */
+        id c = [[NSStoryboard mainStoryboard] instantiateInitialController]; if (!c) return;
+        NSWindowController *w = [c isKindOfClass:[NSWindowController class]] ? [c retain] : [[NSWindowController alloc] initWithWindow:[NSWindow windowWithContentViewController:c]]; [w showWindow:nil];
+    }
 }
