@@ -1,4 +1,4 @@
-/* sha256.h — SHA-256 (FIPS 180-4), for the guest's CommonCrypto (libc.c) and the updates (update.h). */
+/* sha256.h — SHA-256 (FIPS 180-4), for the guest's CommonCrypto (libc.c). The hosts have Rust's (src/readers/src/updates.rs). */
 #pragma once   /* (memcpy: from <string.h>, or the guest libc that includes it) */
 #include <stdint.h>
 typedef struct { uint32_t count[2], hash[8]; unsigned char buf[64]; } sha256_ctx; /* CC_SHA256_CTX: count = bytes (lo, hi) */

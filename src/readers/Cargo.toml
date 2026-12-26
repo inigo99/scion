@@ -10,6 +10,11 @@ crate-type = ["staticlib"]
 path = "src/lib.rs"
 doctest = false   # the library is no_std with panic = "abort"; its tests run with std
 
+# the check of the files that arrive (src/updates.rs), without std
+[dependencies]
+sha2 = { version = "0.10.9", default-features = false }
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["hazmat"] }
+
 [profile.release]
 panic = "abort"
 opt-level = 2

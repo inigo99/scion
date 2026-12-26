@@ -136,8 +136,8 @@ program first uses Metal or compiles MSL.
   On Linux a socket does the same (`src/ui_linux.cpp`), and `scion open`.
 - Global shortcuts are `RegisterHotKey`'s, with the Windows key for Command, or Ctrl+Alt when another program has that one.
 
-- New versions of the apps (`src/appupdate.h`, for both hosts): the appcast that `SUFeedURL` names, or a GitHub repository of `homes()`; a signature checked with
-  `src/ed25519.h` as the file arrives, or GitHub's SHA-256. Each version is unpacked into a folder of its own, so an app that is open goes on with the old one, and one
+- New versions of the apps (`src/appupdate.h`, for both hosts): the appcast that `SUFeedURL` names, or a GitHub repository of `homes()`; a signature checked
+  as the file arrives, or GitHub's SHA-256. What comes from the network is read by `scion-readers` (`src/readers/src/updates.rs`, Rust). Each version is unpacked into a folder of its own, so an app that is open goes on with the old one, and one
   version is kept to go back to.
 
 ## Repository layout

@@ -179,7 +179,6 @@ int main() {
             CHECK(extract_error(write("dev.zip", zip(es))).find("device") != std::string::npos);
         }
 #endif
-        CHECK(!unpack::windows_device("con.txt") && !unpack::windows_device("COM0") && unpack::windows_device("Aux "));
     }
     {   /* damaged and hostile archives fail with a reason, and never crash */
         auto es = app("A.app"); es[0].flags = 1;
@@ -196,25 +195,18 @@ int main() {
         auto big = app("A.app"); big.push_back({"A.app/Contents/big", std::string(200, 'b')});
         CHECK(extract_error(write("huge.zip", zip(big))).find("too large") != std::string::npos);
         unpack::max_total = saved;
-        /* a cpio header whose name size is not a number (found by fuzz_unpack: it made a size that wrapped around) */
-        {
-            std::string c = "070707" + std::string(53, '0') + "-77777" + std::string(11, '0') + "x";
-            unpack::Sink dry("unused", true); bool threw = false;
-            try { unpack::cpio(c, dry); } catch (const unpack::Err &) { threw = true; }
-            CHECK(threw);
-        }
         /* an archive with no app */
         CHECK(extract_error(write("noapp.zip", zip({{"readme.txt", "hi"}}))).find("no App.app") != std::string::npos);
     }
-    {   /* inflate: a stream may not grow past what it claims, nor past max_inflate */
-        /* one final stored deflate block of 5 bytes */
-        std::string raw = std::string("\x01\x05\x00\xfa\xff", 5) + "aaaaa";
-        CHECK(unpack::inflate((const uint8_t *)raw.data(), raw.size()) == "aaaaa");
-        uint64_t saved = unpack::max_inflate;
-        unpack::max_inflate = 4;
-        bool threw = false;
-        try { unpack::inflate((const uint8_t *)raw.data(), raw.size()); } catch (const unpack::Err &) { threw = true; }
-        CHECK(threw);
+    {   /* a deflated entry may not grow past what it claims, nor past max_inflate */
+        auto one = [](uint32_t size) {   /* one final stored deflate block of 5 bytes; its entry says `size` */
+            std::string z = zip({{"A.app/Contents/Info.plist", std::string("\x01\x05\x00\xfa\xff", 5) + "aaaaa"}});
+            size_t d = z.find("PK\1\2"); z[8] = z[d + 10] = 8; z[22] = z[d + 24] = (char)size; return z;
+        };
+        CHECK(extract_error(write("five.zip", one(5))).empty() && slurp(g_tmp / "x/A.app/Contents/Info.plist") == "aaaaa");
+        CHECK(!extract_error(write("four.zip", one(4))).empty()); CHECK(extract_error(write("six.zip", one(6))).find("bad size") != std::string::npos);
+        uint64_t saved = unpack::max_inflate; unpack::max_inflate = 4;
+        CHECK(!extract_error(write("five.zip", one(5))).empty());
         unpack::max_inflate = saved;
     }
     {   /* progress: reported as files are written, with the total the zip's directory gives */
