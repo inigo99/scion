@@ -6,6 +6,7 @@
 #undef CFSTR
 #define CFSTR(s) ((CFStringRef)@s)
 
+void *dlopen(const char *, int);
 CFArrayRef CFArrayCreate(CFAllocatorRef a, const void **v, CFIndex n, const void *cb);   /* cfcoll.m */
 NSStringEncoding ns_encoding(CFStringEncoding e); /* swift.m */
 const CFAllocatorRef kCFAllocatorDefault = 0;
@@ -249,7 +250,11 @@ void *dlsym(void *, const char *);
 const void *CFBundleGetBundleWithIdentifier(CFStringRef i) {   /* a system framework: any object stands for it, since its functions are found by name */
     NSBundle *b = [NSBundle bundleWithIdentifier:(NSString *)i]; return (const void *)(b ?: [(NSString *)i hasPrefix:@"com.apple."] ? [NSBundle mainBundle] : nil);
 }
-void *CFBundleGetFunctionPointerForName(const void *b, CFStringRef n) { return dlsym((void *)-2 /* RTLD_DEFAULT */, [(NSString *)n UTF8String]); }
+void *CFBundleGetFunctionPointerForName(const void *b, CFStringRef n) {   /* loads the bundle, as CF does (BBEdit's languages) */
+    NSBundle *x = (NSBundle *)b; const char *f = [(NSString *)n UTF8String];
+    if (!x || x == [NSBundle mainBundle]) return dlsym((void *)-2 /* RTLD_DEFAULT */, f);
+    void *h = [x load] ? dlopen([[x executablePath] fileSystemRepresentation], 2) : NULL; return h ? dlsym(h, f) : NULL;
+}
 void *CFBundleGetDataPointerForName(const void *b, CFStringRef n) { return dlsym((void *)-2, [(NSString *)n UTF8String]); }
 /* FileHandle.seekToEnd() throws -> UInt64: Swift's side of it, for programs built with the newer SDKs */
 __attribute__((swiftcall)) unsigned long long mw_seek_to_end(__attribute__((swift_context)) NSFileHandle *self, __attribute__((swift_error_result)) void **error) __asm__("_$sSo12NSFileHandleC10FoundationE9seekToEnds6UInt64VyKF");

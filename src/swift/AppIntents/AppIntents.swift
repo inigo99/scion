@@ -1,6 +1,6 @@
 // AppIntents.swift: App Intents as an app declares them (macOS 13), so that it loads: its actions, their parameters and the
 // types they take and return. There is no Shortcuts, Siri or Spotlight here to run them, so nothing ever does.
-// ponytail: only what apps have asked for (Maccy 2); App Shortcuts, options providers, enums and files when one does.
+// ponytail: only what apps have asked for (Maccy 2, BBEdit); options providers and files when one does.
 import Foundation
 
 // MARK: - what intents, entities and values are shown as
@@ -39,6 +39,10 @@ public struct IntentDialog: Sendable, ExpressibleByStringInterpolation {
     public init(stringLiteral value: String) { text = LocalizedStringResource(value) }
 }
 
+public protocol CaseDisplayRepresentable: CaseIterable, Hashable, CustomLocalizedStringResourceConvertible { static var caseDisplayRepresentations: [Self: DisplayRepresentation] { get } }
+extension CaseDisplayRepresentable { public var localizedStringResource: LocalizedStringResource { Self.caseDisplayRepresentations[self]?.title ?? LocalizedStringResource(String(describing: self)) } }
+public protocol StaticDisplayRepresentable: TypeDisplayRepresentable, CaseDisplayRepresentable {}
+
 // MARK: - values
 
 public protocol ResolverSpecification { init() }
@@ -73,6 +77,9 @@ extension Bool {
 public protocol PersistentlyIdentifiable { static var persistentIdentifier: String { get } }
 extension PersistentlyIdentifiable { public static var persistentIdentifier: String { String(describing: self) } }
 public protocol AppValue: _IntentValue, PersistentlyIdentifiable, TypeDisplayRepresentable {}
+public protocol AppEnum: AppValue, RawRepresentable, StaticDisplayRepresentable where RawValue: LosslessStringConvertible {}
+extension AppEnum { public static var defaultResolverSpecification: some ResolverSpecification { EmptyResolverSpecification<Self>() } }
+extension String { public struct IntentInputOptions: Sendable { public init() {} } }
 
 // MARK: - entities
 
@@ -148,6 +155,7 @@ public protocol AppIntent: PersistentlyIdentifiable, _SupportsAppDependencies, S
     func perform() async throws -> PerformResult
 }
 extension AppIntent {
+    public static var persistentIdentifier: String { String(describing: self) }
     public static var description: IntentDescription? { nil }
     public static var openAppWhenRun: Bool { false }
     public static var isDiscoverable: Bool { true }
@@ -194,6 +202,16 @@ extension IntentParameter where Value.ValueType == Int {
                             controlStyle: _const IntControlStyle = .field, inclusiveRange: _const (lowerBound: Int, upperBound: Int)? = nil,
                             requestValueDialog: IntentDialog? = nil, inputConnectionBehavior: _const InputConnectionBehavior = .default) { self.init(title, defaultValue) }
 }
+extension IntentParameter where Value.ValueType == String {
+    public convenience init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, default defaultValue: _const Value.UnwrappedType? = nil,
+                            inputOptions: String.IntentInputOptions? = nil, requestValueDialog: IntentDialog? = nil,
+                            inputConnectionBehavior: _const InputConnectionBehavior = .default) { self.init(title, defaultValue) }
+}
+extension IntentParameter where Value.ValueType: AppEnum {
+    public convenience init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, default defaultValue: _const Value.UnwrappedType? = nil,
+                            requestValueDialog: IntentDialog? = nil, requestDisambiguationDialog: IntentDialog? = nil,
+                            inputConnectionBehavior: _const InputConnectionBehavior = .default, supportedValues: [Value.UnwrappedType] = []) { self.init(title, defaultValue) }
+}
 
 public protocol ParameterSummary { associatedtype Intent: AppIntent }
 public struct _EmptyParameterSummary<Intent: AppIntent>: ParameterSummary { public init() {} }
@@ -226,4 +244,35 @@ public enum EquatableComparisonOperator: Sendable { case equalTo, notEqualTo }
 public struct ParameterSummaryWhenCondition<Intent: AppIntent, WhenCondition: ParameterSummary, Otherwise: ParameterSummary>: ParameterSummary {
     public init<Value: Equatable, Parameter: AnyIntentValue>(_ keyPath: KeyPath<Intent, Parameter>, _ comparison: EquatableComparisonOperator, _ value: Value,
                 @ParameterSummaryBuilder<Intent> _ then: () -> WhenCondition, @ParameterSummaryBuilder<Intent> otherwise: () -> Otherwise) where Value == Parameter.Value {}
+}
+
+// MARK: - App Shortcuts
+
+public enum ShortcutTileColor: Sendable { case red, orange, tangerine, yellow, lime, teal, lightBlue, blue, navy, grape, purple, pink, grayBlue, grayGreen, grayBrown }
+public enum AppShortcutPhraseToken: Sendable { case applicationName }
+public struct AppShortcutPhrase<Intent: AppIntent>: ExpressibleByStringInterpolation, Sendable {
+    public struct StringInterpolation: StringInterpolationProtocol {
+        var text = ""
+        public init(literalCapacity: Int, interpolationCount: Int) {}
+        public mutating func appendLiteral(_ literal: String) { text += literal }
+        public mutating func appendInterpolation(_ token: AppShortcutPhraseToken) { text += ProcessInfo.processInfo.processName }
+    }
+    let text: String
+    public init(stringLiteral value: String) { text = value }
+    public init(stringInterpolation: StringInterpolation) { text = stringInterpolation.text }
+}
+public struct AppShortcut: Sendable {
+    public init<Intent: AppIntent>(intent: Intent, phrases: [AppShortcutPhrase<Intent>], shortTitle: LocalizedStringResource, systemImageName: _const String) {}
+}
+@resultBuilder public enum AppShortcutsBuilder {
+    public static func buildExpression(_ shortcut: AppShortcut) -> [AppShortcut] { [shortcut] }
+    public static func buildBlock(_ shortcuts: [AppShortcut]...) -> [AppShortcut] { shortcuts.flatMap { $0 } }
+}
+public protocol AppShortcutsProvider {
+    @AppShortcutsBuilder static var appShortcuts: [AppShortcut] { get }
+    static var shortcutTileColor: ShortcutTileColor { get }
+}
+extension AppShortcutsProvider {
+    public static var shortcutTileColor: ShortcutTileColor { .blue }
+    public static func updateAppShortcutParameters() {}
 }

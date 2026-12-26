@@ -1178,6 +1178,13 @@ CGImageSourceRef CGImageSourceCreateWithURL(CFURLRef url, CFDictionaryRef option
     return d ? CGImageSourceCreateWithData((CFDataRef)d, options) : NULL;
 }
 size_t CGImageSourceGetCount(CGImageSourceRef s) { return s && [(_MWImageSource *)s rep] ? 1 : 0; }   /* ponytail: one frame */
+CFStringRef CGImageSourceGetType(CGImageSourceRef s) {   /* by its first bytes; NULL when no format that is read here */
+    const uint8_t *b = s ? ((_MWImageSource *)s)->_data.bytes : NULL; NSUInteger n = b ? ((_MWImageSource *)s)->_data.length : 0; if (n < 12) return NULL;
+    static const struct { const char *magic; int n; CFStringRef type; } k[] = {{"\x89PNG", 4, CFSTR("public.png")}, {"\xff\xd8\xff", 3, CFSTR("public.jpeg")}, {"GIF8", 4, CFSTR("com.compuserve.gif")}, {"II*\0", 4, CFSTR("public.tiff")}, {"MM\0*", 4, CFSTR("public.tiff")}, {"BM", 2, CFSTR("com.microsoft.bmp")}, {"icns", 4, CFSTR("com.apple.icns")}, {"\0\0\1\0", 4, CFSTR("com.microsoft.ico")}};
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (!memcmp(b, k[i].magic, (size_t)k[i].n)) return k[i].type;
+    return NULL;
+}
+CFArrayRef CGImageDestinationCopyTypeIdentifiers(void) { return (CFArrayRef)[@[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp"] retain]; }
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
     NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;
     return r ? CGImageRetain([r CGImage]) : NULL;

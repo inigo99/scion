@@ -446,6 +446,13 @@ CGContextRef CGBitmapContextCreate(void *data, size_t w, size_t h, size_t bpc, s
     c->_path = [[_MWCGPath alloc] init];
     return (CGContextRef)c;
 }
+@interface _MWWhenGone : NSObject { @public void (*_f)(void *, void *); void *_info, *_data; } @end
+@implementation _MWWhenGone - (void)dealloc { if (_f) _f(_info, _data); [super dealloc]; } @end
+CGContextRef CGBitmapContextCreateWithData(void *data, size_t w, size_t h, size_t bpc, size_t bpr, CGColorSpaceRef cs, uint32_t info, void (*gone)(void *, void *), void *arg) {
+    CGContextRef c = CGBitmapContextCreate(data, w, h, bpc, bpr, cs, info);
+    if (c && gone) { _MWWhenGone *g = [[_MWWhenGone alloc] init]; g->_f = gone; g->_info = arg; g->_data = data; objc_setAssociatedObject((id)c, "gone", g, OBJC_ASSOCIATION_RETAIN_NONATOMIC); [g release]; }
+    return c;
+}
 void *CGBitmapContextGetData(CGContextRef c) { return c ? C(c)->_data : NULL; }
 size_t CGBitmapContextGetWidth(CGContextRef c) { return c ? C(c)->_w : 0; }
 size_t CGBitmapContextGetHeight(CGContextRef c) { return c ? C(c)->_h : 0; }

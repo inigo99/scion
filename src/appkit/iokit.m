@@ -27,6 +27,7 @@ int IOServiceOpen(io_object_t s, uint32_t task, uint32_t type, io_object_t *c) {
 int IOServiceClose(io_object_t c) { return kIOReturnSuccess; }
 int IOConnectCallStructMethod(io_object_t c, uint32_t sel, const void *in, size_t inn, void *out, size_t *outn) { return kIOReturnUnsupported; }
 int IORegistryEntryCreateCFProperties(io_object_t e, CFMutableDictionaryRef *p, CFAllocatorRef a, uint32_t opt) { *p = NULL; return kIOReturnNotFound; }
+io_object_t IORegistryEntryFromPath(uint32_t port, const char *path) { return 0; }
 CFTypeRef IORegistryEntryCreateCFProperty(io_object_t e, CFStringRef key, CFAllocatorRef a, uint32_t opt) { return NULL; }
 int IOPMCopyCPUPowerStatus(CFDictionaryRef *d) { *d = NULL; return kIOReturnNotFound; }
 int IOPMGetThermalWarningLevel(uint32_t *level) { return kIOReturnNotFound; }   /* "not published" */

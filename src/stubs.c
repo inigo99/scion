@@ -196,7 +196,7 @@ void Tcl_LimitTypeSet(void *i, int t) {}
 void Tcl_SetErrno(int e) { errno = e; }
 
 /* ---------------- Disk Arbitration, Authorization, Service Management, Security, Carbon File Manager ---------------- */
-void *DASessionCreate(const void *alloc) { return 0; }
+void *DASessionCreate(const void *alloc) { return 0; } void *DADiskCreateFromVolumePath(const void *alloc, const void *session, const void *url) { return 0; }
 void DASessionScheduleWithRunLoop(void *s, void *rl, const void *mode) {}
 void DASessionUnscheduleFromRunLoop(void *s, void *rl, const void *mode) {}
 void DARegisterDiskAppearedCallback(void *s, const void *m, void *cb, void *ctx) {}
