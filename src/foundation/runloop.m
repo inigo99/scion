@@ -651,7 +651,10 @@ KEYS(NSIntegerHashCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, NULL) KEYS(NSIntHas
 KEYS(NSOwnedPointerHashCallBacks, h_ptr, e_ptr, NULL, l_mem, NULL, NULL) KEYS(NSOwnedObjectIdentityHashCallBacks, h_ptr, e_ptr, r_id, l_id, d_id, NULL) KEYS(NSPointerToStructHashCallBacks, h_int, e_int, NULL, NULL, NULL, NULL)
 
 /* ================================================================ NSNumberFormatter (en_US conventions) */
-@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet; NSString *_gsep, *_dsep; }
+double floor(double), log10(double), fabs(double), pow(double, double), round(double);
+#define isnan __builtin_isnan
+#define isinf __builtin_isinf
+@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet, _sig; NSString *_gsep, *_dsep; NSUInteger _minInt, _minSig, _maxSig; NSMutableDictionary *_say; }
 - (instancetype)init { _maxFrac = 3; _gsep = @","; _dsep = @"."; return self; }
 - (NSUInteger)numberStyle { return _style; }
 - (void)setNumberStyle:(NSUInteger)s { _style = s; if (!_groupingSet) _grouping = s == 1 || s == 2 || s == 3; if (s == 0) _maxFrac = 0; if (s == 3) _maxFrac = 0; if (s == 2) { _minFrac = 2; _maxFrac = 2; } }
@@ -666,25 +669,39 @@ KEYS(NSOwnedPointerHashCallBacks, h_ptr, e_ptr, NULL, l_mem, NULL, NULL) KEYS(NS
 - (NSUInteger)maximumFractionDigits { return _maxFrac; }
 - (void)setMaximumFractionDigits:(NSUInteger)n { _maxFrac = n; if (_minFrac > n) _minFrac = n; }
 - (void)setLocale:(id)l { }
+- (void)dealloc { [_gsep release]; [_dsep release]; [_say release]; [super dealloc]; }
+- (NSUInteger)minimumIntegerDigits { return _minInt; } - (void)setMinimumIntegerDigits:(NSUInteger)n { _minInt = n; } - (NSUInteger)maximumIntegerDigits { return 42; } - (void)setMaximumIntegerDigits:(NSUInteger)n {}
+- (BOOL)usesSignificantDigits { return _sig; } - (void)setUsesSignificantDigits:(BOOL)f { _sig = f; } - (NSUInteger)minimumSignificantDigits { return _minSig ?: 1; } - (void)setMinimumSignificantDigits:(NSUInteger)n { _minSig = n; _sig = YES; } - (NSUInteger)maximumSignificantDigits { return _maxSig ?: 6; } - (void)setMaximumSignificantDigits:(NSUInteger)n { _maxSig = n; _sig = YES; }
+/* the texts around and instead of the digits */
+static NSString *const PLAIN[] = {@"nilSymbol", @"", @"notANumberSymbol", @"NaN", @"positiveInfinitySymbol", @"+\u221e", @"negativeInfinitySymbol", @"-\u221e", @"minusSign", @"-", @"plusSign", @"+", @"percentSymbol", @"%", @"perMillSymbol", @"\u2030", @"exponentSymbol", @"E", @"currencySymbol", @"$", @"positivePrefix", @"", @"positiveSuffix", @"", @"negativePrefix", @"-", @"negativeSuffix", @""};
+- (NSString *)_say:(NSString *)k { NSString *v = _say[k]; for (size_t i = 0; !v && i < sizeof PLAIN / sizeof *PLAIN; i += 2) if ([k isEqualToString:PLAIN[i]]) v = PLAIN[i + 1]; return v; } - (void)_set:(NSString *)v say:(NSString *)k { if (!_say) _say = [[NSMutableDictionary alloc] init]; if (v) _say[k] = v; else [_say removeObjectForKey:k]; }
+#define TEXT(get, set) - (NSString *)get { return [self _say:@#get]; } - (void)set:(NSString *)v { [self _set:v say:@#get]; }
+TEXT(nilSymbol, setNilSymbol) TEXT(notANumberSymbol, setNotANumberSymbol) TEXT(positiveInfinitySymbol, setPositiveInfinitySymbol) TEXT(negativeInfinitySymbol, setNegativeInfinitySymbol) TEXT(minusSign, setMinusSign) TEXT(plusSign, setPlusSign) TEXT(percentSymbol, setPercentSymbol) TEXT(perMillSymbol, setPerMillSymbol) TEXT(exponentSymbol, setExponentSymbol)
+TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) TEXT(positiveSuffix, setPositiveSuffix) TEXT(negativePrefix, setNegativePrefix) TEXT(negativeSuffix, setNegativeSuffix)
+#undef TEXT
+- (NSString *)currencyDecimalSeparator { return _dsep; } - (NSString *)currencyGroupingSeparator { return _gsep; } - (NSUInteger)groupingSize { return 3; } - (BOOL)isLenient { return NO; } - (void)setLenient:(BOOL)f {} - (BOOL)allowsFloats { return YES; } - (void)setAllowsFloats:(BOOL)f {} - (BOOL)generatesDecimalNumbers { return NO; } - (void)setGeneratesDecimalNumbers:(BOOL)f {} - (void)setLocalizesFormat:(BOOL)f {}
 - (NSString *)stringFromNumber:(NSNumber *)num {
-    if (!num) return nil;
+    if (!num) return _say[@"nilSymbol"];
     double v = [num doubleValue]; if (_style == 3) v *= 100;
-    char buf[64]; snprintf(buf, sizeof buf, "%.*f", (int)_maxFrac, v < 0 ? -v : v);
+    if (isnan(v)) return [self notANumberSymbol]; if (isinf(v)) return v > 0 ? [self positiveInfinitySymbol] : [self negativeInfinitySymbol];
+    int frac = (int)_maxFrac, least = (int)_minFrac; if (_sig) { int lead = v ? (int)floor(log10(fabs(v))) + 1 : 1; double u = pow(10, lead - (int)[self maximumSignificantDigits]); if (u > 1) v = round(v / u) * u; frac = MAX(0, (int)[self maximumSignificantDigits] - lead); least = MAX(0, (int)[self minimumSignificantDigits] - lead); }
+    char buf[400], *b = buf; snprintf(buf, sizeof buf, "%0*.*f", (int)_minInt + (frac ? frac + 1 : 0), frac, v < 0 ? -v : v);
     char *dot = strchr(buf, '.');
     size_t ilen = dot ? (size_t)(dot - buf) : strlen(buf);
     NSMutableString *s = [NSMutableString string];
-    if (v < 0 && strspn(buf, "0.") != strlen(buf)) [s appendString:@"-"];
-    if (_style == 2) [s appendString:@"$"];
+    BOOL minus = v < 0 && strspn(b, "0.") != strlen(b); [s appendString:minus ? _say[@"negativePrefix"] ?: [self minusSign] : [self positivePrefix]];
+    if (_style == 2) [s appendString:[self currencySymbol]];
     for (size_t i = 0; i < ilen; i++) {
         [s appendFormat:@"%c", buf[i]];
         if (_grouping && (ilen - i - 1) % 3 == 0 && i + 1 < ilen) [s appendString:_gsep];
     }
     if (dot) {
         size_t f = strlen(dot + 1);
-        while (f > _minFrac && dot[f] == '0') f--;
+        while (f > (size_t)least && dot[f] == '0') f--;
         if (f) { [s appendString:_dsep]; for (size_t i = 1; i <= f; i++) [s appendFormat:@"%c", dot[i]]; }
     }
-    if (_style == 3) [s appendString:@"%"];
+    if (_style == 3) [s appendString:[self percentSymbol]];
+    [s appendString:minus ? [self negativeSuffix] : [self positiveSuffix]];
     return s;
 }
 - (NSNumber *)numberFromString:(NSString *)str {

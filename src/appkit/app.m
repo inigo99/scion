@@ -598,6 +598,7 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 }
 - (void)endSheet:(NSWindow *)s { [self endSheet:s returnCode:0]; }
 - (void)endSheet:(NSWindow *)s returnCode:(NSInteger)r { [s endSheet:s returnCode:r]; }
+- (NSInteger)_mwModalLevel:(NSInteger)by { return _modal += by; }   /* (modal sessions: more.m) */
 - (NSModalResponse)runModalForWindow:(NSWindow *)w {
     [w _mwSetNoMenu:YES];
     [w makeKeyAndOrderFront:nil];

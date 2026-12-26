@@ -184,29 +184,6 @@ const CFStringRef kUTTypeItem = CFSTR("public.item"), kUTTypeData = CFSTR("publi
     kUTTypeApplicationBundle = CFSTR("com.apple.application-bundle"), kUTTypeExecutable = CFSTR("public.executable"),
     kUTTypeSymLink = CFSTR("public.symlink"), kUTTypeArchive = CFSTR("public.archive"), kUTTypeDiskImage = CFSTR("public.disk-image"),
     kUTTypeJSON = CFSTR("public.json"), kUTTypeXML = CFSTR("public.xml"), kUTTypeSourceCode = CFSTR("public.source-code");
-Boolean UTTypeEqual(CFStringRef a, CFStringRef b) { return a && b && [(NSString *)a isEqualToString:(NSString *)b]; }
-/* ponytail: a small built-in hierarchy (everything is public.item; files are public.data; texts and images are content) */
-Boolean UTTypeConformsTo(CFStringRef a, CFStringRef b) {
-    if (!a || !b) return false;
-    NSString *t = (NSString *)a, *u = (NSString *)b;
-    if ([t isEqualToString:u] || [u isEqualToString:@"public.item"]) return true;
-    static NSDictionary *parent;
-    if (!parent) parent = [@{@"public.plain-text": @"public.text", @"public.utf8-plain-text": @"public.plain-text", @"public.text": @"public.data",
-        @"public.source-code": @"public.plain-text", @"public.json": @"public.text", @"public.xml": @"public.text", @"public.png": @"public.image",
-        @"public.jpeg": @"public.image", @"public.tiff": @"public.image", @"public.image": @"public.data", @"com.adobe.pdf": @"public.data",
-        @"public.folder": @"public.directory", @"com.apple.package": @"public.directory", @"com.apple.bundle": @"public.directory",
-        @"com.apple.application-bundle": @"com.apple.application", @"com.apple.application": @"com.apple.bundle", @"public.archive": @"public.data",
-        @"public.disk-image": @"public.archive", @"public.executable": @"public.data", @"public.file-url": @"public.url", @"public.url": @"public.data"} retain];
-    for (NSString *p = parent[t]; p; p = parent[p]) if ([p isEqualToString:u]) return true;
-    return false;
-}
-CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef tagClass, CFStringRef tag, CFStringRef conforming) {
-    static NSDictionary *ext;
-    if (!ext) ext = [@{@"txt": @"public.plain-text", @"text": @"public.plain-text", @"png": @"public.png", @"jpg": @"public.jpeg", @"jpeg": @"public.jpeg",
-        @"tif": @"public.tiff", @"tiff": @"public.tiff", @"pdf": @"com.adobe.pdf", @"json": @"public.json", @"xml": @"public.xml", @"app": @"com.apple.application-bundle"} retain];
-    NSString *u = ext[[(NSString *)tag lowercaseString]];
-    return (CFStringRef)[(u ?: [@"dyn.ah62d4rv4ge8" stringByAppendingString:(NSString *)tag]) copy];
-}
 
 /* ---------------- CFString constants of the C frameworks in stubs.c ---------------- */
 const CFStringRef kDADiskDescriptionBusNameKey = CFSTR("DABusName"), kDADiskDescriptionMediaBSDNameKey = CFSTR("DAMediaBSDName"),

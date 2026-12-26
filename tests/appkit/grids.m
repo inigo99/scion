@@ -42,5 +42,11 @@ int main(void) { @autoreleasepool {
     o->hits = 0; [[NSNotificationCenter defaultCenter] addObserver:o selector:@selector(note:) name:@"later" object:nil]; for (int i = 0; i < 3; i++) [[NSNotificationQueue defaultQueue] enqueueNotification:[NSNotification notificationWithName:@"later" object:nil] postingStyle:2]; CHECK(o->hits == 0);
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]; CHECK(o->hits == 1);
     void *t = NSCreateMapTable(NSIntegerMapKeyCallBacks, NSIntegerMapValueCallBacks, 0); NSMapInsert(t, (void *)7, (void *)70); NSMapInsert(t, 0, (void *)5); NSMapInsert(t, (void *)7, (void *)71); CHECK(NSMapGet(t, (void *)7) == (void *)71 && NSMapGet(t, 0) == (void *)5 && NSCountMapTable(t) == 2); NSMapRemove(t, 0); CHECK(!NSMapGet(t, 0));
+    NSNumberFormatter *f = [[NSNumberFormatter alloc] init]; f.numberStyle = 1; CHECK([[f stringFromNumber:@(-1234.5)] isEqual:@"-1,234.5"]); id fx = f; [fx setValue:@"(" forKey:@"negativePrefix"]; [fx setValue:@")" forKey:@"negativeSuffix"]; [fx setValue:@2 forKey:@"minimumFractionDigits"]; CHECK([[f stringFromNumber:@(-1234.5)] isEqual:@"(1,234.50)"]);
+    f = fx = [[NSNumberFormatter alloc] init]; [fx setValue:@3 forKey:@"maximumSignificantDigits"]; CHECK([[f stringFromNumber:@123456] isEqual:@"123000"] && [[f stringFromNumber:@0.0012345] isEqual:@"0.00123"]);
+
+    /* types of files: what they conform to, and one that nothing declares */
+    UTType *py = [UTType typeWithFilenameExtension:@"PY"], *txt = [UTType typeWithIdentifier:@"public.text"], *odd = [UTType typeWithFilenameExtension:@"zzy"]; CHECK([py.identifier isEqual:@"public.python-script"] && ((BOOL (*)(id, SEL, id))objc_msgSend)(py, sel_registerName("conformsToType:"), txt) && ![UTType typeWithIdentifier:@"no.such.type"]);
+    CHECK([odd.preferredFilenameExtension isEqual:@"zzy"] && [odd.identifier hasPrefix:@"dyn."] && !((BOOL (*)(id, SEL, id))objc_msgSend)(odd, sel_registerName("conformsToType:"), txt)); CHECK([((id (*)(id, SEL, id, id))objc_msgSend)([NSWorkspace sharedWorkspace], sel_registerName("typeOfFile:error:"), @"/", nil) isEqual:@"public.folder"]);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }

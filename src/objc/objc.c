@@ -314,8 +314,8 @@ IMP _scion_objc_lookup(id self, SEL sel, Class cls) {
     realize(cls);
     initialize_class(cls);
     IMP imp = find_method(cls, sel);
-    static int trace = -1;   /* SCION_TRACE_MSG=1: the first send of each selector to each class (a cache miss) */
-    if (trace < 0) trace = getenv("SCION_TRACE_MSG") != 0;
+    static int trace = -1;   /* SCION_TRACE_MSG=1: the first send of each selector to each class (a cache miss); 2: every send (nothing is cached) */
+    if (trace < 0) { const char *e = getenv("SCION_TRACE_MSG"); trace = !e ? 0 : *e == '2' ? 2 : 1; }
     if (trace) { char b[512]; int n = snprintf(b, sizeof b, "[msg] %c[%s %s]%s\n", IS_META(cls) ? '+' : '-', RO(cls)->name, (const char *)sel, imp ? "" : " (not implemented)"); write(2, b, (size_t)n); }
     if (!imp) { /* dynamic resolution */
         int meta = IS_META(cls);
@@ -324,7 +324,7 @@ IMP _scion_objc_lookup(id self, SEL sel, Class cls) {
         if (ri && sel != r && ((BOOL(*)(id, SEL, SEL))ri)(meta ? (id)cls->rw->nonmeta : (id)cls, r, sel)) imp = find_method(cls, sel);
     }
     if (!imp) return (IMP)_objc_msgForward;
-    cache_fill(cls, sel, imp);
+    if (trace < 2) cache_fill(cls, sel, imp);
     return imp;
 }
 /* ===================================================================== shims

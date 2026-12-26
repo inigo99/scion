@@ -1077,31 +1077,39 @@ NSString *const NSImageCompressionFactor = @"NSImageCompressionFactor";
 /* ======================================================================= UniformTypeIdentifiers (image types), ImageIO (writing) */
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#define UTTYPES(X) X(PNG, "public.png") X(JPEG, "public.jpeg") X(TIFF, "public.tiff") X(GIF, "com.compuserve.gif") X(BMP, "com.microsoft.bmp") X(Image, "public.image") X(Data, "public.data") X(Item, "public.item") X(Content, "public.content") X(Directory, "public.directory") X(Folder, "public.folder") X(Volume, "public.volume") X(Package, "com.apple.package") X(Bundle, "com.apple.bundle") X(Application, "com.apple.application") X(ApplicationBundle, "com.apple.application-bundle") X(Executable, "public.executable") X(UnixExecutable, "public.unix-executable") X(Text, "public.text") X(PlainText, "public.plain-text") X(UTF8PlainText, "public.utf8-plain-text") X(SourceCode, "public.source-code") X(HTML, "public.html") X(XML, "public.xml") X(JSON, "public.json") X(YAML, "public.yaml") X(RTF, "public.rtf") X(RTFD, "com.apple.rtfd") X(FlatRTFD, "com.apple.flat-rtfd") X(PropertyList, "com.apple.property-list") X(CommaSeparatedText, "public.comma-separated-values-text") X(PDF, "com.adobe.pdf") X(URL, "public.url") X(FileURL, "public.file-url") X(SVG, "public.svg-image") X(HEIC, "public.heic") X(WebP, "org.webmproject.webp") X(ICO, "com.microsoft.ico") X(ICNS, "com.apple.icns") X(Movie, "public.movie") X(Video, "public.video") X(Audio, "public.audio") X(MP3, "public.mp3") X(MPEG4Movie, "public.mpeg-4") X(QuickTimeMovie, "com.apple.quicktime-movie") X(WAV, "com.microsoft.waveform-audio") X(Archive, "public.archive") X(ZIP, "public.zip-archive") X(GZIP, "org.gnu.gnu-zip-archive") X(DiskImage, "public.disk-image") X(Font, "public.font") X(ShellScript, "public.shell-script")
+#define UTTYPES(X) X(InternetLocation, "com.apple.internet-location") X(PNG, "public.png") X(JPEG, "public.jpeg") X(TIFF, "public.tiff") X(GIF, "com.compuserve.gif") X(BMP, "com.microsoft.bmp") X(Image, "public.image") X(Data, "public.data") X(Item, "public.item") X(Content, "public.content") X(Directory, "public.directory") X(Folder, "public.folder") X(Volume, "public.volume") X(Package, "com.apple.package") X(Bundle, "com.apple.bundle") X(Application, "com.apple.application") X(ApplicationBundle, "com.apple.application-bundle") X(Executable, "public.executable") X(UnixExecutable, "public.unix-executable") X(Text, "public.text") X(PlainText, "public.plain-text") X(UTF8PlainText, "public.utf8-plain-text") X(SourceCode, "public.source-code") X(HTML, "public.html") X(XML, "public.xml") X(JSON, "public.json") X(YAML, "public.yaml") X(RTF, "public.rtf") X(RTFD, "com.apple.rtfd") X(FlatRTFD, "com.apple.flat-rtfd") X(PropertyList, "com.apple.property-list") X(CommaSeparatedText, "public.comma-separated-values-text") X(PDF, "com.adobe.pdf") X(URL, "public.url") X(FileURL, "public.file-url") X(SVG, "public.svg-image") X(HEIC, "public.heic") X(WebP, "org.webmproject.webp") X(ICO, "com.microsoft.ico") X(ICNS, "com.apple.icns") X(Movie, "public.movie") X(Video, "public.video") X(Audio, "public.audio") X(MP3, "public.mp3") X(MPEG4Movie, "public.mpeg-4") X(QuickTimeMovie, "com.apple.quicktime-movie") X(WAV, "com.microsoft.waveform-audio") X(Archive, "public.archive") X(ZIP, "public.zip-archive") X(GZIP, "org.gnu.gnu-zip-archive") X(DiskImage, "public.disk-image") X(Font, "public.font") X(ShellScript, "public.shell-script")
 #define UT_VAR(n, i) UTType *UTType##n;
 UTTYPES(UT_VAR)
-static NSDictionary *mw_ut_ext(void) {
-    return @{@"public.png": @"png", @"public.jpeg": @"jpeg", @"public.tiff": @"tiff", @"com.compuserve.gif": @"gif", @"com.microsoft.bmp": @"bmp",
-             @"public.image": @"", @"public.data": @""};
-}
+/* the types themselves, their tags and what they conform to: foundation/uti.m */
+extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti_tag(NSString *n, NSString *cls), *mw_uti_text(NSString *n), *mw_uti_of_file(NSString *p); extern BOOL mw_uti_conforms(NSString *a, NSString *b), mw_uti_known(NSString *n); extern NSArray *mw_uti_parents(NSString *n), *mw_uti_tags(NSString *n, BOOL mime);
+#define EXT @"public.filename-extension"
+#define MIME @"public.mime-type"
 @implementation UTType { NSString *_id; }
 + (void)load {
-#define UT_SET(n, i) UTType##n = [[UTType typeWithIdentifier:@i] retain];
+#define UT_SET(n, i) UTType##n = [[self _of:@i] retain];
     UTTYPES(UT_SET)
 }
-+ (instancetype)typeWithIdentifier:(NSString *)i { UTType *t = [[self new] autorelease]; t->_id = [i copy]; return t; }
-+ (instancetype)typeWithFilenameExtension:(NSString *)e {
-    e = e.lowercaseString; if ([e isEqual:@"jpg"]) e = @"jpeg"; if ([e isEqual:@"tif"]) e = @"tiff";
-    for (NSString *i in mw_ut_ext()) if ([mw_ut_ext()[i] isEqual:e]) return [self typeWithIdentifier:i];
-    return nil;
-}
++ (instancetype)_of:(NSString *)i { if (!i) return nil; UTType *t = [[self new] autorelease]; t->_id = [i copy]; return t; }
++ (instancetype)typeWithIdentifier:(NSString *)i { return [i hasPrefix:@"dyn."] || mw_uti_known(i) ? [self _of:i] : nil; }
++ (instancetype)typeWithTag:(NSString *)t tagClass:(NSString *)c conformingToType:(UTType *)in { return [self _of:mw_uti_for(c, t, in ? in->_id : nil)]; }
++ (instancetype)typeWithFilenameExtension:(NSString *)e { return [self typeWithTag:e tagClass:EXT conformingToType:nil]; } + (instancetype)typeWithFilenameExtension:(NSString *)e conformingToType:(UTType *)in { return [self typeWithTag:e tagClass:EXT conformingToType:in]; }
++ (instancetype)typeWithMIMEType:(NSString *)m { return [self typeWithTag:m tagClass:MIME conformingToType:nil]; } + (instancetype)typeWithMIMEType:(NSString *)m conformingToType:(UTType *)in { return [self typeWithTag:m tagClass:MIME conformingToType:in]; }
++ (instancetype)exportedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)exportedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; }
 - (void)dealloc { [_id release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 - (NSString *)identifier { return _id; }
-- (NSString *)preferredFilenameExtension { NSString *e = mw_ut_ext()[_id]; return e.length ? e : nil; }
+- (NSString *)preferredFilenameExtension { return mw_uti_tag(_id, EXT); } - (NSString *)preferredMIMEType { return mw_uti_tag(_id, MIME); } - (NSString *)localizedDescription { return mw_uti_text(_id); } - (NSDictionary *)tags { return @{EXT: mw_uti_tags(_id, NO) ?: @[], MIME: mw_uti_tags(_id, YES) ?: @[]}; }
+- (BOOL)conformsToType:(UTType *)t { return t && mw_uti_conforms(_id, t->_id); } - (BOOL)isSubtypeOfType:(UTType *)t { return ![self isEqual:t] && [self conformsToType:t]; } - (BOOL)isSupertypeOfType:(UTType *)t { return [t isSubtypeOfType:self]; }
+- (NSSet *)supertypes { NSMutableSet *r = [NSMutableSet set]; for (NSString *p in mw_uti_parents(_id)) { UTType *t = [UTType _of:p]; [r addObject:t]; [r unionSet:[t supertypes]]; } return r; }
+- (BOOL)isDynamic { return [_id hasPrefix:@"dyn."]; } - (BOOL)isDeclared { return mw_uti_known(_id); } - (BOOL)isPublicType { return [_id hasPrefix:@"public."]; }
 - (BOOL)isEqual:(id)o { return [o isKindOfClass:[UTType class]] && [_id isEqual:((UTType *)o)->_id]; }
 - (NSUInteger)hash { return _id.hash; }
 - (NSString *)description { return _id; }
+@end
+@implementation NSWorkspace (ScionTypes)
+- (NSString *)typeOfFile:(NSString *)p error:(NSError **)e { NSString *t = mw_uti_of_file(p); if (!t && e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:260 userInfo:@{NSFilePathErrorKey: p ?: @""}]; return t; }
+- (BOOL)type:(NSString *)a conformsToType:(NSString *)b { return mw_uti_conforms(a, b); } - (NSString *)localizedDescriptionForType:(NSString *)t { return mw_uti_text(t); } - (NSString *)preferredFilenameExtensionForType:(NSString *)t { return mw_uti_tag(t, EXT); } - (BOOL)filenameExtension:(NSString *)e isValidForType:(NSString *)t { return mw_uti_conforms(mw_uti_for(EXT, e, nil), t); }
+- (NSImage *)iconForContentType:(UTType *)t { return [self iconForFileType:t.preferredFilenameExtension ?: @""]; }
 @end
 
 /* a CGImageDestinationRef is this object (CFRelease releases it); the image is encoded when finalized */

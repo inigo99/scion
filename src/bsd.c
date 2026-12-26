@@ -308,3 +308,10 @@ void *acl_get_file(const char *p, int type) { errno = ENOENT; return 0; }
 int acl_set_file(const char *p, int type, void *a) { return no(ENOTSUP); }
 void *acl_init(int n) { return calloc(1, 16); }
 int acl_free(void *a) { free(a); return 0; }
+
+/* launchd's old interface: there is no launchd to talk to. Its messages are made and let go of, and sending one fails */
+struct launch_data { int type; long long n; char *s; }; void *launch_data_alloc(int t) { struct launch_data *d = calloc(1, sizeof *d); d->type = t; return d; } void launch_data_free(void *d) { if (d) free(((struct launch_data *)d)->s); free(d); } int launch_data_get_type(const void *d) { return ((const struct launch_data *)d)->type; }
+void *launch_data_new_string(const char *s) { struct launch_data *d = launch_data_alloc(7); d->s = strdup(s); return d; } bool launch_data_set_string(void *p, const char *s) { struct launch_data *d = p; free(d->s); d->s = strdup(s); return 1; } const char *launch_data_get_string(const void *d) { return ((const struct launch_data *)d)->s; }
+void *launch_data_new_bool(bool b) { struct launch_data *d = launch_data_alloc(5); d->n = b; return d; } void *launch_data_new_integer(long long n) { struct launch_data *d = launch_data_alloc(3); d->n = n; return d; } int launch_data_get_errno(const void *d) { return ESRCH; } mach_port_t launch_data_get_machport(const void *d) { return 0; }
+bool launch_data_dict_insert(void *d, const void *v, const char *k) { launch_data_free((void *)v); return 1; } void *launch_data_dict_lookup(const void *d, const char *k) { return 0; } void launch_data_dict_iterate(const void *d, void (*f)(const void *, const char *, void *), void *c) {}   /* (nothing reads them: they are not sent) */
+size_t launch_data_array_get_count(const void *d) { return 0; } void *launch_data_array_get_index(const void *d, size_t i) { return 0; } bool launch_data_array_set_index(void *d, const void *v, size_t i) { launch_data_free((void *)v); return 1; } void *launch_msg(const void *m) { errno = ECONNREFUSED; return 0; }

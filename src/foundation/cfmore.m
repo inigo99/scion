@@ -464,3 +464,5 @@ SInt32 CFUserNotificationDisplayAlert(CFTimeInterval timeout, CFOptionFlags f, C
     return 0;
 }
 SInt32 CFUserNotificationDisplayNotice(CFTimeInterval t, CFOptionFlags f, CFURLRef i, CFURLRef s, CFURLRef l, CFStringRef head, CFStringRef msg, CFStringRef b) { return CFUserNotificationDisplayAlert(t, f, i, s, l, head, msg, b, NULL, NULL, NULL); }
+CFErrorRef CFReadStreamCopyError(void *s) { return (CFErrorRef)[[(NSInputStream *)s streamError] retain]; } CFErrorRef CFWriteStreamCopyError(void *s) { return (CFErrorRef)[[(NSOutputStream *)s streamError] retain]; }
+CFTypeRef CFPropertyListCreateWithStream(CFAllocatorRef a, void *st, CFIndex n, CFOptionFlags o, CFIndex *f, CFErrorRef *e) { NSMutableData *d = [NSMutableData data]; UInt8 b[4096]; NSInteger k; while ((!n || (CFIndex)[d length] < n) && (k = [(NSInputStream *)st read:b maxLength:n ? (NSUInteger)MIN((CFIndex)sizeof b, n - (CFIndex)[d length]) : sizeof b]) > 0) [d appendBytes:b length:(NSUInteger)k]; extern CFTypeRef CFPropertyListCreateWithData(CFAllocatorRef, CFDataRef, CFOptionFlags, CFIndex *, CFErrorRef *); return CFPropertyListCreateWithData(a, (CFDataRef)d, o, f, e); }

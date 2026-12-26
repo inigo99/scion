@@ -355,3 +355,23 @@ NSString *const MTKTextureLoaderOriginTopLeft = @"MTKTextureLoaderOriginTopLeft"
 
 /* ---------------- OpenCL: no platform. What a program's own kernels register at the start is taken, and nothing runs them ---------------- */
 void gclRegisterBlockKernelMap(void *map) {} int clGetPlatformIDs(uint32_t n, void **p, uint32_t *k) { if (k) *k = 0; return -1001; } int clGetDeviceIDs(void *p, uint64_t t, uint32_t n, void **d, uint32_t *k) { if (k) *k = 0; return -1; }   /* CL_PLATFORM_NOT_FOUND_KHR, CL_DEVICE_NOT_FOUND */
+
+/* ---------------- modal sessions: a modal window that the program's own loop attends ---------------- */
+struct ScionSession { NSWindow *w; NSInteger level; id outer; };
+@interface NSApplication (ScionLevel) - (NSInteger)_mwModalLevel:(NSInteger)by; @end
+@implementation NSApplication (ScionSessions)
+- (void *)beginModalSessionForWindow:(NSWindow *)w {
+    struct ScionSession *s = calloc(1, sizeof *s); s->w = [w retain]; s->outer = [self.modalWindow retain]; [w makeKeyAndOrderFront:nil];
+    objc_setAssociatedObject(self, "mw_modal_window", w, OBJC_ASSOCIATION_RETAIN); objc_setAssociatedObject(self, "mw_modal", nil, OBJC_ASSOCIATION_ASSIGN); s->level = [self _mwModalLevel:1]; return s;
+}
+- (void *)beginModalSessionForWindow:(NSWindow *)w relativeToWindow:(NSWindow *)o { return [self beginModalSessionForWindow:w]; }
+- (NSInteger)runModalSession:(void *)p {
+    struct ScionSession *s = p; NSEvent *e; while ([self _mwModalLevel:0] >= s->level && (e = [self nextEventMatchingMask:NSEventMaskAny untilDate:nil inMode:NSModalPanelRunLoopMode dequeue:YES])) [self sendEvent:e];
+    return [self _mwModalLevel:0] >= s->level ? -1002 : (NSInteger)objc_getAssociatedObject(self, "mw_modal") ?: -1000;   /* NSModalResponseContinue, …Stop */
+}
+- (void)endModalSession:(void *)p { struct ScionSession *s = p; if ([self _mwModalLevel:0] >= s->level) [self _mwModalLevel:-1]; objc_setAssociatedObject(self, "mw_modal_window", s->outer, OBJC_ASSOCIATION_RETAIN); [s->w release]; [s->outer release]; free(s); }
+@end
+@implementation NSRunningApplication (ScionOthers)   /* this program is the only one there is */
++ (NSArray *)runningApplicationsWithBundleIdentifier:(NSString *)i { NSRunningApplication *a = [self currentApplication]; return [a.bundleIdentifier isEqual:i] ? @[a] : @[]; } + (instancetype)runningApplicationWithProcessIdentifier:(pid_t)p { return p == getpid() ? [self currentApplication] : nil; }
++ (void)terminateAutomaticallyTerminableApplications {} - (NSInteger)executableArchitecture { return 0x01000007; } - (BOOL)activateFromApplication:(id)a options:(NSUInteger)o { return [self activateWithOptions:o]; }
+@end

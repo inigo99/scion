@@ -139,6 +139,7 @@ uint64_t mach_approximate_time(void) { return mach_absolute_time(); }
 uint64_t mach_continuous_approximate_time(void) { return mach_absolute_time(); }
 
 /* crashes are not handed out as messages: programs that ask to receive them go on without */
+kern_return_t task_set_exception_ports(task_t t, exception_mask_t m, mach_port_t p, exception_behavior_t b, thread_state_flavor_t f) { return KERN_SUCCESS; }
 kern_return_t thread_set_exception_ports(thread_act_t t, exception_mask_t m, mach_port_t p, exception_behavior_t b, thread_state_flavor_t f) { return KERN_SUCCESS; }
 kern_return_t thread_get_exception_ports(thread_act_t t, exception_mask_t m, exception_mask_array_t ms, mach_msg_type_number_t *n, exception_handler_array_t h, exception_behavior_array_t b, exception_flavor_array_t f) { *n = 0; return KERN_SUCCESS; }
 kern_return_t task_get_exception_ports(task_t t, exception_mask_t m, exception_mask_array_t ms, mach_msg_type_number_t *n, exception_handler_array_t h, exception_behavior_array_t b, exception_flavor_array_t f) { *n = 0; return KERN_SUCCESS; }
