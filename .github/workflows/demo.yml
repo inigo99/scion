@@ -43,6 +43,7 @@ jobs:
 
   # the same on a real Windows (scripts/demo.ps1), with the newest CI build of this branch
   windows:
+    needs: demo   # both commit to the branch
     if: github.ref_name != 'main'
     runs-on: windows-latest
     timeout-minutes: 30

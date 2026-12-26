@@ -24,18 +24,20 @@ public static class U {
 }
 '@
 [U]::SetProcessDPIAware() | Out-Null
+Add-Type -AssemblyName System.Windows.Forms
 $GET = 18; $OPEN = 10; $OFFER = 2000; $APP = 5000
 (New-Object -ComObject Shell.Application).MinimizeAll()
 New-Item -Force HKCU:\Software\scion\Notices | Out-Null; Set-ItemProperty HKCU:\Software\scion\Notices vulkan '1' -Type String
 Start-Process bin\scionw.exe library
 for ($i = 0; $i -lt 100 -and ($w = [U]::FindWindowW('ScionLibrary', [NullString]::Value)) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100 }
 [U]::MoveWindow($w, 30, 20, 1000, 640, $true) | Out-Null; [U]::SetForegroundWindow($w) | Out-Null; [U]::SetCursorPos(1100, 640) | Out-Null; Start-Sleep 2
-$f = Start-Process ffmpeg -ArgumentList "-y -loglevel error -f gdigrab -framerate 30 -video_size 1280x720 -i desktop -t 40 -c:v libx264 -preset ultrafast -qp 12 $o\raw.mkv" -PassThru -NoNewWindow
+$f = Start-Process ffmpeg -ArgumentList "-y -loglevel error -f gdigrab -framerate 30 -video_size 1280x720 -i desktop -t 29 -c:v libx264 -preset ultrafast -qp 12 $o\raw.mkv" -PassThru -NoNewWindow
 Start-Sleep 2
 function Place($n, $x, $y) { for ($i = 0; $i -lt 80; $i++) { $h = [U]::FindWindowW('scion-window', [NullString]::Value); if ($h -ne [IntPtr]::Zero -and [U]::IsWindowVisible($h)) { "$n opened"; if ($x) { $r = New-Object U+R; [U]::GetWindowRect($h, [ref]$r) | Out-Null; [U]::MoveWindow($h, $x, $y, $r.r - $r.l, $r.b - $r.t, $true) | Out-Null }; return }; Start-Sleep -Milliseconds 100 }; "$n did not open" }
 [U]::Press($w, $GET); Start-Sleep -Milliseconds 1300
 [U]::Press($w, $OFFER + 1)                       # Hex Fiend
-$t = Get-Date; [U]::Press($w, $OPEN); Place 'Hex Fiend' 700 190; "from the click: $([int]((Get-Date) - $t).TotalMilliseconds) ms"; Start-Sleep 3
+$t = Get-Date; [U]::Press($w, $OPEN); Place 'Hex Fiend' 700 190; "from the click: $([int]((Get-Date) - $t).TotalMilliseconds) ms"; Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait('4d61632061707073206f6e2057696e646f7773') ; Start-Sleep 2   # its bytes, typed: "Mac apps on Windows"
 Set-Clipboard 'Mac apps, on Windows'; Set-Clipboard 'https://github.com/inigo99/scion'
 [U]::SetForegroundWindow($w) | Out-Null; [U]::Press($w, $GET); Start-Sleep -Milliseconds 700
 [U]::Press($w, $OFFER)                           # Maccy
