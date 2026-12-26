@@ -405,6 +405,9 @@ ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
 @implementation NSAppleEventManager (MWCurrent) - (id)currentAppleEvent { return nil; } - (id)currentReplyAppleEvent { return nil; } @end
 @implementation NSAttributedString (MWDocuments)   /* ponytail: no RTF or HTML reader: nil, as for data that cannot be read */
 - (instancetype)initWithRTF:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
+/* ponytail: Markdown is shown as it was written */
+- (instancetype)initWithMarkdownString:(NSString *)m options:(id)o baseURL:(NSURL *)u error:(NSError **)e { return [self initWithString:m]; }
+- (instancetype)initWithMarkdown:(NSData *)d options:(id)o baseURL:(NSURL *)u error:(NSError **)e { return [self initWithString:[[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] ?: @""]; }
 - (instancetype)initWithHTML:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
 @end
 @implementation NSTextView (MWTextKit2) - (instancetype)initUsingTextLayoutManager:(BOOL)f { return [self initWithFrame:NSZeroRect]; } @end

@@ -1568,6 +1568,7 @@ SET_VAL(Style, _style, NSProgressIndicatorStyle)
 SET_OBJ(Image, _image, NSImage *)
 SET_OBJ(ContentTintColor, _contentTintColor, NSColor *)
 SET_VAL(ImageScaling, _imageScaling, NSImageScaling)
+SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
 - (NSSize)intrinsicContentSize { return _image ? _image.size : NSMakeSize(-1, -1); }
 - (void)mouseDown:(NSEvent *)e { }
 - (void)mouseUp:(NSEvent *)e { }
@@ -1579,7 +1580,12 @@ SET_VAL(ImageScaling, _imageScaling, NSImageScaling)
     CGFloat k = fmin(b.size.width / s.width, b.size.height / s.height);
     if (_imageScaling == NSImageScaleAxesIndependently) s = b.size;
     else if (_imageScaling == NSImageScaleProportionallyUpOrDown || (_imageScaling == NSImageScaleProportionallyDown && k < 1)) s = NSMakeSize(s.width * k, s.height * k);
-    mw_draw_image(_image, center_rect(b, s.width, s.height), _contentTintColor, self.isEnabled ? 1 : 0.5);
+    NSRect at = center_rect(b, s.width, s.height); NSImageAlignment a = _imageAlignment;
+    BOOL top = a >= NSImageAlignTop && a <= NSImageAlignTopRight, bottom = a >= NSImageAlignBottom && a <= NSImageAlignBottomRight;
+    if (a == NSImageAlignTopLeft || a == NSImageAlignLeft || a == NSImageAlignBottomLeft) at.origin.x = b.origin.x;
+    else if (a == NSImageAlignTopRight || a == NSImageAlignRight || a == NSImageAlignBottomRight) at.origin.x = NSMaxX(b) - s.width;
+    if (top || bottom) at.origin.y = top == self.isFlipped ? b.origin.y : NSMaxY(b) - s.height;
+    mw_draw_image(_image, at, _contentTintColor, self.isEnabled ? 1 : 0.5);
 }
 @end
 @implementation NSBox

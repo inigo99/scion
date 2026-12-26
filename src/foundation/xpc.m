@@ -53,6 +53,7 @@ static NSError *xpc_error(void) {
 - (instancetype)initWithListenerEndpoint:(NSXPCListenerEndpoint *)e { return [self initWithServiceName:nil]; }
 - (void)dealloc { [_name release]; [_remote release]; [_exported release]; [_exportedObject release]; [_invalidation release]; [_interruption release]; [super dealloc]; }
 - (NSString *)serviceName { return _name; }
+- (void)setCodeSigningRequirement:(NSString *)r { }   /* no service is reached, signed or not */
 - (NSXPCInterface *)remoteObjectInterface { return _remote; } - (void)setRemoteObjectInterface:(NSXPCInterface *)i { [i retain]; [_remote release]; _remote = i; }
 - (NSXPCInterface *)exportedInterface { return _exported; } - (void)setExportedInterface:(NSXPCInterface *)i { [i retain]; [_exported release]; _exported = i; }
 - (id)exportedObject { return _exportedObject; } - (void)setExportedObject:(id)o { [o retain]; [_exportedObject release]; _exportedObject = o; }
