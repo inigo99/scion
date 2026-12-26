@@ -2119,6 +2119,19 @@ static void nw_size(void *ctx, uint32_t *w, uint32_t *h) {   /* the content's si
     if (win->sw) SDL_GetWindowSizeInPixels(win->sw, &a, &b);
     *w = (uint32_t)a; *h = (uint32_t)std::max(1, b - win->mb);
 }
+/* lines of at most n characters, cut at spaces: SDL's message box writes each line whole, wider than the screen if need be */
+static std::string wrapped(const char *t, size_t n) {
+    std::string out; size_t col = 0, space = std::string::npos;
+    for (; *t; t++) {
+        char c = *t == '\r' ? '\n' : *t; if (*t == '\r' && t[1] == '\n') continue;
+        if ((c & 0xc0) != 0x80) col++;
+        if (c == ' ') space = out.size();
+        out += c;
+        if (c == '\n') { col = 0; space = std::string::npos; }
+        else if (col > n && space != std::string::npos) { out[space] = '\n'; col = 0; for (size_t i = space + 1; i < out.size(); i++) col += (out[i] & 0xc0) != 0x80; space = std::string::npos; }
+    }
+    return out;
+}
 static void nw_set_size(void *ctx, uint32_t w, uint32_t h) {
     Win *win = (Win *)ctx; int x = 0, y = 0;
     if (win->sw) SDL_GetWindowPosition(win->sw, &x, &y);
@@ -2208,7 +2221,8 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         ui_start();
         SDL_MessageBoxButtonData bt[3] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, d >= 3 ? "Yes" : "OK"}, {0, 1, d >= 3 ? "No" : "Cancel"}, {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, "Cancel"}};
         Uint32 fl = c == 2 ? SDL_MESSAGEBOX_ERROR : c == 1 ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
-        SDL_MessageBoxData md{fl, nullptr, a ? (const char *)a : "", b ? (const char *)b : "", d < 1 ? 1 : d > 3 ? 3 : (int)d, bt, nullptr};
+        std::string text = wrapped(b ? (const char *)b : "", 80);
+        SDL_MessageBoxData md{fl, nullptr, a ? (const char *)a : "", text.c_str(), d < 1 ? 1 : d > 3 ? 3 : (int)d, bt, nullptr};
         int r = 0; SDL_ShowMessageBox(&md, &r);
         return r < 0 ? (d >= 3 ? 2 : d == 2 ? 1 : 0) : r;
     }
