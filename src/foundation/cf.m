@@ -137,6 +137,7 @@ Boolean CFURLGetFileSystemRepresentation(CFURLRef u, Boolean resolve, UInt8 *buf
 }
 const void *CFUUIDCreate(CFAllocatorRef a) { return [[NSUUID alloc] init]; } /* CFUUIDRef: only CFUUIDCreateString reads it */
 CFStringRef CFUUIDCreateString(CFAllocatorRef a, const void *u) { return (CFStringRef)[[(NSUUID *)u UUIDString] copy]; }
+const void *CFUUIDCreateFromString(CFAllocatorRef a, CFStringRef s) { return [[NSUUID alloc] initWithUUIDString:(NSString *)s]; }
 
 /* ---------------- bundles and preferences ---------------- */
 CFDictionaryRef CFBundleCopyInfoDictionaryInDirectory(CFURLRef url) {
@@ -261,3 +262,54 @@ void CFAttributedStringReplaceAttributedString(CFMutableAttributedStringRef s, C
 }
 void CFAttributedStringBeginEditing(CFMutableAttributedStringRef s) { [MAS(s) beginEditing]; }
 void CFAttributedStringEndEditing(CFMutableAttributedStringRef s) { [MAS(s) endEditing]; }
+
+/* ---------------- numbers, strings, sets, UUIDs, bundles: what Rust and Go programs call as functions ---------------- */
+CFNumberRef CFNumberCreate(CFAllocatorRef a, CFIndex type, const void *v) {
+    switch (type) {
+    case 1: case 7: return (CFNumberRef)[[NSNumber alloc] initWithChar:*(const char *)v];
+    case 2: case 8: return (CFNumberRef)[[NSNumber alloc] initWithShort:*(const short *)v];
+    case 3: case 9: return (CFNumberRef)[[NSNumber alloc] initWithInt:*(const int *)v];
+    case 5: case 12: return (CFNumberRef)[[NSNumber alloc] initWithFloat:*(const float *)v];
+    case 6: case 13: case 16: return (CFNumberRef)[[NSNumber alloc] initWithDouble:*(const double *)v];   /* (CGFloat too) */
+    default: return (CFNumberRef)[[NSNumber alloc] initWithLongLong:*(const long long *)v];   /* 4 SInt64, 10 long, 11 long long, 14 CFIndex, 15 NSInteger */
+    }
+}
+Boolean CFNumberGetValue(CFNumberRef n, CFIndex type, void *v) {   /* false: it did not fit exactly */
+    NSNumber *x = (NSNumber *)n; double d = [x doubleValue]; long long l = [x longLongValue];
+    switch (type) {
+    case 1: case 7: *(char *)v = (char)l; return (char)l == d;
+    case 2: case 8: *(short *)v = (short)l; return (short)l == d;
+    case 3: case 9: *(int *)v = (int)l; return (int)l == d;
+    case 5: case 12: *(float *)v = (float)d; return (float)d == d;
+    case 6: case 13: case 16: *(double *)v = d; return 1;
+    default: *(long long *)v = l; return (double)l == d;
+    }
+}
+#undef CFStringGetLength
+CFIndex CFStringGetLength(CFStringRef s) { return (CFIndex)[(NSString *)s length]; }
+CFIndex CFStringGetBytes(CFStringRef str, CFRange r, CFStringEncoding e, UInt8 loss, Boolean external, UInt8 *buf, CFIndex max, CFIndex *used) {
+    NSString *s = (NSString *)str; NSStringEncoding enc = ns_encoding(e); CFIndex done = 0, out = 0;   /* whole characters, as many as fit */
+    while (done < r.length) {
+        NSUInteger at = (NSUInteger)(r.location + done), k = 1; unichar c = [s characterAtIndex:at];
+        if ((c & 0xFC00) == 0xD800 && done + 1 < r.length) k = 2;
+        NSData *d = [[s substringWithRange:NSMakeRange(at, k)] dataUsingEncoding:enc]; UInt8 lost[2] = {loss, loss}; const void *p = [d bytes]; CFIndex n = (CFIndex)[d length];
+        if (!d) { if (!loss) break; p = lost; n = 1; }
+        if (buf) { if (out + n > max) break; memcpy(buf + out, p, (size_t)n); }
+        out += n; done += (CFIndex)k;
+    }
+    if (used) *used = out;
+    return done;
+}
+CFSetRef CFSetCreate(CFAllocatorRef a, const void **v, CFIndex n, const void *cb) { return (CFSetRef)[[NSSet alloc] initWithObjects:(id *)v count:(NSUInteger)n]; }
+typedef struct { UInt8 b[16]; } mw_uuid;
+mw_uuid CFUUIDGetUUIDBytes(const void *u) { mw_uuid r; [(NSUUID *)u getUUIDBytes:r.b]; return r; }
+const void *CFUUIDCreateFromUUIDBytes(CFAllocatorRef a, mw_uuid b) { return [[NSUUID alloc] initWithUUIDBytes:b.b]; }
+void *dlsym(void *, const char *);
+const void *CFBundleGetBundleWithIdentifier(CFStringRef i) {   /* a system framework: any object stands for it, since its functions are found by name */
+    NSBundle *b = [NSBundle bundleWithIdentifier:(NSString *)i]; return (const void *)(b ?: [(NSString *)i hasPrefix:@"com.apple."] ? [NSBundle mainBundle] : nil);
+}
+void *CFBundleGetFunctionPointerForName(const void *b, CFStringRef n) { return dlsym((void *)-2 /* RTLD_DEFAULT */, [(NSString *)n UTF8String]); }
+void *CFBundleGetDataPointerForName(const void *b, CFStringRef n) { return dlsym((void *)-2, [(NSString *)n UTF8String]); }
+/* FileHandle.seekToEnd() throws -> UInt64: Swift's side of it, for programs built with the newer SDKs */
+__attribute__((swiftcall)) unsigned long long mw_seek_to_end(__attribute__((swift_context)) NSFileHandle *self, __attribute__((swift_error_result)) void **error) __asm__("_$sSo12NSFileHandleC10FoundationE9seekToEnds6UInt64VyKF");
+__attribute__((swiftcall)) unsigned long long mw_seek_to_end(__attribute__((swift_context)) NSFileHandle *self, __attribute__((swift_error_result)) void **error) { return [self seekToEndOfFile]; }

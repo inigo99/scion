@@ -80,7 +80,8 @@ enum {
     MW_GL_VIEWPORT = 1010,
     MW_GL_BEGIN_WINDOW, /* window, context, width, height, bottom inset in pixels */
     MW_GL_END_WINDOW,  /* context, optional MwImage bottom strip, swap */
-    MW_GL_TEST         /* arm a pixel check or read its result */
+    MW_GL_CALL = 1014, /* a call of glcore.h: its index, its arguments (8 bytes each) */
+    MW_GL_TEST = 1013         /* arm a pixel check or read its result */
 };
 
 /* window style (NSWindowStyleMask values) */

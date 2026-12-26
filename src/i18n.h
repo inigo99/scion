@@ -94,6 +94,8 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"What do you want to report?\n\nIf %s does not work, Scion can run it for a few seconds and list what it is missing.",
          L"¿Qué quieres comunicar?\n\nSi %s no funciona, Scion puede ejecutarla unos segundos y listar lo que le falta."},
         {L"Works", L"Funciona"}, {L"With problems", L"Con problemas"}, {L"Does not start yet", L"Aún no arranca"},
+        {L"It counts and rings, but its Start button shows no text.", L"Cuenta y suena, pero su botón Start sale sin texto."},
+        {L"It opens a shell on Linux. On Windows it does not.", L"Abre una consola en Linux. En Windows no."},
         {L"It keeps text, not images or files.", L"Guarda texto, no imágenes ni archivos."},
         {L"It opens, but there is no Reminders app to read from.", L"Se abre, pero no hay una app Recordatorios de la que leer."},
         {L"It shows no temperatures or fans.", L"No muestra temperaturas ni ventiladores."},

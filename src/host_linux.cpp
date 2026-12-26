@@ -26,6 +26,7 @@
 #include <pthread.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <semaphore.h>
 #include <sched.h>
 #include <time.h>
 #include <math.h>
@@ -85,7 +86,11 @@ A host_open_flags(A fl) {
     return f;
 }
 HC hc_write(A fd, A buf, A n, A, A, A) { return chk(write((int)fd, (const void *)G(buf), (size_t)n)); }
-HC hc_read(A fd, A buf, A n, A, A, A) { return chk(read((int)fd, (void *)G(buf), (size_t)n)); }
+HC hc_read(A fd, A buf, A n, A, A, A) {
+    ssize_t k = read((int)fd, (void *)G(buf), (size_t)n);
+    if (k < 0 && errno == EIO) { if (isatty((int)fd)) return 0; errno = EIO; }   /* a terminal whose other end closed: the end, on a Mac */
+    return chk(k);
+}
 HC hc_pread(A fd, A buf, A n, A off, A, A) { return chk(pread((int)fd, (void *)G(buf), (size_t)n, off)); }
 HC hc_open(A dirfd, A path, A flags, A mode, A, A) {
     TRACE("open %s\n", (const char *)path);

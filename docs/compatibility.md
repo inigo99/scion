@@ -22,6 +22,8 @@ architectures unless noted.
 | [Reminders MenuBar](https://github.com/DamascenoRafael/reminders-menubar) 2.2.0 | SwiftUI, menu bar | status icon and its SwiftUI popover |
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
+| [Alacritty](https://alacritty.org/) 0.15.1 | winit (Rust), OpenGL 3.3, a pseudo-terminal | on Linux: a shell, typing, colors, a new size, `exit`. On Windows it stops when it opens the shell |
+| [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
 Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
@@ -75,7 +77,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   windows, the clipboard with an app's own types, and notifications (UserNotifications; no action buttons or replies).
 - **Accessibility:** AppKit and SwiftUI windows tell screen readers their texts, buttons, fields, sliders and lists, and can be operated by them (UI Automation on Windows,
   AT-SPI on Linux). Missing: menus Scion draws, `NSAccessibilityElement`, text by character on Windows.
-- **OpenGL:** `NSOpenGLView` with the old fixed-function calls, in opaque views as large as their window. No shaders.
+- **OpenGL:** up to 3.3, shaders included, on the driver of your computer (`NSOpenGLContext`, CGL), and `NSOpenGLView` with the old fixed-function calls. One thread
+  draws, contexts share nothing and the swap interval is not used. What a program draws outside an `NSOpenGLView` is read back on Linux to show it.
+- **Terminals (Linux):** `openpty`, `forkpty`, `termios`, `/usr/bin/login` (the user is in already) and `SIGCHLD`. `/bin/zsh` is bash where there is no zsh.
 - **Text:** attributed strings with runs of attributes (`NSAttributedString`, `CFAttributedString`), drawn and measured
   with their fonts, colors, underlines, backgrounds and paragraph styles (alignment, indents, spacing, line heights,
   wrapping and truncation). CoreText: fonts and descriptors, lines, runs, typesetters, framesetters and frames, and
@@ -125,12 +129,12 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
   authentication or server-trust challenges, WebSocket or background sessions, and no Swift `async` methods;
   credentials are not kept in a keychain. On Windows, GCD read and write sources fire for sockets only (a pipe or a
   file counts as always ready).
-- **Child processes:** no `fork`. On Windows a child gets descriptors 0-2 only, `kill` ends it without running its
+- **Child processes:** `fork` works on Linux, for a program that calls `exec` next. On Windows there is none, nor pseudo-terminals; a child gets descriptors 0-2 only, `kill` ends it without running its
   handlers, and processes cannot be stopped (`SIGSTOP`).
 - **Text and fonts:** each run is drawn by the host's text renderer (GDI on Windows, FreeType on Linux), so there are no
   glyph outlines (`CTFontCreatePathForGlyph`), font features or vertical text, and lines are laid out left to right
   (no bidirectional reordering). A glyph is its character. No input methods, spell checking or undo in text views.
-- **Graphics:** no OpenGL with shaders, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
+- **Graphics:** no OpenGL 4, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
 - **Media:** no AVFoundation, video or audio input.
 - **Services:** no iCloud, Keychain (its functions answer that nothing is stored), StoreKit or XPC services. App Intents never run.
 - **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks need

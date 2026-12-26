@@ -191,6 +191,11 @@ enum {
     PROC_WAIT,  /* pid (-1 any child), int *status, options (D_WNOHANG) -> pid, 0 (WNOHANG, none ended) */
     PROC_KILL,  /* pid, sig (0: does it exist) */
     PROC_STATS, /* struct dstats * -> 0: the machine's memory and CPU time, and this process's */
+    /* Linux only (-ENOSYS on Windows, which has no copy of a process and no terminal devices) */
+    PROC_FORK,  /* -> 0 in the copy, its pid in the original: only the calling thread goes on in the copy */
+    PROC_FDFLAGS, /* fd, D_FD_CLOEXEC or 0 (-1: only ask) -> what it had */
+    PROC_TTY,   /* op TTY_*, fd or pid, its argument */
+    PROC_CHILD, /* waits until a child ends or stops (SIGCHLD); -ENOSYS where there is no such signal */
     PROC_LOCATION, /* struct dlocation *, timeout ms -> 0, -D_EACCES (no location service or it refused), -60 (no fix in time) */
 };
 /* PROC_LOCATION: where the machine is. SCION_LOCATION="lat,lon[,accuracy m[,altitude m]]" sets it ("off": none); else
@@ -211,5 +216,8 @@ struct dstats {
  * /bin, /usr/bin... paths). File actions run in order; Windows hands the child its descriptors 0-2 only. */
 struct dspawn_action { int32_t op, fd, newfd, oflag, mode, pad; uint64_t path; };
 enum { D_SPAWN_CLOSE, D_SPAWN_DUP2, D_SPAWN_OPEN, D_SPAWN_CHDIR, D_SPAWN_INHERIT };
-struct dspawn { uint64_t path, argv, envp, actions; int32_t nactions, search, close_others, pad; };
+struct dspawn { uint64_t path, argv, envp, actions; int32_t nactions, search, close_others, replace; };   /* replace: in place of this process (exec in a copy PROC_FORK made) */
+enum { TTY_OPEN, /* int[2]: master and slave */ TTY_GET, TTY_SET, /* struct dtermios *, (TTY_SET: | when << 8: 0 now, 1 once written, 2 and what was typed goes) */ TTY_GET_SIZE, TTY_SET_SIZE, /* uint16_t[4]: rows, columns, pixels */ TTY_CONTROL, /* the session's terminal */
+    TTY_SETSID, TTY_SETPGID, TTY_GETPGID, TTY_GET_GROUP, TTY_SET_GROUP, TTY_NAME /* char[128] */ };
+struct dtermios { uint64_t iflag, oflag, cflag, lflag; uint8_t cc[20]; uint32_t pad; uint64_t ispeed, ospeed; };   /* Darwin's */
 enum { D_WNOHANG = 1, D_ECHILD = 10, D_ESRCH = 3 };

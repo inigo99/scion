@@ -17,6 +17,7 @@ code generated at run time {arch}  | JIT OK               | 0   | - | jit_{arch}
 vm_remap without copying {arch}    | REMAP OK             | 0   | - | remap_{arch}
 sockets, kqueue, DNS {arch}        | NET OK               | 0   | - | net_{arch}
 child processes {arch}             | SPAWN OK             | 0   | - | spawn_{arch}
+a terminal {arch}                  | PTY OK               | 0   | - | pty_{arch}
 Go: signals, preemption {arch}     | goroutines: 2999997 2999997 | 0 | - | signals_{arch}
 # C++ and Objective-C
 C++ {arch}                         | CXX OK               | 0   | - | cxx_{arch}
@@ -26,6 +27,7 @@ Objective-C runtime {arch}         | all OK               | 0   | - | runtime_{a
 Objective-C exceptions {arch}      | EXCEPTIONS OK        | 0   | - | exceptions_{arch}
 uncaught exception {arch}          | uncaught exception 'NSRangeException' | 134 | - | exceptions_{arch} 1
 Foundation {arch}                  | FOUNDATION OK        | 0   | - | foundation_{arch}
+CoreFoundation run loop {arch}     | CF RUN LOOP OK       | 0   | - | runloop_cf_{arch}
 Foundation 2 {arch}                | FOUNDATION2 OK       | 0   | - | foundation2_{arch}
 URLSession, HTTP {arch}            | URLSESSION OK        | 0   | - | urlsession_{arch}
 NSTask {arch}                      | TASK OK              | 0   | - | task_{arch}
@@ -46,6 +48,7 @@ Metal modern AIR {arch}            | METAL IRIDIUM-NG OK  | 0   | - | ng_{arch}
 MSL at run time {arch}             | METAL MSL OK         | 0   | - | msl_{arch}
 MetalFX {arch}                     | METALFX OK           | 0   | - | metalfx_{arch}
 # AppKit, input, audio
+OpenGL shaders {arch}              | GL CORE OK           | 0   | - | gl_core_{arch}
 OpenGL window {arch}               | OPENGL OK            | 0   | - | opengl_{arch}
 AppKit {arch}                      | APPKIT OK            | 0   | - | appkit_{arch}
 AppKit: no permissions {arch}      | SESSION OK           | 0   | - | session_{arch}
@@ -117,8 +120,8 @@ esbuild x64 bundles TypeScript     | Done                 | 0   | - | apps/esbui
 esbuild arm64 bundles TypeScript   | Done                 | 0   | - | apps/esbuild_arm64 ../../tests/apps/esbuild-demo/src/index.ts --bundle --outfile=apps/out_arm64.js
 Biome x64 --version                | Version: 2.6.2       | 0   | - | apps/biome_x64 --version
 Biome arm64 --version              | Version: 2.6.2       | 0   | - | apps/biome_arm64 --version
-Biome x64 format                   | Checked 1 file       | 0   | - | apps/biome_x64 format ../../tests/apps/samples/dirty.js
-Biome arm64 format                 | Checked 1 file       | 0   | - | apps/biome_arm64 format ../../tests/apps/samples/dirty.js
+Biome x64 format                   | Checked 1 file       | 1   | - | apps/biome_x64 format ../../tests/apps/samples/dirty.js
+Biome arm64 format                 | Checked 1 file       | 1   | - | apps/biome_arm64 format ../../tests/apps/samples/dirty.js
 SwiftFormat finds a dirty file {arch} | 1/1 files require formatting | 1 | SCION_ARCH={arch} | apps/swiftformat --lint ../../tests/apps/samples/dirty.swift
 SwiftFormat passes a clean file {arch} | 0/1 files require formatting | 0 | SCION_ARCH={arch} | apps/swiftformat --lint ../../tests/apps/samples/clean.swift
 Hex Fiend opens a file (x86_64)    | documents: 1, sample.bin | 0 | SCION_TEST_GUI=12 | "apps/Hex Fiend.app" sample.bin

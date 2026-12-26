@@ -30,6 +30,31 @@ static A gl_command_run(unsigned op, A c) {
     }
     return 0;
 }
+/* The calls of glcore.h, by index; gl_proc finds the driver's function. A name the driver lacks does nothing. */
+namespace glcore {
+typedef uint8_t u8; typedef int8_t i8; typedef uint16_t u16; typedef int16_t i16; typedef uint32_t u32; typedef int32_t i32; typedef uint64_t u64; typedef int64_t i64;
+typedef float f32; typedef double f64; typedef void *ptr;
+template <class T> static T arg(const uint64_t &s) { T t; memcpy(&t, &s, sizeof t); return t; }
+template <class R, class... T, size_t... I> static A invoke(void *f, const uint64_t *s, std::index_sequence<I...>) {
+    auto g = (R(APIENTRY *)(T...))f;
+    if constexpr (std::is_void_v<R>) { g(arg<T>(s[I])...); return 0; }
+    else return (A)g(arg<T>(s[I])...);
+}
+template <class R, class... T> static A call(void *f, const uint64_t *s) { return invoke<R, T...>(f, s, std::index_sequence_for<T...>()); }
+static const struct { const char *name; A (*call)(void *, const uint64_t *); } calls[] = {
+#define G(r, n, ...) {"gl" #n, call<r __VA_OPT__(,) __VA_ARGS__>},
+#include "glcore.h"
+#undef G
+};
+}
+static A gl_core_call(A op, const uint64_t *s) {
+    static std::atomic<void *> found[std::size(glcore::calls)];
+    if (op < 0 || (size_t)op >= std::size(glcore::calls) || !s) return 0;
+    void *f = found[op].load(std::memory_order_relaxed);
+    if (!f) found[op] = f = gl_proc(glcore::calls[op].name);
+    if (!f) { frame_trace("scion: the driver has no %s\n", glcore::calls[op].name); return 0; }
+    return glcore::calls[op].call(f, s);
+}
 /* inset: what a window pass adds to the guest's viewports, whose origin is the view's */
 static void gl_run_batch(const struct gl_command *commands, size_t n, int inset) {
     for (size_t i = 0; i < n; ++i) {

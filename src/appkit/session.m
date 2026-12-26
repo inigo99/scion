@@ -324,8 +324,6 @@ BOOL mw_apple_event_url(NSString *url) {
 @end
 @interface CABasicAnimation : _MWInert @end
 @implementation CABasicAnimation + (instancetype)animationWithKeyPath:(NSString *)k { return [[[self alloc] init] autorelease]; } + (instancetype)animation { return [self animationWithKeyPath:nil]; } @end
-@interface NSDataAsset : NSObject @end
-@implementation NSDataAsset - (instancetype)initWithName:(NSString *)n { [self release]; return nil; } - (instancetype)initWithName:(NSString *)n bundle:(NSBundle *)b { return [self initWithName:n]; } @end
 @implementation NSColor (MWIgnoresAlpha) + (void)setIgnoresAlpha:(BOOL)i { } + (BOOL)ignoresAlpha { return NO; } + (NSUInteger)currentControlTint { return 1; } @end
 int TransformProcessType(const void *psn, uint32_t type) { [NSApp setActivationPolicy:type == 1 ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory]; return 0; }
 CFTypeRef CFNotificationCenterGetDistributedCenter(void) { static id c; return (CFTypeRef)(c ?: (c = [[NSObject alloc] init])); }   /* nobody posts to it */

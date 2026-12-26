@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 #define NS_SWIFT_UI_ACTOR
 #endif
 
+@class NSTextInputContext;
 @class NSApplication, NSWindow, NSView, NSEvent, NSScreen, NSMenu, NSMenuItem, NSCursor, NSColor, NSFont, NSImage,
     NSResponder, NSTrackingArea, NSLayoutConstraint, NSAppearance, NSGraphicsContext, NSWindowController, NSViewController,
     NSLayoutXAxisAnchor, NSLayoutYAxisAnchor, NSLayoutDimension, NSPasteboard, NSTextField, NSButton, NSControl, NSGridColumn,
@@ -330,6 +331,18 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 - (void)menuWillOpen:(NSMenu *)m;
 - (void)menuDidClose:(NSMenu *)m;
 @end
+@interface NSTextInputContext : NSObject
+@property(class, nullable, readonly) NSTextInputContext *currentInputContext;
+- (instancetype)initWithClient:(id)client;
+@property(readonly) id client;
+@property BOOL acceptsGlyphInfo; @property(nullable, copy) NSArray<NSString *> *allowedInputSourceLocales;
+@property(nullable, readonly) NSArray<NSString *> *keyboardInputSources; @property(nullable, copy) NSString *selectedKeyboardInputSource;
+- (void)activate; - (void)deactivate; - (BOOL)handleEvent:(NSEvent *)event; - (void)discardMarkedText; - (void)invalidateCharacterCoordinates;
+@end
+@interface NSDataAsset : NSObject <NSCopying>
+- (nullable instancetype)initWithName:(NSString *)name; - (nullable instancetype)initWithName:(NSString *)name bundle:(nullable NSBundle *)bundle;
+@property(readonly, copy) NSString *name; @property(readonly, copy) NSData *data; @property(readonly, copy) NSString *typeIdentifier;
+@end
 @protocol NSTextInputClient
 @optional
 - (void)insertText:(nullable id)s replacementRange:(NSRange)r;
@@ -375,6 +388,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 - (void)pressureChangeWithEvent:(NSEvent *)event;
 - (BOOL)performKeyEquivalent:(NSEvent *)event NS_SWIFT_NAME(performKeyEquivalent(with:));
 - (void)interpretKeyEvents:(NSArray *)events;
+@property(nullable, readonly) NSTextInputContext *inputContext;
 - (void)insertText:(nullable id)s;
 - (void)doCommandBySelector:(nullable SEL)s;
 - (void)noResponderFor:(nullable SEL)s;
@@ -540,6 +554,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 - (BOOL)mouse:(NSPoint)p inRect:(NSRect)r;
 - (BOOL)acceptsFirstMouse:(NSEvent *)event NS_SWIFT_NAME(acceptsFirstMouse(for:));
 - (nullable NSMenu *)menuForEvent:(NSEvent *)event NS_SWIFT_NAME(menu(for:));
+- (NSInteger)addTrackingRect:(NSRect)r owner:(id)o userData:(nullable void *)d assumeInside:(BOOL)i; - (void)removeTrackingRect:(NSInteger)t;
 - (void)addTrackingArea:(NSTrackingArea *)a; - (void)removeTrackingArea:(NSTrackingArea *)a; - (void)updateTrackingAreas;
 - (void)addCursorRect:(NSRect)r cursor:(NSCursor *)c; - (void)removeCursorRect:(NSRect)r cursor:(NSCursor *)c;
 - (void)discardCursorRects; - (void)resetCursorRects;

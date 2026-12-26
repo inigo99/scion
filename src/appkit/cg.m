@@ -153,6 +153,21 @@ double CGDisplayModeGetRefreshRate(CGDisplayModeRef m) { return m ? ((_MWDisplay
 size_t CGDisplayModeGetWidth(CGDisplayModeRef m) { return m ? ((_MWDisplayMode *)m)->_w : 0; }
 size_t CGDisplayModeGetHeight(CGDisplayModeRef m) { return m ? ((_MWDisplayMode *)m)->_h : 0; }
 void CGDisplayModeRelease(CGDisplayModeRef m) { if (m) [(id)m release]; }
+CGDisplayModeRef CGDisplayModeRetain(CGDisplayModeRef m) { return (CGDisplayModeRef)[(id)m retain]; }
+/* ponytail: a display is never taken over, faded or given another mode: a game's full screen is a window over all of it */
+CGError CGDisplayCapture(CGDirectDisplayID d) { return kCGErrorSuccess; }
+CGError CGDisplayRelease(CGDirectDisplayID d) { return kCGErrorSuccess; }
+CGError CGDisplaySetDisplayMode(CGDirectDisplayID d, CGDisplayModeRef m, CFDictionaryRef o) { return kCGErrorSuccess; }
+void CGRestorePermanentDisplayConfiguration(void) { }
+CGError CGAcquireDisplayFadeReservation(float seconds, uint32_t *token) { if (token) *token = 1; return kCGErrorSuccess; }
+CGError CGReleaseDisplayFadeReservation(uint32_t token) { return kCGErrorSuccess; }
+CGError CGDisplayFade(uint32_t token, float seconds, float from, float to, float r, float g, float b, uint32_t wait) { return kCGErrorSuccess; }
+int32_t CGShieldingWindowLevel(void) { return 2147483628; }
+const void *CFUUIDCreateFromString(CFAllocatorRef, CFStringRef);
+const void *CGDisplayCreateUUIDFromDisplayID(uint32_t d) { return CFUUIDCreateFromString(NULL, (CFStringRef)[NSString stringWithFormat:@"53434F4E-0000-4000-8000-%012X", d]); }
+int CGSMainConnectionID(void) { return 1; }
+CGError CGSSetWindowBackgroundBlurRadius(int connection, long window, int radius) { return kCGErrorSuccess; }
+const double NSAppKitVersionNumber = 2487;   /* macOS 14 */
 
 /* ======================================================================= CVDisplayLink: a thread that waits for each refresh */
 struct __CVDisplayLink {

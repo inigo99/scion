@@ -4,6 +4,11 @@
 
 - **Get apps**: a page of Scion's window, and `scion get`, with apps that work, for who has none at hand. One click brings each from its author, in the version that was
   tried, and only if it is that very file (SHA-256).
+- **OpenGL with shaders**, up to 3.3, on the computer's own driver. **Alacritty** opens on Linux, with its shell; **TomatoBar** (a Pomodoro timer) opens on both.
+- Linux: programs can `fork`, open pseudo-terminals and get `SIGCHLD`.
+- Programs in Rust that make their classes at run time (winit, objc2) work: ivars added to a class are found.
+- CoreFoundation's run loop has sources, timers and observers of its own; `NSDataAsset` reads the files kept in Assets.car.
+- When Windows does not let Scion start, it says why, an antivirus for instance, instead of that a file is missing.
 - A GitHub Action, `inigo99/scion`: a Linux or Windows job runs Mac programs, and checks that a Mac app opens ([docs/for-developers.md](docs/for-developers.md)).
 - [Does my app work?](https://inigo99.github.io/scion/apps.html): the web has a page to look an app up.
 - Scion's window is new, and the same on Windows and Linux: your apps at the left and, for the one you choose, a page on the color of its icon, with a large **Open**, how

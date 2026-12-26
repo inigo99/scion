@@ -5,9 +5,25 @@
 void _scion_gl_flush(void);
 @interface NSOpenGLPixelFormat : NSObject
 - (instancetype)initWithAttributes:(const uint32_t *)attributes;
+- (void)getValues:(int *)v forAttribute:(uint32_t)a forVirtualScreen:(int)s;
 @end
 @implementation NSOpenGLPixelFormat
-- (instancetype)initWithAttributes:(const uint32_t *)a { return [super init]; }
+{ int _profile; }
+- (instancetype)initWithAttributes:(const uint32_t *)a {
+    if (!(self = [super init])) return nil;
+    _profile = 0x1000;   /* legacy; the driver's compatibility context has the 3.2 and 4.1 core calls too */
+    static const uint8_t valued[] = {7, 8, 11, 12, 13, 14, 55, 56, 70, 84, 99, 128};   /* the attributes followed by a value */
+    for (; a && *a; a++) if (*a < 256 && memchr(valued, (int)*a, sizeof valued)) { if (*a == 99) _profile = (int)a[1]; a++; }
+    return self;
+}
+- (int)numberOfVirtualScreens { return 1; }
+- (void)getValues:(int *)v forAttribute:(uint32_t)a forVirtualScreen:(int)s {
+    switch (a) {
+    case 8: *v = 32; break; case 11: case 13: *v = 8; break; case 12: *v = 24; break;   /* color, alpha, stencil, depth */
+    case 5: case 73: *v = 1; break; case 99: *v = _profile; break;   /* two buffers, accelerated */
+    default: *v = 0;
+    }
+}
 @end
 @interface NSOpenGLContext : NSObject {
     uint64_t _ctx, _hwnd;
@@ -18,6 +34,7 @@ void _scion_gl_flush(void);
     NSView *_stripView;
     NSColor *_stripBackground;
     CGFloat _stripScale, _stripInset;
+    NSView *_view; NSOpenGLPixelFormat *_format; int _values[2];   /* (_view is not retained) */
     NSRect _stripBounds;
 }
 - (instancetype)initWithFormat:(NSOpenGLPixelFormat *)f shareContext:(NSOpenGLContext *)s;
@@ -25,11 +42,20 @@ void _scion_gl_flush(void);
 - (void)makeCurrentContext;
 - (void)update;
 - (void)flushBuffer;
-- (void)setValues:(const int *)v forParameter:(int)p;
+- (void)setValues:(const int *)v forParameter:(long)p;
 @end
 @implementation NSOpenGLContext
-- (instancetype)initWithFormat:(NSOpenGLPixelFormat *)f shareContext:(NSOpenGLContext *)s { return [super init]; }
+static __thread NSOpenGLContext *t_current;
+- (instancetype)initWithFormat:(NSOpenGLPixelFormat *)f shareContext:(NSOpenGLContext *)s { if ((self = [super init])) _format = [f retain]; return self; }   /* ponytail: nothing is shared */
++ (NSOpenGLContext *)currentContext { return t_current; }
++ (void)clearCurrentContext { _scion_gl_flush(); ui(MW_GL_BIND, 0, 0, 0, 0, 0); t_current = nil; }
+- (NSOpenGLPixelFormat *)pixelFormat { return _format; }
+- (NSView *)view { return _view; }
+- (void)clearDrawable { _view = nil; }
+- (void *)CGLContextObj { return self; }
+- (int)currentVirtualScreen { return 0; }
 - (void)setView:(NSView *)v {
+    _view = v;
     uint64_t h = [[v window] _mwHwnd];
     NSRect bounds = [v bounds];
     if (h && (h != _hwnd || !NSEqualSizes(_bounds.size, bounds.size)) && getenv("SCION_TRACE_GL")) {
@@ -42,13 +68,16 @@ void _scion_gl_flush(void);
     if (_ctx) ui(MW_GL_CONTEXT, 2, _ctx, 0, 0, 0);
     _hwnd = h; _ctx = ui(MW_GL_CONTEXT, 0, h, 0, 0, 0);
     if (_ctx == (uint64_t)-1) _ctx = 0;
+    if (_ctx && t_current == self) ui(MW_GL_BIND, _hwnd, _ctx, 0, 0, 0);   /* made current before it had a view */
 }
 - (void)makeCurrentContext {
+    if (!_ctx && _view) [self setView:_view];   /* its window may be newer than the call */
+    t_current = self;
     if (!_ctx) return;
     _scion_gl_flush(); /* submit queued commands to the previous context */
     ui(MW_GL_BIND, _hwnd, _ctx, 0, 0, 0);
 }
-- (void)update {}
+- (void)update { if (_view) { [self setView:_view]; if (t_current == self) [self makeCurrentContext]; } }
 - (void)_mwForgetStrip {
     [_stripView release]; _stripView = nil;
     [_stripBackground release]; _stripBackground = nil;
@@ -126,16 +155,17 @@ void _scion_gl_flush(void);
         if (image) {
             /* GL starts at the bottom. Reverse rows during compositing. */
             NSRect target = _bounds;
-            target.origin.y += target.size.height;
-            target.size.height = -target.size.height;
+            if (!_view.isFlipped) { target.origin.y += target.size.height; target.size.height = -target.size.height; }   /* (a flipped view does so itself) */
             CGContextDrawImage(dst, target, image);
             CGImageRelease(image);
         }
     }
 }
-- (void)setValues:(const int *)v forParameter:(int)p {}
+- (void)setValues:(const int *)v forParameter:(long)p { if (p == 222) _values[0] = *v; else if (p == 236) _values[1] = *v; }   /* ponytail: the swap interval and opacity are kept, not used */
+- (void)getValues:(int *)v forParameter:(long)p { *v = p == 222 ? _values[0] : p == 236 ? _values[1] : 0; }
 - (void)dealloc {
-    [self _mwForgetStrip];
+    if (t_current == self) t_current = nil;
+    [self _mwForgetStrip]; [_format release];
     free(_pixels);
     if (_ctx) {
         _scion_gl_flush();
@@ -145,6 +175,18 @@ void _scion_gl_flush(void);
     [super dealloc];
 }
 @end
+/* CGL: a context is its NSOpenGLContext */
+void *CGLGetCurrentContext(void) { return [NSOpenGLContext currentContext]; }
+int CGLSetCurrentContext(void *c) { if (c) [(NSOpenGLContext *)c makeCurrentContext]; else [NSOpenGLContext clearCurrentContext]; return 0; }
+int CGLSetParameter(void *c, int p, const int *v) { if (!c || !v) return 10004; [(NSOpenGLContext *)c setValues:v forParameter:p]; return 0; }
+int CGLGetParameter(void *c, int p, int *v) { if (!c || !v) return 10004; [(NSOpenGLContext *)c getValues:v forParameter:p]; return 0; }
+int CGLEnable(void *c, int p) { return 0; }
+int CGLDisable(void *c, int p) { return 0; }
+int CGLLockContext(void *c) { return 0; }   /* ponytail: one thread draws */
+int CGLUnlockContext(void *c) { return 0; }
+int CGLFlushDrawable(void *c) { if (!c) return 10004; [(NSOpenGLContext *)c flushBuffer]; return 0; }
+const char *CGLErrorString(int e) { return e == 0 ? "no error" : e == 10004 ? "invalid context" : "OpenGL error"; }
+
 @interface NSOpenGLView : NSView { NSOpenGLContext *_glContext; NSOpenGLPixelFormat *_glFormat; }
 - (instancetype)initWithFrame:(NSRect)r pixelFormat:(NSOpenGLPixelFormat *)f;
 - (NSOpenGLContext *)openGLContext;
