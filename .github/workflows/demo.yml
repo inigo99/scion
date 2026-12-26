@@ -40,3 +40,40 @@ jobs:
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/images/demo.gif docs/images/demo.mp4 docs/images/screenshot-linux.png docs/images/library-linux.png
           git commit -m "docs/images: the demo, recorded by demo.yml" && git push origin HEAD:${{ github.ref_name }}
+
+  # the same on a real Windows (scripts/demo.ps1), with the newest CI build of this branch
+  windows:
+    needs: demo   # both commit to the branch
+    if: github.ref_name != 'main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The latest CI build of the branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n scion-build && tar xf build.tar --exclude=bin/scion   # to Git's tar the Linux program is scion.exe, and it goes
+      - run: choco install ffmpeg --no-progress -y
+      - name: Record
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1280 -Height 720 -Force -ErrorAction SilentlyContinue
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+          powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo-windows
+          path: out/demo
+      - name: Commit the demo to the branch
+        shell: bash
+        run: |
+          cp out/demo/demo-windows.* docs/images/
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/demo-windows.*
+          git commit -m "docs/images: the demo on Windows, recorded by demo.yml" && git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"

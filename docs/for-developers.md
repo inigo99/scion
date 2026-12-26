@@ -28,6 +28,25 @@ scion bundle .build/x86_64-apple-macosx/debug/Hello --icon icon.png --id com.exa
 
 Details, flags and the macros that work (`#Preview`, `@Entry`, `@Observable`...) are in [swift-sdk.md](swift-sdk.md).
 
+## In your CI, without a Mac runner
+
+The repository is a GitHub Action. It puts `scion` on the PATH of a Linux or Windows job, and with `app` it opens your app and fails if it stops or shows no window:
+
+```yaml
+jobs:
+  opens:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: inigo99/scion@main        # or a release: inigo99/scion@v0.7.0
+        with:
+          app: dist/MyApp.zip           # an .app, a .dmg, a .zip, a .pkg or a program
+          screenshot: window.png        # Linux
+      - run: scion path/to/a-mac-tool --version
+```
+
+It is a quick check that a build opens, not a replacement for testing on macOS: an app can work here and fail there, and the other way round.
+
 ## What to keep in mind
 
 - Your users still need Scion to run the app: it is a macOS program, not a native Linux or Windows one. Scion's

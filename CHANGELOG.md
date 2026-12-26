@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Get apps**: a page of Scion's window, and `scion get`, with apps that work, for who has none at hand. One click brings each from its author, in the version that was
+  tried, and only if it is that very file (SHA-256).
+- A GitHub Action, `inigo99/scion`: a Linux or Windows job runs Mac programs, and checks that a Mac app opens ([docs/for-developers.md](docs/for-developers.md)).
+- [Does my app work?](https://inigo99.github.io/scion/apps.html): the web has a page to look an app up.
 - Scion's window is new, and the same on Windows and Linux: your apps at the left and, for the one you choose, a page on the color of its icon, with a large **Open**, how
   it goes with Scion, the version that opens (Intel or Apple Silicon), its fixes and its log. The sprout of the logo tells how an app goes: two leaves, it works; one, it has
   problems. What was in dialogs, such as the new versions, has a page of its own. It is light or dark as your system is, sharp on screens with a scale, and works from the

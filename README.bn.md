@@ -13,6 +13,8 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub><code>scion-&lt;version&gt;-windows-x64-setup.exe</code> (Windows), <code>.AppImage</code> (Linux)</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Windows-এ Scion: Hex Fiend ও Maccy" width="816"><br><sub>Hex Fiend + Maccy · Windows</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend ও ঘূর্ণায়মান একটি Metal cube Linux-এ Scion দিয়ে চলছে" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) ও একটি Metal উইন্ডো: অপরিবর্তিত macOS বাইনারি native Linux host-এ। রেকর্ড করেছে <a href=".github/workflows/demo.yml">একটি workflow</a>।</sub></p>
 
 > **অবস্থা: পরীক্ষামূলক (experimental)।** Scion বাস্তব third-party অ্যাপ চালায় (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake, Reminders MenuBar,

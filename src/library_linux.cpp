@@ -156,7 +156,7 @@ void refresh(const std::string &select = "") {
         v.color = tint(v.icon); if (a.id == keep) G.sel = (int)G.apps.size();
         G.apps.push_back(std::move(v));
     }
-    if (!select.empty()) G.updates = false;
+    if (!select.empty()) G.page = view::AN_APP;
 }
 MwLibApp *app() { return chosen() ? &g_apps[(size_t)G.sel] : nullptr; }
 
@@ -247,9 +247,9 @@ void on_remove() {
         if (i == 0) { mw_lib_remove(id); refresh(); }
     }, 1, 1);
 }
-void upd_page(const std::string &title, const std::string &text = "", const std::string &ok = "", const std::string &close = "") { G.updates = true; G.upd.title = title; G.upd.text = text; G.upd.ok = ok; G.upd.close = close; G.upd.percent = -1; G.upd.rows.clear(); g_upd_ok = nullptr; }
+void upd_page(const std::string &title, const std::string &text = "", const std::string &ok = "", const std::string &close = "") { G.page = view::NEW_VERSIONS; G.upd.title = title; G.upd.text = text; G.upd.ok = ok; G.upd.close = close; G.upd.percent = -1; G.upd.rows.clear(); g_upd_ok = nullptr; }
 void on_update() {   /* only on the user's click: Scion and the apps. While it works, or with new versions listed, it shows how that is */
-    G.updates = true; if (g_upd.state || !G.upd.rows.empty()) return;
+    G.page = view::NEW_VERSIONS; if (g_upd.state || !G.upd.rows.empty()) return;
     g_upd.state = 1; g_upd.apps.clear(); g_upd.todo.clear(); g_upd.self = false; g_upd.why.clear();
     for (auto &e : g_apps) { NewApp n; if (mw_lib_source(e.path, n.app)) g_upd.apps.push_back(n); }
     upd_page(T("Checking for updates..."));
@@ -259,6 +259,19 @@ void on_update() {   /* only on the user's click: Scion and the apps. While it w
         g_upd.u = mw_update_check(); t.join(); for (size_t i = 0; i < found.size(); i++) g_upd.apps[i].found = found[i];
         g_upd.state = 2;
     }).detach();
+}
+struct Getting { std::atomic<int> state{0}, percent{0}; std::string path, why; };   /* 0 idle, 1 on its way, 2 here */
+Getting g_get;
+void on_get(int i) {   /* an app of catalog.h: there it is opened, or else brought */
+    const catalog::Item &o = catalog::all()[(size_t)i];
+    for (int k = 0; k < (int)G.apps.size(); k++) if (G.apps[(size_t)k].id == o.id) { pick_app(k); run_app(g_apps[(size_t)k].path); return; }
+    if (g_get.state) return;
+    g_get.state = 1; g_get.percent = 0; G.getting = i; G.got = 0;
+    std::thread([&o] { g_get.why = mw_app_fetch(catalog::app(o), catalog::found(o), [](int p) { g_get.percent = p; }, g_get.path); g_get.state = 2; }).detach();
+}
+void get_done() {
+    std::string id; g_get.state = 0; G.getting = -1; if (g_get.why.empty()) g_get.why = mw_lib_add(g_get.path, id);
+    if (g_get.why.empty()) refresh(id); else note(T("Scion could not add it:\n\n") + E(T(g_get.why.c_str())));
 }
 void open_releases() { SDL_OpenURL("https://github.com/inigo99/scion/releases/latest"); }
 void update_start() {   /* the apps first, then Scion */
@@ -280,10 +293,10 @@ void update_done() {
     }
     if (any) said += "\n\n" + T("Apps that are open go on with the version before until you close them. If one does not work as it did, a right click on it goes back.");
     if (!g_upd.todo.empty()) refresh();
-    G.updates = true;
+    G.page = view::NEW_VERSIONS;
     if (!g_upd.self || !g_upd.why.empty()) { upd_page(T(any ? "Updated" : "Nothing was updated"), said + (g_upd.why.empty() ? "" : (said.empty() ? "" : "\n\n") + T(g_upd.why.c_str())), "", T("Close")); return; }
     upd_page(T("Updated"), (said.empty() ? "" : said + "\n\n") + Tf("Scion is now %s. Apps that are open go on with the old one until you close them.\n\nOpen this window again with the new one?", {g_upd.u.version}), T("Open again"), T("Not now"));
-    g_upd_ok = [] { if (const char *a = getenv("APPIMAGE")) { std::string p = a; execl(p.c_str(), p.c_str(), "library", (char *)nullptr); } G.updates = false; };
+    g_upd_ok = [] { if (const char *a = getenv("APPIMAGE")) { std::string p = a; execl(p.c_str(), p.c_str(), "library", (char *)nullptr); } G.page = view::AN_APP; };
 }
 void update_answer() {
     bool ended = g_upd.state == 4; g_upd.state = 0;
@@ -470,6 +483,7 @@ void choose(int i) {   /* a dialog button */
 void act(int a, int W, int H) {   /* a click on something of the window, or Enter with it focused */
     MwLibApp *e = app();
     if (a >= view::APP) { pick_app(a - view::APP); return; }
+    if (a >= OFFER_) { on_get(a - OFFER_); return; }
     if (a >= ROW) { tick(a - ROW); return; }
     if (a >= ARCH && a <= ARCH_LAST) { if (chosen()) chosen()->arch = a - ARCH; return; }
     switch (a) {
@@ -478,11 +492,12 @@ void act(int a, int W, int H) {   /* a click on something of the window, or Ente
     case FIX: if (e) { if (chosen()->fixes) remove_fixes(e->id); else report_app(e->path); } break;
     case LOG: if (e) show_log(e->path); break;
     case REPORT: on_report(); break;
+    case GET: G.page = GET_APPS; break;
     case ADD: on_add(); break;
     case RUN_FILE: on_file(); break;
     case UPDATES: on_update(); break;
     case UPD_OK: if (auto f = g_upd_ok) f(); break;
-    case UPD_CLOSE: G.updates = false; break;
+    case UPD_CLOSE: G.page = view::AN_APP; break;
     case COMPAT: SDL_OpenURL("https://github.com/inigo99/scion/blob/main/docs/compatibility.md"); break;
     }
 }
@@ -540,7 +555,7 @@ int mw_library_window(const std::string &add) {
                 case SDL_DROPFILE: if (ev.drop.file) { on_drop(ev.drop.file); SDL_free(ev.drop.file); } dirty = true; break;
                 case SDL_MOUSEWHEEL: {
                     int mx = 0; SDL_GetMouseState(&mx, nullptr);
-                    if (!g_dlg) { (mx < geo(W, H).side ? G.top : G.upd.top) -= ev.wheel.y; dirty = true; }
+                    if (!g_dlg) { (mx < geo(W, H).side ? G.top : G.page == GET_APPS ? G.get_top : G.upd.top) -= ev.wheel.y; dirty = true; }
                     break; }
                 case SDL_MOUSEMOTION: {
                     int hb = -1, hot = g_dlg ? 0 : hit_at(W, H, ev.motion.x, ev.motion.y);
@@ -588,9 +603,9 @@ int mw_library_window(const std::string &add) {
                         auto hs = hits(W, H); int n = (int)hs.size(), d = ev.key.keysym.mod & KMOD_SHIFT ? n - 1 : 1, at = d == 1 ? -1 : 0;
                         for (int i = 0; i < n; i++) if (hs[(size_t)i].act == G.focus) at = i;
                         if (n) G.focus = hs[(size_t)((at + d) % n)].act;
-                    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || (k == SDLK_SPACE && G.focus)) act(G.focus ? G.focus : G.updates ? UPD_OK : OPEN, W, H);
-                    else if (k == SDLK_ESCAPE) G.updates = false;
-                    else if (k == SDLK_DELETE && !G.updates) on_remove();
+                    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || (k == SDLK_SPACE && G.focus)) act(G.focus ? G.focus : G.page == view::NEW_VERSIONS ? UPD_OK : OPEN, W, H);
+                    else if (k == SDLK_ESCAPE) G.page = view::AN_APP;
+                    else if (k == SDLK_DELETE && G.page == view::AN_APP) on_remove();
                     else if (k == SDLK_APPLICATION || k == SDLK_MENU || (k == SDLK_F10 && (ev.key.keysym.mod & KMOD_SHIFT))) act(MORE, W, H);
                     else if (k == SDLK_F5) refresh();
                     break; }
@@ -604,6 +619,7 @@ int mw_library_window(const std::string &add) {
             if (at || g_upd.self) G.upd.title = at ? Tf("Downloading %s %s...", {g_upd.apps[(size_t)at - 1].app.name, g_upd.apps[(size_t)at - 1].found.version}) : Tf("Downloading Scion %s...", {g_upd.u.version});
             dirty = true;
         }
+        if (g_get.state == 2) { get_done(); dirty = true; } else if (g_get.state == 1 && G.got != g_get.percent) { G.got = g_get.percent; dirty = true; }
         if (g_diag.state == 2) { diagnose_answer(); dirty = true; }
         if (dirty) { present(win, pic); dirty = false; }
     }

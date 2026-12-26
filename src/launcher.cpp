@@ -66,6 +66,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     AllowSetForegroundWindow(ASFW_ANY);
     SetEnvironmentVariableW(L"SCION_OPEN", L"1");   /* host.cpp: an app that runs already is not started twice */
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        DWORD e = GetLastError();
+        if (GetFileAttributesW((dir + L"\\scion.exe").c_str()) != INVALID_FILE_ATTRIBUTES && e != ERROR_FILE_NOT_FOUND) {   /* it is there: Windows, or an antivirus, did not let it start */
+            wchar_t why[512] = L""; FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, e, 0, why, 512, nullptr);
+            MessageBoxW(nullptr, trf(L"Windows did not let Scion start (error %s): %s\n\nIf an antivirus stopped it, tell us at github.com/inigo99/scion/issues", {std::to_wstring(e), why}).c_str(), L"Scion", MB_ICONERROR);
+            return 1;
+        }
         MessageBoxW(nullptr, trf(L"Scion could not start: scion.exe should be next to scionw.exe, in %s\n\nIf you moved scionw.exe, put it back or install Scion again.", {dir}).c_str(), L"Scion", MB_ICONERROR);
         return 1;
     }

@@ -14,6 +14,8 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>在 release 页面：Windows 选 <code>scion-&lt;version&gt;-windows-x64-setup.exe</code>，Linux 选 <code>.AppImage</code>。</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Windows 上的 Scion:下载并打开 Hex Fiend 和 Maccy" width="816"><br><sub>Hex Fiend + Maccy · Windows</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac、Hex Fiend 和一个旋转的 Metal 立方体在 Linux 上通过 Scion 运行" width="900"><br><sub>PureMac (SwiftUI)、Hex Fiend (AppKit) 和一个 Metal 窗口：未经修改的 macOS 二进制文件在原生 Linux 主机上运行。由<a href=".github/workflows/demo.yml">一条 workflow</a> 录制。</sub></p>
 
 > **状态：实验阶段。** Scion 能运行真实的第三方应用（Maccy、Hex Fiend、Itsycal、Whisky、PureMac、KeepingYouAwake、Reminders MenuBar、

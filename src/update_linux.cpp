@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "update.h"
 #include "appupdate.h"
+#include "catalog.h"
 #include "scion.h"
 #if __has_include("version.h")
 #include "version.h"
@@ -70,6 +71,9 @@ std::string mw_app_fetch(const appupdate::App &a, const appupdate::Found &d, con
     if (why.empty()) why = appupdate::unpacked(a, d, [&](std::vector<std::string> &all, std::string &err) { return mw_unpack_archive(file, first, err, &all) > 0; }, mw_lib_source, app);
     if (!why.empty()) mw_lib_drop(first);
     unlink(file.c_str()); rmdir(folder.c_str()); return why;
+}
+int mw_get_command(int argc, char **argv) {
+    return catalog::command(argc, argv, [](const appupdate::App &a, const appupdate::Found &f, std::string &app) { return mw_app_fetch(a, f, nullptr, app); }, [](const std::string &path) { std::string id; return mw_lib_add(path, id); });
 }
 int mw_apps_command(int argc, char **argv) {
     std::vector<MwLibApp> apps = mw_lib_apps();

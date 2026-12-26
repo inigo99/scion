@@ -14,6 +14,8 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>En la página de la versión: <code>scion-&lt;versión&gt;-windows-x64-setup.exe</code> para Windows, <code>.AppImage</code> para Linux. Los demás archivos son para gestores de paquetes y scripts.</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Scion en Windows: «Consigue apps» trae Hex Fiend y Maccy, y las dos se abren" width="816"><br><sub>En Windows: Scion trae Hex Fiend y Maccy de sus autores, y se abren. Programas de Mac tal cual, sin Mac y sin máquina virtual.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
 > **Estado: experimental.** Scion ejecuta apps reales de terceros (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake,
@@ -157,20 +159,21 @@ Las bibliotecas del lado invitado son dylibs Mach-O de verdad que implementan la
 binario de una app se enlaza con ellas igual que en macOS. Todo lo que necesita al sistema pasa por una única tabla
 estrecha de llamadas a `scion.exe`. [docs/architecture.md](docs/architecture.md) explica las piezas.
 
-## Scion, Darling y XNULinux
+## Scion, WSM, Darling y XNULinux
 
-Los tres ejecutan software de macOS en otro sistema, de maneras distintas:
+Todos ejecutan software de macOS en otro sistema, de maneras distintas:
 
-| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
-|---|---|---|---|
-| Ejecuta | apps de macOS, una a una | programas de macOS, sobre todo de línea de comandos | macOS entero, dentro de Linux |
-| Cómo | sus propias bibliotecas de macOS (AppKit, SwiftUI, Metal…) en un proceso normal | el userland de código abierto de macOS, con un servidor (darlingserver) en el papel del kernel | XNU, el kernel de macOS, como módulo del kernel de Linux |
-| Sistemas | Linux (x86_64 y ARM) y Windows | Linux x86_64 | Linux arm64 |
-| Necesita de Apple | nada | nada | tu propia instalación de macOS y un Mac para prepararla |
-| Las apps se ven | como ventanas de tu escritorio, con sus menús, bandeja y diálogos | sobre todo en un terminal; las apps gráficas están empezando | en un escritorio de macOS aparte |
+| | Scion | [WSM](https://github.com/mxhm11cr/WSM) | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|---|
+| Cómo | sus propias bibliotecas de macOS (AppKit, SwiftUI, Metal…) en un proceso normal | una máquina virtual con macOS, cuyas ventanas se ven en tu escritorio | el userland de código abierto de macOS, con un servidor en el papel del kernel | XNU, el kernel de macOS, como módulo del kernel de Linux |
+| Sistemas | Windows x64, Linux x86_64 y ARM | Windows | Linux x86_64 | Linux arm64 |
+| Necesita de Apple | nada | macOS, que descarga su instalación | nada | tu propia instalación de macOS y un Mac para prepararla |
+| Antes de la primera app | un instalador de 36 MB | unos 20 GB y de 40 a 60 minutos, según su README | un paquete | preparar la instalación |
+| Apps que funcionan | [una lista corta](https://inigo99.github.io/scion/apps.html) | muchas más, incluidas las de Apple | sobre todo de línea de comandos, algunas con ventanas | muchas más |
 
-XNULinux ejecuta el sistema de Apple, así que funcionan muchas más apps; Scion no necesita nada de Apple, va en más
-máquinas y cada app se integra en tu escritorio.
+Lo que lleva macOS dentro ejecuta más apps. Scion no lleva nada: ocupa poco, abre una app en menos de un segundo y cada app es una ventana más,
+con tus menús, bandeja y diálogos. A cambio, cada app necesita lo que Scion tenga escrito hasta ahora. Si necesitas Xcode o GarageBand en
+Windows, usa WSM.
 
 ## Documentación
 

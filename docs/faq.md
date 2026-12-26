@@ -19,7 +19,7 @@ What keeps it that way:
 - **No Apple SDK, no macOS install.** The libraries are built with open-source clang against headers in `sdk/`, and the
   [Swift SDK](swift-sdk.md) builds Mac apps without Xcode.
 - **Scion does not hand out other people's software.** The apps you run are yours, under their own licenses. Scion does
-  not download or redistribute them (the test suite fetches open-source apps from their official releases).
+  not redistribute them: **Get apps** downloads open-source apps from their authors' own releases when you ask, and so does the test suite.
 
 Two things stay with you: the license of each program you run, and the laws where you live. Apple's trademarks are used
 only to say what Scion is compatible with (see the disclaimer in the [README](../README.md#disclaimer)).
@@ -30,7 +30,7 @@ No. Not to run apps, not to build Scion, not to build Mac apps with the Swift SD
 
 ## Which apps run?
 
-A growing, short list: [compatibility.md](compatibility.md#known-to-work). Most apps still stop at something Scion does
+A growing, short list: [look yours up](https://inigo99.github.io/scion/apps.html), or read [compatibility.md](compatibility.md#known-to-work). Most apps still stop at something Scion does
 not have yet, usually one missing method or function. Expect Scion in the state Wine was in its first years: it grows
 app by app, and each fix helps the next app.
 
@@ -50,12 +50,12 @@ as they run, with [dynarmic](https://github.com/azahar-emu/dynarmic), on x86_64 
 the program asks of the system (windows, GPU, files, audio) goes through one table of host calls
 ([architecture.md](architecture.md)).
 
-## How is it different from Darling, Wine or XNULinux?
+## How is it different from WSM, Darling, Wine or XNULinux?
 
-[A comparison table is in the README](../README.md#scion-darling-and-xnulinux). In one line each: Darling runs
-macOS's open-source userland with its own kernel server, mostly command-line; XNULinux runs Apple's own kernel and
-needs your macOS installation; Scion implements its own AppKit, SwiftUI and Metal, so apps become windows of your
-desktop. Wine is the model for the way Scion grows, not an alternative: it runs Windows programs. (Scion's test suite
+[A comparison table is in the README](../README.md#scion-wsm-darling-and-xnulinux). In one line each: WSM (Windows Subsystem for macOS) runs macOS itself in a virtual
+machine and shows its windows on Windows, so it runs many more apps and needs macOS, about 20 GB and a long first setup; Darling runs macOS's open-source userland with
+its own kernel server, mostly command-line; XNULinux runs Apple's own kernel and needs your macOS installation; Scion implements its own AppKit, SwiftUI and Metal, so
+apps become windows of your desktop, on Windows and Linux. Wine is the model for the way Scion grows, not an alternative: it runs Windows programs. (Scion's test suite
 runs on Wine too, for the Windows build.)
 
 ## How fast is it?
@@ -97,7 +97,7 @@ the clock. Opening the app again shows its window, or says that it is running. *
 
 ## Does it send anything anywhere?
 
-No telemetry, no analytics, no account. The two network features are both off by default or user-triggered:
+No telemetry, no analytics, no account. **Get apps** downloads the app you press, from its author. The other two network features are both off by default or user-triggered:
 **Updates** (`scion update`) asks GitHub for the newest release when you press it, and the authors' own addresses for new versions of your apps, and
 downloads only what you choose; CoreLocation's
 geocoding asks a server only if you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they

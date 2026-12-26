@@ -14,12 +14,14 @@ work today, for a growing set of programs.
 
 <p align="center"><a href="../../releases/latest"><img src="https://img.shields.io/badge/Windows-setup.exe-1f9d6b?style=for-the-badge" alt="Windows: setup.exe"></a> <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage-333333?style=for-the-badge" alt="Linux: AppImage"></a><br><sub>On the release page: <code>scion-&lt;version&gt;-windows-x64-setup.exe</code> for Windows, <code>.AppImage</code> for Linux. The other files are for package managers and scripts.</sub></p>
 
+<p align="center"><img src="docs/images/demo-windows.gif" alt="Scion on Windows: Get apps brings Hex Fiend and Maccy, and both open" width="816"><br><sub>On Windows: Get apps brings Hex Fiend and Maccy from their authors, and they open. Mac programs as they are, with no Mac and no virtual machine.</sub></p>
+
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
 > **Status: experimental.** Scion runs real third-party apps (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake, Reminders
 > MenuBar, SwiftFormat, esbuild, Biome) and passes its own test suite, but most macOS apps still need something it does not have yet. It grows
 > app by app, the way Wine did. Contributions are very welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). See
-> [which apps are known to work](docs/compatibility.md#known-to-work), and tried one? [Report it](../../issues/new?template=app_compatibility.yml).
+> [whether your app works](https://inigo99.github.io/scion/apps.html), and tried one? [Report it](../../issues/new?template=app_compatibility.yml).
 
 ## What it does
 
@@ -42,7 +44,7 @@ work today, for a growing set of programs.
    **Open with Scion** entry on `.app` folders, and `.dmg` files that open with Scion on a double click. The installer is not signed yet, so Windows
    may warn about an unknown publisher: check the file ([below](#check-your-download)), then **More info** > **Run anyway**.
 2. Open **Scion** from the Start menu (or double-click `scion.exe`). A window lists your macOS apps with their icons.
-3. Drop your Mac app on the window, just as you downloaded it: a `.dmg`, a `.zip`, a `.pkg` or an `App.app` folder. Scion adds
+3. No Mac app at hand? **Get apps** has some that work, one click each, from their authors. Or drop yours on the window, just as you downloaded it: a `.dmg`, a `.zip`, a `.pkg` or an `App.app` folder. Scion adds
    it and offers to open it. (**Add an app** does it from a dialog; a double click on a `.dmg` in the Explorer adds it and opens it.) Double-click it in the list to run it; a right click
    has the rest: its Intel or Apple Silicon version, fixes to try, its log, its settings. **Run a file once** runs a program without adding it, and
    **Remove** undoes an install.
@@ -80,6 +82,7 @@ scion.exe install "path\to\Some App.app"  # Start menu shortcut, icon, "Open wit
 scion.exe uninstall "path\to\Some App.app"
 scion.exe library --list                   # the installed apps (also on Linux)
 scion.exe doctor                           # what Scion needs, and what to fix
+scion.exe get                              # apps that work, to get from their authors ("get maccy")
 scion.exe update                           # the newest Scion
 scion.exe update apps                      # new versions of your apps ("all" installs them)
 ```
@@ -162,20 +165,20 @@ The guest libraries are real Mach-O dylibs that implement Apple's APIs and ABI, 
 exactly as it would on macOS. Whatever needs the host goes through one narrow table of host calls into `scion.exe`.
 [docs/architecture.md](docs/architecture.md) explains the pieces.
 
-## Scion, Darling and XNULinux
+## Scion, WSM, Darling and XNULinux
 
-All three run macOS software on another system, in different ways:
+All of them run macOS software on another system, in different ways:
 
-| | Scion | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
-|---|---|---|---|
-| Runs | macOS apps, one at a time | macOS programs, command-line first | the whole of macOS, inside Linux |
-| How | its own macOS libraries (AppKit, SwiftUI, Metal…) in a normal process | macOS's open-source userland, with a server (darlingserver) in the kernel's place | XNU, macOS's kernel, as a Linux kernel module |
-| Hosts | Linux (x86_64 and ARM) and Windows | Linux x86_64 | Linux arm64 |
-| Needs from Apple | nothing | nothing | your own macOS installation and a Mac to prepare it |
-| Apps look like | windows of your desktop, with its menus, tray and dialogs | mostly a terminal; GUI apps are early | a separate macOS desktop |
+| | Scion | [WSM](https://github.com/mxhm11cr/WSM) | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
+|---|---|---|---|---|
+| How | its own macOS libraries (AppKit, SwiftUI, Metal…) in a normal process | a virtual machine with macOS, whose windows are shown on your desktop | macOS's open-source userland, with a server in the kernel's place | XNU, macOS's kernel, as a Linux kernel module |
+| Hosts | Windows x64, Linux x86_64 and ARM | Windows | Linux x86_64 | Linux arm64 |
+| Needs from Apple | nothing | macOS, which its setup downloads | nothing | your own macOS installation and a Mac to prepare it |
+| Before the first app | a 36 MB installer | about 20 GB and 40 to 60 minutes, by its README | a package | preparing the installation |
+| Apps that run | [a short list](https://inigo99.github.io/scion/apps.html) | far more, Apple's own included | mostly command line, some with windows | far more |
 
-XNULinux runs Apple's own system, so far more apps work; Scion runs without anything from Apple, on more machines, and
-each app joins your desktop.
+Whatever has macOS inside runs more apps. Scion has none of it: it is small, opens an app in under a second, and an app is a window like any other, with your
+menus, tray and dialogs. The price is that each app needs what Scion has written so far. If you need Xcode or GarageBand on Windows, use WSM.
 
 ## Documentation
 

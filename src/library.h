@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "catalog.h"
 #include "i18n.h"
 #include "known.h"
 
@@ -221,10 +222,11 @@ inline uint32_t tint(const Icon &ic) {
 struct App { std::string id, name, version; Icon icon; bool universal = false, fixes = false; int arch = 0; uint32_t color = 0; };   /* arch: 0 as it comes, 1 Intel, 2 Apple Silicon */
 struct Row { std::string text, note; bool on, can; std::string id; };   /* a new version to tick; can: false, it only says so; id: the app's, "" Scion's */
 struct Updates { std::string title, text, ok, close; std::vector<Row> rows; int top = 0, percent = -1; };
-struct State { std::vector<App> apps; int sel = 0, top = 0, hover = 0, focus = 0; bool updates = false; Updates upd; };   /* top: the first app in sight; hover, focus: an act */
+enum Page { AN_APP, NEW_VERSIONS, GET_APPS };
+struct State { std::vector<App> apps; int sel = 0, top = 0, hover = 0, focus = 0; Page page = AN_APP; Updates upd; int get_top = 0, getting = -1, got = 0; };   /* top, get_top: the first in sight; hover, focus: an act; getting: the one of catalog.h that is on its way, got: how much, in % */
 inline State G;
-enum Act { OPEN = 10, MORE, ARCH, ARCH_LAST = ARCH + 2, FIX, LOG, REPORT, ADD, RUN_FILE, UPDATES, UPD_OK, UPD_CLOSE, COMPAT, ROW = 1000, APP = 5000 };
-enum Kind { SIDE_APP, SIDE, PRIMARY, ROUND_, SEGMENT, CHIP, QUIET, LINK, TICK };
+enum Act { OPEN = 10, MORE, ARCH, ARCH_LAST = ARCH + 2, FIX, LOG, REPORT, GET, ADD, RUN_FILE, UPDATES, UPD_OK, UPD_CLOSE, COMPAT, ROW = 1000, OFFER_ = 2000, APP = 5000 };
+enum Kind { SIDE_APP, SIDE, PRIMARY, ROUND_, SEGMENT, CHIP, QUIET, LINK, TICK, OFFER, ROUND_TEXT };
 struct Hit { int act, x, y, w, h; std::string label; Kind kind; bool on = false; std::string say = ""; };   /* say: for a screen reader, when the label is not enough */
 
 inline std::string T(const char *en) { return i18n::tr8(en); }
@@ -237,16 +239,17 @@ inline App *chosen() { return G.sel >= 0 && G.sel < (int)G.apps.size() ? &G.apps
 inline known::State state_of(const App &a) { const known::App *k = known::find(a.id); return k ? k->state : known::UNKNOWN; }
 inline std::string label_of(known::State s) { return T(s == known::UNKNOWN ? "Not tried yet" : known::label(s)); }
 inline uint32_t color_of(known::State s) { return s == known::WORKS ? C.green : s == known::PROBLEMS ? C.amber : s == known::NO ? C.red : C.border; }
-inline bool welcome() { return G.apps.empty() && !G.updates; }
+inline bool welcome() { return G.apps.empty() && G.page == AN_APP; }
 
 /* sizes that the drawing and the clicks share */
 struct Geo { int side, x, w, pad, head, icon, list, rows; };
 inline Geo geo(int W, int H) {
     Geo g; g.side = px_(264); g.pad = W < px_(920) ? px_(28) : px_(44); g.x = g.side + g.pad; g.w = W - g.x - g.pad;
     g.head = std::max(px_(176), std::min(px_(286), H * 45 / 100)); g.icon = g.head * 55 / 100;
-    g.list = px_(70); g.rows = std::max(1, (H - g.list - px_(156)) / px_(56));
+    g.list = px_(70); g.rows = std::max(1, (H - g.list - px_(201)) / px_(56));
     return g;
 }
+inline const char OFFERS_TEXT[] = "They work with Scion. Each one comes from its author, in the version that was tried, and is checked before it is added.";
 inline std::string note_of(const App &a) {
     const known::App *k = known::find(a.id); known::State s = state_of(a);
     return T(s == known::UNKNOWN ? "Nobody has said yet how it goes with Scion. Open it and see." : s == known::NO ? "It needs something Scion does not have yet. A report helps to add it." : *k->note ? k->note : "There is no problem with it that we know of.");
@@ -255,13 +258,18 @@ inline void app_in_sight(int H) { int n = geo(0, H).rows; if (G.sel < G.top) G.t
 inline int rows_y(int W, int H) { Geo g = geo(W, H); return px_(44) + (int)wrap(G.upd.title, px_(32), g.w, true).size() * px_(40) + px_(8) + (int)wrap(G.upd.text, px_(15), g.w).size() * px_(23) + px_(20); }
 inline int rows_shown(int W, int H) { return std::min((int)G.upd.rows.size(), std::max(1, (H - px_(100) - rows_y(W, H)) / px_(76))); }
 
+/* the page of apps to get */
+inline const App *have(const catalog::Item &i) { for (auto &a : G.apps) if (a.id == i.id) return &a; return nullptr; }
+inline int offers_y(int W, int H) { Geo g = geo(W, H); return px_(94) + (int)wrap(T(OFFERS_TEXT), px_(15), g.w).size() * px_(23) + px_(16); }
+inline int offers_shown(int W, int H) { return std::min((int)catalog::all().size(), std::max(1, (H - px_(76) - offers_y(W, H)) / px_(76))); }
+
 /* everything that can be clicked, in the order Tab goes */
 inline std::vector<Hit> hits(int W, int H) {
     std::vector<Hit> out; Geo g = geo(W, H); const int fs = px_(14);
     if (welcome()) {
-        int x = px_(84), y = H / 2 + px_(56), w1 = text_width(T("Choose a file"), px_(16), true) + px_(60), w2 = text_width(T("See which apps work"), px_(15)), w3 = text_width(T("Run a file once"), px_(15));
-        out.push_back({ADD, x, y, w1, px_(50), T("Choose a file"), PRIMARY}); x += w1 + px_(24);
-        out.push_back({COMPAT, x, y + px_(3), w2, px_(44), T("See which apps work"), LINK}); x += w2 + px_(24);
+        int x = px_(84), y = H / 2 + px_(56), w1 = text_width(T("Get apps"), px_(16), true) + px_(60), w2 = text_width(T("Choose a file"), px_(15), true) + px_(48), w3 = text_width(T("Run a file once"), px_(15));
+        out.push_back({GET, x, y, w1, px_(50), T("Get apps"), PRIMARY}); x += w1 + px_(14);
+        out.push_back({ADD, x, y, w2, px_(50), T("Choose a file"), ROUND_TEXT}); x += w2 + px_(24);
         out.push_back({RUN_FILE, x, y + px_(3), w3, px_(44), T("Run a file once"), LINK});
         int r = W - px_(24);
         for (auto [act, en] : {std::pair<int, const char *>{REPORT, "Report a problem"}, {UPDATES, "Updates"}}) { int w = text_width(T(en), fs, true) + px_(32); r -= w; out.push_back({act, r, px_(18), w, px_(44), T(en), QUIET}); }
@@ -270,11 +278,11 @@ inline std::vector<Hit> hits(int W, int H) {
     G.top = std::max(0, std::min(G.top, (int)G.apps.size() - g.rows));
     for (int i = G.top; i < std::min((int)G.apps.size(), G.top + g.rows); i++) {
         const App &a = G.apps[(size_t)i];
-        out.push_back({APP + i, px_(12), g.list + (i - G.top) * px_(56), g.side - px_(24), px_(54), a.name, SIDE_APP, i == G.sel && !G.updates, a.name + ", " + label_of(state_of(a))});
+        out.push_back({APP + i, px_(12), g.list + (i - G.top) * px_(56), g.side - px_(24), px_(54), a.name, SIDE_APP, i == G.sel && G.page == AN_APP, a.name + ", " + label_of(state_of(a))});
     }
-    int sy = H - px_(146);
-    for (auto [act, en] : {std::pair<int, const char *>{ADD, "Add an app"}, {RUN_FILE, "Run a file once"}, {UPDATES, "Updates"}}) { out.push_back({act, px_(12), sy, g.side - px_(24), px_(44), T(en), SIDE, act == UPDATES && G.updates}); sy += px_(45); }
-    if (G.updates) {
+    int sy = H - px_(191);
+    for (auto [act, en] : {std::pair<int, const char *>{GET, "Get apps"}, {ADD, "Add an app"}, {RUN_FILE, "Run a file once"}, {UPDATES, "Updates"}}) { out.push_back({act, px_(12), sy, g.side - px_(24), px_(44), T(en), SIDE, (act == UPDATES && G.page == NEW_VERSIONS) || (act == GET && G.page == GET_APPS)}); sy += px_(45); }
+    if (G.page == NEW_VERSIONS) {
         if (!G.upd.rows.empty()) {
             int n = rows_shown(W, H), y = rows_y(W, H); G.upd.top = std::max(0, std::min(G.upd.top, (int)G.upd.rows.size() - n));
             for (int i = G.upd.top; i < G.upd.top + n; i++) { const Row &r = G.upd.rows[(size_t)i]; out.push_back({ROW + i, g.x, y + (i - G.upd.top) * px_(76), g.w, px_(76), r.text, TICK, r.on, r.text + ", " + r.note}); }
@@ -282,6 +290,15 @@ inline std::vector<Hit> hits(int W, int H) {
         int x = g.x, y = H - px_(78);
         if (!G.upd.ok.empty()) { int w = text_width(G.upd.ok, px_(16), true) + px_(64); out.push_back({UPD_OK, x, y, w, px_(50), G.upd.ok, PRIMARY}); x += w + px_(12); }
         if (!G.upd.close.empty()) out.push_back({UPD_CLOSE, x, y, text_width(G.upd.close, fs, true) + px_(44), px_(50), G.upd.close, G.upd.ok.empty() ? CHIP : QUIET});
+        return out;
+    }
+    if (G.page == GET_APPS) {
+        const auto &all = catalog::all(); int n = offers_shown(W, H), y = offers_y(W, H); G.get_top = std::max(0, std::min(G.get_top, (int)all.size() - n));
+        for (int i = G.get_top; i < G.get_top + n; i++) {
+            const auto &o = all[(size_t)i]; std::string get = i == G.getting ? std::to_string(G.got) + " %" : have(o) ? T("Open") : T("Get");
+            out.push_back({OFFER_ + i, g.x, y + (i - G.get_top) * px_(76), g.w, px_(76), get, OFFER, false, std::string(o.name) + ", " + T(o.what) + ", " + get});
+        }
+        out.push_back({COMPAT, g.x, H - px_(60), text_width(T("See which apps work"), px_(15)), px_(44), T("See which apps work"), LINK});
         return out;
     }
     const App *a = chosen(); if (!a) return out;
@@ -305,9 +322,9 @@ inline std::vector<Hit> hits(int W, int H) {
 inline int hit_at(int W, int H, int mx, int my) { for (auto &h : hits(W, H)) if (mx >= h.x && my >= h.y && mx < h.x + h.w && my < h.y + h.h) return h.act; return 0; }
 
 /* ------------------------------------------------------------------ drawing it */
-inline void letter_or_icon(Pic &pic, const App &a, int x, int y, int size) {
+inline void letter_or_icon(Pic &pic, const App &a, int x, int y, int size, uint32_t color = 0xFF1B7F56) {
     if (!a.icon.px.empty()) { draw_icon(pic, a.icon, x, y, size); return; }
-    int m = size / 12; pic.round(x + m, y + m, size - 2 * m, size - 2 * m, size / 5, 0xFF1B7F56);   /* no icon in the bundle: a green square with the app's first letter */
+    int m = size / 12; pic.round(x + m, y + m, size - 2 * m, size - 2 * m, size / 5, color);   /* no icon in the bundle: a green square with the app's first letter */
     std::string ini = a.name.empty() ? "?" : a.name.substr(0, 1);
     while (ini.size() < a.name.size() && ((unsigned char)a.name[ini.size()] & 0xC0) == 0x80) ini += a.name[ini.size()];
     text(pic, x + (size - text_width(ini, size / 2, true)) / 2, y + size / 2, ini, size / 2, 0xFFFFFFFF, true);
@@ -326,7 +343,7 @@ inline void draw_hit(Pic &pic, const Hit &h) {
     case SIDE: {
         r = px_(12); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover);
         double k = px_(20) / 24.0, x = h.x + px_(12), y = mid - px_(10);
-        stroke(pic, path(h.act == ADD ? "M12 5V19M5 12H19" : h.act == RUN_FILE ? "M8 5L18 12L8 19Z" : "M20 11C19 6.5 15.5 4 12 4C7.5 4 4 7.5 4 12C4 16.5 7.5 20 12 20C14.5 20 16.5 19 17.7 17.3M20 5V11H14", k, x, y), 2 * k, C.green);
+        stroke(pic, path(h.act == GET ? "M12 4V15M7 10.5L12 15.5L17 10.5M5 20H19" : h.act == ADD ? "M12 5V19M5 12H19" : h.act == RUN_FILE ? "M8 5L18 12L8 19Z" : "M20 11C19 6.5 15.5 4 12 4C7.5 4 4 7.5 4 12C4 16.5 7.5 20 12 20C14.5 20 16.5 19 17.7 17.3M20 5V11H14", k, x, y), 2 * k, C.green);
         text(pic, h.x + px_(44), mid, ellipsize(h.label, fs, h.w - px_(h.act == UPDATES ? 84 : 52)), fs, C.ink);
         if (size_t n = G.upd.rows.size(); h.act == UPDATES && n && G.upd.percent < 0) { std::string t = std::to_string(n); int w = std::max(px_(24), text_width(t, px_(13), true) + px_(12)); pic.round(h.x + h.w - w - px_(9), mid - px_(12), w, px_(24), px_(12), C.green); text(pic, h.x + h.w - px_(9) - (w + text_width(t, px_(13), true)) / 2, mid, t, px_(13), C.bg, true); }
         break; }
@@ -335,6 +352,7 @@ inline void draw_hit(Pic &pic, const Hit &h) {
         pic.round(h.x, h.y, h.w, h.h, r, 0xFFFFFFFF, 0, is_dark() ? (hot ? 70 : 36) : (hot ? 230 : 150));
         for (int i = -1; i < 2; i++) pic.round(h.x + h.w / 2 + i * px_(7) - px_(2), mid - px_(2), px_(4), px_(4), px_(2), C.ink);
         break;
+    case ROUND_TEXT: pic.round(h.x, h.y, h.w, h.h, r, 0xFFFFFFFF, 0, is_dark() ? (hot ? 70 : 36) : (hot ? 230 : 150)); centered(px_(15), C.ink, true); break;
     case SEGMENT: r = px_(10); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover); centered(fs, C.ink, h.on); break;
     case CHIP: pic.round(h.x, h.y, h.w, h.h, r, hot ? C.side : C.bg, C.border); centered(fs, C.ink, false); break;
     case QUIET: if (hot) pic.round(h.x, h.y, h.w, h.h, r, 0xFF808080, 0, 40); centered(fs, C.ink, true); break;
@@ -347,6 +365,13 @@ inline void draw_hit(Pic &pic, const Hit &h) {
         text(pic, tx, mid - px_(12), ellipsize(w.text, px_(16), room, true), px_(16), w.can ? C.ink : C.soft, true); text(pic, tx, mid + px_(13), ellipsize(w.note, fs, room), fs, w.on || !w.can ? C.soft : C.amber);
         if (w.can) { pic.round(bx, by, b, b, px_(6), w.on ? C.green : C.bg, w.on ? C.green : C.soft); if (w.on) stroke(pic, path("M6 12.5L10.5 17L18.5 7.5", b / 24.0, bx, by), px_(3), C.bg); }
         break; }
+    case OFFER: {
+        r = px_(12); const auto &o = catalog::all()[(size_t)(h.act - OFFER_)]; const App *mine = have(o); int is = px_(48), tx = h.x + is + px_(18), bw = std::max(px_(84), text_width(h.label, fs, true) + px_(36)), bx = h.x + h.w - bw - px_(4), room = bx - px_(14) - tx;
+        pic.rect(h.x, h.y, h.w, 1, C.line); App a; a.name = o.name; letter_or_icon(pic, mine ? *mine : a, h.x + px_(4), mid - is / 2, is, o.color);
+        text(pic, tx, mid - px_(12), ellipsize(o.name, px_(16), room, true), px_(16), C.ink, true); text(pic, tx, mid + px_(13), ellipsize(T(o.what), fs, room), fs, C.soft);
+        const bool busy = h.act - OFFER_ == G.getting; pic.round(bx, mid - px_(20), bw, px_(40), px_(20), busy ? C.side : mine ? (hot ? C.side : C.bg) : hot ? mix(C.primary, C.green, 0.45) : C.primary, mine && !busy ? C.border : 0);
+        text(pic, bx + (bw - text_width(h.label, fs, true)) / 2, mid, h.label, fs, busy || mine ? C.ink : C.on_primary, true);
+        break; }
     }
     if (h.act == G.focus) stroke(pic, round_outline(h.x - px_(3), h.y - px_(3), h.w + px_(6), h.h + px_(6), r + px_(3)), std::max(2, px_(2)), C.green);
 }
@@ -358,7 +383,7 @@ inline void draw(Pic &pic) {
         for (size_t i = 0; i + (size_t)on < o[0].size(); i += (size_t)(on + gap)) dash.push_back(std::vector<Pt>(o[0].begin() + (long)i, o[0].begin() + (long)i + on));
         stroke(pic, dash, px_(3), C.green);
         const bool plant = W >= px_(900); int room = W - px_(168) - (plant ? px_(280) : 0), y = H / 2 - px_(6);
-        auto say = wrap(T("A .dmg, an .app or a .zip. Scion keeps it and adds it to your menu of apps."), px_(17), std::min(room, px_(470))); auto big = wrap(T("Drop a Mac app here"), px_(42), room, true);
+        auto say = wrap(T("A .dmg, an .app or a .zip, and Scion adds it to your menu of apps. Have none? Get one of those that work."), px_(17), std::min(room, px_(470))); auto big = wrap(T("Drop a Mac app here"), px_(42), room, true);
         y -= (int)say.size() * px_(26) - px_(26); int by = y - px_(38) - (int)(big.size() - 1) * px_(48);
         for (auto &l : big) { text(pic, px_(84), by, l, px_(42), C.ink, true); by += px_(48); }
         for (auto &l : say) { text(pic, px_(84), y + px_(8), l, px_(17), C.on_mint); y += px_(26); }
@@ -368,12 +393,16 @@ inline void draw(Pic &pic) {
         if (int n = (int)G.apps.size(); n > g.rows) { int all = g.rows * px_(56); pic.round(g.side - px_(8), g.list + all * G.top / n, px_(4), all * g.rows / n, px_(2), C.border); }
     }
     const App *a = chosen();
-    if (G.updates) {
+    if (G.page == NEW_VERSIONS) {
         int y = px_(44) + px_(18);
         for (auto &l : wrap(G.upd.title, px_(32), g.w, true)) { text(pic, g.x, y, l, px_(32), C.ink, true); y += px_(40); }
         y += px_(2); for (auto &l : wrap(G.upd.text, px_(15), g.w)) { text(pic, g.x, y, l, px_(15), C.soft); y += px_(23); }
         if (G.upd.percent >= 0) { pic.round(g.x, y + px_(10), g.w, px_(8), px_(4), C.side); pic.round(g.x, y + px_(10), std::max(px_(8), g.w * G.upd.percent / 100), px_(8), px_(4), C.green); }
         if (int n = (int)G.upd.rows.size(), v = n ? rows_shown(W, H) : 0; v < n) { int all = v * px_(76); pic.round(W - px_(12), rows_y(W, H) + all * G.upd.top / n, px_(4), all * v / n, px_(2), C.border); }
+    } else if (G.page == GET_APPS) {
+        text(pic, g.x, px_(62), ellipsize(T("Get apps"), px_(32), g.w, true), px_(32), C.ink, true);
+        int y = px_(104); for (auto &l : wrap(T(OFFERS_TEXT), px_(15), g.w)) { text(pic, g.x, y, l, px_(15), C.soft); y += px_(23); }
+        if (int n = (int)catalog::all().size(), v = offers_shown(W, H); v < n) { int all = v * px_(76); pic.round(W - px_(12), offers_y(W, H) + all * G.get_top / n, px_(4), all * v / n, px_(2), C.border); }
     } else if (a) {
         pic.rect(g.side, 0, W - g.side, g.head, a->color ? a->color : tint(a->icon));
         letter_or_icon(pic, *a, g.x, (g.head - g.icon) / 2, g.icon);
@@ -404,7 +433,7 @@ inline int shot(Pic &pic, const char *file) {
     if (!saved || ink < 1000) { fprintf(stderr, "scion: the library window was not drawn (saved %d, %zu pixels)\n", (int)saved, ink); return 1; }
     printf("LIBRARY WINDOW OK %zu app%s, %dx%d\n", G.apps.size(), G.apps.size() == 1 ? "" : "s", pic.w, pic.h); return 0;
 }
-inline void pick_app(int i) { G.updates = false; if (!G.apps.empty()) G.sel = std::max(0, std::min((int)G.apps.size() - 1, i)); }
+inline void pick_app(int i) { G.page = AN_APP; if (!G.apps.empty()) G.sel = std::max(0, std::min((int)G.apps.size() - 1, i)); }
 inline void tick(int i) { if (i >= 0 && i < (int)G.upd.rows.size() && G.upd.rows[(size_t)i].can) G.upd.rows[(size_t)i].on ^= 1; }
 
 }  // namespace view

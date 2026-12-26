@@ -64,6 +64,7 @@ bool mw_lib_source(const std::string &path, appupdate::App &a, std::string *mini
 std::vector<appupdate::Found> mw_apps_look(const std::vector<appupdate::App> &apps);
 /* downloads, checks and unpacks it into Scion's folder: "" with app (its path, for mw_lib_add), or why not */
 std::string mw_app_fetch(const appupdate::App &a, const appupdate::Found &f, const std::function<void(int)> &percent, std::string &app);
+int mw_get_command(int argc, char **argv);           /* scion get ... (catalog.h) */
 int mw_apps_command(int argc, char **argv);          /* scion update apps ... */
 int mw_library_window(const std::string &add = "");   /* library_linux.cpp (weak default: none, -1) */
 std::string mw_choose_path(const char *title, bool dirs);           /* ui_linux.cpp: the desktop's file dialog, "" when cancelled */

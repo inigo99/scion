@@ -95,6 +95,18 @@ apps('an app that does not say where', 't.scion.Two', app('t.scion.Two', '1.0'),
 R = 'newmarcel/KeepingYouAwake'; kya = app('info.marcel-dierkes.KeepingYouAwake', '2.0')
 apps('from its GitHub repository', 'info.marcel-dierkes.KeepingYouAwake', app('info.marcel-dierkes.KeepingYouAwake', '1.0'), 'checked with GitHub', '2.0',
      web={'api.github.com/repos/' + R + '/releases/latest': release(R, 'v2.0', 'KeepingYouAwake-2.0.zip', kya), 'github.com/' + R + '/releases/download/v2.0/KeepingYouAwake-2.0.zip': kya})
+# ---- scion get (catalog.h): an app comes from its author's address, and only the very file that was tried
+def get(what, name, want, web_=None):
+    global fails
+    web.clear(); web.update({'/' + k: v for k, v in (web_ or {}).items()}); data = os.path.join(T, 'get'); shutil.rmtree(data, ignore_errors=True)
+    env = dict(os.environ, SCION_UPDATE_TEST='http://127.0.0.1:%d' % srv.server_port, NO_PROXY='127.0.0.1', WINEDEBUG='-all', XDG_DATA_HOME=data); env.pop('http_proxy', None); env.pop('HTTP_PROXY', None)
+    r = subprocess.run((['wine'] if WIN else []) + [S, 'get'] + ([name] if name else []), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', timeout=60)
+    ok = want in r.stdout and 'installed (' not in r.stdout; print(('OK   ' if ok else 'FAIL ') + 'get: ' + what); fails += not ok
+    if not ok: print(r.stdout)
+get('the list', '', 'Hex Fiend')
+get('not an app that is not in it', 'nope', 'is not in the list')
+get('not another file', 'maccy', 'is not the one', {'github.com/p0deje/Maccy/releases/download/2.8.0/Maccy.app.zip': b'x' * 5288775})
+get('no answer', 'hex fiend', 'scion: Hex Fiend:', {})
 left = [d for d, _, f in os.walk(os.path.join(T, 'data', 'scion-apps')) if '.scion-ok' in f] if not WIN else []
 print('OK   apps: nothing is left behind' if not left else 'FAIL apps: left behind: %s' % left); fails += bool(left)
 sys.exit(1 if fails else 0)

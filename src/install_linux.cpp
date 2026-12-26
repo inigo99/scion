@@ -441,6 +441,7 @@ __attribute__((weak)) std::string mw_choose_app() { return ""; }
 __attribute__((weak)) int mw_library_window(const std::string &) { return -1; }
 __attribute__((weak)) int mw_update_command() { fprintf(stderr, "scion: this copy of Scion cannot update itself\n"); return 1; }
 __attribute__((weak)) int mw_apps_command(int, char **) { return mw_update_command(); }
+__attribute__((weak)) int mw_get_command(int, char **) { return mw_update_command(); }
 __attribute__((weak)) bool mw_open_running(const std::string &, const std::string &) { return false; }
 bool mw_subcommand_linux(int argc, char **argv, int *rc) {
     if (!strcmp(argv[1], "doctor")) {   /* what Scion needs on this machine */
@@ -467,6 +468,7 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         char self[PATH_MAX]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
         *rc = diagnose::main_cmd(self, argc - 2, argv + 2); return true;
     }
+    if (!strcmp(argv[1], "get")) { *rc = mw_get_command(argc - 2, argv + 2); return true; }
     if (!strcmp(argv[1], "update")) { *rc = argc > 2 && !strcmp(argv[2], "apps") ? mw_apps_command(argc - 3, argv + 3) : mw_update_command(); return true; }
     if (!strcmp(argv[1], "version") || !strcmp(argv[1], "--version")) { printf("scion %s\n", SCION_VERSION); *rc = 0; return true; }
     if (!strcmp(argv[1], "library")) {
