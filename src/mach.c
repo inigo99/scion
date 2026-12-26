@@ -11,21 +11,26 @@
 #include <time.h>
 
 struct msg { struct msg *next; mach_msg_size_t n; char b[]; };
-struct port { mach_port_t name; struct msg *head, *tail; int kq; struct kevent64_s reg; struct port *next; };
+struct port { mach_port_t name, set; int is_set; struct msg *head, *tail; int kq; struct kevent64_s reg; struct port *next; };
 static struct port *ports; static mach_port_t next_name = 0x10003;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static struct port *find(mach_port_t n) { struct port *p = ports; while (p && p->name != n) p = p->next; return p; }
+static struct port *ready(struct port *p) {   /* itself, or a member of this set, with something to read */
+    if (!p->is_set) return p->head ? p : 0;
+    for (struct port *m = ports; m; m = m->next) if (m->set == p->name && m->head) return m;
+    return 0;
+}
 
 kern_return_t mach_port_allocate(ipc_space_t t, mach_port_right_t right, mach_port_name_t *name) {
-    if (right != MACH_PORT_RIGHT_RECEIVE) { *name = 0; return KERN_INVALID_RIGHT; }   /* ponytail: no port sets */
-    struct port *p = calloc(1, sizeof *p); p->kq = -1;
+    if (right != MACH_PORT_RIGHT_RECEIVE && right != MACH_PORT_RIGHT_PORT_SET) { *name = 0; return KERN_INVALID_RIGHT; }
+    struct port *p = calloc(1, sizeof *p); p->kq = -1; p->is_set = right == MACH_PORT_RIGHT_PORT_SET;
     pthread_mutex_lock(&mu); *name = p->name = next_name; next_name += 0x100; p->next = ports; ports = p; pthread_mutex_unlock(&mu);
     return KERN_SUCCESS;
 }
 kern_return_t mach_port_construct(ipc_space_t t, mach_port_options_ptr_t o, mach_port_context_t c, mach_port_name_t *name) { return mach_port_allocate(t, MACH_PORT_RIGHT_RECEIVE, name); }
 kern_return_t mach_port_insert_right(ipc_space_t t, mach_port_name_t name, mach_port_t poly, mach_msg_type_name_t type) { return KERN_SUCCESS; }   /* (one name serves for every right) */
 kern_return_t mach_port_mod_refs(ipc_space_t t, mach_port_name_t name, mach_port_right_t right, mach_port_delta_t d) {
-    if (right != MACH_PORT_RIGHT_RECEIVE || d >= 0) return KERN_SUCCESS;
+    if ((right != MACH_PORT_RIGHT_RECEIVE && right != MACH_PORT_RIGHT_PORT_SET) || d >= 0) return KERN_SUCCESS;
     pthread_mutex_lock(&mu);
     struct port **q = &ports; while (*q && (*q)->name != name) q = &(*q)->next;
     struct port *p = *q; if (p) *q = p->next;
@@ -37,11 +42,10 @@ kern_return_t mach_port_destroy(ipc_space_t t, mach_port_name_t name) { return m
 kern_return_t mach_port_destruct(ipc_space_t t, mach_port_name_t name, mach_port_delta_t d, mach_port_context_t g) { return mach_port_destroy(t, name); }
 kern_return_t mach_port_set_attributes(ipc_space_t t, mach_port_name_t name, int flavor, mach_port_info_t i, mach_msg_type_number_t n) { return KERN_SUCCESS; }   /* ponytail: queues have no limit */
 kern_return_t mach_port_type(ipc_space_t t, mach_port_name_t name, mach_port_type_t *type) {
-    pthread_mutex_lock(&mu); int mine = find(name) != 0; pthread_mutex_unlock(&mu);
+    pthread_mutex_lock(&mu); struct port *p = find(name); int mine = p != 0, set = p && p->is_set; pthread_mutex_unlock(&mu);
     if (name && (name == bootstrap_port || name == mach_task_self())) { *type = MACH_PORT_TYPE_SEND; return KERN_SUCCESS; }
-    *type = mine ? MACH_PORT_TYPE_SEND_RECEIVE : 0; return mine ? KERN_SUCCESS : KERN_INVALID_NAME;
+    *type = !mine ? 0 : set ? MACH_PORT_TYPE_PORT_SET : MACH_PORT_TYPE_SEND_RECEIVE; return mine ? KERN_SUCCESS : KERN_INVALID_NAME;
 }
-kern_return_t mach_port_move_member(ipc_space_t t, mach_port_name_t m, mach_port_name_t s) { return KERN_INVALID_RIGHT; }
 kern_return_t mach_port_request_notification(ipc_space_t t, mach_port_name_t name, mach_msg_id_t id, mach_port_mscount_t s, mach_port_t n, mach_msg_type_name_t type, mach_port_t *old) {
     if (old) *old = 0; return KERN_SUCCESS;   /* (every sender is this process: it never dies first) */
 }
@@ -49,9 +53,16 @@ kern_return_t mach_port_request_notification(ipc_space_t t, mach_port_name_t nam
 /* a queue with something in it fires the kqueue that watches the port: a user event with the port's name in it */
 #define PORT_EVENT (1ull << 40)
 static void fire(struct port *p) {
-    if (p->kq < 0 || !p->head) return;
+    if (p->set && p->head) { struct port *s = find(p->set); if (s) fire(s); }
+    if (p->kq < 0 || !ready(p)) return;
     struct kevent e; EV_SET(&e, PORT_EVENT | p->name, EVFILT_USER, 0, NOTE_TRIGGER, 0, 0); kevent(p->kq, &e, 1, 0, 0, 0);
 }
+kern_return_t mach_port_move_member(ipc_space_t t, mach_port_name_t m, mach_port_name_t s) {   /* (s 0: out of its set) */
+    pthread_mutex_lock(&mu); struct port *p = find(m), *q = s ? find(s) : 0; kern_return_t r = !p || (s && !q) ? KERN_INVALID_NAME : p->is_set || (q && !q->is_set) ? KERN_INVALID_RIGHT : KERN_SUCCESS;
+    if (!r) { p->set = s; pthread_cond_broadcast(&cv); fire(p); }
+    pthread_mutex_unlock(&mu); return r;
+}
+kern_return_t mach_port_insert_member(ipc_space_t t, mach_port_name_t m, mach_port_name_t s) { return mach_port_move_member(t, m, s); } kern_return_t mach_port_extract_member(ipc_space_t t, mach_port_name_t m, mach_port_name_t s) { return mach_port_move_member(t, m, 0); }
 /* the oldest message, as its receiver sees it: the ports the other way round, and a trailer. The lock is held */
 static mach_msg_return_t take(struct port *p, mach_msg_header_t *h, mach_msg_size_t room) {
     struct msg *m = p->head; if (m->n + sizeof(mach_msg_trailer_t) > room) return MACH_RCV_TOO_LARGE;
@@ -74,7 +85,7 @@ mach_msg_return_t mach_msg(mach_msg_header_t *h, mach_msg_option_t opt, mach_msg
         struct timeval now; gettimeofday(&now, 0); long ns_ = now.tv_usec * 1000L + ms % 1000 * 1000000L; struct timespec until = {now.tv_sec + ms / 1000 + ns_ / 1000000000, ns_ % 1000000000};
         for (;;) {
             struct port *p = find(rcv); if (!p) { r = MACH_RCV_INVALID_NAME; break; }
-            if (p->head) { r = take(p, h, nr); break; }
+            struct port *m = ready(p); if (m) { r = take(m, h, nr); if (r == MACH_RCV_TOO_LARGE) h->msgh_size = m->head->n; break; }
             if (!(opt & MACH_RCV_TIMEOUT)) pthread_cond_wait(&cv, &mu); else if (!ms || pthread_cond_timedwait(&cv, &mu, &until)) { r = MACH_RCV_TIMED_OUT; break; }
         }
     }
@@ -112,7 +123,8 @@ int kevent64(int kq, const struct kevent64_s *ch, int nch, struct kevent64_s *ev
         ev[i].ident &= ~PORT_EVENT; ev[i].filter = EVFILT_MACHPORT; ev[i].fflags = 0; ev[i].data = (int64_t)ev[i].ident;
         pthread_mutex_lock(&mu); struct port *p = find((mach_port_t)ev[i].ident);
         if (p) {
-            if (p->head && p->reg.fflags & MACH_RCV_MSG && p->reg.ext[0]) { ev[i].ext[0] = p->reg.ext[0]; ev[i].ext[1] = p->head->n; ev[i].fflags = (uint32_t)take(p, (void *)p->reg.ext[0], (mach_msg_size_t)p->reg.ext[1]); }
+            struct port *m = ready(p);
+            if (m && p->reg.fflags & MACH_RCV_MSG && p->reg.ext[0]) { ev[i].ext[0] = p->reg.ext[0]; ev[i].data = m->name; ev[i].ext[1] = m->head->n; ev[i].fflags = (uint32_t)take(m, (void *)p->reg.ext[0], (mach_msg_size_t)p->reg.ext[1]); }
             fire(p);   /* (what is left says so again) */
         }
         pthread_mutex_unlock(&mu);

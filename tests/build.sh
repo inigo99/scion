@@ -36,7 +36,7 @@ done
 prog mach_signals c/mach_signals.c
 prog atomics c/atomics.c
 prog posix c/posix.c
-prog system_libs c/system_libs.c "-fblocks" "$L/libicucore.A.dylib $L/libsqlite3.dylib $L/libz.1.dylib $L/libbz2.1.0.dylib"
+prog system_libs c/system_libs.c "-fblocks" "$L/libicucore.A.dylib $L/libsqlite3.dylib $L/libz.1.dylib $L/libbz2.1.0.dylib $L/libxml2.2.dylib"
 prog trust c/trust.c "" "$L/Foundation.dylib"
 # its certificates: root > mid > leaf (scion.test, *.scion.test), and another root
 (cd $W; new() { n=$1; shift; openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $n.key -subj "/CN=Scion test $n" "$@" 2>/dev/null; }

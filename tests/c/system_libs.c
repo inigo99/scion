@@ -55,12 +55,20 @@ int main(void) {
     int kq = kqueue(); struct kevent k[2], ev; EV_SET(&k[0], 1, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, 0); EV_SET(&k[1], 2, EVFILT_TIMER, EV_ADD | EV_ONESHOT, 0, 20, 0); CHECK(!kevent(kq, k, 2, 0, 0, 0));
     EV_SET(&k[0], 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, 0); CHECK(!kevent(kq, k, 1, 0, 0, 0)); CHECK(kevent(kq, 0, 0, &ev, 1, 0) == 1 && ev.ident == 1); CHECK(kevent(kq, 0, 0, &ev, 1, 0) == 1 && ev.ident == 2 && ev.filter == EVFILT_TIMER); close(kq);
 
+    /* XML: read, asked with XPath, changed and written */
+    extern void *xmlReadMemory(const char *, int, const char *, const char *, int), *xmlXPathNewContext(void *), *xmlXPathEvalExpression(const char *, void *), *xmlDocGetRootElement(void *), *xmlNewTextChild(void *, void *, const char *, const char *); extern void xmlDocDumpMemory(void *, char **, int *);
+    const char *x = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a><b n=\"1\"/><b n=\"2\">\xF1</b></a>"; void *doc = xmlReadMemory(x, (int)strlen(x), 0, 0, 0); CHECK(doc);
+    if (doc) { struct { int type; char pad[12]; int boolean; double number; } *r = xmlXPathEvalExpression("sum(//b/@n)", xmlXPathNewContext(doc)); CHECK(r && r->type == 3 && r->number == 3); xmlNewTextChild(xmlDocGetRootElement(doc), 0, "c", "<&>"); char *o = 0; int n = 0; xmlDocDumpMemory(doc, &o, &n); CHECK(o && strstr(o, "\xF1</b><c>&lt;&amp;&gt;</c></a>")); }
+
     /* a message to a port of this process, and the port that every process has */
     mach_port_t port = 0, boot = 0; struct { mach_msg_header_t h; int v; char trailer[64]; } msg = {0}; mach_port_type_t type = 0;
     CHECK(!mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port));
     msg.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MAKE_SEND, 0); msg.h.msgh_remote_port = port; msg.h.msgh_size = sizeof msg.h + 4; msg.h.msgh_id = 7; msg.v = 42;
     CHECK(!mach_msg(&msg.h, MACH_SEND_MSG, msg.h.msgh_size, 0, 0, 0, 0)); memset(&msg, 0, sizeof msg);
     CHECK(!mach_msg(&msg.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof msg, port, 1000, 0) && msg.v == 42 && msg.h.msgh_id == 7);
+    mach_port_t set = 0; CHECK(!mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_PORT_SET, &set) && !mach_port_move_member(mach_task_self(), port, set)); memset(&msg, 0, sizeof msg);   /* and through a set of ports, as crash reporters wait */
+    msg.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MAKE_SEND, 0); msg.h.msgh_remote_port = port; msg.h.msgh_size = sizeof msg.h + 4; msg.v = 43; CHECK(!mach_msg(&msg.h, MACH_SEND_MSG, msg.h.msgh_size, 0, 0, 0, 0)); memset(&msg, 0, sizeof msg);
+    CHECK(!mach_msg(&msg.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof msg, set, 1000, 0) && msg.v == 43 && msg.h.msgh_local_port == port);
     CHECK(!task_get_special_port(mach_task_self(), TASK_BOOTSTRAP_PORT, &boot) && !mach_port_type(mach_task_self(), boot, &type) && !(type & MACH_PORT_TYPE_DEAD_NAME) && type);
 
     /* a suspended queue keeps its work, and an inactive one starts with nothing running */

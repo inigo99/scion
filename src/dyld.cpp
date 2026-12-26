@@ -173,7 +173,7 @@ static std::string locate(const std::string &name, Image *loader) {
     static const std::map<std::string, std::string> alias = {
         {"CoreFoundation", "Foundation"}, {"QuartzCore", "Metal"}, {"MetalFX", "Metal"}, {"Cocoa", "AppKit"}, {"OpenGL", "AppKit"}, {"CoreGraphics", "AppKit"}, {"CoreText", "AppKit"}, {"ApplicationServices", "AppKit"},
         {"CoreVideo", "AppKit"}, {"IOSurface", "AppKit"}, {"ImageIO", "AppKit"}, {"UserNotifications", "AppKit"}, {"MetalKit", "AppKit"}, {"IOKit", "AppKit"}, {"CoreBluetooth", "AppKit"}, {"IOBluetooth", "AppKit"}, {"SpriteKit", "AppKit"}, {"Intents", "AppKit"}, {"AVFoundation", "AppKit"}, {"AVFAudio", "AppKit"}, {"CoreLocation", "AppKit"}, {"CoreHaptics", "GameController"}, {"AudioUnit", "AudioToolbox"}, {"CoreAudio", "AudioToolbox"}, {"CoreServices", "Foundation"}, {"EventKit", "Foundation"}, {"ScriptingBridge", "Foundation"}, {"libSystem.B", "libSystem.B"},
-        {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"}, {"libicucore", "libicucore.A"}, {"libz", "libz.1"}, {"libz.1.1.3", "libz.1"}, {"libz.1.2.11", "libz.1"}, {"libbz2", "libbz2.1.0"}, {"libbz2.1.0.5", "libbz2.1.0"}, {"libsqlite3.0", "libsqlite3"},
+        {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"}, {"libicucore", "libicucore.A"}, {"libz", "libz.1"}, {"libz.1.1.3", "libz.1"}, {"libz.1.2.11", "libz.1"}, {"libbz2", "libbz2.1.0"}, {"libbz2.1.0.5", "libbz2.1.0"}, {"libsqlite3.0", "libsqlite3"}, {"libxml2", "libxml2.2"},
         {"libswiftUniformTypeIdentifiers", "UniformTypeIdentifiers"},   /* the Swift overlay ships inside scion's framework */
         {"libswiftIOKit", "AppKit"}, {"libswiftNetwork", "Network"},
     };

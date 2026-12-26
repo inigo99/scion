@@ -5,6 +5,7 @@
 #   libsqlite3.dylib                    SQLite (public domain)
 #   libz.1.dylib                        zlib (Zlib)
 #   libbz2.1.0.dylib                    bzip2 (bzip2-1.0.6)
+#   libxml2.2.dylib                     libxml2 (MIT)
 #   libmonocypher.dylib                 Monocypher (CC0): not macOS's, scion's CryptoKit uses it
 # The sources come from their projects' releases (SQLite's and bzip2's from the crates that carry them), checked by SHA-256.
 # Nothing is built when ../out/libs already holds the result of this very script. Needs ../bin/lib/libSystem.B.dylib and
@@ -16,7 +17,7 @@ cc1() {  # arch source object flags...: a source is compiled only when it is new
   [ -f "$o" ] && [ "$o" -nt "$s" ] || $c -target $a-apple-macos11 -isysroot ../sdk/darwin -O2 -fno-stack-protector -w "$@" -c "$s" -o "$o"
 }
 [ "$1" != cc1 ] || { shift; cc1 "$@"; exit; }
-O=../out/libs; L=../bin/lib; mkdir -p $O; ALL="libicucore.A libsqlite3 libz.1 libbz2.1.0 libmonocypher"
+O=../out/libs; L=../bin/lib; mkdir -p $O; ALL="libicucore.A libsqlite3 libz.1 libbz2.1.0 libxml2.2 libmonocypher"
 ID=$(cat build_libs.sh icu_init.c | sha256sum | cut -c1-16)
 done_() { for l in $ALL; do cp $O/$l.dylib $L/; done; cp $O/icudt78l.dat $L/; }
 if [ "$(cat $O/stamp 2>/dev/null)" = "$ID" ]; then done_; exit 0; fi
@@ -31,21 +32,50 @@ get icu https://github.com/unicode-org/icu/releases/download/release-78.2/icu4c-
 get zlib https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
 get sqlite https://static.crates.io/crates/libsqlite3-sys/libsqlite3-sys-0.35.0.crate 133c182a6a2c87864fe97778797e46c7e999672690dc9fa3ee8e241aa4a9c13f
 get bzip2 https://static.crates.io/crates/bzip2-sys/bzip2-sys-0.1.13+1.0.8.crate 225bff33b2141874fe80d71e07d6eec4f85c5c216453dd96388240f96e1acc14
+get xml https://github.com/GNOME/libxml2/archive/refs/tags/v2.13.8.tar.gz f33a6353a80ccdb483abc3f895d4283f799b8ee9fae778da7a97b73604929138
 get monocypher https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.2.tar.gz bc1ca30b1b2654e4e7daf2492c0d204200e55137f23fda6b7142fd7d523bd6b4
 
-I=$D/icu/source; M=$D/monocypher/src; Q=$D/sqlite/sqlite3; Z=$D/zlib; B=$D/bzip2/bzip2-1.0.8
+I=$D/icu/source; M=$D/monocypher/src; Q=$D/sqlite/sqlite3; Z=$D/zlib; B=$D/bzip2/bzip2-1.0.8; X=$D/xml
+# libxml2 with everything that macOS's has (its configure script would ask a Mac)
+sed -e 's/@VERSION@/2.13.8/; s/@LIBXML_VERSION_NUMBER@/21308/; s/@LIBXML_VERSION_EXTRA@//; s/@MODULE_EXTENSION@/.dylib/; s/@WITH_\(ICU\|FTP\|LZMA\|TRIO\|MEM_DEBUG\)@/0/; s/@WITH_[A-Z0-9_]*@/1/' $X/include/libxml/xmlversion.h.in > $X/include/libxml/xmlversion.h
+cat > $X/config.h <<C
+#define HAVE_ARPA_INET_H 1
+#define HAVE_DLFCN_H 1
+#define HAVE_DLOPEN 1
+#define HAVE_FCNTL_H 1
+#define HAVE_FTIME 0
+#define HAVE_GETTIMEOFDAY 1
+#define HAVE_ISASCII 1
+#define HAVE_MMAP 1
+#define HAVE_NETDB_H 1
+#define HAVE_NETINET_IN_H 1
+#define HAVE_POLL_H 1
+#define HAVE_PTHREAD_H 1
+#define HAVE_STAT 1
+#define HAVE_STDINT_H 1
+#define HAVE_SYS_SOCKET_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_SYS_TIME_H 1
+#define HAVE_UNISTD_H 1
+#define XML_SOCKLEN_T socklen_t
+#define XML_SYSCONFDIR "/etc"
+#define SYSCONFDIR "/etc"
+#define VA_LIST_IS_ARRAY 1
+C
 CXX="-std=c++17 -nostdinc++ -isystem ../sdk/libcxx-config -isystem ${DEPS:-../deps}/llvm-runtimes/libcxx/include -fvisibility=hidden -fvisibility-inlines-hidden"
 # macOS exports ICU's C functions without the version in their names
 ICU="-DU_DISABLE_RENAMING=1 -DU_COMBINED_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_ATTRIBUTE_DEPRECATED= -I$I/common -I$I/i18n"
 SQL="-DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
   -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_LOCKING_STYLE=0 -DHAVE_USLEEP=1"
 for a in x86_64 arm64; do
-  mkdir -p $O/$a/icu $O/$a/z $O/$a/bz2 $O/$a/mono
+  mkdir -p $O/$a/icu $O/$a/z $O/$a/bz2 $O/$a/mono $O/$a/xml
   for f in $I/common/*.cpp $I/i18n/*.cpp $I/stubdata/*.cpp; do echo "$a $f $O/$a/icu/$(basename $f .cpp).o $CXX $ICU"; done
   echo "$a icu_init.c $O/$a/icu/icu_init.o"
   echo "$a $Q/sqlite3.c $O/$a/sqlite3.o $SQL"
   for f in $Z/*.c; do echo "$a $f $O/$a/z/$(basename $f .c).o -DHAVE_UNISTD_H -DHAVE_STDARG_H"; done
   for f in blocksort bzlib compress crctable decompress huffman randtable; do echo "$a $B/$f.c $O/$a/bz2/$f.o"; done
+  for f in SAX2 HTMLparser HTMLtree SAX buf c14n catalog chvalid debugXML dict encoding entities error globals hash legacy list parser parserInternals pattern relaxng schematron threads tree uri valid \
+    xinclude xlink xmlIO xmlmemory xmlmodule xmlreader xmlregexp xmlsave xmlschemas xmlschemastypes xmlstring xmlunicode xmlwriter xpath xpointer nanohttp; do echo "$a $X/$f.c $O/$a/xml/$f.o -I$X -I$X/include -I$Z -D_REENTRANT"; done
   echo "$a $M/monocypher.c $O/$a/mono/monocypher.o"; echo "$a $M/optional/monocypher-ed25519.c $O/$a/mono/ed25519.o -I$M"
 done | xargs -P "${JOBS:-$(nproc)}" -L 1 sh build_libs.sh cc1
 for a in x86_64 arm64; do
@@ -54,6 +84,7 @@ for a in x86_64 arm64; do
   link libsqlite3 $O/$a/sqlite3.o
   link libz.1 $O/$a/z/*.o
   link libbz2.1.0 $O/$a/bz2/*.o
+  link libxml2.2 $O/$a/xml/*.o $O/$a/libz.1.dylib
   link libmonocypher $O/$a/mono/*.o
 done
 for l in $ALL; do llvm-lipo-18 -create $O/x86_64/$l.dylib $O/arm64/$l.dylib -output $O/$l.dylib; done

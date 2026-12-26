@@ -580,8 +580,17 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     return self;
 }
 - (void)dealloc { [_path release]; [_info release]; [_tables release]; [super dealloc]; }
++ (NSArray *)_loadedBundles {   /* those whose code is loaded: the program's frameworks are, without having been asked for */
+    extern uint32_t _dyld_image_count(void); extern const char *_dyld_get_image_name(uint32_t); NSMutableArray *r = [NSMutableArray array];
+    for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++) {
+        extern char *strstr(const char *, const char *); const char *p = _dyld_get_image_name(i); if (!p || !strstr(p, "/Contents/") || (!strstr(p, ".framework/") && !strstr(p, ".bundle/") && !strstr(p, ".plugin/"))) continue;
+        NSBundle *b = [self bundleWithPath:bundle_root_of_executable([NSString stringWithUTF8String:p])]; if (b && b != [self mainBundle] && ![r containsObject:b]) [r addObject:b];
+    }
+    return r;
+}
 + (NSBundle *)bundleWithIdentifier:(NSString *)ident {
     if ([[[self mainBundle] bundleIdentifier] isEqualToString:ident]) return [self mainBundle];
+    [self _loadedBundles];
     @synchronized(self) { for (NSBundle *b in [bundles_by_path allValues]) if ([[b bundleIdentifier] isEqualToString:ident]) return b; }
     return nil;
 }
@@ -591,8 +600,9 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     NSBundle *b = exe ? [self bundleWithPath:bundle_root_of_executable(exe)] : nil;
     return b && [b infoDictionary][@"CFBundleIdentifier"] ? b : [self mainBundle];
 }
-+ (NSArray *)allBundles { return @[[self mainBundle]]; }
-+ (NSArray *)allFrameworks { return @[]; }
+static BOOL is_framework(NSBundle *b) { return [[b bundlePath] rangeOfString:@".framework"].location != NSNotFound; }
++ (NSArray *)allBundles { NSMutableArray *r = [NSMutableArray arrayWithObject:[self mainBundle]]; for (NSBundle *b in [self _loadedBundles]) if (!is_framework(b)) [r addObject:b]; return r; }
++ (NSArray *)allFrameworks { NSMutableArray *r = [NSMutableArray array]; for (NSBundle *b in [self _loadedBundles]) if (is_framework(b)) [r addObject:b]; return r; }
 - (NSString *)bundlePath { return _path; }
 - (NSURL *)bundleURL { return [NSURL fileURLWithPath:_path isDirectory:YES]; }
 - (NSString *)_contents { NSString *c = [_path stringByAppendingPathComponent:@"Contents"]; return [[NSFileManager defaultManager] fileExistsAtPath:c] ? c : _path; }
