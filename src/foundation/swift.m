@@ -959,6 +959,9 @@ static NSString *search_dir(NSSearchPathDirectory d) {
 NSArray *NSSearchPathForDirectoriesInDomains(NSSearchPathDirectory d, NSSearchPathDomainMask m, BOOL expand) {
     NSString *rel = search_dir(d); NSMutableArray *a = [NSMutableArray array];
     if (!rel) return a;
+    if (d == NSApplicationSupportDirectory && (m & NSUserDomainMask)) {   /* a Mac's home always has it: apps make their own folder in it with one mkdir (BBEdit) */
+        static dispatch_once_t once; dispatch_once(&once, ^{ [[NSFileManager defaultManager] createDirectoryAtPath:[NSHomeDirectory() stringByAppendingPathComponent:rel] withIntermediateDirectories:YES attributes:nil error:NULL]; });
+    }
     if (m & NSUserDomainMask) [a addObject:[(expand ? NSHomeDirectory() : @"~") stringByAppendingPathComponent:rel]];
     if ((m & NSLocalDomainMask) && d != NSDesktopDirectory && d != NSDocumentDirectory && d != NSDownloadsDirectory && d != NSTrashDirectory) [a addObject:[@"/" stringByAppendingString:rel]];
     if ((m & NSSystemDomainMask) && [rel hasPrefix:@"Library"]) [a addObject:[@"/System/" stringByAppendingString:rel]];
