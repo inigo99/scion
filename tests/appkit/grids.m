@@ -49,5 +49,12 @@ int main(void) { @autoreleasepool {
     UTType *py = [UTType typeWithFilenameExtension:@"PY"], *txt = [UTType typeWithIdentifier:@"public.text"], *odd = [UTType typeWithFilenameExtension:@"zzy"]; CHECK([py.identifier isEqual:@"public.python-script"] && ((BOOL (*)(id, SEL, id))objc_msgSend)(py, sel_registerName("conformsToType:"), txt) && ![UTType typeWithIdentifier:@"no.such.type"]);
     CHECK([odd.preferredFilenameExtension isEqual:@"zzy"] && [odd.identifier hasPrefix:@"dyn."] && !((BOOL (*)(id, SEL, id))objc_msgSend)(odd, sel_registerName("conformsToType:"), txt)); CHECK([((id (*)(id, SEL, id, id))objc_msgSend)([NSWorkspace sharedWorkspace], sel_registerName("typeOfFile:error:"), @"/", nil) isEqual:@"public.folder"]);
     NSFont *mono = [NSKeyedUnarchiver unarchiveObjectWithData:[NSKeyedArchiver archivedDataWithRootObject:[[NSFont fontWithName:@"Menlo-Regular" size:13] fontDescriptor]]]; CHECK([((NSFontDescriptor *)mono).fontAttributes[NSFontNameAttribute] isEqual:@"Menlo-Regular"]);
+    /* gradients, dashes, tiles */
+    extern void *CGGradientCreateWithColors(CGColorSpaceRef, CFArrayRef, const CGFloat *); extern void CGContextDrawLinearGradient(CGContextRef, void *, CGPoint, CGPoint, uint32_t), CGContextDrawRadialGradient(CGContextRef, void *, CGPoint, CGFloat, CGPoint, CGFloat, uint32_t);
+    static uint8_t px[100 * 100 * 4]; CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); CGContextRef g = CGBitmapContextCreate(px, 100, 100, 8, 400, cs, kCGImageAlphaPremultipliedLast);
+#define AT(x, y) (px + (99 - (y)) * 400 + (x) * 4)
+    void *ramp = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)@[(__bridge id)[NSColor blackColor].CGColor, (__bridge id)[NSColor whiteColor].CGColor], NULL); CGContextDrawLinearGradient(g, ramp, CGPointMake(20, 0), CGPointMake(80, 0), 1);
+    CHECK(abs(AT(50, 50)[0] - 128) < 4 && AT(5, 10)[3] == 255 && AT(5, 10)[0] == 0 && AT(90, 10)[3] == 0); memset(px, 0, sizeof px); CGContextDrawRadialGradient(g, ramp, CGPointMake(50, 50), 0, CGPointMake(50, 50), 40, 0); CHECK(AT(50, 50)[0] < 10 && abs(AT(70, 50)[1] - 130) < 6 && abs(AT(50, 30)[1] - 126) < 8 && AT(95, 50)[3] == 0);
+    memset(px, 0, sizeof px); CGFloat dash[] = {10, 5}; CGContextSetLineWidth(g, 4); CGContextSetLineDash(g, 0, dash, 2); CGContextMoveToPoint(g, 0, 50); CGContextAddLineToPoint(g, 100, 50); CGContextStrokePath(g); CHECK(AT(5, 50)[3] == 255 && AT(12, 50)[3] == 0 && AT(20, 50)[3] == 255 && AT(28, 50)[3] == 0);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }

@@ -69,7 +69,7 @@ static NSMutableArray *g_ctx_stack;
 CGContextRef mw_cg(void) { return [g_ctx CGContext]; }
 
 /* ======================================================================= NSBezierPath (a CGPath in user space) */
-@implementation NSBezierPath { CGMutablePathRef _p; NSWindingRule _rule; }
+@implementation NSBezierPath { CGMutablePathRef _p; NSWindingRule _rule; CGFloat _dash[16], _dphase; int _nd; }
 static CGFloat g_default_width = 1;
 + (NSBezierPath *)bezierPath { return [[[self alloc] init] autorelease]; }
 + (NSBezierPath *)bezierPathWithRect:(NSRect)r { NSBezierPath *p = [self bezierPath]; [p appendBezierPathWithRect:r]; return p; }
@@ -121,7 +121,8 @@ static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)+
 }
 - (void)appendBezierPathWithArcFromPoint:(NSPoint)a toPoint:(NSPoint)b radius:(CGFloat)r { CGPathAddArcToPoint(_p, NULL, a.x, a.y, b.x, b.y, r); }
 - (void)appendBezierPathWithPoints:(NSPointArray)pts count:(NSInteger)n { for (NSInteger i = 0; i < n; i++) { if (i || CGPathIsEmpty(_p)) [self lineToPoint:pts[i]]; else [self moveToPoint:pts[i]]; } }
-- (void)setLineDash:(const CGFloat *)d count:(NSInteger)n phase:(CGFloat)p { } /* ponytail: solid, like CGContextSetLineDash */
+- (void)setLineDash:(const CGFloat *)d count:(NSInteger)n phase:(CGFloat)p { _nd = (int)MIN(MAX(d ? n : 0, 0), 16); if (_nd) memcpy(_dash, d, (size_t)_nd * sizeof *d); _dphase = p; }
+- (void)getLineDash:(CGFloat *)d count:(NSInteger *)n phase:(CGFloat *)p { if (d) memcpy(d, _dash, (size_t)_nd * sizeof *d); if (n) *n = _nd; if (p) *p = _dphase; }
 - (void)fill {
     CGContextRef c = mw_cg();
     CGContextBeginPath(c); CGContextAddPath(c, _p);
@@ -131,7 +132,7 @@ static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)+
     CGContextRef c = mw_cg();
     CGContextSaveGState(c);
     CGContextSetLineWidth(c, _lineWidth); CGContextSetLineCap(c, (CGLineCap)_lineCapStyle);
-    CGContextSetLineJoin(c, (CGLineJoin)_lineJoinStyle); CGContextSetMiterLimit(c, _miterLimit);
+    CGContextSetLineJoin(c, (CGLineJoin)_lineJoinStyle); CGContextSetMiterLimit(c, _miterLimit); if (_nd) CGContextSetLineDash(c, _dphase, _dash, (size_t)_nd);
     CGContextBeginPath(c); CGContextAddPath(c, _p); CGContextStrokePath(c);
     CGContextRestoreGState(c);
 }

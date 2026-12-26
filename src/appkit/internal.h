@@ -145,3 +145,7 @@ BOOL mw_has_status_item(void);                  /* statusbar.m: an icon in the m
 BOOL mw_apple_event_url(NSString *url);         /* session.m: YES when the app has a handler for them */
 BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */
 void mw_metal_modes(NSView *root);   /* draw.m: which Metal views get the window itself, and which only their part of it */
+/* gradients (cgdraw.m) */
+typedef struct CGGradient *CGGradientRef; typedef uint32_t CGGradientDrawingOptions;
+CGGradientRef CGGradientCreateWithColors(CGColorSpaceRef s, CFArrayRef colors, const CGFloat *at); void CGGradientRelease(CGGradientRef g);
+void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGPoint b, CGGradientDrawingOptions o); void CGContextDrawRadialGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, CGGradientDrawingOptions o);
