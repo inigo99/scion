@@ -17,6 +17,8 @@ public static class U {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   public static void Go(int x, int y) { P a; GetCursorPos(out a); for (int i = 1; i <= 40; i++) { double t = i / 40.0; t = t * t * (3 - 2 * t); SetCursorPos((int)(a.x + (x - a.x) * t), (int)(a.y + (y - a.y) * t)); Thread.Sleep(14); } }
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  public static void Keys(params byte[] k) { foreach (byte b in k) { keybd_event(b, 0, 0, UIntPtr.Zero); Thread.Sleep(40); } Array.Reverse(k); foreach (byte b in k) keybd_event(b, 0, 2, UIntPtr.Zero); }
   public static void Click() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   public static bool Press(IntPtr w, int id) {   // a thing of Scion's window, by its number (library.h, Act)
     for (int i = 0; i < 100; i++) { IntPtr b = GetDlgItem(w, id); R r; if (b != IntPtr.Zero && GetWindowRect(b, out r)) { Go((r.l + r.r) / 2 + 20, (r.t + r.b) / 2 + 4); Thread.Sleep(350); Click(); return true; } Thread.Sleep(100); }
@@ -36,12 +38,14 @@ Start-Sleep 2
 function Place($n, $x, $y) { for ($i = 0; $i -lt 80; $i++) { $h = [U]::FindWindowW('scion-window', [NullString]::Value); if ($h -ne [IntPtr]::Zero -and [U]::IsWindowVisible($h)) { "$n opened"; if ($x) { $r = New-Object U+R; [U]::GetWindowRect($h, [ref]$r) | Out-Null; [U]::MoveWindow($h, $x, $y, $r.r - $r.l, $r.b - $r.t, $true) | Out-Null }; return }; Start-Sleep -Milliseconds 100 }; "$n did not open" }
 [U]::Press($w, $GET); Start-Sleep -Milliseconds 1300
 [U]::Press($w, $OFFER + 1)                       # Hex Fiend
-$t = Get-Date; [U]::Press($w, $OPEN); Place 'Hex Fiend' 700 190; "from the click: $([int]((Get-Date) - $t).TotalMilliseconds) ms"; Start-Sleep 1
+$t = Get-Date; [U]::Press($w, $OPEN); Place 'Hex Fiend' 700 190; "from the click: $([int]((Get-Date) - $t).TotalMilliseconds) ms"; Start-Sleep -Milliseconds 700; [U]::Go(860, 330); [U]::Click(); Start-Sleep -Milliseconds 300
 [System.Windows.Forms.SendKeys]::SendWait('4d61632061707073206f6e2057696e646f7773') ; Start-Sleep 2   # its bytes, typed: "Mac apps on Windows"
-Set-Clipboard 'Mac apps, on Windows'; Set-Clipboard 'https://github.com/inigo99/scion'
 [U]::SetForegroundWindow($w) | Out-Null; [U]::Press($w, $GET); Start-Sleep -Milliseconds 700
 [U]::Press($w, $OFFER)                           # Maccy
-[U]::Press($w, $OPEN); Start-Sleep 5
+[U]::Press($w, $OPEN); Start-Sleep -Milliseconds 2500
+foreach ($t in 'No Mac, no virtual machine', 'Mac apps, on Windows', 'https://github.com/inigo99/scion') { Set-Clipboard $t; Start-Sleep -Milliseconds 700 }
+[U]::Keys(0x5B, 0x10, 0x43)                      # Win+Shift+C: its history
+Start-Sleep 4
 $f.WaitForExit(60000) | Out-Null
 ffmpeg -y -loglevel error -i "$o\raw.mkv" -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart "$o\demo-windows.mp4"
 ffmpeg -y -loglevel error -ss 14 -i "$o\raw.mkv" -frames:v 1 "$o\demo-windows.png"
