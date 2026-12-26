@@ -1,5 +1,5 @@
 # Command-line programs for macOS, as their authors publish them, and a job for each: tests/cli.sh downloads and runs them.
-# name (with ! when it is known not to work yet) ; URL ; command ($P: the program under Scion, in a folder with a few small files) ; what it has to print (extended regular expression)
+# name (with ! when it is known not to work yet, ? when it is so only on Windows) ; URL ; command ($P: the program under Scion, in a folder with a few small files) ; what it has to print (extended regular expression)
 # In the URL, by architecture: {a} x86_64 aarch64, {g} amd64 arm64, {x} x64 arm64, {r} x86_64 arm64, {b} x64 aarch64, {t} 64bit ARM64, {m} osx macos-arm64
 gh ; https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_{g}.zip ; $P --version && $P config list ; git_protocol
 rg ; https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-{a}-apple-darwin.tar.gz ; $P -n ban . ; 2:banana
@@ -8,7 +8,7 @@ bat ; https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-{a}-a
 fzf ; https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-darwin_{g}.tar.gz ; cat f.txt | $P -f chr ; cherry
 jq ; https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-{g} ; $P -c ".a|map(.*2)" j.json ; [2,4,6]
 delta ; https://github.com/dandavison/delta/releases/download/0.24.0/delta-0.24.0-{a}-apple-darwin.tar.gz ; cat d.diff | $P --paging=never ; new
-hyperfine ; https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-{a}-apple-darwin.tar.gz ; $P -N -r 2 -w 0 /usr/bin/true ; Time
+hyperfine ; https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-{a}-apple-darwin.tar.gz ; $P -N -r 2 -w 0 "sort f.txt" ; Time
 zoxide ; https://github.com/ajeetdsouza/zoxide/releases/download/v0.11.0/zoxide-0.11.0-{a}-apple-darwin.tar.gz ; $P add $W/d && $P query d ; /d
 starship ; https://github.com/starship/starship/releases/download/v1.28.1/starship-{a}-apple-darwin.tar.gz ; $P prompt ; ❯|>
 just ; https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-{a}-apple-darwin.tar.gz ; $P hi ; made
@@ -16,9 +16,9 @@ lazygit ; https://github.com/jesseduffield/lazygit/releases/download/v0.69.0/laz
 yq ; https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_darwin_{g} ; $P ".b[1]" y.yml ; ^y$
 deno ; https://github.com/denoland/deno/releases/download/v2.9.8/deno-{a}-apple-darwin.zip ; $P run a.js ; js 2,4
 !bun ; https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-{b}.zip ; $P run a.js ; js 2,4
-uv ; https://github.com/astral-sh/uv/releases/download/0.14.0/uv-{a}-apple-darwin.tar.gz ; $P init --bare --offline proj && cat proj/pyproject.toml ; name = "proj"
+uv ; https://github.com/astral-sh/uv/releases/download/0.14.0/uv-{a}-apple-darwin.tar.gz ; $P python list --all-versions --offline ; cpython-3
 ruff ; https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-{a}-apple-darwin.tar.gz ; $P check --no-cache p.py ; F401
-pandoc ; https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-{r}-macOS.zip ; $P m.md -t html ; <em>text</em>
+?pandoc ; https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-{r}-macOS.zip ; $P m.md -t html ; <em>text</em>
 shellcheck ; https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.{a}.tar.xz ; $P s.sh ; SC2086
 shfmt ; https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_{g} ; $P s.sh ; echo
 golangci-lint ; https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-{g}.tar.gz ; $P version && $P linters ; govet

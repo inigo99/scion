@@ -31,9 +31,10 @@ architectures unless noted.
 `tests/cli.sh` downloads the Mac versions of 37 popular programs from their authors and gives each a small job (`tests/cli.txt`: search a folder, turn Markdown into HTML, back a
 folder up, serve a file...), on Intel and Apple Silicon builds.
 
-- **35 do it**: age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
+- **35 do it on Linux, 34 on Windows** (all but pandoc): age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
   ripgrep, ruff, ast-grep, shellcheck, shfmt, starship, trivy, typst, uv, xh, yq and zoxide.
 - **2 do not**: bun (needs Apple's ICU library) and zellij (needs libcurl).
+- helix, k9s, lazygit, micro and trivy are only asked to start.
 - Go programs cannot use HTTPS yet: they ask macOS whether a certificate is good, and Scion answers no.
 
 Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility

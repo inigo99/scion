@@ -14,7 +14,7 @@ printf '= Title\nHello' > t.typ; echo 'console.log("js", [1,2].map(x => x*2).joi
 while IFS= read -r line; do
   case $line in '#'*|'') continue;; esac
   n=${line%% ; *}; r=${line#* ; }; url=$(sed "$sub" <<<"${r%% ; *}"); r=${r#* ; }; cmd=${r%% ; *}; want=${r#* ; }
-  known=; case $n in !*) n=${n#!}; known=1;; esac   # !name: known not to work yet
+  known=; case $n in !*) n=${n#!}; known=1;; \?*) n=${n#\?}; [ "$OS" != Windows_NT ] || known=1;; esac   # not yet: !name anywhere, ?name on Windows
   [ $# = 0 ] || [[ " $* " == *" $n "* ]] || continue
   f="$D/$n-$ARCH"; mkdir -p "$f"; g="$f/${url##*/}"
   [ -f "$g" ] || curl -sfL --retry 3 -o "$g" "$url" || { echo "SKIP $n: no $ARCH download"; rm -rf "$f"; continue; }

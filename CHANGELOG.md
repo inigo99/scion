@@ -4,7 +4,7 @@
 
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
   it only in its Windows programs: Scion now makes that room in the ones for a Mac.
-- **Command-line programs**: 35 of 37 popular ones do their job (gh, ripgrep, fd, bat, fzf, jq, deno, uv, pandoc, restic, caddy...), on Linux, for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
+- **Command-line programs**: 35 of 37 popular ones do their job on Linux and 34 on Windows (gh, ripgrep, fd, bat, fzf, jq, deno, uv, pandoc, restic, caddy...), for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
 - When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
 - Aligned memory (`posix_memalign`) can be freed: many Rust programs stopped, or damaged their memory, when they did.
 - Rust programs on tokio start: a `kqueue` can be duplicated. SQLite in WAL mode no longer waits 30 seconds: `F_GETLK` says that nobody has the file.
