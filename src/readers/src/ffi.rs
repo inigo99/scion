@@ -143,23 +143,55 @@ pub unsafe extern "C" fn scion_metallib_functions(d: *const u8, n: usize, ctx: *
     }
 }
 
-/* ------------------------------------------------------------------ disk images and xz (src/unpack.h) */
+/* ------------------------------------------------------------------ disk images, .zip, .pkg and xz (src/unpack.h) */
 #[repr(C)]
-pub struct ScionDmgOut {
+pub struct ScionOut {
     pub ctx: *mut c_void,
     /// kind: 1 folder, 2 file, 3 executable file, 4 symbolic link (to `link`)
     pub entry: extern "C" fn(*mut c_void, u32, *const u8, usize, *const u8, usize) -> bool,
     pub data: extern "C" fn(*mut c_void, *const u8, usize) -> bool,
+    /// the size of everything, from an archive that says it
+    pub total: extern "C" fn(*mut c_void, u64),
 }
-impl crate::dmg::Out for &ScionDmgOut {
-    fn dir(&mut self, p: &str) -> bool { (self.entry)(self.ctx, 1, p.as_ptr(), p.len(), core::ptr::null(), 0) }
-    fn file(&mut self, p: &str, exec: bool, _: u64) -> bool { (self.entry)(self.ctx, if exec { 3 } else { 2 }, p.as_ptr(), p.len(), core::ptr::null(), 0) }
+impl ScionOut {
+    fn put(&self, kind: u32, p: &[u8], to: &[u8]) -> bool { (self.entry)(self.ctx, kind, p.as_ptr(), p.len(), to.as_ptr(), to.len()) }
+}
+impl crate::dmg::Out for &ScionOut {
+    fn dir(&mut self, p: &str) -> bool { self.put(1, p.as_bytes(), &[]) }
+    fn file(&mut self, p: &str, exec: bool, _: u64) -> bool { self.put(if exec { 3 } else { 2 }, p.as_bytes(), &[]) }
     fn data(&mut self, d: &[u8]) -> bool { (self.data)(self.ctx, d.as_ptr(), d.len()) }
-    fn link(&mut self, p: &str, to: &str) -> bool { (self.entry)(self.ctx, 4, p.as_ptr(), p.len(), to.as_ptr(), to.len()) }
+    fn link(&mut self, p: &str, to: &str) -> bool { self.put(4, p.as_bytes(), to.as_bytes()) }
+}
+impl crate::archive::Out for &ScionOut {
+    fn total(&mut self, n: u64) { (self.total)(self.ctx, n); }
+    fn dir(&mut self, p: &[u8]) -> bool { self.put(1, p, &[]) }
+    fn file(&mut self, p: &[u8], exec: bool, d: &[u8]) -> bool { self.put(if exec { 3 } else { 2 }, p, &[]) && (self.data)(self.ctx, d.as_ptr(), d.len()) }
+    fn link(&mut self, p: &[u8], to: &[u8]) -> bool { self.put(4, p, to) }
+}
+/// `text(ctx, bytes, len)`: an answer that is text
+type Text = extern "C" fn(*mut c_void, *const u8, usize);
+/// A .zip or a .pkg, by its first bytes; `most`: what one stream may unpack to. False, with the reason in `why`, when it cannot be read.
+/// # Safety: `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_archive_extract(d: *const u8, n: usize, most: u64, out: *const ScionOut, ctx: *mut c_void, why: Text) -> bool {
+    let mut o = unsafe { &*out };
+    match crate::archive::extract(unsafe { bytes(d, n) }, usize::try_from(most).unwrap_or(usize::MAX), &mut o) { Ok(()) => true, Err(e) => { why(ctx, e.as_ptr(), e.len()); false } }
+}
+/// Where an entry goes: its name, relative and checked; false, with the reason, for one that would leave the destination.
+/// # Safety: `p` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_entry_name(p: *const u8, n: usize, ctx: *mut c_void, text: Text) -> bool {
+    match crate::archive::name(unsafe { bytes(p, n) }, cfg!(windows)) { Ok(v) => { text(ctx, v.as_ptr(), v.len()); true } Err(e) => { text(ctx, e.as_ptr(), e.len()); false } }
+}
+/// Where the symlink `name` (checked) to `to` lands, relative to the destination; false when that is no place for it.
+/// # Safety: both point to as many readable bytes as they say.
+#[no_mangle]
+pub unsafe extern "C" fn scion_link_target(name: *const u8, n: usize, to: *const u8, tn: usize, ctx: *mut c_void, text: Text) -> bool {
+    match crate::archive::link_target(unsafe { bytes(name, n) }, unsafe { bytes(to, tn) }) { Some(v) => { text(ctx, v.as_ptr(), v.len()); true } None => false }
 }
 /// See `dmg::extract`; an error, or null. # Safety: `d` points to `n` readable bytes.
 #[no_mangle]
-pub unsafe extern "C" fn scion_dmg_extract(d: *const u8, n: usize, out: *const ScionDmgOut) -> *const c_char {
+pub unsafe extern "C" fn scion_dmg_extract(d: *const u8, n: usize, out: *const ScionOut) -> *const c_char {
     let mut o = unsafe { &*out };
     match crate::dmg::extract(unsafe { bytes(d, n) }, &mut o) { Ok(()) => core::ptr::null(), Err(e) => e.as_ptr() }
 }
@@ -168,4 +200,77 @@ pub unsafe extern "C" fn scion_dmg_extract(d: *const u8, n: usize, out: *const S
 pub unsafe extern "C" fn scion_xz(d: *const u8, n: usize, limit: usize, ctx: *mut c_void, out: extern "C" fn(*mut c_void, *const u8, usize)) -> *const c_char {
     let mut v = Vec::new();
     match crate::unpack::xz(unsafe { bytes(d, n) }, &mut v, limit) { Ok(()) => { out(ctx, v.as_ptr(), v.len()); core::ptr::null() } Err(e) => e.as_ptr() }
+}
+
+/* ------------------------------------------------------------------ fonts (src/fontnames.h) */
+/// Each face of a font file: `face(ctx, family, style, full name, PostScript name)`, NUL-terminated. # Safety: `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_font_faces(d: *const u8, n: usize, ctx: *mut c_void, face: extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, *const c_char)) {
+    for f in crate::font::faces(unsafe { bytes(d, n) }) {
+        let [a, b, c, e] = [f.family, f.style, f.full, f.postscript].map(|s| { let mut v: Vec<u8> = s.into_bytes(); v.retain(|c| *c != 0); v.push(0); v });
+        face(ctx, a.as_ptr().cast(), b.as_ptr().cast(), c.as_ptr().cast(), e.as_ptr().cast());
+    }
+}
+
+/* ------------------------------------------------------------------ updates (src/update.h, src/appupdate.h) */
+use crate::updates::{self, Check, Found};
+/// # Safety
+/// `s` is NUL-terminated, or null.
+unsafe fn cstr<'a>(s: *const c_char) -> &'a [u8] { if s.is_null() { &[] } else { unsafe { core::ffi::CStr::from_ptr(s) }.to_bytes() } }
+#[repr(C)]
+pub struct ScionText { pub p: *const u8, pub n: usize }
+#[repr(C)]
+pub struct ScionUpdate { pub state: u32, pub version: ScionText, pub url: ScionText, pub sha256: ScionText, pub signature: ScionText, pub size: u64 }
+type Told = extern "C" fn(*mut c_void, *const ScionUpdate);
+fn tell(f: &Found, ctx: *mut c_void, out: Told) {
+    let t = |v: &Vec<u8>| ScionText { p: v.as_ptr(), n: v.len() };
+    out(ctx, &ScionUpdate { state: f.state, version: t(&f.version), url: t(&f.url), sha256: t(&f.sha256), signature: t(&f.signature), size: f.size });
+}
+/// # Safety: both are NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_newer(a: *const c_char, b: *const c_char) -> bool { updates::newer(unsafe { cstr(a) }, unsafe { cstr(b) }) }
+/// # Safety: `minimum` is NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_runs(minimum: *const c_char) -> bool { updates::runs(unsafe { cstr(minimum) }) }
+/// See `updates::https`; false when it is no such address. # Safety: `url` is NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_https(url: *const c_char, ctx: *mut c_void, text: Text) -> bool {
+    match updates::https(unsafe { cstr(url) }) { Some(v) => { text(ctx, v.as_ptr(), v.len()); true } None => false }
+}
+/// See `updates::leaf`. # Safety: `url` is NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_leaf(url: *const c_char, ctx: *mut c_void, text: Text) { let v = updates::leaf(unsafe { cstr(url) }); text(ctx, v.as_ptr(), v.len()); }
+/// See `updates::release`; nothing is told when it is not an answer of the API. # Safety: `d` points to `n` readable bytes; the others are NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_release(d: *const u8, n: usize, suffix: *const c_char, files: *const c_char, ctx: *mut c_void, out: Told) {
+    if let Some(f) = updates::release(unsafe { bytes(d, n) }, unsafe { cstr(suffix) }, unsafe { cstr(files) }) { tell(&f, ctx, out); }
+}
+/// See `updates::github`. # Safety: `d` points to `n` readable bytes; `version` is NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_github(d: *const u8, n: usize, version: *const c_char, ctx: *mut c_void, out: Told) { tell(&updates::github(unsafe { bytes(d, n) }, unsafe { cstr(version) }), ctx, out); }
+/// See `updates::asset`; nothing is told when there is none. # Safety: `d` points to `n` readable bytes; `name` is NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_asset(d: *const u8, n: usize, name: *const c_char, ctx: *mut c_void, out: Told) {
+    if let Some(f) = updates::asset(unsafe { bytes(d, n) }, unsafe { cstr(name) }) { tell(&f, ctx, out); }
+}
+/// See `updates::appcast`. # Safety: `d` points to `n` readable bytes; the others are NUL-terminated.
+#[no_mangle]
+pub unsafe extern "C" fn scion_appcast(d: *const u8, n: usize, version: *const c_char, build: *const c_char, ctx: *mut c_void, out: Told) {
+    tell(&updates::appcast(unsafe { bytes(d, n) }, unsafe { cstr(version) }, unsafe { cstr(build) }), ctx, out);
+}
+/// See `updates::Check`: with a key and a signature or, both null, the SHA-256 alone. Null when they are no key and signature.
+/// # Safety: both are NUL-terminated, or null.
+#[no_mangle]
+pub unsafe extern "C" fn scion_check_new(key: *const c_char, signature: *const c_char) -> *mut Check {
+    let c = if key.is_null() { Some(Check::new()) } else { Check::signed(unsafe { cstr(key) }, unsafe { cstr(signature) }) };
+    c.map_or(core::ptr::null_mut(), |c| alloc::boxed::Box::into_raw(alloc::boxed::Box::new(c)))
+}
+/// # Safety: `c` is from `scion_check_new`; `d` points to `n` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn scion_check_add(c: *mut Check, d: *const u8, n: usize) { unsafe { &mut *c }.add(unsafe { bytes(d, n) }); }
+/// Ends the check and frees it: is the signature right or, without one, is `sha256` (hexadecimal) the file's?
+/// # Safety: `c` is from `scion_check_new`, and not used again; `sha256` is NUL-terminated, or null.
+#[no_mangle]
+pub unsafe extern "C" fn scion_check_end(c: *mut Check, sha256: *const c_char) -> bool {
+    match unsafe { alloc::boxed::Box::from_raw(c) }.end() { Ok(h) => h == unsafe { cstr(sha256) }, Err(signed) => signed }
 }

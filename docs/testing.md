@@ -84,7 +84,8 @@ that reads files an app brings with it, and runs each for the given time (60 s b
 | `fuzz_lzfse.cpp` | the LZFSE decoder of compiled asset catalogs (`src/appkit/lzfse.m`) |
 | `fuzz_dmg.cpp` | disk images (`src/readers`, in Rust): UDIF, zlib, bzip2, LZFSE and xz blocks, HFS+ and APFS |
 | `fuzz_metallib.cpp` | the `.metallib` container reader air2spv takes its functions from (`src/readers`, in Rust) |
-| `fuzz_unpack.cpp` | the `.zip` and `.pkg` reader of `scion Foo.zip` (`src/unpack.h`): zip directories, xar tables of contents, gzip, xz, cpio and inflate, with nothing written |
+| `fuzz_unpack.cpp` | the `.zip` and `.pkg` reader of `scion Foo.zip` (`src/readers`, in Rust, and `src/unpack.h`): zip directories, xar tables of contents, gzip, xz, cpio and inflate, with nothing written |
+| `fuzz_updates.cpp` | what arrives about new versions (GitHub's answers, appcasts, addresses, keys and signatures) and the names in an app's fonts (`src/readers`, in Rust) |
 
 Findings stay in `out/fuzz/<target>/` (`crash-*`, `timeout-*`, `oom-*`); `out/fuzz/<target>/fuzz FILE` replays one. CI
 fuzzes for 1 minute per target. The Foundation readers (property lists, JSON, keyed archives) run inside the guest and

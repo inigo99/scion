@@ -5,12 +5,15 @@
 #![cfg_attr(not(test), no_std)]
 extern crate alloc;
 
+pub mod archive;
 pub mod dmg;
+pub mod font;
 pub mod icns;
 pub mod macho;
 pub mod metallib;
 pub mod plist;
 pub mod unpack;
+pub mod updates;
 mod ffi;
 
 /* without std: the C library's allocator, and a panic (a bug here, never a bad file) stops the program */
@@ -24,8 +27,8 @@ mod rt {
     }
     struct Libc;
     unsafe impl GlobalAlloc for Libc {
-        /* the containers here hold bytes and integers: malloc's alignment (at least 8) is enough */
-        unsafe fn alloc(&self, l: Layout) -> *mut u8 { if l.align() > 8 { core::ptr::null_mut() } else { unsafe { malloc(l.size()) } } }
+        /* malloc's alignment is 16 on every 64-bit system Scion runs on: enough for integers and for the hashes (updates.rs) */
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 { if l.align() > 16 { core::ptr::null_mut() } else { unsafe { malloc(l.size()) } } }
         unsafe fn dealloc(&self, p: *mut u8, _: Layout) { unsafe { free(p) } }
     }
     #[global_allocator]

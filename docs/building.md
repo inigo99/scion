@@ -25,7 +25,8 @@ sudo apt install wine64 xvfb mesa-vulkan-drivers golang
 sudo apt install libsdl2-dev libfreetype-dev libfontconfig-dev libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev
 ```
 
-The host also needs Rust (cargo) for `scion-readers` (`src/readers`), the readers of the files an app brings (Mach-O, Info.plist, .icns):
+The host also needs Rust (cargo) for `scion-readers` (`src/readers`), the readers of the files an app brings (Mach-O, Info.plist, .icns, .dmg,
+.zip, .pkg, fonts) and of what arrives about new versions. It uses two crates, `sha2` and `ed25519-dalek`, which cargo downloads:
 `scripts/rust-targets.sh x86_64-pc-windows-gnu` installs rustup if it is missing and the Windows target's standard
 library (add `aarch64-linux-android` for the Android build). `cargo test --manifest-path src/readers/Cargo.toml` runs its
 unit tests.

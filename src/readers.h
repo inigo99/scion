@@ -53,18 +53,51 @@ void scion_icns_pngs(const uint8_t *f, size_t n, void *ctx, void (*png)(void *ct
 const char *scion_metallib_functions(const uint8_t *d, size_t n, void *ctx,
                                      void (*func)(void *ctx, const uint8_t *name, size_t len, size_t off, size_t size));
 
-/* ======================================================================= disk images and xz (src/unpack.h) */
+/* ======================================================================= disk images, .zip, .pkg and xz (src/unpack.h) */
 /* the apps of a .dmg (or its .pkg files when it has none), entry by entry; a file's data follows it. Both callbacks answer
  * false to stop. An error, or NULL */
-enum { SCION_DMG_DIR = 1, SCION_DMG_FILE, SCION_DMG_EXEC, SCION_DMG_LINK };
-struct ScionDmgOut {
+enum { SCION_OUT_DIR = 1, SCION_OUT_FILE, SCION_OUT_EXEC, SCION_OUT_LINK };
+struct ScionOut {
     void *ctx;
     bool (*entry)(void *ctx, uint32_t kind, const uint8_t *path, size_t len, const uint8_t *link, size_t link_len);
     bool (*data)(void *ctx, const uint8_t *d, size_t n);
+    void (*total)(void *ctx, uint64_t n);   /* the size of everything, from an archive that says it */
 };
-const char *scion_dmg_extract(const uint8_t *d, size_t n, const struct ScionDmgOut *out);
+/* an answer that is text */
+typedef void (*scion_text)(void *ctx, const uint8_t *s, size_t n);
+const char *scion_dmg_extract(const uint8_t *d, size_t n, const struct ScionOut *out);
+/* a .zip or a .pkg, by its first bytes; `most`: what one stream may unpack to. False, and the reason in `why` */
+bool scion_archive_extract(const uint8_t *d, size_t n, uint64_t most, const struct ScionOut *out, void *ctx, scion_text why);
+/* an entry's name, relative and checked; false, and the reason, for one that would leave the destination (or, on Windows, is a device) */
+bool scion_entry_name(const uint8_t *name, size_t n, void *ctx, scion_text out);
+/* where the symlink `name` -> `to` lands, relative to the destination; false when it leads out of it or onto itself */
+bool scion_link_target(const uint8_t *name, size_t n, const uint8_t *to, size_t to_len, void *ctx, scion_text out);
 /* one xz stream (LZMA2), at most `limit` bytes; an error, or NULL */
 const char *scion_xz(const uint8_t *d, size_t n, size_t limit, void *ctx, void (*out)(void *ctx, const uint8_t *d, size_t n));
+
+/* ======================================================================= fonts (src/fontnames.h) */
+void scion_font_faces(const uint8_t *d, size_t n, void *ctx, void (*face)(void *ctx, const char *family, const char *style, const char *full, const char *postscript));
+
+/* ======================================================================= updates (src/update.h, src/appupdate.h) */
+struct ScionText { const uint8_t *p; size_t n; };
+enum { SCION_UNREACHABLE = 1, SCION_CURRENT, SCION_NEWER };
+struct ScionUpdate { uint32_t state; struct ScionText version, url, sha256, signature; uint64_t size; };
+typedef void (*scion_update)(void *ctx, const struct ScionUpdate *u);
+bool scion_newer(const char *a, const char *b);     /* "0.4.10" than "v0.4.9": numbers, not text */
+bool scion_runs(const char *minimum);               /* an app that asks for this macOS */
+bool scion_https(const char *url, void *ctx, scion_text out);   /* the https form of an address; false when it is not one */
+void scion_leaf(const char *url, void *ctx, scion_text out);    /* the name of the file at an address, fit for the disk */
+/* GitHub's answer about a release: Scion's own (nothing when it is no such answer), the newest of an app's repository, and the file by a name */
+void scion_release(const uint8_t *json, size_t n, const char *suffix, const char *files, void *ctx, scion_update out);
+void scion_github(const uint8_t *json, size_t n, const char *version, void *ctx, scion_update out);
+void scion_asset(const uint8_t *json, size_t n, const char *name, void *ctx, scion_update out);
+/* the newest version of an app's appcast that Scion could run */
+void scion_appcast(const uint8_t *xml, size_t n, const char *version, const char *build, void *ctx, scion_update out);
+/* the file as it arrives: its author's signature (Ed25519; key and signature in base64; NULL when they are not) or, with neither, its
+ * SHA-256, which `end` compares. `end` frees it */
+struct ScionCheck *scion_check_new(const char *key, const char *signature);
+void scion_check_add(struct ScionCheck *c, const uint8_t *d, size_t n);
+bool scion_check_end(struct ScionCheck *c, const char *sha256);
 
 #ifdef __cplusplus
 }
