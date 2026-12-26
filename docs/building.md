@@ -56,6 +56,8 @@ This compiles the host with MinGW-w64 (static, no runtime DLLs to ship; `scion-r
 that needs nothing else) and each guest library twice, for
 `x86_64-apple-macos11` and `arm64-apple-macos11`, then links them into universal dylibs with `ld64.lld`.
 
+It also runs `src/build_libs.sh`, which downloads ICU, SQLite, zlib, bzip2 and Monocypher and builds them the same way into `out/libs` (a few minutes, once).
+
 **On an ARM (aarch64) Linux machine** only the host is built: the guest libraries are the same Mach-O files on any
 host, so take `bin/lib` from an x86_64 build (or a release). There dynarmic uses its arm64 backend, and the host runs
 arm64 programs only (an Intel-only program needs an x86_64 machine):

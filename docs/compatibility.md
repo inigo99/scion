@@ -23,6 +23,8 @@ architectures unless noted.
 | [Whisky](https://github.com/Whisky-App/Whisky) 2.3.5 | SwiftUI (macOS 14), arm64, Sparkle | opens its main window |
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
 | [Alacritty](https://alacritty.org/) 0.15.1 | winit (Rust), OpenGL 3.3, a pseudo-terminal | on Linux: a shell, typing, colors, a new size, `exit`. On Windows it stops when it opens the shell |
+| [iTerm2](https://iterm2.com/) 3.7.10 | Objective-C and Swift, Metal, a helper program of its own, x86_64 | on Linux, by hand: a shell, typing, colors, Unicode, tabs, split panes. Its web browser, AI, password manager and video do not work. Windows has no pseudo-terminals for Mac programs yet: it cannot open a shell there |
+| [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; no HTML output windows (WebKit) |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
@@ -31,9 +33,9 @@ architectures unless noted.
 `tests/cli.sh` downloads the Mac versions of 37 popular programs from their authors and gives each a small job (`tests/cli.txt`: search a folder, turn Markdown into HTML, back a
 folder up, serve a file...), on Intel and Apple Silicon builds.
 
-- **36 do it**: age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
+- **All of them do it**: age, bat, bun, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
   ripgrep, ruff, ast-grep, shellcheck, shfmt, starship, trivy, typst, uv, xh, yq, zellij and zoxide.
-- **bun does not**: it needs Apple's ICU library, and Mach messages.
+- bun for Apple Silicon stops now and then in long programs: its compiler of hot JavaScript (`BUN_JSC_useDFGJIT=0` turns it off). The Intel one does not.
 - helix, k9s, lazygit, micro and trivy are only asked to start.
 - HTTPS works, for Go programs too: whether a server's certificate is good is asked of the host (Windows' own store; on Linux, OpenSSL with the system's CA files). Revocation is not looked at.
 - zellij has no libcurl to download plugins with.
@@ -53,6 +55,9 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `sysctl` basics, the machine's memory, CPU and load (`host_statistics`, `host_info`, `processor_set_statistics`,
   `getloadavg`). IOKit: an empty I/O Registry (no SMC, sensors or devices) and real power sources (the host's
   battery, `IOPSCopyPowerSourcesInfo`).
+- **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2 and libncurses' terminfo calls.
+- **When something is missing:** a C function that Scion lacks stops the program when it is called, with its name. A class or an Objective-C message of the system that it lacks
+  is said once, `[scion] this program uses ..., which Scion does not have yet: it goes on without`, and answers nil, 0 or NO.
 - **Networking:** BSD sockets (TCP and UDP, IPv4 and IPv6, Unix-domain on Linux), name resolution (`getaddrinfo`),
   non-blocking I/O with `poll`, `select`, kqueue (read, write and user events) and GCD read and write sources. HTTP
   and HTTPS with `URLSession` (data, upload and download tasks, completion handlers or a delegate), `NSURLConnection`
@@ -119,7 +124,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
   (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
   `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
-  interpolated `String(localized:)`, `Locale.Language` and CryptoKit's `SHA256` (no async `URLSession` yet); Swift Charts (`Chart`, line and point marks over
+  interpolated `String(localized:)`, `Locale.Language`, CryptoKit (SHA-256 and SHA-512, HMAC, HKDF, ChaCha20-Poly1305, Curve25519; no AES or NIST curves) and
+  Network (TCP and UDP; no TLS or Bonjour); Swift Charts (`Chart`, line and point marks over
   numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
   rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
   `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; gradients are painted with their first color, and

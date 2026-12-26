@@ -726,6 +726,7 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     if (_loaded || self == [NSBundle mainBundle]) return _loaded = YES;
     NSString *exe = [self executablePath];
     _loaded = exe && dlopen([exe fileSystemRepresentation], 2) != 0;
+    if (_loaded) [[NSNotificationCenter defaultCenter] postNotificationName:@"NSBundleDidLoadNotification" object:self];
     return _loaded;
 }
 - (BOOL)loadAndReturnError:(NSError **)e { BOOL ok = [self load]; if (!ok && e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:3587 userInfo:nil]; return ok; }

@@ -100,6 +100,7 @@ SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_tran
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
+Swift: CryptoKit and Network {arch}  | CRYPTO AND NETWORK OK | 0  | - | swift_crypto_{arch}
 plist, Bundle, UserDefaults {arch} | PLIST OK             | 0   | SCION_ARCH={arch} | Sample.app
 # Desktop integration: Windows (Start menu shortcut, icon, file types, uninstall entry), Linux (.desktop, icon, MIME)
 app bundle {arch}                  | fib(49) = 7778742049 | 42  | SCION_ARCH={arch} | Hello.app

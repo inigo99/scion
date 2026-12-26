@@ -736,11 +736,14 @@ void *xpc_date_create_from_current(void) { return 0; }
 void dyld_stub_binder(void) __asm__("dyld_stub_binder");
 void dyld_stub_binder(void) { H(log, "dyld_stub_binder called: unresolved lazy bind"); H(exit, 127); }
 
-/* what a program lands on when it calls something Scion does not have (dyld.cpp makes one stub per name) */
-void scion_missing(const char *name) {
+/* what a program lands on when it calls something Scion does not have (dyld.cpp makes one stub per name). It ends there: a function
+ * that did nothing could pass for one that did its work. SCION_TOLERANT=1 (scion doctor) lists it and answers 0 */
+uint64_t scion_missing(const char *name) {
+    static int tolerant = -1; if (tolerant < 0) tolerant = getenv("SCION_TOLERANT") != 0;
     char b[512] = "this program needs "; size_t n = strlen(b), l = strlen(name); if (l > 400) l = 400;
     memcpy(b + n, name, l); memcpy(b + n + l, ", which Scion does not have yet", 31);
-    H(log, b); H(exit, 134); for (;;) ;
+    H(log, b); if (tolerant) return 0;
+    H(exit, 134); for (;;) ;
 }
 
 /* ---------- stack protector ---------- */
