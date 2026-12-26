@@ -179,3 +179,36 @@
 - (id)copyWithZone:(NSZone *)z { return [[[self class] alloc] init]; }
 - (id)userActivity { return nil; }
 @end
+
+/* ======================================================================= AVFoundation: AVAudioPlayer, on NSSound (WAV) */
+#import <AppKit/AppKit.h>
+#import <objc/message.h>
+NSString *const AVFileTypeWAVE = @"com.microsoft.waveform-audio", *const AVFileTypeMPEGLayer3 = @"public.mp3", *const AVFileTypeAppleM4A = @"com.apple.m4a-audio";
+@interface AVAudioPlayer : NSObject { NSSound *_sound; id _delegate; NSInteger _loops; float _rate; }
+@property(assign) id delegate; @property NSInteger numberOfLoops; @property float volume, rate; @property BOOL enableRate; @property NSTimeInterval currentTime; @property(readonly) NSTimeInterval duration;
+@end
+@implementation AVAudioPlayer
+@synthesize delegate = _delegate, rate = _rate;
+- (instancetype)initWithData:(NSData *)d fileTypeHint:(NSString *)h error:(NSError **)e {
+    self = [super init]; _sound = [[NSSound alloc] initWithData:d]; _rate = 1;
+    if (!_sound) { if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:1954115647 /* 'typ?' */ userInfo:nil]; [self release]; return nil; }
+    _sound.delegate = (id)self; return self;
+}
+- (instancetype)initWithData:(NSData *)d error:(NSError **)e { return [self initWithData:d fileTypeHint:nil error:e]; }
+- (instancetype)initWithContentsOfURL:(NSURL *)u fileTypeHint:(NSString *)h error:(NSError **)e { return [self initWithData:[NSData dataWithContentsOfURL:u] ?: [NSData data] fileTypeHint:h error:e]; }
+- (instancetype)initWithContentsOfURL:(NSURL *)u error:(NSError **)e { return [self initWithContentsOfURL:u fileTypeHint:nil error:e]; }
+- (void)dealloc { _sound.delegate = nil; [_sound stop]; [_sound release]; [super dealloc]; }
+- (BOOL)prepareToPlay { return YES; }
+- (BOOL)play { return _sound.isPlaying || [_sound play]; }
+- (BOOL)playAtTime:(NSTimeInterval)t { return [self play]; }
+- (void)pause { [_sound pause]; }
+- (void)stop { [_sound pause]; }   /* (keeps its place, as Apple's does) */
+- (BOOL)isPlaying { return _sound.isPlaying; }
+- (NSInteger)numberOfLoops { return _loops; }
+- (void)setNumberOfLoops:(NSInteger)n { _loops = n; _sound.loops = n != 0; }   /* ponytail: any number of times is for ever */
+- (float)volume { return _sound.volume; } - (void)setVolume:(float)v { _sound.volume = v; } - (void)setVolume:(float)v fadeDuration:(NSTimeInterval)d { _sound.volume = v; }
+- (BOOL)enableRate { return NO; } - (void)setEnableRate:(BOOL)b {}
+- (NSTimeInterval)currentTime { return _sound.currentTime; } - (void)setCurrentTime:(NSTimeInterval)t { _sound.currentTime = t; }
+- (NSTimeInterval)duration { return _sound.duration; }
+- (void)sound:(NSSound *)s didFinishPlaying:(BOOL)ok { if ([_delegate respondsToSelector:@selector(audioPlayerDidFinishPlaying:successfully:)]) ((void (*)(id, SEL, id, BOOL))objc_msgSend)(_delegate, @selector(audioPlayerDidFinishPlaying:successfully:), self, ok); }
+@end

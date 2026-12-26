@@ -159,7 +159,7 @@ static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_
 }
 
 /* one catalog: colors by name, image renditions by name and scale, atlases by key */
-typedef struct { NSData *data; NSMutableDictionary *colors, *images, *atlases, *pixels; uint32_t kf[32], nk; } Catalog;
+typedef struct { NSData *data; NSMutableDictionary *colors, *images, *atlases, *pixels, *files; uint32_t kf[32], nk; } Catalog;
 
 static NSString *keystr(const uint16_t *k, uint32_t n) {
     NSMutableString *s = [NSMutableString string];
@@ -169,7 +169,7 @@ static NSString *keystr(const uint16_t *k, uint32_t n) {
 
 static Catalog *load_catalog(NSString *path) {
     Catalog *cat = calloc(1, sizeof *cat);
-    cat->colors = [[NSMutableDictionary alloc] init]; cat->images = [[NSMutableDictionary alloc] init];
+    cat->colors = [[NSMutableDictionary alloc] init]; cat->images = [[NSMutableDictionary alloc] init]; cat->files = [[NSMutableDictionary alloc] init];
     cat->atlases = [[NSMutableDictionary alloc] init]; cat->pixels = [[NSMutableDictionary alloc] init];
     NSData *data = cat->data = [[NSData alloc] initWithContentsOfFile:path];
     NSMutableDictionary *out = cat->colors;
@@ -217,6 +217,8 @@ static Catalog *load_catalog(NSString *path) {
         NSString *name = names[@(le16(kk + 2 * idSlot))];
         uint16_t app = appSlot >= 0 && (uint32_t)appSlot * 2 + 2 <= kl ? le16(kk + 2 * appSlot) : 0;
         if (!name || (app && app != dark)) return;
+        const uint32_t at = 184 + le32(v + 168);   /* a data set: the file as it is */
+        if (at + 12 <= vl && !memcmp(v + at, "DWAR", 4) && layout != LAYOUT_IMAGE && layout != LAYOUT_ONE) { uint32_t n = le32(v + at + 8); if (n <= vl - at - 12) cat->files[name] = [NSData dataWithBytes:v + at + 12 length:n]; return; }
         if (layout == LAYOUT_IMAGE || (layout == LAYOUT_ONE && memcmp(v + 24, "ATAD", 4))) {   /* name -> scale -> rendition */
             uint16_t sc = scaleSlot >= 0 && (uint32_t)scaleSlot * 2 + 2 <= kl ? le16(kk + 2 * scaleSlot) : 1;
             NSMutableDictionary *byScale = cat->images[name] ?: (cat->images[name] = [NSMutableDictionary dictionary]);
@@ -315,6 +317,20 @@ NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
     }
     return img;
 }
+
+@implementation NSDataAsset
+@synthesize name = _name, data = _data;
+- (instancetype)initWithName:(NSString *)n bundle:(NSBundle *)b {
+    Catalog *c = catalog(b); NSData *d = c && n ? c->files[n] : nil;   /* ponytail: typeIdentifier is not read */
+    if (!d) { [self release]; return nil; }
+    if ((self = [super init])) { _name = [n copy]; _data = [d retain]; }
+    return self;
+}
+- (instancetype)initWithName:(NSString *)n { return [self initWithName:n bundle:nil]; }
+- (NSString *)typeIdentifier { return @"public.data"; }
+- (void)dealloc { [_name release]; [_data release]; [super dealloc]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; }
+@end
 
 @implementation NSBundle (MWImages)
 - (NSImage *)imageForResource:(NSString *)name {

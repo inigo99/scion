@@ -22,8 +22,11 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <semaphore.h>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #endif
 
 static inline A G(A x) { return g_guest_arm ? (A)arm64_translate((uint64_t)x) : x; }
@@ -271,6 +274,10 @@ static A proc_spawn(dspawn *s) {
     std::string path = GP<char>(s->path) ? GP<char>(s->path) : "";
     std::vector<std::string> args = strings(s->argv), env = strings(s->envp);
     if (path.empty()) return -ENOENT;
+    if (path == "/usr/bin/login" && args.size() > 3 && args[1].find('f') != std::string::npos) {   /* login -flp USER PROGRAM ARGS: a terminal opens its shell so; here the user is in already */
+        args.erase(args.begin(), args.begin() + 3); path = args[0];
+    }
+    if (path == "/bin/zsh" && access(path.c_str(), X_OK) && !access("/bin/bash", X_OK)) path = "/bin/bash";   /* every Mac has zsh; what apps ask of it (-c, exec -a), bash does */
     if (s->search && path.find('/') == std::string::npos) {
         std::string found;
         const char *p = getenv("PATH");
@@ -319,6 +326,10 @@ static A proc_spawn(dspawn *s) {
     for (auto &e : env) ev.push_back(&e[0]);
     ev.push_back(nullptr);
 
+    if (s->replace) {
+        sigset_t no; sigemptyset(&no); sigprocmask(SIG_SETMASK, &no, nullptr); signal(SIGPIPE, SIG_DFL);
+        ::execve(exe.c_str(), av.data(), ev.data()); return -errno;
+    }
     posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa);
     int top = 2;
     for (int i = 0; i < s->nactions; i++) {
@@ -353,6 +364,60 @@ static A proc_spawn(dspawn *s) {
     posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
     TRACE("posix_spawn %s -> %d\n", path.c_str(), r ? -r : pid);
     return r ? -r : pid;   /* (the errnos it gives match Darwin's) */
+}
+
+/* ---- terminals. Darwin's termios and this system's: the same names, other bits */
+struct bits { uint64_t d; tcflag_t l; };
+static const bits g_in[] = {{1, IGNBRK}, {2, BRKINT}, {4, IGNPAR}, {8, PARMRK}, {0x10, INPCK}, {0x20, ISTRIP}, {0x40, INLCR}, {0x80, IGNCR}, {0x100, ICRNL}, {0x200, IXON}, {0x400, IXOFF}, {0x800, IXANY}, {0x2000, IMAXBEL}, {0x4000, IUTF8}},
+    g_out[] = {{1, OPOST}, {2, ONLCR}, {0x10, OCRNL}, {0x20, ONOCR}, {0x40, ONLRET}},
+    g_ctl[] = {{0x400, CSTOPB}, {0x800, CREAD}, {0x1000, PARENB}, {0x2000, PARODD}, {0x4000, HUPCL}, {0x8000, CLOCAL}},
+    g_loc[] = {{1, ECHOKE}, {2, ECHOE}, {4, ECHOK}, {8, ECHO}, {0x10, ECHONL}, {0x20, ECHOPRT}, {0x40, ECHOCTL}, {0x80, ISIG}, {0x100, ICANON}, {0x400, IEXTEN}, {0x400000, TOSTOP}, {0x80000000, NOFLSH}};
+static const int g_cc[20] = {VEOF, VEOL, VEOL2, VERASE, VWERASE, VKILL, VREPRINT, -1, VINTR, VQUIT, VSUSP, -1, VSTART, VSTOP, VLNEXT, VDISCARD, VMIN, VTIME, -1, -1};
+template <size_t N> static uint64_t to_d(const bits (&t)[N], tcflag_t v) { uint64_t r = 0; for (auto &b : t) if (v & b.l) r |= b.d; return r; }
+template <size_t N> static tcflag_t to_l(const bits (&t)[N], uint64_t v, tcflag_t old) { for (auto &b : t) old = v & b.d ? old | b.l : old & ~b.l; return old; }
+static A proc_tty(A op, A fd, A p) {
+    termios t; dtermios *d = GP<dtermios>(p); auto r = [](A v) -> A { return v < 0 ? (errno == ENOTTY ? -25 : -errno) : v; };
+    switch (op & 255) {
+    case TTY_OPEN: {
+        int *out = GP<int>(fd), m = posix_openpt(O_RDWR | O_NOCTTY); char name[128];
+        if (m < 0) return -errno;
+        int s = grantpt(m) || unlockpt(m) || ptsname_r(m, name, sizeof name) ? -1 : open(name, O_RDWR | O_NOCTTY);
+        if (s < 0) { int e = errno; close(m); return -e; }
+        out[0] = m; out[1] = s; return 0; }
+    case TTY_GET:
+        if (tcgetattr((int)fd, &t)) return r(-1);
+        *d = dtermios{}; d->iflag = to_d(g_in, t.c_iflag); d->oflag = to_d(g_out, t.c_oflag); d->cflag = to_d(g_ctl, t.c_cflag) | (uint64_t)(t.c_cflag & CSIZE) << 4; d->lflag = to_d(g_loc, t.c_lflag);
+        for (int i = 0; i < 20; i++) d->cc[i] = g_cc[i] < 0 || (i < 16 && !t.c_cc[g_cc[i]]) ? 0xFF : t.c_cc[g_cc[i]];   /* (a disabled character: 0 here, 255 there) */
+        d->ispeed = d->ospeed = 38400; return 0;
+    case TTY_SET:
+        if (tcgetattr((int)fd, &t)) return r(-1);
+        t.c_iflag = to_l(g_in, d->iflag, t.c_iflag); t.c_oflag = to_l(g_out, d->oflag, t.c_oflag); t.c_cflag = (to_l(g_ctl, d->cflag, t.c_cflag) & ~CSIZE) | (tcflag_t)(d->cflag >> 4 & CSIZE); t.c_lflag = to_l(g_loc, d->lflag, t.c_lflag);
+        for (int i = 0; i < 20; i++) if (g_cc[i] >= 0) t.c_cc[g_cc[i]] = i < 16 && d->cc[i] == 0xFF ? 0 : d->cc[i];
+        return r(tcsetattr((int)fd, op >> 8 == 2 ? TCSAFLUSH : op >> 8 == 1 ? TCSADRAIN : TCSANOW, &t));
+    case TTY_GET_SIZE: return r(ioctl((int)fd, TIOCGWINSZ, d));
+    case TTY_SET_SIZE: return r(ioctl((int)fd, TIOCSWINSZ, d));
+    case TTY_CONTROL: return r(ioctl((int)fd, TIOCSCTTY, 0));
+    case TTY_SETSID: return r(setsid());
+    case TTY_SETPGID: return r(setpgid((pid_t)fd, (pid_t)p));
+    case TTY_GETPGID: return r(getpgid((pid_t)fd));
+    case TTY_GET_GROUP: return r(tcgetpgrp((int)fd));
+    case TTY_SET_GROUP: return r(tcsetpgrp((int)fd, (pid_t)p));
+    case TTY_NAME: { int e = ttyname_r((int)fd, (char *)d, 128); return e ? -(e == ENOTTY ? 25 : e) : 0; }
+    }
+    return -D_EINVAL;
+}
+
+static sem_t g_child;
+static A proc_child() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        sem_init(&g_child, 0, 0);
+        struct sigaction sa = {}; sa.sa_flags = SA_RESTART | SA_ONSTACK;
+        sa.sa_handler = [](int) { int e = errno; sem_post(&g_child); errno = e; };
+        sigaction(SIGCHLD, &sa, nullptr);
+    });
+    while (sem_wait(&g_child)) {}
+    return 0;
 }
 
 static A proc_wait(A pid, A status, A options) {
@@ -568,6 +633,12 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
     case PROC_SPAWN: { dspawn *s = GP<dspawn>(a); return s ? proc_spawn(s) : -D_EINVAL; }
     case PROC_WAIT: return proc_wait(a, b, c);
     case PROC_KILL: return proc_kill(a, b);
+#ifndef _WIN32
+    case PROC_FORK: { pid_t p = fork(); return p < 0 ? -errno : p; }
+    case PROC_FDFLAGS: { int had = ::fcntl((int)a, F_GETFD); if (had < 0) return -errno; if (b >= 0) ::fcntl((int)a, F_SETFD, b ? FD_CLOEXEC : 0); return had & FD_CLOEXEC ? 1 : 0; }
+    case PROC_TTY: return proc_tty(a, b, c);
+    case PROC_CHILD: return proc_child();
+#endif
     case PROC_STATS: { dstats *s = GP<dstats>(a); if (!s) return -D_EINVAL; *s = dstats{}; return proc_stats(s); }
     case PROC_LOCATION: { dlocation *l = GP<dlocation>(a); return l ? proc_location(l, (int)b) : -D_EINVAL; }
     }

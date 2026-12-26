@@ -45,6 +45,8 @@ struct Context {
 };
 typedef Context *GLContextRef;
 typedef Win *GLWindowRef;
+static void *(*g_get)(const char *), *g_gl;   /* eglGetProcAddress, libOpenGL */
+static void *gl_proc(const char *name) { void *p = g_gl ? dlsym(g_gl, name) : nullptr; return p ? p : g_get ? g_get(name) : nullptr; }
 #include "glhost.inc"
 
 static EGLDisplay g_egl;
@@ -60,6 +62,7 @@ static bool start() {
         auto get = (void *(*)(const char *))dlsym(lib, "eglGetProcAddress");
         void *gl = dlopen("libOpenGL.so.0", RTLD_NOW | RTLD_LOCAL);
         if (!gl) gl = dlopen("libGL.so.1", RTLD_NOW | RTLD_LOCAL);
+        g_get = get; g_gl = gl;
         const char *missing = nullptr;
         auto find = [&](const char *name) {
             void *p = dlsym(lib, name);
@@ -269,6 +272,7 @@ static A op(A op, A a, A b, A c, A d, A e) {
     case MW_GL_CONTEXT: return context_op(a, b);
     case MW_GL_BIND: return bind(a, (Context *)b);
     case MW_GL_COMMAND: return ready() ? gl_command_run((unsigned)a, b) : 0;
+    case MW_GL_CALL: return ready() ? gl_core_call(a, (const uint64_t *)b) : 0;
     case MW_GL_BATCH: {
         if (!a || b < 0 || b > 4096 || !ready()) return 0;
         uint64_t t0 = now_ns();

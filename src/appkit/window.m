@@ -995,6 +995,12 @@ static NSRect rect_of(NSPoint a, NSPoint b) { return NSMakeRect(fmin(a.x, b.x), 
 - (NSArray *)trackingAreas { return _areas ? [[_areas copy] autorelease] : @[]; }
 - (void)addTrackingArea:(NSTrackingArea *)a { if (!_areas) _areas = [[NSMutableArray alloc] init]; [_areas addObject:a]; }
 - (void)removeTrackingArea:(NSTrackingArea *)a { [_areas removeObjectIdenticalTo:a]; }
+- (NSInteger)addTrackingRect:(NSRect)r owner:(id)o userData:(void *)d assumeInside:(BOOL)i {   /* ponytail: its events carry no userData */
+    NSTrackingArea *a = [[NSTrackingArea alloc] initWithRect:r options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways owner:o userInfo:nil];
+    [self addTrackingArea:a]; [a release];
+    return (NSInteger)a;
+}
+- (void)removeTrackingRect:(NSInteger)t { [self removeTrackingArea:(NSTrackingArea *)t]; }
 - (void)updateTrackingAreas { }
 - (void)addCursorRect:(NSRect)r cursor:(NSCursor *)c { }
 - (void)removeCursorRect:(NSRect)r cursor:(NSCursor *)c { }
@@ -1012,4 +1018,16 @@ static NSRect rect_of(NSPoint a, NSPoint b) { return NSMakeRect(fmin(a.x, b.x), 
 - (void)cacheDisplayInRect:(NSRect)r toBitmapImageRep:(NSBitmapImageRep *)b { [self layoutSubtreeIfNeeded]; mw_cache_display(self, r, b); }
 - (void)registerForDraggedTypes:(NSArray *)t { objc_setAssociatedObject(self, "mw_drag_types", t, OBJC_ASSOCIATION_COPY_NONATOMIC); }
 - (void)unregisterDraggedTypes { [self registerForDraggedTypes:nil]; }
+@end
+
+/* a view that takes text has a context of its own (NSTextInputClient); winit tells it when the composed text goes */
+@implementation NSView (MWInputContext)
+- (BOOL)wantsBestResolutionOpenGLSurface { return YES; }
+- (void)setWantsBestResolutionOpenGLSurface:(BOOL)b { }
+- (NSTextInputContext *)inputContext {
+    if (![self respondsToSelector:@selector(insertText:replacementRange:)]) return nil;
+    NSTextInputContext *c = objc_getAssociatedObject(self, "mw_input");
+    if (!c) { c = [[NSTextInputContext alloc] initWithClient:self]; objc_setAssociatedObject(self, "mw_input", c, 1 /* retain nonatomic */); [c release]; }
+    return c;
+}
 @end

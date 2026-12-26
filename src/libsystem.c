@@ -116,6 +116,11 @@ static const char *at_path(int dfd, const char *p, char *buf) {
     return buf;
 }
 int mkdirat(int dfd, const char *p, int mode) { char b[2100]; const char *q = at_path(dfd, p, b); return q ? mkdir(q, mode) : -1; }
+int link(const char *, const char *);
+int linkat(int fa, const char *a, int fb, const char *b, int fl) {
+    char x[2100], y[2100]; const char *p = at_path(fa, a, x), *q = at_path(fb, b, y);
+    return p && q ? link(p, q) : -1;
+}
 int renameat(int fa, const char *a, int fb, const char *b) {
     char x[2100], y[2100]; const char *p = at_path(fa, a, x), *q = at_path(fb, b, y);
     return p && q ? rename(p, q) : -1;
@@ -173,7 +178,8 @@ enum { F_DUPFD = 0, F_GETFD = 1, F_SETFD = 2, F_GETFL = 3, F_SETFL = 4, F_DUPFD_
 int fcntl(int fd, int cmd, ...) {
     switch (cmd) {
     case F_DUPFD: case F_DUPFD_CLOEXEC: return dup(fd);
-    case F_GETFD: case F_SETFD: return 0;
+    case F_GETFD: { int64_t r = H(proc, PROC_FDFLAGS, fd, -1); return r < 0 ? 0 : (int)r; }
+    case F_SETFD: { va_list ap; va_start(ap, cmd); int fl = va_arg(ap, int); va_end(ap); H(proc, PROC_FDFLAGS, fd, fl & 1); return 0; }
     case F_SETFL: { va_list ap; va_start(ap, cmd); int fl = va_arg(ap, int); va_end(ap); return ret(H(net, NET_FLAGS, fd, fl)) < 0 ? -1 : 0; }
     case 7: case 8: case 9:                   /* F_GETLK / F_SETLK / F_SETLKW: no advisory locks (ponytail) */
     case 44: case 45: case 48: case 73: case 74: return 0;   /* F_RDADVISE, F_RDAHEAD, F_NOCACHE, F_SETNOSIGPIPE, F_GETNOSIGPIPE: hints */
@@ -184,9 +190,16 @@ int fcntl(int fd, int cmd, ...) {
     return fail(D_EINVAL);
 }
 #define TIOCGETA 0x40487413ul
+int tcgetattr(int fd, void *t); int tcsetattr(int fd, int when, const void *t);
 int ioctl(int fd, unsigned long req, ...) {
     va_list ap; va_start(ap, req); void *p = va_arg(ap, void *); va_end(ap);
-    if (req == TIOCGETA) { if (!H(isatty, fd)) return fail(D_ENOTTY); memset(p, 0, 72); return 0; }
+    if (req == TIOCGETA) return tcgetattr(fd, p);
+    if (req == 0x80487414ul || req == 0x80487415ul || req == 0x80487416ul) return tcsetattr(fd, (int)(req - 0x80487414ul), p);   /* TIOCSETA, SETAW, SETAF */
+    if (req == 0x40087468ul) return (int)ret(H(proc, PROC_TTY, TTY_GET_SIZE, fd, p));   /* TIOCGWINSZ */
+    if (req == 0x80087467ul) return (int)ret(H(proc, PROC_TTY, TTY_SET_SIZE, fd, p));   /* TIOCSWINSZ */
+    if (req == 0x20007461ul) return (int)ret(H(proc, PROC_TTY, TTY_CONTROL, fd));       /* TIOCSCTTY */
+    if (req == 0x20006601ul || req == 0x20006602ul) { H(proc, PROC_FDFLAGS, fd, req == 0x20006601ul); return 0; }   /* FIOCLEX, FIONCLEX */
+    if (0) { if (!H(isatty, fd)) return fail(D_ENOTTY); memset(p, 0, 72); return 0; }
     if (req == 0x8004667eul) { int64_t r = ret(H(net, NET_FLAGS, fd, *(int *)p ? D_O_NONBLOCK : 0)); return r < 0 ? -1 : 0; }   /* FIONBIO */
     if (req == 0x4004667ful) { int64_t r = ret(H(net, NET_NREAD, fd)); if (r < 0) return -1; *(int *)p = (int)r; return 0; }  /* FIONREAD */
     return fail(D_ENOTTY);
@@ -312,7 +325,7 @@ int sysctlnametomib(const char *name, int *mib, size_t *n) {
 }
 
 /* ---------- signals: dispositions live in the host, which delivers faults and cross-thread signals ---------- */
-int sigaction(int sig, const struct dsigaction *act, struct dsigaction *old) { return (int)ret(H(sigaction, sig, act, old)); }
+int sigaction(int sig, const struct dsigaction *act, struct dsigaction *old);
 int sigaltstack(const struct dstack *ss, struct dstack *old) { return (int)ret(H(sigaltstack, ss, old)); }
 int pthread_sigmask(int how, const uint32_t *set, uint32_t *old) { if (old) *old = 0; return 0; } /* ponytail: no masks */
 int sigprocmask(int how, const uint32_t *set, uint32_t *old) { return pthread_sigmask(how, set, old); }
@@ -522,9 +535,15 @@ static int exec_child(int r, int pid) {
     _exit((st & 0x7f) ? 128 + (st & 0x7f) : (st >> 8) & 0xff);   /* ponytail: a child's signal becomes 128 + signal */
     return -1;
 }
-int execve(const char *p, char *const a[], char *const e[]) { int pid; return exec_child(posix_spawn(&pid, p, 0, 0, a, e), pid); }
-int execv(const char *p, char *const a[]) { int pid; return exec_child(posix_spawn(&pid, p, 0, 0, a, 0), pid); }
-int execvp(const char *p, char *const a[]) { int pid; return exec_child(posix_spawnp(&pid, p, 0, 0, a, 0), pid); }
+static int forked;
+int execve(const char *p, char *const a[], char *const e[]) { if (forked) return fail(posix_spawn(0, p, 0, 0, a, e)); int pid; return exec_child(posix_spawn(&pid, p, 0, 0, a, e), pid); }
+int execv(const char *p, char *const a[]) { if (forked) return fail(posix_spawn(0, p, 0, 0, a, 0)); int pid; return exec_child(posix_spawn(&pid, p, 0, 0, a, 0), pid); }
+int execvp(const char *p, char *const a[]) { if (forked) return fail(posix_spawnp(0, p, 0, 0, a, 0)); int pid; return exec_child(posix_spawnp(&pid, p, 0, 0, a, 0), pid); }
+/* the forms with the arguments in a row: up to 255 */
+#define EXECL(call) char *v[256]; int n = 0; va_list ap; v[n++] = (char *)a; va_start(ap, a); while (v[n - 1] && n < 256) v[n++] = va_arg(ap, char *); if (n == 256) v[255] = 0; call; va_end(ap); return r
+int execl(const char *p, const char *a, ...) { EXECL(int r = execv(p, v)); }
+int execlp(const char *p, const char *a, ...) { EXECL(int r = execvp(p, v)); }
+int execle(const char *p, const char *a, ...) { EXECL(int r = execve(p, v, va_arg(ap, char **))); }
 int execvP(const char *p, const char *search, char *const a[]) { return execvp(p, a); }
 int sendfile(int fd, int s, off_t o, off_t *len, void *h, int f) { return fail(D_ENOSYS); }
 
@@ -1015,9 +1034,9 @@ uint32_t getgid(void) { return 20; }
 int setuid(uint32_t u) { return fail(D_EPERM); }
 int setgid(uint32_t g) { return fail(D_EPERM); }
 int setgroups(int n, const uint32_t *g) { return fail(D_EPERM); }
-int setsid(void) { return fail(D_EPERM); }
-int setpgid(int a, int b) { return fail(D_EPERM); }
-int getpwuid_r(uint32_t u, void *pw, char *b, size_t n, void **res) { *res = 0; return 0; }
+int setsid(void) { return (int)ret(H(proc, PROC_TTY, TTY_SETSID)); }
+int setpgid(int a, int b) { return (int)ret(H(proc, PROC_TTY, TTY_SETPGID, a, b)); }
+int getpgid(int a) { return (int)ret(H(proc, PROC_TTY, TTY_GETPGID, a)); }
 long sysconf(int name) {
     if (name == 58 || name == 57) return H(ncpu); /* _SC_NPROCESSORS_ONLN / _CONF */
     if (name == 29) return PAGE;                  /* _SC_PAGESIZE */
@@ -1081,15 +1100,53 @@ int64_t mktime(struct tm *tm) { tzset(); int64_t t = timegm(tm) + timezone; loca
 int getentropy(void *b, size_t n) { H(random, b, n); return 0; }
 int CCRandomGenerateBytes(void *b, size_t n) { H(random, b, n); return 0; }
 
-/* ---------- signals (bookkeeping only) ---------- */
+/* ---------- signals: masks are bookkeeping only ---------- */
 int sigemptyset(uint32_t *s) { *s = 0; return 0; }
 int sigaddset(uint32_t *s, int n) { *s |= 1u << (n - 1); return 0; }
-void *signal(int sig, void *h) { return 0; }
+/* a child ended: its handler runs at once on a thread of its own, which POSIX allows for a signal to the process */
+static void *children(void *x) { while (H(proc, PROC_CHILD) == 0) raise_self(20); return 0; }
+int sigaction(int sig, const struct dsigaction *act, struct dsigaction *old) {
+    static volatile int watching; pthread_t t;
+    int r = (int)ret(H(sigaction, sig, act, old));
+    if (sig == 20 && !r && act && act->handler > 1 && !__sync_lock_test_and_set(&watching, 1)) pthread_create(&t, 0, children, 0);
+    return r;
+}
+void *signal(int sig, void *h) { struct dsigaction a = {(uint64_t)h, 0, 2 /* SA_RESTART */}, old = {0}; return sigaction(sig, &a, &old) ? (void *)-1 : (void *)old.handler; }
 int pause(void) { for (;;) H(sleep, 1000000000); }
 
 /* ---------- processes: posix_spawn, wait, on HC_proc (proc.cpp) ---------- */
-int fork(void) { return fail(D_ENOSYS); }   /* (no way to copy a process on Windows; programs that fork fail as they would there) */
-int vfork(void) { return fail(D_ENOSYS); }
+static int forked;   /* this is a copy: exec takes its place */
+int fork(void) { int64_t r = ret(H(proc, PROC_FORK)); if (!r) forked = 1; return (int)r; }   /* (no way to copy a process on Windows; programs that fork fail as they would there) */
+int vfork(void) { return fork(); }
+
+/* ---------- terminals ---------- */
+int tcgetattr(int fd, void *t) { int64_t r = H(proc, PROC_TTY, TTY_GET, fd, t); if (r == -D_ENOSYS && H(isatty, fd)) { memset(t, 0, sizeof(struct dtermios)); return 0; } return r < 0 ? fail(D_ENOTTY) : 0; }
+int tcsetattr(int fd, int when, const void *t) { int64_t r = H(proc, PROC_TTY, TTY_SET | (when & 3) << 8, fd, t); if (r == -D_ENOSYS && H(isatty, fd)) return 0; return r < 0 ? fail(D_ENOTTY) : 0; }
+int tcgetpgrp(int fd) { return (int)ret(H(proc, PROC_TTY, TTY_GET_GROUP, fd)); }
+int tcsetpgrp(int fd, int g) { return (int)ret(H(proc, PROC_TTY, TTY_SET_GROUP, fd, g)); }
+int tcdrain(int fd) { return 0; } int tcflush(int fd, int q) { return 0; } int tcflow(int fd, int a) { return 0; } int tcsendbreak(int fd, int d) { return 0; }
+unsigned long cfgetispeed(const struct dtermios *t) { return t->ispeed; } unsigned long cfgetospeed(const struct dtermios *t) { return t->ospeed; }
+int cfsetispeed(struct dtermios *t, unsigned long s) { t->ispeed = s; return 0; } int cfsetospeed(struct dtermios *t, unsigned long s) { t->ospeed = s; return 0; }
+int cfsetspeed(struct dtermios *t, unsigned long s) { t->ispeed = t->ospeed = s; return 0; }
+void cfmakeraw(struct dtermios *t) {
+    t->iflag &= ~0x3ebull; t->iflag |= 1; t->oflag &= ~1ull; t->lflag &= ~0x5d8ull; t->cflag &= ~0x1300ull; t->cflag |= 0x300; t->cc[16] = 1; t->cc[17] = 0;   /* (VMIN, VTIME) */
+}
+char *ttyname(int fd) { static char n[128]; return H(proc, PROC_TTY, TTY_NAME, fd, n) < 0 ? (fail(D_ENOTTY), (char *)0) : n; }
+int ttyname_r(int fd, char *b, size_t n) { char *t = ttyname(fd); if (!t) return D_ENOTTY; if (strlen(t) + 1 > n) return 34; memcpy(b, t, strlen(t) + 1); return 0; }
+int openpty(int *master, int *slave, char *name, const void *t, const void *size) {
+    int fd[2]; if (ret(H(proc, PROC_TTY, TTY_OPEN, fd)) < 0) return -1;
+    if (t) tcsetattr(fd[1], 0, t);
+    if (size) H(proc, PROC_TTY, TTY_SET_SIZE, fd[1], size);
+    if (name) H(proc, PROC_TTY, TTY_NAME, fd[1], name);
+    *master = fd[0]; *slave = fd[1]; return 0;
+}
+int login_tty(int fd) { setsid(); if (ret(H(proc, PROC_TTY, TTY_CONTROL, fd)) < 0) return -1; for (int i = 0; i < 3; i++) dup2(fd, i); if (fd > 2) close(fd); return 0; }
+int forkpty(int *master, char *name, const void *t, const void *size) {
+    int m, s; if (openpty(&m, &s, name, t, size)) return -1;
+    int pid = fork(); if (pid < 0) { close(m); close(s); return -1; }
+    if (!pid) { close(m); login_tty(s); return 0; }
+    close(s); *master = m; return pid;
+}
 void *sem_open(const char *name, int flags, ...) { fail(D_ENOSYS); return (void *)-1; } /* SEM_FAILED: no named semaphores */
 /* posix_spawn_file_actions_t and posix_spawnattr_t are pointers to these */
 struct spawn_actions { int n, cap; struct dspawn_action *v; };
@@ -1147,7 +1204,7 @@ static int spawn(int *pid, const char *path, void *const *fa, void *const *attr,
     struct spawn_actions *acts = fa ? *fa : 0;
     struct spawn_attr *at = attr ? *attr : 0;
     struct dspawn s = {(uint64_t)path, (uint64_t)argv, (uint64_t)(envp ? envp : environ), (uint64_t)(acts ? acts->v : 0),
-                       acts ? acts->n : 0, search, at && (at->flags & SPAWN_CLOEXEC_DEFAULT), 0};
+                       acts ? acts->n : 0, search, at && (at->flags & SPAWN_CLOEXEC_DEFAULT), !pid && forked};
     int64_t r = H(proc, PROC_SPAWN, &s);
     if (r < 0) return (int)-r;
     if (at && (at->flags & SPAWN_SETEXEC)) return exec_child(0, (int)r);   /* the new program in place of this one */

@@ -1017,7 +1017,7 @@ const char *ivar_getName(struct ivar_t *iv) { return iv ? iv->name : 0; }
 const char *ivar_getTypeEncoding(struct ivar_t *iv) { return iv ? iv->type : 0; }
 int objc_getClassList(Class *buf, int n) {
     lock_rt(); int k = 0;
-    for (size_t i = 0; i < classes.cap; i++) if (classes.k[i]) { if (buf && k < n) buf[k] = classes.v[i]; k++; }
+    for (size_t i = 0; i < classes.cap; i++) if (classes.k[i] && classes.v[i]) { if (buf && k < n) buf[k] = classes.v[i]; k++; }
     unlock_rt(); return k;
 }
 
@@ -1089,11 +1089,20 @@ struct objc_method_description protocol_getMethodDescription(struct protocol_t *
     return d;
 }
 void objc_registerClassPair(Class c) { realize(c); lock_rt(); sm_put(&classes, RO(c)->name, c); unlock_rt(); }
-BOOL class_addIvar(Class c, const char *n, size_t size, uint8_t align, const char *types) {
-    realize(c);
+BOOL class_addIvar(Class c, const char *n, size_t size, uint8_t align, const char *types) {   /* of a pair not registered yet: its list is ours */
+    realize(c); lock_rt();
+    struct class_ro_t *ro = (struct class_ro_t *)RO(c); struct ivar_list_t *l = ro->ivars; uint32_t k = l ? l->count : 0;
+    for (uint32_t i = 0; i < k; i++) if (!strcmp((&l->first)[i].name, n)) { unlock_rt(); return 0; }
     uint32_t a = 1u << align, off = (c->rw->instanceSize + a - 1) & ~(a - 1);
-    c->rw->instanceSize = off + (uint32_t)size;
-    return 1;
+    l = malloc(sizeof *l + k * sizeof l->first); l->entsize_flags = sizeof l->first; l->count = k + 1; if (k) memcpy(&l->first, &ro->ivars->first, k * sizeof l->first);
+    struct ivar_t *v = &l->first + k; v->offset = malloc(8); *(int64_t *)(void *)v->offset = off; v->alignment_raw = align; v->size = (uint32_t)size;
+    size_t nl = strlen(n) + 1, tl = types ? strlen(types) + 1 : 1; char *t = malloc(nl + tl); memcpy(t, n, nl); memcpy(t + nl, types ? types : "", tl); v->name = t; v->type = t + nl;
+    ro->ivars = l; ro->instanceSize = c->rw->instanceSize = off + (uint32_t)size;   /* ponytail: the list before is not freed: an Ivar may point into it */
+    unlock_rt(); return 1;
+}
+void objc_disposeClassPair(Class c) {   /* ponytail: only its name is freed for another class; the memory stays */
+    if (!c) return;
+    lock_rt(); if (sm_get(&classes, RO(c)->name) == c) sm_put(&classes, RO(c)->name, 0); unlock_rt();
 }
 
 /* ===================================================================== blocks as objects */

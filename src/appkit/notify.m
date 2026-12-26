@@ -87,9 +87,32 @@ SET(setCategoryIdentifier, _category) SET(setBadge, _badge) SET(setUserInfo, _in
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 @end
 
+/* ponytail: an action is kept and given back; the desktop's notice has no buttons for it */
+@interface UNNotificationAction : NSObject <NSCopying> { NSString *_identifier, *_title; NSUInteger _options; }
+@property(readonly) NSString *identifier, *title; @property(readonly) NSUInteger options;
+@end
+@implementation UNNotificationAction
+@synthesize identifier = _identifier, title = _title, options = _options;
++ (instancetype)actionWithIdentifier:(NSString *)i title:(NSString *)t options:(NSUInteger)o { UNNotificationAction *a = [[self new] autorelease]; a->_identifier = [i copy]; a->_title = [t copy]; a->_options = o; return a; }
++ (instancetype)actionWithIdentifier:(NSString *)i title:(NSString *)t options:(NSUInteger)o icon:(id)icon { return [self actionWithIdentifier:i title:t options:o]; }
+- (void)dealloc { [_identifier release]; [_title release]; [super dealloc]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; }
+@end
+@interface UNNotificationCategory : NSObject <NSCopying> { NSString *_identifier; NSArray *_actions, *_intentIdentifiers; NSUInteger _options; }
+@property(readonly) NSString *identifier; @property(readonly) NSArray *actions, *intentIdentifiers; @property(readonly) NSUInteger options;
+@end
+@implementation UNNotificationCategory
+@synthesize identifier = _identifier, actions = _actions, intentIdentifiers = _intentIdentifiers, options = _options;
++ (instancetype)categoryWithIdentifier:(NSString *)i actions:(NSArray *)a intentIdentifiers:(NSArray *)n options:(NSUInteger)o {
+    UNNotificationCategory *c = [[self new] autorelease]; c->_identifier = [i copy]; c->_actions = [a copy]; c->_intentIdentifiers = [n copy]; c->_options = o; return c;
+}
+- (void)dealloc { [_identifier release]; [_actions release]; [_intentIdentifiers release]; [super dealloc]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; }
+@end
+
 /* completion handlers run on a background queue, as Apple's do */
 static void mw_later(void (^b)(void)) { dispatch_async(dispatch_get_global_queue(0, 0), b); }
-@implementation UNUserNotificationCenter { NSMutableArray *_pending, *_delivered; id _delegate; }
+@implementation UNUserNotificationCenter { NSMutableArray *_pending, *_delivered; id _delegate; NSSet *_categories; }
 @synthesize delegate = _delegate;
 + (UNUserNotificationCenter *)currentNotificationCenter {
     static UNUserNotificationCenter *c;
@@ -143,7 +166,8 @@ static void mw_later(void (^b)(void)) { dispatch_async(dispatch_get_global_queue
     @synchronized (self) { [_delivered filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UNNotification *n, NSDictionary *b) { return ![ids containsObject:n.request.identifier]; }]]; }
 }
 - (void)removeAllDeliveredNotifications { @synchronized (self) { [_delivered removeAllObjects]; } }
-- (void)setNotificationCategories:(NSSet *)c { }
+- (void)setNotificationCategories:(NSSet *)c { [_categories autorelease]; _categories = [c copy]; }
+- (void)getNotificationCategoriesWithCompletionHandler:(void (^)(NSSet *))h { NSSet *c = [[_categories retain] autorelease] ?: [NSSet set]; h = [[h copy] autorelease]; mw_later(^{ h(c); }); }
 - (void)setBadgeCount:(NSInteger)n withCompletionHandler:(void (^)(NSError *))h {
     /* ponytail: no Dock badge to set */
     if (h) { h = [[h copy] autorelease]; mw_later(^{ h(nil); }); }

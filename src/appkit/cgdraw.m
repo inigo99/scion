@@ -531,6 +531,10 @@ void CGContextSetMiterLimit(CGContextRef c, CGFloat m) { if (c) G->miter = m; }
 void CGContextSetLineDash(CGContextRef c, CGFloat phase, const CGFloat *l, size_t n) { } /* ponytail: solid lines; dash the polylines when an app needs it */
 void CGContextSetShouldAntialias(CGContextRef c, bool f) { if (c) G->aa = f; }
 void CGContextSetAllowsAntialiasing(CGContextRef c, bool f) { }
+void CGContextSetAllowsFontSubpixelPositioning(CGContextRef c, bool f) { }
+void CGContextSetShouldSubpixelPositionFonts(CGContextRef c, bool f) { }
+void CGContextSetAllowsFontSubpixelQuantization(CGContextRef c, bool f) { }
+void CGContextSetShouldSubpixelQuantizeFonts(CGContextRef c, bool f) { }
 void CGContextSetShouldSmoothFonts(CGContextRef c, bool f) { }
 void CGContextSetAllowsFontSmoothing(CGContextRef c, bool f) { }
 void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q) { if (c) G->interp = q; }

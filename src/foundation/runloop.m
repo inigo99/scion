@@ -81,14 +81,21 @@ static NSRunLoop *main_rl;
 /* dispatch_async to the main queue: wakes a main run loop that waits without AppKit */
 extern void (*_scion_main_rl_wake)(void);
 static void main_rl_wake(void) { [main_rl _signal]; }
-/* CFRunLoopObserver: called with kCFRunLoopBeforeWaiting after a pass that handled something (ponytail: the other
- * activities are not reported) */
+/* CFRunLoopObserver: around a pass that handled something: kCFRunLoopAfterWaiting, BeforeTimers and BeforeSources before it, BeforeWaiting
+ * after it (ponytail: when window events are what it handled, the first three come after them; Entry and Exit are not reported) */
 @interface _MWRunLoopObserver : NSObject { @public unsigned long _act; BOOL _repeats, _valid; void (^_block)(id, unsigned long); }
 @end
 @implementation _MWRunLoopObserver
 - (void)dealloc { [_block release]; [super dealloc]; }
 @end
-@implementation NSRunLoop { NSMutableArray *_timers, *_blocks, *_observers; pthread_mutex_t _m; pthread_cond_t _cv; BOOL _isMain, _stop, _woken; NSString *_mode; }
+/* CFRunLoopSource, version 0: signalled by the program, performed in the next pass (ponytail: no Mach port sources) */
+typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); CFStringRef (*describe)(const void *); Boolean (*equal)(const void *, const void *); CFHashCode (*hash)(const void *);
+    void (*schedule)(void *, CFRunLoopRef, CFRunLoopMode); void (*cancel)(void *, CFRunLoopRef, CFRunLoopMode); void (*perform)(void *); } mw_source_context;
+@interface _MWRunLoopSource : NSObject { @public mw_source_context _c; volatile int _signaled, _valid; long _order; NSRunLoop *_rl; } @end
+@implementation _MWRunLoopSource
+- (void)dealloc { if (_c.release && _c.info) _c.release(_c.info); [super dealloc]; }
+@end
+@implementation NSRunLoop { NSMutableArray *_timers, *_blocks, *_observers, *_sources; pthread_mutex_t _m; pthread_cond_t _cv; BOOL _isMain, _stop, _woken, _slept; NSString *_mode; }
 + (void)_mwSetup {
     pthread_key_create(&rl_key, 0); main_rl = [[NSRunLoop alloc] _initMain:YES]; pthread_setspecific(rl_key, main_rl);
     _scion_main_rl_wake = main_rl_wake;
@@ -122,6 +129,34 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
 }
 - (void)_addObserver:(id)o { if (!_observers) _observers = [[NSMutableArray alloc] init]; if ([_observers indexOfObjectIdenticalTo:o] == NSNotFound) [_observers addObject:o]; }
 - (void)_removeObserver:(id)o { [_observers removeObjectIdenticalTo:o]; }
+- (void)_addSource:(_MWRunLoopSource *)s {
+    pthread_mutex_lock(&_m); if (!_sources) _sources = [[NSMutableArray alloc] init];
+    BOOL new = [_sources indexOfObjectIdenticalTo:s] == NSNotFound;
+    if (new) { NSUInteger i = 0; while (i < [_sources count] && ((_MWRunLoopSource *)[_sources objectAtIndex:i])->_order <= s->_order) i++; [_sources insertObject:s atIndex:i]; }
+    pthread_mutex_unlock(&_m); s->_rl = self; if (new && s->_c.schedule) s->_c.schedule(s->_c.info, (CFRunLoopRef)self, kCFRunLoopDefaultMode);
+    [self _wake];
+}
+- (void)_removeSource:(_MWRunLoopSource *)s {
+    [s retain]; pthread_mutex_lock(&_m); BOOL had = [_sources indexOfObjectIdenticalTo:s] != NSNotFound; [_sources removeObjectIdenticalTo:s]; pthread_mutex_unlock(&_m);
+    if (had && s->_c.cancel) s->_c.cancel(s->_c.info, (CFRunLoopRef)self, kCFRunLoopDefaultMode);
+    [s release];
+}
+- (BOOL)_hasSource:(id)s { pthread_mutex_lock(&_m); BOOL y = [_sources indexOfObjectIdenticalTo:s] != NSNotFound; pthread_mutex_unlock(&_m); return y; }
+- (int)_performSources {
+    pthread_mutex_lock(&_m); NSArray *all = nil; for (_MWRunLoopSource *s in _sources) if (s->_signaled) { all = [[_sources copy] autorelease]; break; }
+    pthread_mutex_unlock(&_m); int n = 0;
+    for (_MWRunLoopSource *s in all) if (s->_valid && __sync_lock_test_and_set(&s->_signaled, 0)) { if (s->_c.perform) s->_c.perform(s->_c.info); n++; }
+    return n;
+}
+- (void)_observe:(unsigned long)act {
+    if (act == 0x40 && !_slept) return;   /* it wakes only from a wait it told of (winit counts on it) */
+    if (act == 0x20) _slept = YES; else if (act == 0x40) _slept = NO;
+    for (_MWRunLoopObserver *o in [[_observers copy] autorelease]) {
+        if (!o->_valid || !(o->_act & act)) continue;
+        o->_block(o, act);
+        if (!o->_repeats) { o->_valid = NO; [_observers removeObjectIdenticalTo:o]; }
+    }
+}
 - (void)performInModes:(NSArray *)modes block:(void (^)(void))b { [self performBlock:b]; }
 - (void)_signal { pthread_mutex_lock(&_m); _woken = YES; pthread_cond_signal(&_cv); pthread_mutex_unlock(&_m); }
 - (void)_wake { [self _signal]; if (_isMain && _scion_main_wake) _scion_main_wake(); }
@@ -155,11 +190,9 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
     }
     if (_isMain) n += _scion_dispatch_drain_main();
     if (_isMain && _scion_ui_pump) n += _scion_ui_pump(); /* AppKit: window events while the app runs the run loop itself */
-    if (n && [_observers count]) for (_MWRunLoopObserver *o in [[_observers copy] autorelease]) {
-        if (!o->_valid || !(o->_act & 0x20 /* kCFRunLoopBeforeWaiting */)) continue;
-        o->_block(o, 0x20);
-        if (!o->_repeats) { o->_valid = NO; [_observers removeObjectIdenticalTo:o]; }
-    }
+    if (n && [_observers count]) { [self _observe:0x40]; [self _observe:2]; [self _observe:4]; }
+    if (_sources) { int k = [self _performSources]; if (k && !n && [_observers count]) [self _observe:0x40]; n += k; }
+    if (n && [_observers count]) [self _observe:0x20];
     return n;
 }
 - (int)_passInMode:(NSString *)m { NSString *old = _mode; _mode = m; int n = [self _pass]; _mode = old; return n; }
@@ -184,7 +217,7 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
         objc_autoreleasePoolPop(pool);
         if (n) { handled = YES; break; }
         NSTimeInterval t = now(), next = [self _nextTimerInMode:mode];
-        if (!_isMain && next > 1e299 && ![_blocks count]) break;           /* no sources: return immediately (NO) */
+        if (!_isMain && next > 1e299 && ![_blocks count] && ![_sources count]) break;           /* no sources: return immediately (NO) */
         if (t >= deadline || _stop) break;
         NSTimeInterval wait = (next < deadline ? next : deadline) - t;
         if (_isMain && _scion_ui_pump && wait > 0.001) wait = 0.001;        /* AppKit: poll window events */
@@ -245,6 +278,37 @@ void *CFRunLoopObserverCreateWithHandler(void *alloc, unsigned long activities, 
 void CFRunLoopAddObserver(CFRunLoopRef rl, void *obs, CFTypeRef mode) { [(NSRunLoop *)rl _addObserver:obs]; }
 void CFRunLoopRemoveObserver(CFRunLoopRef rl, void *obs, CFTypeRef mode) { [(NSRunLoop *)rl _removeObserver:obs]; }
 void CFRunLoopObserverInvalidate(void *obs) { ((_MWRunLoopObserver *)obs)->_valid = NO; }
+Boolean CFRunLoopObserverIsValid(void *obs) { return ((_MWRunLoopObserver *)obs)->_valid; }
+typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); CFStringRef (*describe)(const void *); } mw_loop_context;
+void *CFRunLoopObserverCreate(void *alloc, unsigned long activities, Boolean repeats, long order, void (*f)(void *obs, unsigned long act, void *info), mw_loop_context *c) {
+    void *info = c ? c->info : 0; if (info && c->retain) info = (void *)c->retain(info);   /* ponytail: never released: an observer lives as long as its loop */
+    return CFRunLoopObserverCreateWithHandler(alloc, activities, repeats, order, ^(void *o, unsigned long act) { f(o, act, info); });
+}
+void *CFRunLoopSourceCreate(void *alloc, long order, mw_source_context *c) {
+    _MWRunLoopSource *s = [[_MWRunLoopSource alloc] init]; s->_c = *c; s->_order = order; s->_valid = 1; if (c->retain && c->info) s->_c.info = (void *)c->retain(c->info);
+    return s;
+}
+void CFRunLoopSourceSignal(void *s) { ((_MWRunLoopSource *)s)->_signaled = 1; }
+Boolean CFRunLoopSourceIsValid(void *s) { return ((_MWRunLoopSource *)s)->_valid != 0; }
+void CFRunLoopSourceInvalidate(void *v) { _MWRunLoopSource *s = v; if (!s->_valid) return; s->_valid = 0; [s->_rl _removeSource:s]; }
+void CFRunLoopSourceGetContext(void *s, mw_source_context *c) { *c = ((_MWRunLoopSource *)s)->_c; }
+void CFRunLoopAddSource(CFRunLoopRef rl, void *s, CFTypeRef mode) { if (rl && s && [(id)s isKindOfClass:[_MWRunLoopSource class]]) [(NSRunLoop *)rl _addSource:s]; }
+void CFRunLoopRemoveSource(CFRunLoopRef rl, void *s, CFTypeRef mode) { if (rl && s && [(id)s isKindOfClass:[_MWRunLoopSource class]]) [(NSRunLoop *)rl _removeSource:s]; }
+Boolean CFRunLoopContainsSource(CFRunLoopRef rl, void *s, CFTypeRef mode) { return [(NSRunLoop *)rl _hasSource:s]; }
+/* a CFRunLoopTimerRef is the NSTimer */
+void *CFRunLoopTimerCreateWithHandler(void *alloc, double at, double every, unsigned long flags, long order, void (^b)(void *)) {
+    return [[NSTimer alloc] initWithFireDate:[NSDate dateWithTimeIntervalSinceReferenceDate:at] interval:every repeats:every > 0 block:^(NSTimer *t) { b(t); }];
+}
+void *CFRunLoopTimerCreate(void *alloc, double at, double every, unsigned long flags, long order, void (*f)(void *, void *), mw_loop_context *c) {
+    void *info = c ? c->info : 0; if (info && c->retain) info = (void *)c->retain(info);
+    return CFRunLoopTimerCreateWithHandler(alloc, at, every, flags, order, ^(void *t) { f(t, info); });
+}
+void CFRunLoopAddTimer(CFRunLoopRef rl, void *t, CFTypeRef mode) { [(NSRunLoop *)rl addTimer:t forMode:(NSString *)mode]; }
+void CFRunLoopTimerInvalidate(void *t) { [(NSTimer *)t invalidate]; }
+Boolean CFRunLoopTimerIsValid(void *t) { return [(NSTimer *)t isValid]; }
+void CFRunLoopTimerSetNextFireDate(void *t, double at) { [(NSTimer *)t setFireDate:[NSDate dateWithTimeIntervalSinceReferenceDate:at]]; [[NSRunLoop mainRunLoop] _wake]; }
+double CFRunLoopTimerGetNextFireDate(void *t) { return [[(NSTimer *)t fireDate] timeIntervalSinceReferenceDate]; }
+double CFRunLoopTimerGetInterval(void *t) { return [(NSTimer *)t timeInterval]; }
 
 /* ================================================================ perform-selector helpers */
 @implementation NSObject (NSThreadPerformAdditions)

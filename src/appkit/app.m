@@ -372,6 +372,7 @@ static SEL mw_key_command(unichar ch, NSEventModifierFlags m) {
         }
     }
 }
+- (NSTextInputContext *)inputContext { return nil; }
 - (void)insertText:(id)s { if (_nextResponder) [_nextResponder insertText:s]; }
 - (void)doCommandBySelector:(SEL)s { if ([self respondsToSelector:s]) [self performSelector:s withObject:nil]; else if (_nextResponder) [_nextResponder doCommandBySelector:s]; }
 - (BOOL)tryToPerform:(SEL)s with:(id)o {
@@ -383,6 +384,23 @@ static SEL mw_key_command(unichar ch, NSEventModifierFlags m) {
 - (void)flushBufferedKeyEvents { }
 - (NSMenu *)menu { return objc_getAssociatedObject(self, "mw_menu"); }
 - (void)setMenu:(NSMenu *)m { objc_setAssociatedObject(self, "mw_menu", m, 1 /* retain nonatomic */); }
+@end
+
+/* ponytail: keys come as interpretKeyEvents: gives them; an input method's window is the system's own (UI_IME) */
+static NSTextInputContext *g_input;
+@implementation NSTextInputContext { id _client; NSArray *_locales; }
++ (NSTextInputContext *)currentInputContext { return g_input; }
+- (instancetype)initWithClient:(id)c { if ((self = [super init])) _client = c; return self; }
+- (void)dealloc { if (g_input == self) g_input = nil; [_locales release]; [super dealloc]; }
+- (id)client { return _client; }
+- (void)activate { g_input = self; } - (void)deactivate { if (g_input == self) g_input = nil; }
+- (BOOL)handleEvent:(NSEvent *)e { if (e.type != NSEventTypeKeyDown) return NO; [_client interpretKeyEvents:@[e]]; return YES; }
+- (void)discardMarkedText { if ([_client respondsToSelector:@selector(unmarkText)]) [_client unmarkText]; }
+- (void)invalidateCharacterCoordinates { }
+- (BOOL)acceptsGlyphInfo { return NO; } - (void)setAcceptsGlyphInfo:(BOOL)b { }
+- (NSArray *)allowedInputSourceLocales { return _locales; } - (void)setAllowedInputSourceLocales:(NSArray *)a { [_locales autorelease]; _locales = [a copy]; }
+- (NSArray *)keyboardInputSources { return @[@"com.apple.keylayout.US"]; }
+- (NSString *)selectedKeyboardInputSource { return @"com.apple.keylayout.US"; } - (void)setSelectedKeyboardInputSource:(NSString *)s { }
 @end
 
 /* ======================================================================= NSApplication */

@@ -17,6 +17,8 @@ inline const App *find(const std::string &id) {
         {"com.gaosun.eul", PROBLEMS, "It shows no temperatures or fans."},
         {"com.isaacmarovitz.Whisky", PROBLEMS, "It opens, but what it manages only runs on a Mac."},
         {"com.puremac.app", PROBLEMS, "It opens, but what it cleans is a Mac's."},
+        {"com.github.ivoronin.TomatoBar", PROBLEMS, "It counts and rings, but its Start button shows no text."},
+        {"org.alacritty", PROBLEMS, "It opens a shell on Linux. On Windows it does not."},
         {"com.knollsoft.Rectangle", PROBLEMS, mac}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
         {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},

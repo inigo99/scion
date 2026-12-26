@@ -2144,7 +2144,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     switch (op) {
     case UI_NEXT_EVENT: ui_start(); return next_event((MwEvent *)a, (int64_t)b);
     case UI_WAKE: { std::lock_guard<std::mutex> l(g_qmu); g_woken = true; } g_qcv.notify_all(); return 0;
-    case MW_GL_COMMAND ... MW_GL_BATCH: case MW_GL_VIEWPORT ... MW_GL_TEST: return gl_host::op(op, a, b, c, d, e);
+    case MW_GL_COMMAND ... MW_GL_BATCH: case MW_GL_VIEWPORT ... MW_GL_CALL: return gl_host::op(op, a, b, c, d, e);
     case MW_TRACE_LINE:
         if (!a || b <= 0 || b > 1024) return 0;
         frame_trace("%.*s", (int)b, (const char *)a);

@@ -8,6 +8,7 @@
 HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     if (op == MW_PIXEL_FILL && a) { mw_fill_pixels((const mw_pixel_fill *)a); return 1; }
     if (op == MW_PIXEL_COPY && a) { mw_copy_opaque_pixels((const mw_pixel_copy *)a); return 1; }
+    if (op == MW_GL_CALL) return 0;   /* no string, no object: a program reads -1 as a pointer */
     return -1;
 }
 A http_op(A op, A a, A b, A c) { return -D_ENOSYS; }

@@ -303,11 +303,18 @@ static char *user_name(void) { char *u = getenv("USER"); return u && *u ? u : "u
 struct sc_passwd *getpwuid(uint32_t uid) {
     static struct sc_passwd p;
     if (uid != 501 && uid != 0) return 0;
-    char *home = getenv("HOME"), *n = uid ? user_name() : "root";
-    p = (struct sc_passwd){n, "*", uid, uid ? 20 : 0, 0, "", n, uid ? (home ? home : "/") : "/var/root", "/bin/sh", 0};
+    char *home = getenv("HOME"), *n = uid ? user_name() : "root", *sh = getenv("SHELL");
+    p = (struct sc_passwd){n, "*", uid, uid ? 20 : 0, 0, "", n, uid ? (home ? home : "/") : "/var/root", sh && *sh == '/' ? sh : "/bin/sh", 0};
     return &p;
 }
 struct sc_passwd *getpwnam(const char *n) { return !strcmp(n, "root") ? getpwuid(0) : !strcmp(n, user_name()) ? getpwuid(501) : 0; }
+int getpwuid_r(uint32_t uid, struct sc_passwd *pw, char *b, size_t n, struct sc_passwd **res) {
+    struct sc_passwd *p = getpwuid(uid); *res = 0; if (!p) return 0;
+    *pw = *p; char **f[] = {&pw->name, &pw->passwd, &pw->class_, &pw->gecos, &pw->dir, &pw->shell};
+    for (int i = 0; i < 6; i++) { size_t l = strlen(*f[i]) + 1; if (l > n) return 34 /* ERANGE */; memcpy(b, *f[i], l); *f[i] = b; b += l; n -= l; }
+    *res = pw; return 0;
+}
+int getpwnam_r(const char *name, struct sc_passwd *pw, char *b, size_t n, struct sc_passwd **res) { struct sc_passwd *p = getpwnam(name); *res = 0; return p ? getpwuid_r(p->uid, pw, b, n, res) : 0; }
 struct sc_group *getgrgid(uint32_t gid) {
     static struct sc_group g; static char *none[1];
     if (gid != 20 && gid != 0) return 0;

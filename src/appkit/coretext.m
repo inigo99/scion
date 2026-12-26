@@ -19,6 +19,7 @@ K(kCTBaselineOffsetAttributeName, "CTBaselineOffset") K(kCTVerticalFormsAttribut
 K(kCTLanguageAttributeName, "NSLanguage") K(kCTWritingDirectionAttributeName, "NSWritingDirection")
 K(kCTFontNameAttribute, "NSFontNameAttribute") K(kCTFontDisplayNameAttribute, "NSFontVisibleNameAttribute") K(kCTFontFamilyNameAttribute, "NSFontFamilyAttribute")
 K(kCTFontStyleNameAttribute, "NSFontFaceAttribute") K(kCTFontTraitsAttribute, "NSCTFontTraitsAttribute") K(kCTFontSizeAttribute, "NSFontSizeAttribute")
+K(kCTFontCollectionRemoveDuplicatesOption, "NSCTFontCollectionRemoveDuplicatesOption") K(kCTFontEnabledAttribute, "NSCTFontEnabledAttribute")
 K(kCTFontMatrixAttribute, "NSFontMatrixAttribute") K(kCTFontURLAttribute, "NSCTFontFileURLAttribute") K(kCTFontFeatureSettingsAttribute, "NSCTFontFeatureSettingsAttribute")
 K(kCTFontSymbolicTrait, "NSCTFontSymbolicTrait") K(kCTFontWeightTrait, "NSCTFontWeightTrait") K(kCTFontWidthTrait, "NSCTFontProportionTrait")
 K(kCTFontSlantTrait, "NSCTFontSlantTrait")
@@ -787,9 +788,18 @@ CFArrayRef CTFontManagerCopyAvailableFontFamilyNames(void) {
 CTFontCollectionRef CTFontCollectionCreateFromAvailableFonts(CFDictionaryRef o) { return (CTFontCollectionRef)CTFontManagerCopyAvailablePostScriptNames(); }
 CFArrayRef CTFontCollectionCreateMatchingFontDescriptors(CTFontCollectionRef c) {
     NSMutableArray *a = [[NSMutableArray alloc] init];
-    for (NSString *n in (NSArray *)c) [a addObject:[NSFontDescriptor fontDescriptorWithName:n size:0]];
+    for (id n in (NSArray *)c) {
+        if ([n isKindOfClass:[NSString class]]) { [a addObject:[NSFontDescriptor fontDescriptorWithName:n size:0]]; continue; }
+        NSString *family = [n objectForKey:(id)kCTFontFamilyNameAttribute];
+        if (!family || [n objectForKey:(id)kCTFontNameAttribute]) { [a addObject:n]; continue; }
+        for (NSString *style in @[@"Regular", @"Bold", @"Italic", @"Bold Italic"])   /* ponytail: any family has these four; the host draws the nearest it has */
+            [a addObject:[NSFontDescriptor fontDescriptorWithFontAttributes:@{(id)kCTFontFamilyNameAttribute: family, (id)kCTFontStyleNameAttribute: style,
+                (id)kCTFontNameAttribute: [NSString stringWithFormat:@"%@-%@", family, [style stringByReplacingOccurrencesOfString:@" " withString:@""]]}]];
+    }
     return (CFArrayRef)a;
 }
+CTFontCollectionRef CTFontCollectionCreateWithFontDescriptors(CFArrayRef d, CFDictionaryRef o) { return (CTFontCollectionRef)[(d ? (NSArray *)d : @[]) copy]; }
+CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef f, CFArrayRef languages) { return (CFArrayRef)[@[] retain]; }   /* the host finds the glyphs a font lacks */
 
 /* font files: the host takes them (UI_FONT_ADD) and tells their PostScript names */
 static NSArray *register_file(NSURL *u, NSError **e) {

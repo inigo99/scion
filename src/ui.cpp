@@ -1454,6 +1454,10 @@ static A present(Win *w, const MwImage *img) {
 #include "glcalls.h"
 typedef HGLRC GLContextRef;
 typedef HWND GLWindowRef;
+static void *gl_proc(const char *name) {   /* opengl32 has 1.1; the driver the rest */
+    void *p = (void *)wglGetProcAddress(name);
+    return (uintptr_t)p + 1 > 4 ? p : (void *)GetProcAddress(GetModuleHandleA("opengl32"), name);   /* (it says "no" with 0, 1, 2, 3 or -1) */
+}
 #include "glhost.inc"
 static A gl_context(A b, A c) {
     switch (b) {
@@ -1503,6 +1507,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     if (op == MW_GL_CONTEXT && a == 2) gl_strips.erase((HGLRC)b);
     if (op == MW_GL_CONTEXT) return gl_context(a, b);
     if (op == MW_GL_COMMAND) return gl_command_run((unsigned)a, b);
+    if (op == MW_GL_CALL) return wglGetCurrentContext() ? gl_core_call(a, (const uint64_t *)b) : 0;
     if (op == MW_GL_BATCH) {
         if (!a || b > 4096) return 0;
         uint64_t start = now_ns();
@@ -1597,7 +1602,11 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
         if (dc && !ok) ReleaseDC(hwnd, dc);
         return ok;
     }
-    if (op == MW_GL_SWAP) return SwapBuffers(wglGetCurrentDC());
+    if (op == MW_GL_SWAP) {
+        { std::lock_guard<std::mutex> lock(g_wmu);   /* as in a window pass: WM_PAINT leaves the frame alone */
+          for (auto *w : g_wins) if (w->hwnd == gl_window) { std::lock_guard<std::mutex> p(w->pmu); w->pw = w->ph = 0; w->px.clear(); } }
+        return SwapBuffers(wglGetCurrentDC());
+    }
     if (op == MW_GL_VIEWPORT) {
         if (!a || !wglGetCurrentContext()) return 0;
         glGetIntegerv(GL_VIEWPORT, (GLint *)a);
