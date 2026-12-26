@@ -625,6 +625,7 @@ static void weak_remove(id o, id *loc) {
     for (size_t i = 0; i < l->n; i++) if (l->locs[i] == loc) { l->locs[i] = l->locs[--l->n]; break; }
 }
 static int deallocating(id o) {
+    uint32_t *rc = _scion_obj_rc(o); if (rc) return (__atomic_load_n(rc, __ATOMIC_ACQUIRE) & RC_DEALLOC) != 0;
     struct shard *s = shard_of(o); pthread_mutex_lock(&s->m);
     uintptr_t *v = pm_slot(&s->rc, (uintptr_t)o, 0); int d = v && (*v & DEALLOCATING);
     pthread_mutex_unlock(&s->m); return d;
@@ -656,8 +657,9 @@ id objc_loadWeak(id *loc) { return objc_autorelease(objc_loadWeakRetained(loc));
 /* copying and moving weak references never retain: a retain/release pair could deallocate (again) an object
  * whose deinit is what is moving its weak references around (Swift dictionaries of weak boxes) */
 void objc_copyWeak(id *dst, id *src) {
-    pthread_mutex_lock(&weaklock); id o = *src; pthread_mutex_unlock(&weaklock);
-    *dst = 0; objc_storeWeak(dst, o);
+    pthread_mutex_lock(&weaklock);   /* in one go: read and let go of the lock, the object could end before it is noted that dst looks at it */
+    id o = *src; if (o) weak_add(o, dst);
+    *dst = o; pthread_mutex_unlock(&weaklock);
 }
 void objc_moveWeak(id *dst, id *src) { objc_copyWeak(dst, src); objc_destroyWeak(src); }
 static void weak_clear(id o) {

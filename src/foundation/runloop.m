@@ -312,6 +312,7 @@ double CFRunLoopTimerGetInterval(void *t) { return [(NSTimer *)t timeInterval]; 
 
 /* ================================================================ perform-selector helpers */
 @implementation NSObject (NSThreadPerformAdditions)
+static NSMutableArray *delayed(void);
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)o waitUntilDone:(BOOL)w {
     if (w && [NSThread isMainThread]) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); return; }
     [self retain]; [o retain];
@@ -320,18 +321,34 @@ double CFRunLoopTimerGetInterval(void *t) { return [(NSTimer *)t timeInterval]; 
 }
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)o waitUntilDone:(BOOL)w modes:(NSArray *)m { [self performSelectorOnMainThread:s withObject:o waitUntilDone:w]; }
 - (void)performSelectorInBackground:(SEL)s withObject:(id)o { [NSThread detachNewThreadSelector:s toTarget:self withObject:o]; }
-- (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d {
-    [self retain]; [o retain];
-    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); [o release]; [self release]; }];
-    [[NSRunLoop currentRunLoop] addTimer:t forMode:NSDefaultRunLoopMode];
-}
+- (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d { [self performSelector:s withObject:o afterDelay:d inModes:nil]; }
+/* each one waiting is a timer that says for whom it is, so that it can be canceled */
 - (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d inModes:(NSArray *)m {
-    [self retain]; [o retain];
-    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); [o release]; [self release]; }];
+    NSDictionary *what = @{@"to": [NSValue valueWithPointer:self], @"sel": NSStringFromSelector(s), @"with": o ?: [NSNull null], @"thread": [NSValue valueWithPointer:pthread_self()]};
+    [self retain];
+    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) {
+        @synchronized(@"scion.delayed") { [delayed() removeObjectIdenticalTo:x]; }
+        ((id (*)(id, SEL, id))objc_msgSend)(self, s, o);
+    }];
+    objc_setAssociatedObject(t, "scion_what", what, OBJC_ASSOCIATION_RETAIN);
+    [self release];   /* (the timer's block keeps it) */
+    @synchronized(@"scion.delayed") { [delayed() addObject:t]; }
     for (NSString *mode in ([m count] ? m : @[NSDefaultRunLoopMode])) [[NSRunLoop currentRunLoop] addTimer:t forMode:mode];
 }
-+ (void)cancelPreviousPerformRequestsWithTarget:(id)t { } /* ponytail: delayed performs cannot be cancelled yet */
-+ (void)cancelPreviousPerformRequestsWithTarget:(id)t selector:(SEL)s object:(id)o { }
+static NSMutableArray *delayed(void) { static NSMutableArray *a; if (!a) a = [[NSMutableArray alloc] init]; return a; }   /* under @synchronized */
+static void cancel_delayed(id t, SEL s, id o, BOOL any) {   /* those of this thread, as on macOS */
+    NSMutableArray *gone = [NSMutableArray array];
+    @synchronized(@"scion.delayed") {
+        for (NSTimer *x in delayed()) {
+            NSDictionary *w = objc_getAssociatedObject(x, "scion_what"); id with = w[@"with"], want = o ?: [NSNull null];
+            if ([w[@"to"] pointerValue] == t && [w[@"thread"] pointerValue] == pthread_self() && (any || ([w[@"sel"] isEqual:NSStringFromSelector(s)] && (with == want || [with isEqual:want])))) [gone addObject:x];
+        }
+        for (NSTimer *x in gone) [delayed() removeObjectIdenticalTo:x];
+    }
+    for (NSTimer *x in gone) [x invalidate];
+}
++ (void)cancelPreviousPerformRequestsWithTarget:(id)t { cancel_delayed(t, NULL, nil, YES); }
++ (void)cancelPreviousPerformRequestsWithTarget:(id)t selector:(SEL)s object:(id)o { cancel_delayed(t, s, o, NO); }
 @end
 
 /* ================================================================ NSNotification / NSNotificationCenter */
