@@ -939,6 +939,9 @@ int main(int argc, char **argv) {
     sa.sa_sigaction = on_suspend; sigaction(SIG_SUSPEND, &sa, nullptr);
     signal(SIGPIPE, SIG_IGN);   /* a closed pipe is EPIPE for the guest, as macOS programs expect from their own handlers */
 
+    /* what Scion says goes where it was started from, though the program sends its own errors to a file of its own (BBEdit does) */
+    if (int e = fcntl(2, F_DUPFD_CLOEXEC, 200); e >= 0) if (FILE *f = fdopen(e, "w")) { setvbuf(f, nullptr, _IONBF, 0); stderr = f; }
+
     std::string mainpath = argv[1];
     {   /* Foo.dmg, Foo.zip, Foo.pkg: the first App.app in it (and the others named, when there are more) */
         std::string app, err; std::vector<std::string> all;
