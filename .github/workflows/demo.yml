@@ -58,15 +58,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId -q '.[0].databaseId')
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n scion-build && tar xf build.tar
-          ls -la bin/*.exe; tar tvf build.tar | grep exe
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n scion-build && tar xf build.tar --exclude=bin/scion   # to Git's tar the Linux program is scion.exe, and it goes
       - run: choco install ffmpeg --no-progress -y
       - name: Record
         shell: powershell
         run: |
           Set-DisplayResolution -Width 1280 -Height 720 -Force -ErrorAction SilentlyContinue
-          Get-ChildItem bin\*.exe; Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
-          Get-MpThreat | Select-Object ThreatName, Resources | Format-List
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
           powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
       - uses: actions/upload-artifact@v7
