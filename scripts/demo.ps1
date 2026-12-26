@@ -28,7 +28,7 @@ $GET = 18; $OPEN = 10; $OFFER = 2000; $APP = 5000
 (New-Object -ComObject Shell.Application).MinimizeAll()
 New-Item -Force HKCU:\Software\scion\Notices | Out-Null; Set-ItemProperty HKCU:\Software\scion\Notices vulkan '1' -Type String
 Start-Process bin\scionw.exe library
-for ($i = 0; $i -lt 100 -and -not ($w = [U]::FindWindowW('ScionLibrary', [NullString]::Value)); $i++) { Start-Sleep -Milliseconds 100 }
+for ($i = 0; $i -lt 100 -and ($w = [U]::FindWindowW('ScionLibrary', [NullString]::Value)) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100 }
 [U]::MoveWindow($w, 30, 20, 1000, 640, $true) | Out-Null; [U]::SetForegroundWindow($w) | Out-Null; [U]::SetCursorPos(1100, 640) | Out-Null; Start-Sleep 2
 $f = Start-Process ffmpeg -ArgumentList "-y -loglevel error -f gdigrab -framerate 30 -video_size 1280x720 -i desktop -t 40 -c:v libx264 -preset ultrafast -qp 12 $o\raw.mkv" -PassThru -NoNewWindow
 Start-Sleep 2
