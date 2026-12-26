@@ -738,6 +738,7 @@ void dyld_stub_binder(void) { H(log, "dyld_stub_binder called: unresolved lazy b
 
 /* what a program lands on when it calls something Scion does not have (dyld.cpp makes one stub per name). It ends there: a function
  * that did nothing could pass for one that did its work. SCION_TOLERANT=1 (scion doctor) lists it and answers 0 */
+char *getenv(const char *k);
 uint64_t scion_missing(const char *name) {
     static int tolerant = -1; if (tolerant < 0) tolerant = getenv("SCION_TOLERANT") != 0;
     char b[512] = "this program needs "; size_t n = strlen(b), l = strlen(name); if (l > 400) l = 400;

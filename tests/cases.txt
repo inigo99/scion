@@ -59,6 +59,7 @@ AppKit: light and dark {arch}      | APPEARANCE OK        | 0   | - | appearance
 AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch}
 AppKit: editing text fields {arch} | TEXT FIELDS OK       | 0   | - | text_fields_{arch}
 AppKit: tabs, panes, glyphs, undo {arch} | EDITORS OK        | 0   | - | editors_{arch}
+Carbon calls: text, regions, events {arch} | CARBON OK         | 0   | - | carbon_{arch}
 file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{arch}
 menu bar, menus (Linux) x86_64     | MENUBAR OK           | 0   | DISPLAY=:89 | menubar_x86_64
 menu bar, menus (Linux) arm64      | MENUBAR OK           | 0   | DISPLAY=:90 | menubar_arm64

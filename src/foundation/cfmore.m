@@ -191,6 +191,8 @@ CFStringRef CFStringConvertEncodingToIANACharSetName(CFStringEncoding e) {
     }
     return NULL;
 }
+CFIndex CFStringGetBytes(CFStringRef, CFRange, CFStringEncoding, UInt8, Boolean, UInt8 *, CFIndex, CFIndex *);
+Boolean CFStringIsEncodingAvailable(CFStringEncoding e) { CFIndex n = 0; return CFStringGetBytes(CFSTR("a"), CFRangeMake(0, 1), e, 0, false, NULL, 0, &n) == 1 && n > 0; }
 CFStringRef CFXMLCreateStringByUnescapingEntities(CFAllocatorRef a, CFStringRef s, CFDictionaryRef ents) {
     NSMutableString *o = [[NSMutableString alloc] init]; NSUInteger n = [S(s) length], i = 0;
     while (i < n) {

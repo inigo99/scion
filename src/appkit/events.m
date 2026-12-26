@@ -65,7 +65,7 @@
 #pragma pack(push, 2)
 typedef struct { uint32_t type; NSAppleEventDescriptor *h; } AEDesc;
 #pragma pack(pop)
-typedef short OSErr; enum { paramErr = -50, errAECoercionFail = -1700, errAEDescNotFound = -1701, errAEWrongDataType = -1703, errAEHandlerNotFound = -1717, errAEIllegalIndex = -1719, procNotFound = -600 };
+typedef short OSErr; long GetHandleSize(void **h); void **NewHandle(long n); enum { paramErr = -50, errAECoercionFail = -1700, errAEDescNotFound = -1701, errAEWrongDataType = -1703, errAEHandlerNotFound = -1717, errAEIllegalIndex = -1719, procNotFound = -600 };
 #define NAE NSAppleEventDescriptor
 static OSErr give(AEDesc *out, NAE *d, int none) { if (!d) { *out = (AEDesc){'null', nil}; return (OSErr)none; } *out = (AEDesc){d->_type, [d retain]}; return noErr; }
 static NAE *as(NAE *d, uint32_t want) { return d && want != '****' && want != d->_type ? [d coerceToDescriptorType:want] : d; }
@@ -116,6 +116,129 @@ int AESendMessage(const AEDesc *e, AEDesc *reply, int mode, long timeout) {
     return x;
 }
 int AEDeterminePermissionToAutomateTarget(const AEDesc *t, uint32_t c, uint32_t i, Boolean ask) { return procNotFound; }
+
+/* ---------------- AEStream: a descriptor written piece by piece. The open ones are a stack ---------------- */
+@interface ScionAEStream : NSObject { @public NSMutableArray *_open, *_keys; NAE *_done; } @end   /* _keys: the key that waits for its value, by level (0: none) */
+@implementation ScionAEStream - (instancetype)init { _open = [[NSMutableArray alloc] init]; _keys = [[NSMutableArray alloc] initWithObjects:@0u, nil]; return self; } - (void)dealloc { [_open release]; [_keys release]; [_done release]; [super dealloc]; } @end
+enum { errAEStream_BadNesting = -1737 };
+static int stream_put(ScionAEStream *s, NAE *d) {
+    NAE *in = [s->_open lastObject]; uint32_t k = [[s->_keys lastObject] unsignedIntValue];
+    if (!in) { [s->_done release]; s->_done = [d retain]; return noErr; }
+    if (in->_kind == 1) { [in insertDescriptor:d atIndex:0]; return noErr; }
+    if (in->_kind < 2 || !k) return errAEStream_BadNesting;
+    [in setDescriptor:d forKeyword:k]; [s->_keys replaceObjectAtIndex:[s->_keys count] - 1 withObject:@0u]; return noErr;
+}
+static int stream_open(ScionAEStream *s, NAE *d) { [s->_open addObject:d]; [s->_keys addObject:@0u]; return noErr; }
+static int stream_shut(ScionAEStream *s, int lo, int hi) {
+    NAE *d = [[[s->_open lastObject] retain] autorelease]; if (!d || d->_kind < lo || d->_kind > hi) return errAEStream_BadNesting;
+    [s->_open removeLastObject]; [s->_keys removeLastObject]; return stream_put(s, d);
+}
+ScionAEStream *AEStreamOpen(void) { return [[ScionAEStream alloc] init]; }
+ScionAEStream *AEStreamCreateEvent(uint32_t c, uint32_t i, uint32_t t, const void *p, long n, short r, int x) { ScionAEStream *s = AEStreamOpen(); stream_open(s, [NAE appleEventWithEventClass:c eventID:i targetDescriptor:[NAE descriptorWithDescriptorType:t bytes:p length:(NSUInteger)n] returnID:r transactionID:x]); return s; }
+ScionAEStream *AEStreamOpenEvent(AEDesc *e) { if (!e->h || e->h->_kind != 3) return nil; ScionAEStream *s = AEStreamOpen(); stream_open(s, e->h); AEDisposeDesc(e); return s; }
+int AEStreamClose(ScionAEStream *s, AEDesc *out) {
+    if ([s->_open count] == 1 && ((NAE *)s->_open[0])->_kind == 3) stream_shut(s, 3, 3);
+    int e = [s->_open count] || (out && !s->_done) ? errAEStream_BadNesting : noErr; if (out) give(out, e ? nil : s->_done, noErr); [s release]; return e;
+}
+int AEStreamOpenDesc(ScionAEStream *s, uint32_t t) { return stream_open(s, [NAE descriptorWithDescriptorType:t bytes:"" length:0]); } int AEStreamCloseDesc(ScionAEStream *s) { return stream_shut(s, 0, 0); }
+int AEStreamWriteData(ScionAEStream *s, const void *p, long n) { NAE *d = [s->_open lastObject]; if (!d || d->_kind) return errAEStream_BadNesting; NSMutableData *m = [d->_data mutableCopy]; [m appendBytes:p length:(NSUInteger)n]; [d->_data release]; d->_data = m; return noErr; }
+int AEStreamWriteDesc(ScionAEStream *s, uint32_t t, const void *p, long n) { return stream_put(s, [NAE descriptorWithDescriptorType:t bytes:p length:(NSUInteger)n]); } int AEStreamWriteAEDesc(ScionAEStream *s, const AEDesc *d) { return stream_put(s, [[own(d) copy] autorelease]); }
+int AEStreamOpenList(ScionAEStream *s) { return stream_open(s, [NAE listDescriptor]); } int AEStreamCloseList(ScionAEStream *s) { return stream_shut(s, 1, 1); }
+int AEStreamSetRecordType(ScionAEStream *s, uint32_t t) { NAE *d = [s->_open lastObject]; if (!d || d->_kind != 2) return errAEStream_BadNesting; d->_type = t; return noErr; }
+int AEStreamOpenRecord(ScionAEStream *s, uint32_t t) { stream_open(s, [NAE recordDescriptor]); return AEStreamSetRecordType(s, t); } int AEStreamCloseRecord(ScionAEStream *s) { return stream_shut(s, 2, 2); }
+int AEStreamWriteKey(ScionAEStream *s, uint32_t k) { NAE *d = [s->_open lastObject]; if (!d || d->_kind < 2) return errAEStream_BadNesting; [s->_keys replaceObjectAtIndex:[s->_keys count] - 1 withObject:@(k)]; return noErr; }
+int AEStreamWriteKeyDesc(ScionAEStream *s, uint32_t k, uint32_t t, const void *p, long n) { int e = AEStreamWriteKey(s, k); return e ?: AEStreamWriteDesc(s, t, p, n); } int AEStreamOpenKeyDesc(ScionAEStream *s, uint32_t k, uint32_t t) { int e = AEStreamWriteKey(s, k); return e ?: AEStreamOpenDesc(s, t); }
+int AEStreamOptionalParam(ScionAEStream *s, uint32_t k) { return noErr; }
+
+/* ---------------- AEBuild: a descriptor from a text ("'----':obj {form:name, seld:TEXT(@)}") and its arguments ---------------- */
+struct build { const char *at, *start; va_list *args; int err; };
+enum { aeBuildSyntaxNoErr, aeBuildSyntaxBadToken, aeBuildSyntaxBadEOF, aeBuildSyntaxOddHex = 6 };
+static int blank(struct build *b) { while (*b->at == ' ' || *b->at == '\t' || *b->at == '\n' || *b->at == '\r') b->at++; return (unsigned char)*b->at; }
+static BOOL eat(struct build *b, char c) { if (blank(b) != c) return NO; b->at++; return YES; }
+static id bad(struct build *b) { if (!b->err) b->err = *b->at ? aeBuildSyntaxBadToken : aeBuildSyntaxBadEOF; return nil; }
+static uint32_t word(struct build *b) {   /* four characters, padded with spaces; quoted or not */
+    uint32_t w = 0; int n = 0; blank(b); BOOL q = *b->at == '\''; if (q) b->at++;
+    for (; *b->at && n < 4 && (q ? *b->at != '\'' : !strchr(" \t\r\n:,(){}[]@'~", *b->at)); n++) w = w << 8 | (unsigned char)*b->at++;
+    if (!n || (q && *b->at++ != '\'')) { bad(b); return 0; }
+    for (; n < 4; n++) w = w << 8 | ' ';
+    return w;
+}
+static NAE *build_value(struct build *b);
+static NAE *build_record(struct build *b, NAE *r, char end) {
+    if (end ? eat(b, end) : !blank(b)) return r;
+    for (;;) {
+        eat(b, '~'); uint32_t k = word(b); if (b->err) return nil; if (!eat(b, ':')) return bad(b);
+        NAE *v = build_value(b); if (!v) return nil; [r setDescriptor:v forKeyword:k];
+        if (eat(b, ',')) continue;
+        if (end ? eat(b, end) : !blank(b)) return r;
+        return bad(b);
+    }
+}
+static NAE *build_data(struct build *b, uint32_t t) {   /* what is between a type's parentheses */
+    if (eat(b, '@')) {
+        if (*b->at == '@') { b->at++; void **h = va_arg(*b->args, void **); return [NAE descriptorWithDescriptorType:t bytes:h ? *h : "" length:(NSUInteger)GetHandleSize(h)]; }
+        switch (t) {
+        case 'bool': case 'shor': { int v = va_arg(*b->args, int); short s = (short)v; char c = v != 0; return [NAE descriptorWithDescriptorType:t bytes:t == 'bool' ? (void *)&c : &s length:t == 'bool' ? 1 : 2]; }
+        case 'long': case 'magn': case 'type': case 'enum': case 'prop': case 'keyw': { int v = va_arg(*b->args, int); return [NAE descriptorWithDescriptorType:t bytes:&v length:4]; }
+        case 'doub': { double v = va_arg(*b->args, double); return [NAE descriptorWithDescriptorType:t bytes:&v length:8]; } case 'sing': { float v = (float)va_arg(*b->args, double); return [NAE descriptorWithDescriptorType:t bytes:&v length:4]; }
+        case 'TEXT': { const char *s = va_arg(*b->args, const char *); return [NAE descriptorWithDescriptorType:t bytes:s length:strlen(s)]; }
+        }
+        long n = va_arg(*b->args, long); const void *p = va_arg(*b->args, const void *); return [NAE descriptorWithDescriptorType:t bytes:p length:(NSUInteger)n];
+    }
+    NAE *v = build_value(b); if (!v) return nil; if (v->_type == t) return v;
+    NAE *c = [v coerceToDescriptorType:t]; if (c) return c;
+    if (v->_kind) { v->_type = t; return v; }
+    return [NAE descriptorWithDescriptorType:t data:[v data]];
+}
+static NAE *build_value(struct build *b) {
+    int c = blank(b); if (!c) return bad(b);
+    if (c == '@') { b->at++; if (*b->at == '@') b->at++; const AEDesc *d = va_arg(*b->args, const AEDesc *); return [[own(d) copy] autorelease]; }
+    if (c == '[') { b->at++; NAE *l = [NAE listDescriptor]; if (eat(b, ']')) return l; for (;;) { NAE *v = build_value(b); if (!v) return nil; [l insertDescriptor:v atIndex:0]; if (eat(b, ',')) continue; return eat(b, ']') ? l : bad(b); } }
+    if (c == '{') { b->at++; return build_record(b, [NAE recordDescriptor], '}'); }
+    if ((c >= '0' && c <= '9') || c == '-') { char *e; int v = (int)strtol(b->at, &e, 10); if (e == b->at) return bad(b); b->at = e; return [NAE descriptorWithInt32:v]; }
+    if (c == 0xD2) { const char *s = ++b->at; while (*b->at && (unsigned char)*b->at != 0xD3) b->at++; if (!*b->at) return bad(b); return [NAE descriptorWithDescriptorType:'TEXT' bytes:s length:(NSUInteger)(b->at++ - s)]; }   /* Mac Roman's curly quotes */
+    if (c == 0xC7) {   /* «hex» */
+        NSMutableData *m = [NSMutableData data]; int hi = -1; b->at++;
+        for (; *b->at && (unsigned char)*b->at != 0xC8; b->at++) { char x = *b->at; int v = x >= '0' && x <= '9' ? x - '0' : (x | 32) >= 'a' && (x | 32) <= 'f' ? (x | 32) - 'a' + 10 : -1; if (v < 0) { if (x == ' ') continue; return bad(b); } if (hi < 0) hi = v; else { uint8_t y = (uint8_t)(hi << 4 | v); [m appendBytes:&y length:1]; hi = -1; } }
+        if (!*b->at) return bad(b); b->at++; if (hi >= 0) { b->err = aeBuildSyntaxOddHex; return nil; } return [NAE descriptorWithDescriptorType:'\?\?\?\?' data:m];
+    }
+    uint32_t w = word(b); if (b->err) return nil;
+    if (eat(b, '(')) { if (eat(b, ')')) return [NAE descriptorWithDescriptorType:w bytes:"" length:0]; NAE *v = build_data(b, w); return !v ? nil : eat(b, ')') ? v : bad(b); }
+    if (blank(b) == '{') { b->at++; NAE *r = [NAE recordDescriptor]; r->_type = w; return build_record(b, r, '}'); }
+    return [NAE descriptorWithEnumCode:w];
+}
+struct build_error { uint32_t code, at; };
+static int built(struct build *b, struct build_error *e) { if (e) *e = (struct build_error){(uint32_t)b->err, (uint32_t)(b->at - b->start)}; return b->err ? -1700 : noErr; }
+int vAEBuildDesc(AEDesc *d, struct build_error *e, const char *f, va_list a) { va_list c; va_copy(c, a); struct build b = {f, f, &c, 0}; NAE *v = build_value(&b); if (v && blank(&b)) v = bad(&b); int r = built(&b, e); va_end(c); give(d, v, noErr); return r; }
+int vAEBuildParameters(AEDesc *ev, struct build_error *e, const char *f, va_list a) { va_list c; va_copy(c, a); struct build b = {f, f, &c, 0}; build_record(&b, ev->h, 0); int r = built(&b, e); va_end(c); return r; }
+int vAEBuildAppleEvent(uint32_t k, uint32_t i, uint32_t t, const void *p, long n, short r, int x, AEDesc *ev, struct build_error *e, const char *f, va_list a) { give(ev, [NAE appleEventWithEventClass:k eventID:i targetDescriptor:[NAE descriptorWithDescriptorType:t bytes:p length:(NSUInteger)n] returnID:r transactionID:x], noErr); int s = f ? vAEBuildParameters(ev, e, f, a) : noErr; if (s) AEDisposeDesc(ev); return s; }
+int AEBuildDesc(AEDesc *d, struct build_error *e, const char *f, ...) { va_list a; va_start(a, f); int r = vAEBuildDesc(d, e, f, a); va_end(a); return r; }
+int AEBuildParameters(AEDesc *ev, struct build_error *e, const char *f, ...) { va_list a; va_start(a, f); int r = vAEBuildParameters(ev, e, f, a); va_end(a); return r; }
+int AEBuildAppleEvent(uint32_t k, uint32_t i, uint32_t t, const void *p, long n, short r, int x, AEDesc *ev, struct build_error *e, const char *f, ...) { va_list a; va_start(a, f); int s = vAEBuildAppleEvent(k, i, t, p, n, r, x, ev, e, f, a); va_end(a); return s; }
+int AEPrintDescToHandle(const AEDesc *d, void ***h) { NSData *s = [[own(d) description] dataUsingEncoding:NSUTF8StringEncoding]; *h = NewHandle((long)[s length] + 1); memcpy(**h, [s bytes], [s length]); return noErr; }
+
+/* ---------------- object specifiers: made and taken apart as records; the program's accessors find what they name ---------------- */
+int CreateObjSpecifier(uint32_t cls, AEDesc *from, uint32_t form, AEDesc *data, Boolean dispose, AEDesc *out) {
+    NAE *r = [NAE recordDescriptor]; r->_type = 'obj '; [r setDescriptor:[NAE descriptorWithTypeCode:cls] forKeyword:'want']; [r setDescriptor:own(from) forKeyword:'from']; [r setDescriptor:[NAE descriptorWithEnumCode:form] forKeyword:'form']; [r setDescriptor:own(data) forKeyword:'seld'];
+    give(out, r, noErr); if (dispose) { AEDisposeDesc(from); AEDisposeDesc(data); } return noErr;
+}
+int CreateRangeDescriptor(AEDesc *a, AEDesc *b, Boolean dispose, AEDesc *out) { NAE *r = [NAE recordDescriptor]; r->_type = 'rang'; [r setDescriptor:own(a) forKeyword:'star']; [r setDescriptor:own(b) forKeyword:'stop']; give(out, r, noErr); if (dispose) { AEDisposeDesc(a); AEDisposeDesc(b); } return noErr; }
+typedef OSErr (*Accessor)(uint32_t, const AEDesc *, uint32_t, uint32_t, const AEDesc *, AEDesc *, void *); static NSMutableDictionary *accessors, *specials;
+static void keep(NSMutableDictionary **m, NSString *k, void *f, void *ref) { if (!*m) *m = [[NSMutableDictionary alloc] init]; void *v[2] = {f, ref}; (*m)[k] = [NSData dataWithBytes:v length:sizeof v]; }
+OSErr AEObjectInit(void) { return noErr; } OSErr AESetObjectCallbacks(void *cmp, void *count, void *token, void *mark, void *adj, void *marks, void *err) { return noErr; }
+OSErr AEInstallObjectAccessor(uint32_t cls, uint32_t in, void *f, void *ref, Boolean sys) { keep(&accessors, hkey(cls, in), f, ref); return noErr; }
+OSErr AEGetObjectAccessor(uint32_t cls, uint32_t in, void **f, void **ref, Boolean sys) { void *const *v = [(accessors[hkey(cls, in)] ?: accessors[hkey('****', in)] ?: accessors[hkey(cls, '****')] ?: accessors[hkey('****', '****')]) bytes]; if (!v) return -1723; *f = v[0]; if (ref) *ref = v[1]; return noErr; }   /* errAEAccessorNotFound */
+OSErr AEInstallSpecialHandler(uint32_t c, void *f, Boolean sys) { keep(&specials, hkey(c, 0), f, NULL); return noErr; } OSErr AERemoveSpecialHandler(uint32_t c, void *f, Boolean sys) { [specials removeObjectForKey:hkey(c, 0)]; return noErr; }
+OSErr AEGetSpecialHandler(uint32_t c, void **f, Boolean sys) { void *const *v = [specials[hkey(c, 0)] bytes]; if (!v) return -1717; *f = v[0]; return noErr; } OSErr AEInstallCoercionHandler(uint32_t a, uint32_t b, void *f, void *ref, Boolean desc, Boolean sys) { return noErr; }
+OSErr AEResolve(const AEDesc *spec, short flags, AEDesc *token) {   /* from the outside in. ponytail: ranges and tests ("whose") are the accessors' own business */
+    *token = (AEDesc){'null', nil}; NAE *s = spec->h; if (!s || s->_type == 'null') return noErr; if (s->_type != 'obj ') return AEDuplicateDesc(spec, token);
+    NAE *f = [s descriptorForKeyword:'from'], *d = [s descriptorForKeyword:'seld']; if (!d) return errAEDescNotFound; AEDesc box = {f ? f->_type : 'null', f}, in, data = {d->_type, d};
+    OSErr e = AEResolve(&box, flags, &in); if (e) return e; uint32_t want = [[s descriptorForKeyword:'want'] typeCodeValue]; void *fn, *ref;
+    if (!(e = AEGetObjectAccessor(want, in.type, &fn, &ref, false))) e = ((Accessor)fn)(want, &in, in.type, [[s descriptorForKeyword:'form'] typeCodeValue], &data, token, ref);
+    AEDisposeDesc(&in); return e;
+}
+int AESend(const AEDesc *e, AEDesc *reply, int mode, short pri, long timeout, void *idle, void *filter) { return AESendMessage(e, reply, mode, timeout); }
+OSErr AESuspendTheCurrentEvent(const AEDesc *e) { return noErr; } OSErr AEResumeTheCurrentEvent(const AEDesc *e, const AEDesc *r, void *h, void *ref) { return noErr; }
 
 /* ---------------- NSAppleEventManager: the program's handlers, and a link of its own scheme as an event ---------------- */
 @interface NSAppleEventManager : NSObject { NSMutableDictionary *_h; NSAppleEventDescriptor *_now; } @end
