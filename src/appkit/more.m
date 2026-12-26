@@ -219,7 +219,7 @@ SYSTEM_FONT(titleBarFontOfSize, 13) SYSTEM_FONT(paletteFontOfSize, 12) SYSTEM_FO
     if (c) *c = (x - r.redComponent) / d; if (m) *m = (x - r.greenComponent) / d; if (y) *y = (x - r.blueComponent) / d; if (k) *k = 1 - x; if (a) *a = r.alphaComponent;
 }
 @end
-@implementation NSColorSpace (ScionModels) + (NSColorSpace *)genericGrayColorSpace { return [self deviceGrayColorSpace]; } - (NSInteger)colorSpaceModel { return self == [NSColorSpace deviceGrayColorSpace] ? 0 : 1; }
+@implementation NSColorSpace (ScionModels) + (NSColorSpace *)genericGrayColorSpace { return [self deviceGrayColorSpace]; } - (NSInteger)colorSpaceModel { return self == [NSColorSpace deviceGrayColorSpace] || self == [NSColorSpace genericGamma22GrayColorSpace] ? 0 : self == [NSColorSpace deviceCMYKColorSpace] || self == [NSColorSpace genericCMYKColorSpace] ? 2 : 1; } - (NSInteger)numberOfColorComponents { NSInteger m = [self colorSpaceModel]; return m == 0 ? 1 : m == 2 ? 4 : 3; } - (NSData *)ICCProfileData { return nil; }
 - (instancetype)initWithCGColorSpace:(CGColorSpaceRef)s { [self release]; return [(CGColorSpaceGetNumberOfComponents(s) == 1 ? [NSColorSpace deviceGrayColorSpace] : [NSColorSpace sRGBColorSpace]) retain]; } @end
 @interface NSImageSymbolConfiguration : NSObject @end
 @implementation NSImageSymbolConfiguration   /* ponytail: symbols are drawn at the image's own size and color */

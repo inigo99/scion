@@ -8,6 +8,7 @@
 @implementation NSColorSpace
 #define CS(name) + (NSColorSpace *)name { static NSColorSpace *s; if (!s) s = [[NSColorSpace alloc] init]; return s; }
 CS(sRGBColorSpace) CS(genericRGBColorSpace) CS(deviceRGBColorSpace) CS(displayP3ColorSpace) CS(extendedSRGBColorSpace)
+CS(deviceGrayColorSpace) CS(genericGamma22GrayColorSpace) CS(deviceCMYKColorSpace) CS(genericCMYKColorSpace) CS(adobeRGB1998ColorSpace)
 #undef CS
 - (CGColorSpaceRef)CGColorSpace { return CGColorSpaceCreateWithName(kCGColorSpaceSRGB); }
 - (NSString *)localizedName { return @"sRGB IEC61966-2.1"; }

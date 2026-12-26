@@ -290,9 +290,6 @@ INERT(NSTouchBarItem)
 @end
 @implementation NSColor (MWIgnoresAlpha) + (void)setIgnoresAlpha:(BOOL)i { } + (BOOL)ignoresAlpha { return NO; } + (NSUInteger)currentControlTint { return 1; } @end
 int TransformProcessType(const void *psn, uint32_t type) { [NSApp setActivationPolicy:type == 1 ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory]; return 0; }
-CFTypeRef CFNotificationCenterGetDistributedCenter(void) { static id c; return (CFTypeRef)(c ?: (c = [[NSObject alloc] init])); }   /* nobody posts to it */
-void CFNotificationCenterAddObserver(CFTypeRef c, const void *o, void *cb, CFStringRef n, const void *obj, long b) { }
-void CFNotificationCenterRemoveObserver(CFTypeRef c, const void *o, CFStringRef n, const void *obj) { }
 void NSDrawThreePartImage(NSRect f, NSImage *a, NSImage *m, NSImage *b, BOOL vertical, NSCompositingOperation op, CGFloat alpha, BOOL flipped) {
     CGFloat x = f.origin.x, w1 = a.size.width, w2 = b.size.width;
     if (vertical) { [m drawInRect:f fromRect:NSZeroRect operation:op fraction:alpha]; return; }
@@ -331,7 +328,7 @@ INERT_OF(VNRecognizeTextRequest, VNRequest) INERT(VNRecognizedText) INERT(VNReco
 - (instancetype)initWithURL:(NSURL *)u options:(NSDictionary *)o { return [self init]; }
 - (BOOL)performRequests:(NSArray *)r error:(NSError **)e { if (e) *e = [NSError errorWithDomain:@"com.apple.vis" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Text recognition is not available"}]; return NO; }
 @end
-INERT(NSDraggingItem) INERT(NSTextContentStorage) INERT(NSTextLayoutManager) INERT(WKContentRuleListStore)
+INERT(NSTextContentStorage) INERT(NSTextLayoutManager) INERT(WKContentRuleListStore)
 @interface NSToolbarItem : NSObject @end
 @implementation NSToolbarItem (MWMenuForm) - (void)setMenuFormRepresentation:(id)m { } - (id)menuFormRepresentation { return nil; } @end
 @interface NSToolbarItemGroup : NSToolbarItem @property (copy) NSArray *subitems; @property NSInteger selectionMode, controlRepresentation, selectedIndex; @end
