@@ -47,6 +47,12 @@ jobs:
           scripts/fetch-deps.sh
           [ -f deps/dynarmic/build-win/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh
           [ -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh --linux
+      - name: Cache ICU, SQLite, zlib, bzip2 and Monocypher for the guest
+        uses: actions/cache@v6
+        with:
+          path: out/libs
+          key: libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c') }}
+
       - run: scripts/rust-targets.sh x86_64-pc-windows-gnu && src/build.sh
       - name: Cache the patched Clang for Linux
         uses: actions/cache@v6

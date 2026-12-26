@@ -39,6 +39,7 @@ typedef int Sock;
 #include <thread>
 #include <climits>
 
+int child_ended(int pid, int *status);   /* proc.cpp */
 static inline A G(A x) { return g_guest_arm ? (A)arm64_translate((uint64_t)x) : x; }
 template<typename T> static T *GP(A x) { return x ? (T *)G(x) : nullptr; }
 
@@ -485,7 +486,11 @@ struct Reg { uint64_t udata = 0; uint16_t flags = 0; bool enabled = true, armed 
 struct Kq {
     std::mutex mu;
     std::map<std::pair<int, int>, Reg> regs;   /* (fd, filter) */
-    uint64_t user_ident = 0, user_udata = 0; uint16_t user_flags = 0; bool user_on = false, user_fired = false;
+    struct User { uint64_t udata; uint16_t flags; bool fired; };
+    std::map<uint64_t, User> users;            /* EVFILT_USER, by ident */
+    struct Timer { uint64_t udata; uint16_t flags; std::chrono::nanoseconds every; std::chrono::steady_clock::time_point at; };
+    std::map<uint64_t, Timer> timers;          /* EVFILT_TIMER, by ident */
+    std::map<uint64_t, dkevent> procs;         /* EVFILT_PROC: child processes, whose end is looked for now and then */
 #ifdef _WIN32
     Sock wake_rx = BAD_SOCK, wake_tx = BAD_SOCK; int waiting = 0;
     void wake() { if (waiting) { char b = 0; send(wake_tx, &b, 1, 0); } }
@@ -596,10 +601,12 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             const dkevent &c = ch[i];
             int err = 0;
             if (c.filter == D_EVFILT_USER) {
-                if (c.flags & D_EV_ADD) { k->user_on = true; k->user_ident = c.ident; k->user_udata = c.udata; k->user_flags = c.flags; }
-                if (c.flags & D_EV_DELETE) k->user_on = false;
-                if (c.fflags & D_NOTE_TRIGGER) {
-                    k->user_fired = true;
+                if (c.flags & D_EV_ADD) { auto &u = k->users[c.ident]; u.udata = c.udata; u.flags = c.flags; }
+                auto u = k->users.find(c.ident);
+                if (u == k->users.end()) err = D_ENOENT;
+                else if (c.flags & D_EV_DELETE) k->users.erase(u);
+                else if (c.fflags & D_NOTE_TRIGGER) {
+                    u->second.fired = true;
 #ifdef _WIN32
                     wake = true;
 #else
@@ -628,7 +635,22 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
 #ifndef _WIN32
                 if (!err && (err = -epoll_sync(*k, fd))) k->regs.erase(key);
 #endif
-            } else err = D_EINVAL;   /* ponytail: EVFILT_TIMER, EVFILT_PROC, EVFILT_SIGNAL, EVFILT_VNODE */
+            } else if (c.filter == D_EVFILT_TIMER) {
+                if (c.flags & D_EV_DELETE) { if (!k->timers.erase(c.ident)) err = D_ENOENT; }
+                else if (c.flags & D_EV_ADD) {
+                    std::chrono::nanoseconds t(c.data * (c.fflags & D_NOTE_SECONDS ? 1000000000 : c.fflags & D_NOTE_USECONDS ? 1000 : c.fflags & D_NOTE_NSECONDS ? 1 : 1000000));
+                    if (c.fflags & D_NOTE_ABSOLUTE) t -= std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch());
+                    k->timers[c.ident] = {c.udata, (uint16_t)(c.flags | (c.fflags & D_NOTE_ABSOLUTE ? D_EV_ONESHOT : 0)), std::max(t, std::chrono::nanoseconds(1)), std::chrono::steady_clock::now() + t}; wake = true;
+#ifndef _WIN32
+                    uint64_t one = 1; if (write(k->evfd, &one, 8)) {}
+#endif
+                }
+            } else if (c.filter == D_EVFILT_PROC && (c.fflags & D_NOTE_EXIT || c.flags & D_EV_DELETE)) {
+                int st;
+                if (c.flags & D_EV_DELETE) { if (!k->procs.erase(c.ident)) err = D_ENOENT; }
+                else if (child_ended((int)c.ident, &st) < 0) err = D_ESRCH;
+                else { k->procs[c.ident] = c; wake = true; }
+            } else err = D_EINVAL;   /* ponytail: EVFILT_SIGNAL, EVFILT_VNODE */
             if (err || (c.flags & D_EV_RECEIPT)) {
                 if (!nev) return -err;
                 dkevent r = c; r.flags |= D_EV_ERROR; r.data = err; emit(r);
@@ -647,13 +669,18 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
     const auto deadline = clk::now() + std::chrono::nanoseconds(timeout < 0 ? 0 : timeout);
     for (;;) {
         int ms = timeout < 0 ? -1 : (int)std::max<int64_t>(0, (std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - clk::now()).count() + 999999) / 1000000);
+        {   /* sooner, for a timer or a child process */
+            std::lock_guard<std::mutex> l(k->mu); int st;
+            for (auto &t : k->timers) { int64_t d = std::max<int64_t>(0, (std::chrono::duration_cast<std::chrono::nanoseconds>(t.second.at - clk::now()).count() + 999999) / 1000000); if (ms < 0 || d < ms) ms = (int)std::min<int64_t>(d, 1 << 30); }
+            for (auto &p : k->procs) { if (child_ended((int)p.first, &st)) ms = 0; else if (ms < 0 || ms > 5) ms = 5; }
+        }
 #ifdef _WIN32
         std::vector<WSAPOLLFD> w;
         std::vector<int> fds;   /* w[i + 1] polls fds[i] */
         bool others = false;    /* registrations of what is not a socket */
         {
             std::lock_guard<std::mutex> l(k->mu);
-            if (k->user_on && k->user_fired) ms = 0;
+            for (auto &u : k->users) if (u.second.fired) ms = 0;
             WSAPOLLFD x{}; x.fd = k->wake_rx; x.events = POLLRDNORM; w.push_back(x);
             for (auto &r : k->regs) {
                 if (!r.second.enabled) continue;
@@ -743,11 +770,22 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             if (sync) epoll_sync(*k, fd);
         }
 #endif
-        if (k->user_on && k->user_fired && out < nev) {
-            dkevent d{}; d.ident = k->user_ident; d.filter = D_EVFILT_USER; d.udata = k->user_udata;
+        for (auto i = k->users.begin(); i != k->users.end() && out < nev;) {
+            auto u = i++; if (!u->second.fired) continue;
+            dkevent d{}; d.ident = u->first; d.filter = D_EVFILT_USER; d.udata = u->second.udata;
             emit(d);
-            if (k->user_flags & (D_EV_CLEAR | D_EV_ONESHOT | D_EV_DISPATCH)) k->user_fired = false;
-            if (k->user_flags & D_EV_ONESHOT) k->user_on = false;
+            if (u->second.flags & (D_EV_CLEAR | D_EV_ONESHOT | D_EV_DISPATCH)) u->second.fired = false;
+            if (u->second.flags & D_EV_ONESHOT) k->users.erase(u);
+        }
+        for (auto i = k->timers.begin(); i != k->timers.end() && out < nev;) {
+            auto t = i++; auto now = clk::now(); if (t->second.at > now) continue;
+            dkevent d{}; d.ident = t->first; d.filter = D_EVFILT_TIMER; d.udata = t->second.udata; d.data = 1 + (now - t->second.at) / t->second.every;   /* how many times it went off */
+            emit(d);
+            if (t->second.flags & D_EV_ONESHOT) k->timers.erase(t); else t->second.at += t->second.every * d.data;
+        }
+        for (auto i = k->procs.begin(); i != k->procs.end() && out < nev;) {
+            auto p = i++; int st = 0; if (!child_ended((int)p->first, &st)) continue;
+            dkevent d = p->second; d.flags = D_EV_EOF | D_EV_ONESHOT; d.data = d.fflags & D_NOTE_EXITSTATUS ? st : 0; emit(d); k->procs.erase(p);
         }
         if (out || (timeout >= 0 && clk::now() >= deadline)) return out;
     }
@@ -875,6 +913,26 @@ HCABI A hc_net(A op, A a, A b, A c, A d, A e) {
         if (dontwait) { u_long on = 1; ioctlsocket(s, FIONBIO, &on); }
 #endif
         int r;
+#ifdef _WIN32
+        if (op == NET_SEND && io->nfds) return -D_EINVAL;   /* ponytail: no descriptors to other processes on Windows */
+#else
+        if (io->nfds) {   /* (a program's descriptors are the host's own) */
+            iovec v = {buf, (size_t)len}; alignas(cmsghdr) char cb[CMSG_SPACE(sizeof io->fds)] = {};
+            msghdr m{}; m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = cb; uint32_t n = std::min<uint32_t>(io->nfds, 16);
+            if (op == NET_SEND) {
+                m.msg_controllen = CMSG_SPACE(n * sizeof(int)); cmsghdr *c = CMSG_FIRSTHDR(&m);
+                c->cmsg_level = SOL_SOCKET; c->cmsg_type = SCM_RIGHTS; c->cmsg_len = CMSG_LEN(n * sizeof(int)); memcpy(CMSG_DATA(c), io->fds, n * sizeof(int));
+                if (tol) { m.msg_name = &to; m.msg_namelen = tol; }
+                r = (int)sendmsg(s, &m, fl);
+            } else {
+                m.msg_controllen = CMSG_SPACE(n * sizeof(int)); r = (int)recvmsg(s, &m, fl); io->nfds = 0; io->addrlen = 0;
+                if (r >= 0) for (cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                    uint32_t k = (uint32_t)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+                    for (uint32_t i = 0; i < k; i++) { int fd; memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd); if (io->nfds < n) io->fds[io->nfds++] = fd; else close(fd); }
+                }
+            }
+        } else
+#endif
         if (op == NET_SEND) {
             r = tol ? sendto(s, buf, len, fl, (sockaddr *)&to, tol) : send(s, buf, len, fl);
         } else {

@@ -15,7 +15,7 @@ just ; https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-{a}-ap
 lazygit ; https://github.com/jesseduffield/lazygit/releases/download/v0.69.0/lazygit_0.69.0_darwin_{r}.tar.gz ; $P --version ; version=
 yq ; https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_darwin_{g} ; $P ".b[1]" y.yml ; ^y$
 deno ; https://github.com/denoland/deno/releases/download/v2.9.8/deno-{a}-apple-darwin.zip ; $P run a.js ; js 2,4
-!bun ; https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-{b}.zip ; $P run a.js ; js 2,4
+bun ; https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-{b}.zip ; $P run a.js ; js 2,4
 uv ; https://github.com/astral-sh/uv/releases/download/0.14.0/uv-{a}-apple-darwin.tar.gz ; $P python list --all-versions --offline ; cpython-3
 ruff ; https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-{a}-apple-darwin.tar.gz ; $P check --no-cache p.py ; F401
 pandoc ; https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-{r}-macOS.zip ; $P m.md -t html ; <em>text</em>

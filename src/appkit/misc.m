@@ -102,26 +102,17 @@ void NSSetFocusRingStyle(NSFocusRingPlacement p) { }
     }
     return [_colors lastObject];
 }
-/* ponytail: bands of solid color (32 steps) instead of a smooth shading */
-- (void)drawInRect:(NSRect)r angle:(CGFloat)deg {
-    BOOL vert = fmod(fabs(deg), 180) > 45 && fmod(fabs(deg), 180) < 135, rev = vert ? sin(deg * M_PI / 180) < 0 : cos(deg * M_PI / 180) < 0;
-    int n = 32;
-    for (int i = 0; i < n; i++) {
-        CGFloat t0 = (CGFloat)i / n, t = (i + 0.5) / n;
-        [[self interpolatedColorAtLocation:rev ? 1 - t : t] set];
-        NSRectFill(vert ? NSMakeRect(r.origin.x, r.origin.y + r.size.height * t0, r.size.width, ceil(r.size.height / n) + 1)
-                        : NSMakeRect(r.origin.x + r.size.width * t0, r.origin.y, ceil(r.size.width / n) + 1, r.size.height));
-    }
+- (CGGradientRef)_cg { NSMutableArray *k = [NSMutableArray array]; for (NSColor *c in _colors) [k addObject:(id)[[c colorUsingColorSpace:[NSColorSpace sRGBColorSpace]] ?: c CGColor]]; return (CGGradientRef)[(id)CGGradientCreateWithColors(NULL, (CFArrayRef)k, _locs) autorelease]; }
+- (void)drawFromPoint:(NSPoint)a toPoint:(NSPoint)b options:(NSGradientDrawingOptions)o { CGContextDrawLinearGradient(mw_cg(), [self _cg], a, b, (CGGradientDrawingOptions)o); }
+- (void)drawFromCenter:(NSPoint)a radius:(CGFloat)ra toCenter:(NSPoint)b radius:(CGFloat)rb options:(NSGradientDrawingOptions)o { CGContextDrawRadialGradient(mw_cg(), [self _cg], a, ra, b, rb, (CGGradientDrawingOptions)o); }
+- (void)_in:(NSRect)r angle:(CGFloat)deg {   /* from the corner that the angle leaves to the one it goes to */
+    CGFloat d = deg * M_PI / 180, c = cos(d), s = sin(d), h = (fabs(c) * r.size.width + fabs(s) * r.size.height) / 2; NSPoint m = {NSMidX(r), NSMidY(r)}; [self drawFromPoint:NSMakePoint(m.x - c * h, m.y - s * h) toPoint:NSMakePoint(m.x + c * h, m.y + s * h) options:3];
 }
-- (void)drawInBezierPath:(NSBezierPath *)p angle:(CGFloat)a {
-    [NSGraphicsContext saveGraphicsState]; [p addClip]; [self drawInRect:[p bounds] angle:a]; [NSGraphicsContext restoreGraphicsState];
-}
-- (void)drawFromPoint:(NSPoint)a toPoint:(NSPoint)b options:(NSGradientDrawingOptions)o {
-    CGContextRef c = mw_cg(); CGRect clip = CGContextGetClipBoundingBox(c);
-    [self drawInRect:clip angle:atan2(b.y - a.y, b.x - a.x) * 180 / M_PI];
-}
-- (void)drawInRect:(NSRect)r relativeCenterPosition:(NSPoint)p { [self drawInRect:r angle:90]; }
-- (void)drawInBezierPath:(NSBezierPath *)p relativeCenterPosition:(NSPoint)c { [self drawInBezierPath:p angle:90]; }
+- (void)_in:(NSRect)r center:(NSPoint)p { NSPoint m = {NSMidX(r) + p.x * r.size.width / 2, NSMidY(r) + p.y * r.size.height / 2}; CGFloat far = hypot(fmax(m.x - NSMinX(r), NSMaxX(r) - m.x), fmax(m.y - NSMinY(r), NSMaxY(r) - m.y)); [self drawFromCenter:m radius:0 toCenter:m radius:far options:3]; }
+- (void)drawInRect:(NSRect)r angle:(CGFloat)a { [NSGraphicsContext saveGraphicsState]; CGContextClipToRect(mw_cg(), r); [self _in:r angle:a]; [NSGraphicsContext restoreGraphicsState]; }
+- (void)drawInBezierPath:(NSBezierPath *)p angle:(CGFloat)a { [NSGraphicsContext saveGraphicsState]; [p addClip]; [self _in:[p bounds] angle:a]; [NSGraphicsContext restoreGraphicsState]; }
+- (void)drawInRect:(NSRect)r relativeCenterPosition:(NSPoint)p { [NSGraphicsContext saveGraphicsState]; CGContextClipToRect(mw_cg(), r); [self _in:r center:p]; [NSGraphicsContext restoreGraphicsState]; }
+- (void)drawInBezierPath:(NSBezierPath *)p relativeCenterPosition:(NSPoint)c { [NSGraphicsContext saveGraphicsState]; [p addClip]; [self _in:[p bounds] center:c]; [NSGraphicsContext restoreGraphicsState]; }
 @end
 
 /* ======================================================================= NSPopover: its content in a small borderless window */

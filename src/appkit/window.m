@@ -383,7 +383,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     if (r == cur) return YES;
     if ([r isKindOfClass:[NSTextField class]] && [(NSTextField *)r currentEditor] == (id)cur) return YES;   /* it is being edited already */
     if (![cur resignFirstResponder]) return NO;
-    if (r && r != self && (![r acceptsFirstResponder] || ![r becomeFirstResponder])) { _first = self; return NO; }
+    if (r && r != self && (([r isKindOfClass:[NSTextField class]] && ![r acceptsFirstResponder]) || ![r becomeFirstResponder])) { _first = self; return NO; }   /* (acceptsFirstResponder is for the caller to ask, as on a Mac) */
     _first = r ? r : self;
     if ([r isKindOfClass:[NSTextField class]]) [(NSTextField *)r _mwBeginEditing];   /* its field editor gets the keys */
     return YES;
@@ -633,7 +633,7 @@ void mw_tracking_update(NSWindow *w, NSEvent *e, BOOL exited) {
 
 /* ======================================================================= NSView */
 @interface NSView () {
-    NSMutableArray *_subs, *_areas, *_cons;
+    NSMutableArray *_subs, *_areas, *_cons; BOOL _consUpdated;
     NSView *_super; NSWindow *_win;
     BOOL _backing; /* the layer is ours (makeBackingLayer) */
     NSMutableDictionary *_prio;
@@ -830,7 +830,7 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
 - (void)viewDidEndLiveResize { }
 - (void)_mwBindLayer {
     if (!_win || !_layer) return;
-    if ([_layer respondsToSelector:@selector(_mwSetHostWindow:)]) [_layer _mwSetHostWindow:[_win _mwHwnd]];
+    if ([_layer respondsToSelector:@selector(_mwSetHostWindow:)]) { [_layer _mwSetHostWindow:[_win _mwHwnd]]; mw_metal_modes([_win _mwRootView]); }
     if (_backing) _layer.contentsScale = _win.backingScaleFactor;
 }
 - (void)_mwSetWindow:(NSWindow *)w {
@@ -903,14 +903,19 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
 - (void)layout { }
 - (void)layoutSubtreeIfNeeded {
     static int depth;
-    if (!depth++) mw_solve_layout(self); /* constraints first (whole subtree), then each view's -layout */
+    if (!depth++) { [self updateConstraintsForSubtreeIfNeeded]; mw_solve_layout(self); } /* constraints first (whole subtree), then each view's -layout */
     if (_needsLayout) { _needsLayout = NO; [self layout]; }
     for (NSView *v in [[_subs copy] autorelease]) [v layoutSubtreeIfNeeded];
     depth--;
 }
 - (void)updateConstraints { }
-- (void)updateConstraintsForSubtreeIfNeeded { }
-- (void)setNeedsUpdateConstraints:(BOOL)f { }
+- (void)updateConstraintsForSubtreeIfNeeded {   /* the subviews' first; a view that was never asked yet needs it */
+    for (NSView *v in [[_subs copy] autorelease]) [v updateConstraintsForSubtreeIfNeeded];
+    if (_consUpdated) return;
+    _consUpdated = YES; id c = self.nextResponder; if ([c isKindOfClass:[NSViewController class]] && [c isViewLoaded] && [c view] == self) [c updateViewConstraints]; else [self updateConstraints];
+}
+- (BOOL)needsUpdateConstraints { return !_consUpdated; }
+- (void)setNeedsUpdateConstraints:(BOOL)f { if (!f) { _consUpdated = YES; return; } _consUpdated = NO; self.needsLayout = YES; }
 - (NSArray *)constraints { return _cons ? [[_cons copy] autorelease] : @[]; }
 - (void)addConstraint:(NSLayoutConstraint *)c { if (!_cons) _cons = [[NSMutableArray alloc] init]; if (c && ![_cons containsObject:c]) { [_cons addObject:c]; [c _mwSetActiveFlag:YES]; self.needsLayout = YES; } }   /* adding activates (Cocoa) */
 - (void)addConstraints:(NSArray *)a { for (NSLayoutConstraint *c in a) [self addConstraint:c]; }

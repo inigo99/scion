@@ -1,5 +1,5 @@
 /* scion SDK — MetalKit subset: MTKView (implemented in AppKit.dylib; dyld maps MetalKit to it).
- * MTKTextureLoader and the model I/O helpers are not provided. */
+ * MTKTextureLoader is in more.m; the model I/O helpers are not provided. */
 #pragma once
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>

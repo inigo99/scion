@@ -409,6 +409,7 @@ typedef struct GState {
     CGAffineTransform textm;           /* text matrix and position (glyphs: draw.m) */
     int textmode;
     void *font;                        /* NSFont (not retained: fonts are cached) */
+    CGFloat dash[16], phase; int ndash; /* user space */
     struct GState *prev;
 } GState;
 @interface _MWCGContext : NSObject {
@@ -444,6 +445,13 @@ CGContextRef CGBitmapContextCreate(void *data, size_t w, size_t h, size_t bpc, s
     c->_gs = g;
     c->_path = [[_MWCGPath alloc] init];
     return (CGContextRef)c;
+}
+@interface _MWWhenGone : NSObject { @public void (*_f)(void *, void *); void *_info, *_data; } @end
+@implementation _MWWhenGone - (void)dealloc { if (_f) _f(_info, _data); [super dealloc]; } @end
+CGContextRef CGBitmapContextCreateWithData(void *data, size_t w, size_t h, size_t bpc, size_t bpr, CGColorSpaceRef cs, uint32_t info, void (*gone)(void *, void *), void *arg) {
+    CGContextRef c = CGBitmapContextCreate(data, w, h, bpc, bpr, cs, info);
+    if (c && gone) { _MWWhenGone *g = [[_MWWhenGone alloc] init]; g->_f = gone; g->_info = arg; g->_data = data; objc_setAssociatedObject((id)c, "gone", g, OBJC_ASSOCIATION_RETAIN_NONATOMIC); [g release]; }
+    return c;
 }
 void *CGBitmapContextGetData(CGContextRef c) { return c ? C(c)->_data : NULL; }
 size_t CGBitmapContextGetWidth(CGContextRef c) { return c ? C(c)->_w : 0; }
@@ -528,7 +536,10 @@ void CGContextSetLineWidth(CGContextRef c, CGFloat w) { if (c) G->lw = fmax(0, w
 void CGContextSetLineCap(CGContextRef c, CGLineCap k) { if (c) G->cap = k; }
 void CGContextSetLineJoin(CGContextRef c, CGLineJoin j) { if (c) G->join = j; }
 void CGContextSetMiterLimit(CGContextRef c, CGFloat m) { if (c) G->miter = m; }
-void CGContextSetLineDash(CGContextRef c, CGFloat phase, const CGFloat *l, size_t n) { } /* ponytail: solid lines; dash the polylines when an app needs it */
+void CGContextSetLineDash(CGContextRef c, CGFloat phase, const CGFloat *l, size_t n) {   /* (an odd list goes round twice, so on and off keep their places) */
+    if (!c) return; CGFloat sum = 0; if (!l) n = 0; if (n > 8) n = n > 16 ? 16 : n & ~(size_t)1; for (size_t i = 0; i < n; i++) sum += G->dash[i] = fmax(0, l[i]); if (sum <= 0) n = 0;
+    if (n & 1) { memcpy(G->dash + n, G->dash, n * sizeof(CGFloat)); n *= 2; } G->ndash = (int)n; G->phase = phase;
+}
 void CGContextSetShouldAntialias(CGContextRef c, bool f) { if (c) G->aa = f; }
 void CGContextSetAllowsAntialiasing(CGContextRef c, bool f) { }
 void CGContextSetAllowsFontSubpixelPositioning(CGContextRef c, bool f) { }
@@ -702,10 +713,27 @@ static void circle(Edges *E, CGPoint c, CGFloat r) {
     for (int i = 0; i < n; i++) pts[i] = CGPointMake(c.x + r * cos(2 * M_PI * i / n), c.y + r * sin(2 * M_PI * i / n));
     edges_oriented(E, pts, (size_t)n);
 }
+static CGFloat line_scale(GState *g) { return sqrt(fabs(g->ctm.a * g->ctm.d - g->ctm.b * g->ctm.c)); }
+/* the pieces of each line that its dashes leave */
+static void dashed(GState *g, Polys *ps) {
+    CGFloat k = line_scale(g), all = 0; for (int i = 0; i < g->ndash; i++) all += g->dash[i] * k; if (all < 0.01) return;
+    Polys out = {0};
+    for (size_t i = 0; i < ps->n; i++) {
+        Poly *l = &ps->v[i]; size_t n = l->n; if (n < 2) continue; int d = 0; CGFloat at = fmod(g->phase * k, all); if (at < 0) at += all;
+        while (at >= g->dash[d] * k) { at -= g->dash[d] * k; d = (d + 1) % g->ndash; }
+        CGFloat left = g->dash[d] * k - at; Poly *cur = NULL; if (!(d & 1)) { cur = polys_new(&out); poly_pt(cur, l->p[0]); }
+        for (size_t j = 0; j + 1 < n + (ps->closed[i] ? 1 : 0); j++) {
+            CGPoint a = l->p[j], b = l->p[(j + 1) % n]; CGFloat len = hypot(b.x - a.x, b.y - a.y), done = 0; if (len < 1e-9) continue;
+            while (len - done > left) { done += left; CGPoint q = {a.x + (b.x - a.x) * done / len, a.y + (b.y - a.y) * done / len}; if (cur) { poly_pt(cur, q); cur = NULL; } else { cur = polys_new(&out); poly_pt(cur, q); } d = (d + 1) % g->ndash; left = g->dash[d] * k; }
+            left -= len - done; if (cur) poly_pt(cur, b);
+        }
+    }
+    polys_free(ps); *ps = out;
+}
 static void stroke_edges(_MWCGContext *x, _MWCGPath *path, CGFloat hw, Edges *E) {
     GState *g = x->_gs;
     Polys ps = {0};
-    flatten(path, to_pixels(x), &ps);
+    flatten(path, to_pixels(x), &ps); if (g->ndash) dashed(g, &ps);
     for (size_t k = 0; k < ps.n; k++) {
         Poly *l = &ps.v[k];
         BOOL closed = ps.closed[k];
@@ -761,7 +789,6 @@ static void stroke_edges(_MWCGContext *x, _MWCGPath *path, CGFloat hw, Edges *E)
     }
     polys_free(&ps);
 }
-static CGFloat line_scale(GState *g) { return sqrt(fabs(g->ctm.a * g->ctm.d - g->ctm.b * g->ctm.c)); }
 static void do_fill(_MWCGContext *x, _MWCGPath *path, BOOL eo, const float *col) {
     Edges E = {0};
     edges_of_path(x, path, &E);
@@ -868,6 +895,15 @@ static void clip_path(_MWCGContext *x, _MWCGPath *path, BOOL eo) {
     if (g->cx1 < g->cx0) g->cx1 = g->cx0;
     if (g->cy1 < g->cy0) g->cy1 = g->cy0;
     free(E.e);
+}
+/* the parts of r that an image leaves: a mask's painted ones, or as much as the image is white */
+void CGContextClipToMask(CGContextRef c, CGRect r, CGImageRef im) {
+    if (!c || !im) return;
+    size_t w = C(c)->_w, h = C(c)->_h; CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); CGContextRef t = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast); CGColorSpaceRelease(cs); if (!t) return;
+    CGContextConcatCTM(t, CGContextGetCTM(c)); CGContextSetRGBFillColor(t, 1, 1, 1, 1); CGContextDrawImage(t, r, im);
+    const uint8_t *p = CGBitmapContextGetData(t); GState *g = C(c)->_gs; BOOL mask = CGImageIsMask(im); if (!g->mask) { g->mask = malloc(w * h); memset(g->mask, 255, w * h); }
+    for (size_t i = 0, n = w * h; i < n; i++, p += 4) { unsigned v = mask ? p[3] : (p[0] * 77u + p[1] * 151u + p[2] * 28u) >> 8; g->mask[i] = (uint8_t)((g->mask[i] * v + 127) / 255); }
+    CGContextRelease(t);
 }
 void CGContextClip(CGContextRef c) { if (c) { clip_path(C(c), C(c)->_path, NO); C(c)->_path->_n = 0; } }
 void CGContextEOClip(CGContextRef c) { if (c) { clip_path(C(c), C(c)->_path, YES); C(c)->_path->_n = 0; } }
@@ -991,3 +1027,59 @@ void _mwCGContextClipToRectAligned(CGContextRef c, CGRect r) {
     if (g->cx1 < g->cx0) g->cx1 = g->cx0;
     if (g->cy1 < g->cy0) g->cy1 = g->cy0;
 }
+
+/* ---------------------------------------------------------------- gradients and shadings: a ramp of 512 colors along a line or between two circles */
+@interface ScionRamp : NSObject { @public float _c[512][4]; /* premultiplied */ BOOL _radial, _before, _after; CGPoint _a, _b; CGFloat _ra, _rb; } @end
+@implementation ScionRamp @end
+struct ramp_paint { Paint p; const ScionRamp *g; CGAffineTransform inv; CGPoint a, b; CGFloat ra, rb; BOOL before, after, radial; };
+static void ramp_at(const Paint *p, int x, int y, float out[4]) {
+    const struct ramp_paint *r = (const struct ramp_paint *)p; CGPoint q = CGPointApplyAffineTransform(CGPointMake(x + 0.5, y + 0.5), r->inv); CGFloat dx = r->b.x - r->a.x, dy = r->b.y - r->a.y, px = q.x - r->a.x, py = q.y - r->a.y, t; BOOL ok = YES;
+    if (!r->radial) { CGFloat l = dx * dx + dy * dy; t = l > 0 ? (px * dx + py * dy) / l : 0; }
+    else {   /* the last circle through the point: |p - a - t d| = ra + t dr */
+        CGFloat dr = r->rb - r->ra, A = dx * dx + dy * dy - dr * dr, B = px * dx + py * dy + r->ra * dr, C = px * px + py * py - r->ra * r->ra; t = 0; ok = NO; CGFloat s[2]; int n = 0;
+        if (fabs(A) < 1e-9) { if (fabs(B) > 1e-12) s[n++] = C / (2 * B); } else { CGFloat D = B * B - A * C; if (D >= 0) { D = sqrt(D); s[n++] = (B + D) / A; s[n++] = (B - D) / A; if (s[0] < s[1]) { CGFloat z = s[0]; s[0] = s[1]; s[1] = z; } } }
+        for (int i = 0; i < n && !ok; i++) if (r->ra + s[i] * dr >= 0 && (s[i] >= 0 || r->before) && (s[i] <= 1 || r->after)) { t = s[i]; ok = YES; }
+    }
+    if (!ok || (t < 0 && !r->before) || (t > 1 && !r->after)) { out[0] = out[1] = out[2] = out[3] = 0; return; }
+    memcpy(out, r->g->_c[(int)(fmax(0, fmin(1, t)) * 511 + 0.5)], 4 * sizeof(float));
+}
+static void draw_ramp(CGContextRef c, const ScionRamp *g, BOOL radial, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, BOOL before, BOOL after) {
+    if (!c || !g) return; _MWCGContext *x = C(c); struct ramp_paint r = {{0}, g, CGAffineTransformInvert(CGAffineTransformConcat(G->ctm, to_pixels(x))), a, b, ra, rb, before, after, radial}; r.p.at = ramp_at;
+    CGPoint box[4] = {{G->cx0, G->cy0}, {G->cx1, G->cy0}, {G->cx1, G->cy1}, {G->cx0, G->cy1}}; Edges E = {0}; edges_poly(&E, box, 4, NO); raster(x, &E, NO, NO, blend_sink, &r); free(E.e);
+}
+static void ramp_from(ScionRamp *g, const CGFloat *rgba, const CGFloat *at, size_t n) {
+    for (int i = 0; i < 512; i++) {
+        CGFloat t = i / 511.0, f = 0; size_t k = 0; while (k + 1 < n && t > (at ? at[k + 1] : (CGFloat)(k + 1) / (n - 1))) k++;
+        size_t m = k + 1 < n ? k + 1 : k; CGFloat l0 = at ? at[k] : n > 1 ? (CGFloat)k / (n - 1) : 0, l1 = at ? at[m] : n > 1 ? (CGFloat)m / (n - 1) : 0; if (l1 > l0) f = fmax(0, fmin(1, (t - l0) / (l1 - l0))); else if (t >= l1) f = 1;
+        CGFloat v[4]; for (int j = 0; j < 4; j++) v[j] = rgba[4 * k + j] + (rgba[4 * m + j] - rgba[4 * k + j]) * f; for (int j = 0; j < 3; j++) g->_c[i][j] = (float)(v[j] * v[3]); g->_c[i][3] = (float)v[3];
+    }
+}
+static void to_rgba(const CGFloat *k, size_t comps, CGFloat out[4]) { if (comps <= 2) { out[0] = out[1] = out[2] = k[0]; out[3] = k[1]; } else if (comps == 5) { for (int i = 0; i < 3; i++) out[i] = (1 - k[i]) * (1 - k[3]); out[3] = k[4]; } else memcpy(out, k, 4 * sizeof *k); }
+CGGradientRef CGGradientCreateWithColorComponents(CGColorSpaceRef s, const CGFloat *k, const CGFloat *at, size_t n) {
+    if (!n) return NULL; size_t m = (s ? CGColorSpaceGetNumberOfComponents(s) : 3) + 1; CGFloat *v = malloc(n * 4 * sizeof *v); for (size_t i = 0; i < n; i++) to_rgba(k + i * m, m, v + 4 * i);
+    ScionRamp *g = [[ScionRamp alloc] init]; ramp_from(g, v, at, n); free(v); return (CGGradientRef)g;
+}
+CGGradientRef CGGradientCreateWithColors(CGColorSpaceRef s, CFArrayRef colors, const CGFloat *at) {
+    NSArray *a = (NSArray *)colors; NSUInteger n = [a count]; if (!n) return NULL; CGFloat *v = malloc(n * 4 * sizeof *v); for (NSUInteger i = 0; i < n; i++) { CGColorRef k = (CGColorRef)a[i]; to_rgba(CGColorGetComponents(k), CGColorGetNumberOfComponents(k), v + 4 * i); }
+    ScionRamp *g = [[ScionRamp alloc] init]; ramp_from(g, v, at, n); free(v); return (CGGradientRef)g;
+}
+CGGradientRef CGGradientRetain(CGGradientRef g) { return (CGGradientRef)[(id)g retain]; } void CGGradientRelease(CGGradientRef g) { [(id)g release]; } CFTypeID CGGradientGetTypeID(void) { return (CFTypeID)[ScionRamp class]; }
+void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGPoint b, CGGradientDrawingOptions o) { draw_ramp(c, (ScionRamp *)g, NO, a, 0, b, 0, (o & 1) != 0, (o & 2) != 0); }
+void CGContextDrawRadialGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, CGGradientDrawingOptions o) { draw_ramp(c, (ScionRamp *)g, YES, a, ra, b, rb, (o & 1) != 0, (o & 2) != 0); }
+/* a function of a number, asked 512 times */
+struct fn_calls { unsigned version; void (*eval)(void *, const CGFloat *, CGFloat *); void (*release)(void *); };
+@interface ScionFunction : NSObject { @public void *_info; struct fn_calls _f; CGFloat _d[2]; size_t _out; } @end @implementation ScionFunction - (void)dealloc { if (_f.release) _f.release(_info); [super dealloc]; } @end
+void *CGFunctionCreate(void *info, size_t nd, const CGFloat *d, size_t nr, const CGFloat *r, const struct fn_calls *f) { if (nd != 1 || nr > 8) return NULL; ScionFunction *x = [[ScionFunction alloc] init]; x->_info = info; x->_f = *f; x->_d[0] = d ? d[0] : 0; x->_d[1] = d ? d[1] : 1; x->_out = nr; return x; }
+void *CGFunctionRetain(void *f) { return [(id)f retain]; } void CGFunctionRelease(void *f) { [(id)f release]; }
+static ScionRamp *shading(CGColorSpaceRef s, void *fn, BOOL radial, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, bool e0, bool e1) {
+    ScionFunction *f = fn; if (!f) return nil; ScionRamp *g = [[ScionRamp alloc] init]; size_t n = s ? CGColorSpaceGetNumberOfComponents(s) : 3;
+    for (int i = 0; i < 512; i++) { CGFloat in = f->_d[0] + (f->_d[1] - f->_d[0]) * i / 511, k[10] = {0}, v[4]; k[n] = 1; f->_f.eval(f->_info, &in, k); if (f->_out <= n) k[n] = 1; to_rgba(k, n + 1, v); for (int j = 0; j < 3; j++) g->_c[i][j] = (float)(v[j] * v[3]); g->_c[i][3] = (float)v[3]; }
+    g->_radial = radial; g->_a = a; g->_b = b; g->_ra = ra; g->_rb = rb; g->_before = e0; g->_after = e1; return g;
+}
+void *CGShadingCreateAxial(CGColorSpaceRef s, CGPoint a, CGPoint b, void *f, bool e0, bool e1) { return shading(s, f, NO, a, 0, b, 0, e0, e1); } void *CGShadingCreateRadial(CGColorSpaceRef s, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, void *f, bool e0, bool e1) { return shading(s, f, YES, a, ra, b, rb, e0, e1); }
+void *CGShadingRetain(void *s) { return [(id)s retain]; } void CGShadingRelease(void *s) { [(id)s release]; } void CGContextDrawShading(CGContextRef c, void *s) { ScionRamp *g = s; if (g) draw_ramp(c, g, g->_radial, g->_a, g->_ra, g->_b, g->_rb, g->_before, g->_after); }
+void CGContextDrawTiledImage(CGContextRef c, CGRect r, CGImageRef im) {
+    if (!c || !im || r.size.width < 1e-6 || r.size.height < 1e-6) return; CGRect k = CGContextGetClipBoundingBox(c); CGFloat x0 = r.origin.x + floor((CGRectGetMinX(k) - r.origin.x) / r.size.width) * r.size.width, y0 = r.origin.y + floor((CGRectGetMinY(k) - r.origin.y) / r.size.height) * r.size.height;
+    for (CGFloat y = y0; y < CGRectGetMaxY(k); y += r.size.height) for (CGFloat x = x0; x < CGRectGetMaxX(k); x += r.size.width) CGContextDrawImage(c, CGRectMake(x, y, r.size.width, r.size.height), im);
+}
+CGSize CGContextConvertSizeToDeviceSpace(CGContextRef c, CGSize s) { return CGSizeApplyAffineTransform(s, CGContextGetCTM(c)); } CGSize CGContextConvertSizeToUserSpace(CGContextRef c, CGSize s) { return CGSizeApplyAffineTransform(s, CGAffineTransformInvert(CGContextGetCTM(c))); }

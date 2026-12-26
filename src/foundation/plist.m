@@ -25,6 +25,16 @@ static void xml_skip(xin *x) { /* white space, comments, <?...?>, <!DOCTYPE ...>
     }
 }
 static BOOL xml_lit(xin *x, const char *s) { size_t n = strlen(s); if ((size_t)(x->end - x->p) < n || memcmp(x->p, s, n)) return NO; x->p += n; return YES; }
+/* a tag by its name: 1 <name>, 2 <name/>, 3 </name>, spaces and attributes let by; 0 when another one comes */
+static int xml_tag(xin *x, const char *name) {
+    const char *p = x->p, *e = x->end; size_t n = strlen(name); BOOL shut = NO;
+    if (p >= e || *p++ != '<') return 0;
+    if (p < e && *p == '/') { shut = YES; p++; }
+    if ((size_t)(e - p) <= n || memcmp(p, name, n) || !(p[n] == '>' || p[n] == '/' || isspace((unsigned char)p[n]))) return 0;
+    while (p < e && *p != '>') p++;
+    if (p >= e) return 0;
+    x->p = p + 1; return shut ? 3 : p[-1] == '/' ? 2 : 1;
+}
 /* text up to the next '<' with entities decoded */
 static NSString *xml_text(xin *x) {
     NSMutableData *d = [NSMutableData data];
@@ -45,6 +55,12 @@ static NSString *xml_text(xin *x) {
         } else return nil;
         [d appendBytes:out length:(NSUInteger)k]; x->p = semi + 1;
     }
+    if (x->end - x->p >= 4 && !memcmp(x->p, "<!--", 4)) { /* a comment in the middle of a text */
+        while (x->p + 3 <= x->end && memcmp(x->p, "-->", 3)) x->p++;
+        if (x->p + 3 > x->end) return nil;
+        x->p += 3; NSString *rest = xml_text(x), *s = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease];
+        return s && rest ? [s stringByAppendingString:rest] : nil;
+    }
     if (x->end - x->p >= 9 && !memcmp(x->p, "<![CDATA[", 9)) { /* CDATA sections: literal text */
         const char *e = x->p + 9; while (e + 3 <= x->end && memcmp(e, "]]>", 3)) e++;
         if (e + 3 > x->end) return nil;
@@ -58,41 +74,36 @@ static NSString *xml_text(xin *x) {
 static id xml_value(xin *x, int depth);
 /* <tag>text</tag> or <tag/>: the text */
 static NSString *xml_simple(xin *x, const char *tag) {
-    char open[32], close[32], empty[32];
-    snprintf(open, sizeof open, "<%s>", tag); snprintf(close, sizeof close, "</%s>", tag); snprintf(empty, sizeof empty, "<%s/>", tag);
-    if (xml_lit(x, empty)) return @"";
-    if (!xml_lit(x, open)) return nil;
-    NSString *t = xml_text(x);
-    return t && xml_lit(x, close) ? t : nil;
+    int t = xml_tag(x, tag); if (t != 1) return t == 2 ? @"" : nil;
+    NSString *s = xml_text(x);
+    return s && xml_tag(x, tag) == 3 ? s : nil;
 }
 static id xml_value(xin *x, int depth) {
     if (depth > 512) return nil;
     xml_skip(x);
     if (x->p >= x->end || *x->p != '<') return nil;
-    if (xml_lit(x, "<true/>")) return [NSNumber numberWithBool:YES];
-    if (xml_lit(x, "<false/>")) return [NSNumber numberWithBool:NO];
-    if (xml_lit(x, "<dict/>")) return [NSMutableDictionary dictionary];
-    if (xml_lit(x, "<array/>")) return [NSMutableArray array];
-    if (xml_lit(x, "<dict>")) {
-        NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    int g; NSString *t;
+    if (xml_simple(x, "true")) return [NSNumber numberWithBool:YES];
+    if (xml_simple(x, "false")) return [NSNumber numberWithBool:NO];
+    if ((g = xml_tag(x, "dict"))) {
+        NSMutableDictionary *d = [NSMutableDictionary dictionary]; if (g == 2) return d;
         for (;;) {
             xml_skip(x);
-            if (xml_lit(x, "</dict>")) return d;
+            if (xml_tag(x, "dict") == 3) return d;
             NSString *k = xml_simple(x, "key"); if (!k) return nil;
             id v = xml_value(x, depth + 1); if (!v) return nil;
             [d setObject:v forKey:k];
         }
     }
-    if (xml_lit(x, "<array>")) {
-        NSMutableArray *a = [NSMutableArray array];
+    if ((g = xml_tag(x, "array"))) {
+        NSMutableArray *a = [NSMutableArray array]; if (g == 2) return a;
         for (;;) {
             xml_skip(x);
-            if (xml_lit(x, "</array>")) return a;
-            id v = xml_value(x, depth + 1); if (!v) return nil;
+            const char *at = x->p; if (xml_tag(x, "array") == 3) return a;
+            x->p = at; id v = xml_value(x, depth + 1); if (!v) return nil;
             [a addObject:v];
         }
     }
-    NSString *t;
     if ((t = xml_simple(x, "string"))) return x->leaves ? [[t mutableCopy] autorelease] : t;
     if ((t = xml_simple(x, "integer"))) {
         const char *c = [[t stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] UTF8String];
@@ -580,8 +591,17 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     return self;
 }
 - (void)dealloc { [_path release]; [_info release]; [_tables release]; [super dealloc]; }
++ (NSArray *)_loadedBundles {   /* those whose code is loaded: the program's frameworks are, without having been asked for */
+    extern uint32_t _dyld_image_count(void); extern const char *_dyld_get_image_name(uint32_t); NSMutableArray *r = [NSMutableArray array];
+    for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++) {
+        extern char *strstr(const char *, const char *); const char *p = _dyld_get_image_name(i); if (!p || !strstr(p, "/Contents/") || (!strstr(p, ".framework/") && !strstr(p, ".bundle/") && !strstr(p, ".plugin/"))) continue;
+        NSBundle *b = [self bundleWithPath:bundle_root_of_executable([NSString stringWithUTF8String:p])]; if (b && b != [self mainBundle] && ![r containsObject:b]) [r addObject:b];
+    }
+    return r;
+}
 + (NSBundle *)bundleWithIdentifier:(NSString *)ident {
     if ([[[self mainBundle] bundleIdentifier] isEqualToString:ident]) return [self mainBundle];
+    [self _loadedBundles];
     @synchronized(self) { for (NSBundle *b in [bundles_by_path allValues]) if ([[b bundleIdentifier] isEqualToString:ident]) return b; }
     return nil;
 }
@@ -591,8 +611,9 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     NSBundle *b = exe ? [self bundleWithPath:bundle_root_of_executable(exe)] : nil;
     return b && [b infoDictionary][@"CFBundleIdentifier"] ? b : [self mainBundle];
 }
-+ (NSArray *)allBundles { return @[[self mainBundle]]; }
-+ (NSArray *)allFrameworks { return @[]; }
+static BOOL is_framework(NSBundle *b) { return [[b bundlePath] rangeOfString:@".framework"].location != NSNotFound; }
++ (NSArray *)allBundles { NSMutableArray *r = [NSMutableArray arrayWithObject:[self mainBundle]]; for (NSBundle *b in [self _loadedBundles]) if (!is_framework(b)) [r addObject:b]; return r; }
++ (NSArray *)allFrameworks { NSMutableArray *r = [NSMutableArray array]; for (NSBundle *b in [self _loadedBundles]) if (is_framework(b)) [r addObject:b]; return r; }
 - (NSString *)bundlePath { return _path; }
 - (NSURL *)bundleURL { return [NSURL fileURLWithPath:_path isDirectory:YES]; }
 - (NSString *)_contents { NSString *c = [_path stringByAppendingPathComponent:@"Contents"]; return [[NSFileManager defaultManager] fileExistsAtPath:c] ? c : _path; }
@@ -726,6 +747,7 @@ static NSString *bundle_root_of_executable(NSString *exe) {
     if (_loaded || self == [NSBundle mainBundle]) return _loaded = YES;
     NSString *exe = [self executablePath];
     _loaded = exe && dlopen([exe fileSystemRepresentation], 2) != 0;
+    if (_loaded) [[NSNotificationCenter defaultCenter] postNotificationName:@"NSBundleDidLoadNotification" object:self];
     return _loaded;
 }
 - (BOOL)loadAndReturnError:(NSError **)e { BOOL ok = [self load]; if (!ok && e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:3587 userInfo:nil]; return ok; }
@@ -784,6 +806,12 @@ static void flush_all(void) { @synchronized([NSUserDefaults class]) { for (NSUse
     [_l lock]; id o = _args[k]; if (!o) o = _d[k]; if (!o) o = _reg[k]; o = [[o retain] autorelease]; [_l unlock];
     return o || !mw_defaults_system_hook ? o : mw_defaults_system_hook(k);
 }
+/* a value is stored as it is now, whatever the program does later with the containers in it */
+static id frozen(id o) {
+    if ([o isKindOfClass:[NSDictionary class]]) { NSMutableDictionary *d = [NSMutableDictionary dictionary]; for (id k in [o allKeys]) d[k] = frozen([o objectForKey:k]); return [[d copy] autorelease]; }
+    if ([o isKindOfClass:[NSArray class]]) { NSMutableArray *a = [NSMutableArray array]; for (id e in o) [a addObject:frozen(e)]; return [[a copy] autorelease]; }
+    return [[o copy] autorelease];
+}
 - (void)setObject:(id)o forKey:(NSString *)k {
     if (!k) return;
     if (o && ![NSPropertyListSerialization propertyList:o isValidForFormat:NSPropertyListBinaryFormat_v1_0])
@@ -791,7 +819,7 @@ static void flush_all(void) { @synchronized([NSUserDefaults class]) { for (NSUse
     /* observers hear of a new value only, as on macOS: a control bound both ways writes back what it was just given */
     [_l lock]; BOOL same = o ? [_d[k] isEqual:o] : !_d[k]; [_l unlock];
     if (!same) { [self willChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, NO); }
-    [_l lock]; id copy = [o copy]; [_d setObject:copy forKeyedSubscript:k]; [copy release]; _dirty = YES; [_l unlock];
+    id copy = frozen(o); [_l lock]; [_d setObject:copy forKeyedSubscript:k]; _dirty = YES; [_l unlock];
     if (!same) { [self didChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, YES); }
     [[NSNotificationCenter defaultCenter] postNotificationName:NSUserDefaultsDidChangeNotification object:self];
 }

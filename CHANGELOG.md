@@ -4,7 +4,29 @@
 
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
   it only in its Windows programs: Scion now makes that room in the ones for a Mac.
-- **Command-line programs**: 36 of 37 popular ones do their job (gh, ripgrep, fd, bat, fzf, jq, deno, uv, pandoc, restic, caddy...), for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
+- **Command-line programs**: 37 popular ones do their job (gh, ripgrep, fd, bat, fzf, jq, deno, bun, uv, pandoc, restic, caddy...), for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
+- **iTerm2** and **TextMate** open and do their work on Linux. iTerm2: a shell, colors, tabs, split panes, its Metal renderer. TextMate: opens, edits, undoes and saves.
+- The open-source libraries that macOS ships are there, built from their sources: **ICU** 78 (Unicode: comparing, sorting and splitting text in every language), SQLite, zlib,
+  bzip2 and libxml2. The download grows by about 13 MB, most of it ICU's data. bun and what else needs them start.
+- When an Objective-C class of Scion's lacks a message, or an app names a class that Scion does not have, it says so once and the app goes on: it stopped before.
+- Swift: objects of an app's class with a `URL` or another such field in it were given too little memory, which damaged that of others. Any app in Swift could stop from this.
+- A `Network` framework (connections and listeners over TCP and UDP, addresses, the state of the network; no TLS), and more of CryptoKit: Curve25519 signatures and key agreement,
+  ChaCha20-Poly1305, HMAC, HKDF and SHA-512.
+- Sums with `NSDecimalNumber` and `Decimal` are exact, to 38 digits: they went through floating point.
+- A Metal view that is only a part of its window is drawn in its place, and a window can have several; each took the whole window.
+- Dispatch queues can be suspended, or start inactive. Descriptors pass from one process to another (`SCM_RIGHTS`, on Linux).
+- Split views, tab views, combo boxes, token fields, the place of each glyph (`NSLayoutManager`), key paths with operators (`@sum.price`), a window's own undo, the terminal
+  database (`setupterm`), and some hundreds of other calls that editors and terminals make.
+- Storyboards open their windows; matrices of cells, collection views, rulers, gradients, dashed lines, tiled images, and text files in the encodings of before Unicode.
+- CoreFoundation's arrays, dictionaries and sets can hold what is not an object, with the caller's own functions or with none; a number used as a key stopped the program.
+- Dispatch queues keep the order that programs count on: on a concurrent queue a barrier runs alone, after those before it, and a queue runs its items in its target
+  queue. Barriers ran together with the rest, which could damage the data they protect.
+- `cancelPreviousPerformRequestsWithTarget:` cancels; it did nothing. A weak reference copied while its object ended, in another thread, could be left pointing at nothing.
+- Linux: threads have more room on their stack, and a long text in an alert is cut in lines: it was one, wider than the screen.
+- App Shortcuts and enumerations of App Intents, so that apps with them load.
+- What a program stores in its preferences is kept as it was then, though it changes it later. Property lists written by hand, with comments in the middle, are read.
+- More of the Carbon calls that older apps still make: pasteboards, regions, text encodings, Apple events.
+- An app can ask whether another copy of itself is open while it starts (CalendarX, #220), and give a layer a clock of its own (FancyTool, #221).
 - When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
 - **HTTPS from Go programs** (gh, rclone, restic, opentofu...), and from any that asks `SecTrust`: the certificate is checked by Windows, or by OpenSSL on Linux.
 - A `kqueue` can watch a pipe on Windows, which pandoc and other Haskell programs need.

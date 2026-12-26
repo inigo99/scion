@@ -69,7 +69,7 @@ static NSMutableArray *g_ctx_stack;
 CGContextRef mw_cg(void) { return [g_ctx CGContext]; }
 
 /* ======================================================================= NSBezierPath (a CGPath in user space) */
-@implementation NSBezierPath { CGMutablePathRef _p; NSWindingRule _rule; }
+@implementation NSBezierPath { CGMutablePathRef _p; NSWindingRule _rule; CGFloat _dash[16], _dphase; int _nd; }
 static CGFloat g_default_width = 1;
 + (NSBezierPath *)bezierPath { return [[[self alloc] init] autorelease]; }
 + (NSBezierPath *)bezierPathWithRect:(NSRect)r { NSBezierPath *p = [self bezierPath]; [p appendBezierPathWithRect:r]; return p; }
@@ -121,7 +121,8 @@ static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)+
 }
 - (void)appendBezierPathWithArcFromPoint:(NSPoint)a toPoint:(NSPoint)b radius:(CGFloat)r { CGPathAddArcToPoint(_p, NULL, a.x, a.y, b.x, b.y, r); }
 - (void)appendBezierPathWithPoints:(NSPointArray)pts count:(NSInteger)n { for (NSInteger i = 0; i < n; i++) { if (i || CGPathIsEmpty(_p)) [self lineToPoint:pts[i]]; else [self moveToPoint:pts[i]]; } }
-- (void)setLineDash:(const CGFloat *)d count:(NSInteger)n phase:(CGFloat)p { } /* ponytail: solid, like CGContextSetLineDash */
+- (void)setLineDash:(const CGFloat *)d count:(NSInteger)n phase:(CGFloat)p { _nd = (int)MIN(MAX(d ? n : 0, 0), 16); if (_nd) memcpy(_dash, d, (size_t)_nd * sizeof *d); _dphase = p; }
+- (void)getLineDash:(CGFloat *)d count:(NSInteger *)n phase:(CGFloat *)p { if (d) memcpy(d, _dash, (size_t)_nd * sizeof *d); if (n) *n = _nd; if (p) *p = _dphase; }
 - (void)fill {
     CGContextRef c = mw_cg();
     CGContextBeginPath(c); CGContextAddPath(c, _p);
@@ -131,7 +132,7 @@ static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)+
     CGContextRef c = mw_cg();
     CGContextSaveGState(c);
     CGContextSetLineWidth(c, _lineWidth); CGContextSetLineCap(c, (CGLineCap)_lineCapStyle);
-    CGContextSetLineJoin(c, (CGLineJoin)_lineJoinStyle); CGContextSetMiterLimit(c, _miterLimit);
+    CGContextSetLineJoin(c, (CGLineJoin)_lineJoinStyle); CGContextSetMiterLimit(c, _miterLimit); if (_nd) CGContextSetLineDash(c, _dphase, _dash, (size_t)_nd);
     CGContextBeginPath(c); CGContextAddPath(c, _p); CGContextStrokePath(c);
     CGContextRestoreGState(c);
 }
@@ -941,7 +942,17 @@ static void render_body(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
     } else _mwCGContextClipToRectAligned(c, b);
     NSGraphicsContext *g = [NSGraphicsContext graphicsContextWithCGContext:c flipped:v.isFlipped];
     [NSGraphicsContext setCurrentContext:g];
-    if ([L isKindOfClass:[CAMetalLayer class]]) { if (!*metal) *metal = (CAMetalLayer *)L; }
+    if ([L isKindOfClass:[CAMetalLayer class]] && ![L _mwApart]) { if (!*metal) *metal = (CAMetalLayer *)L; }
+    else if ([L isKindOfClass:[CAMetalLayer class]]) {
+        NSUInteger w = 0, h = 0; NSData *px = [L _mwImageWidth:&w height:&h];
+        CGDataProviderRef p = px ? CGDataProviderCreateWithCFData((CFDataRef)px) : NULL; CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGImageRef i = p ? CGImageCreate(w, h, 8, 32, w * 4, cs, (L.isOpaque ? kCGImageAlphaNoneSkipFirst : kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little, p, NULL, false, kCGRenderingIntentDefault) : NULL;
+        CGContextSaveGState(c);
+        if (v.isFlipped) { CGContextTranslateCTM(c, 0, 2 * b.origin.y + b.size.height); CGContextScaleCTM(c, 1, -1); }
+        if (i) CGContextDrawImage(c, b, i);
+        CGContextRestoreGState(c);
+        CGImageRelease(i); CGDataProviderRelease(p); CGColorSpaceRelease(cs);
+    }
     else {
         if (L && v.wantsUpdateLayer) [v updateLayer];
         if (L.backgroundColor) mw_fill_round(b, radius, [NSColor colorWithCGColor:L.backgroundColor]);
@@ -995,9 +1006,25 @@ void mw_render_view_into(NSView *v, CGContextRef c, CAMetalLayer **metal) {
 }
 static CAMetalLayer *find_metal(NSView *v) {
     if (v.isHidden) return nil;
-    if ([v.layer isKindOfClass:[CAMetalLayer class]]) return (CAMetalLayer *)v.layer;
+    if ([v.layer isKindOfClass:[CAMetalLayer class]] && ![v.layer _mwApart]) return (CAMetalLayer *)v.layer;
     for (NSView *s in v.subviews) { CAMetalLayer *m = find_metal(s); if (m) return m; }
     return nil;
+}
+static void metal_views(NSView *v, NSMutableArray *a) {
+    if (v.isHidden) return;
+    if ([v.layer isKindOfClass:[CAMetalLayer class]]) [a addObject:v];
+    for (NSView *s in v.subviews) metal_views(s, a);
+}
+/* the only Metal view of a window, over all of it (a game): it presents to the window. Any other one draws apart */
+void mw_metal_modes(NSView *root) {
+    NSMutableArray *a = [NSMutableArray array]; metal_views(root, a);
+    for (NSView *v in a) {
+        NSRect r = [v convertRect:v.bounds toView:root], b = root.bounds;
+        BOOL whole = a.count == 1 && NSMinX(r) <= NSMinX(b) + 1 && NSMinY(r) <= NSMinY(b) + 1 && NSMaxX(r) >= NSMaxX(b) - 1 && NSMaxY(r) >= NSMaxY(b) - 1;
+        if (whole == ![v.layer _mwApart]) continue;
+        NSWindow *w = v.window;
+        [v.layer _mwSetApart:whole ? nil : ^{ dispatch_async(dispatch_get_main_queue(), ^{ [w _mwSetNeedsRender]; }); }];
+    }
 }
 static void render_window(NSWindow *w);
 void mw_render_window(NSWindow *w) {
@@ -1023,6 +1050,7 @@ static void render_window(NSWindow *w) {
     CGContextScaleCTM(c, s, s);
     /* the content view sits at the origin of the window's content */
     CGContextTranslateCTM(c, -root.frame.origin.x, -root.frame.origin.y);
+    mw_metal_modes(root);
     CAMetalLayer *metal = nil;
     /* with a Metal view the other views go over its image (transparent background); otherwise the window's background */
     if (!find_metal(root)) {
@@ -1050,31 +1078,39 @@ NSString *const NSImageCompressionFactor = @"NSImageCompressionFactor";
 /* ======================================================================= UniformTypeIdentifiers (image types), ImageIO (writing) */
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#define UTTYPES(X) X(PNG, "public.png") X(JPEG, "public.jpeg") X(TIFF, "public.tiff") X(GIF, "com.compuserve.gif") X(BMP, "com.microsoft.bmp") X(Image, "public.image") X(Data, "public.data") X(Item, "public.item") X(Content, "public.content") X(Directory, "public.directory") X(Folder, "public.folder") X(Volume, "public.volume") X(Package, "com.apple.package") X(Bundle, "com.apple.bundle") X(Application, "com.apple.application") X(ApplicationBundle, "com.apple.application-bundle") X(Executable, "public.executable") X(UnixExecutable, "public.unix-executable") X(Text, "public.text") X(PlainText, "public.plain-text") X(UTF8PlainText, "public.utf8-plain-text") X(SourceCode, "public.source-code") X(HTML, "public.html") X(XML, "public.xml") X(JSON, "public.json") X(YAML, "public.yaml") X(RTF, "public.rtf") X(RTFD, "com.apple.rtfd") X(FlatRTFD, "com.apple.flat-rtfd") X(PropertyList, "com.apple.property-list") X(CommaSeparatedText, "public.comma-separated-values-text") X(PDF, "com.adobe.pdf") X(URL, "public.url") X(FileURL, "public.file-url") X(SVG, "public.svg-image") X(HEIC, "public.heic") X(WebP, "org.webmproject.webp") X(ICO, "com.microsoft.ico") X(ICNS, "com.apple.icns") X(Movie, "public.movie") X(Video, "public.video") X(Audio, "public.audio") X(MP3, "public.mp3") X(MPEG4Movie, "public.mpeg-4") X(QuickTimeMovie, "com.apple.quicktime-movie") X(WAV, "com.microsoft.waveform-audio") X(Archive, "public.archive") X(ZIP, "public.zip-archive") X(GZIP, "org.gnu.gnu-zip-archive") X(DiskImage, "public.disk-image") X(Font, "public.font") X(ShellScript, "public.shell-script")
+#define UTTYPES(X) X(InternetLocation, "com.apple.internet-location") X(PNG, "public.png") X(JPEG, "public.jpeg") X(TIFF, "public.tiff") X(GIF, "com.compuserve.gif") X(BMP, "com.microsoft.bmp") X(Image, "public.image") X(Data, "public.data") X(Item, "public.item") X(Content, "public.content") X(Directory, "public.directory") X(Folder, "public.folder") X(Volume, "public.volume") X(Package, "com.apple.package") X(Bundle, "com.apple.bundle") X(Application, "com.apple.application") X(ApplicationBundle, "com.apple.application-bundle") X(Executable, "public.executable") X(UnixExecutable, "public.unix-executable") X(Text, "public.text") X(PlainText, "public.plain-text") X(UTF8PlainText, "public.utf8-plain-text") X(SourceCode, "public.source-code") X(HTML, "public.html") X(XML, "public.xml") X(JSON, "public.json") X(YAML, "public.yaml") X(RTF, "public.rtf") X(RTFD, "com.apple.rtfd") X(FlatRTFD, "com.apple.flat-rtfd") X(PropertyList, "com.apple.property-list") X(CommaSeparatedText, "public.comma-separated-values-text") X(PDF, "com.adobe.pdf") X(URL, "public.url") X(FileURL, "public.file-url") X(SVG, "public.svg-image") X(HEIC, "public.heic") X(WebP, "org.webmproject.webp") X(ICO, "com.microsoft.ico") X(ICNS, "com.apple.icns") X(Movie, "public.movie") X(Video, "public.video") X(Audio, "public.audio") X(MP3, "public.mp3") X(MPEG4Movie, "public.mpeg-4") X(QuickTimeMovie, "com.apple.quicktime-movie") X(WAV, "com.microsoft.waveform-audio") X(Archive, "public.archive") X(ZIP, "public.zip-archive") X(GZIP, "org.gnu.gnu-zip-archive") X(DiskImage, "public.disk-image") X(Font, "public.font") X(ShellScript, "public.shell-script")
 #define UT_VAR(n, i) UTType *UTType##n;
 UTTYPES(UT_VAR)
-static NSDictionary *mw_ut_ext(void) {
-    return @{@"public.png": @"png", @"public.jpeg": @"jpeg", @"public.tiff": @"tiff", @"com.compuserve.gif": @"gif", @"com.microsoft.bmp": @"bmp",
-             @"public.image": @"", @"public.data": @""};
-}
+/* the types themselves, their tags and what they conform to: foundation/uti.m */
+extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti_tag(NSString *n, NSString *cls), *mw_uti_text(NSString *n), *mw_uti_of_file(NSString *p); extern BOOL mw_uti_conforms(NSString *a, NSString *b), mw_uti_known(NSString *n); extern NSArray *mw_uti_parents(NSString *n), *mw_uti_tags(NSString *n, BOOL mime);
+#define EXT @"public.filename-extension"
+#define MIME @"public.mime-type"
 @implementation UTType { NSString *_id; }
 + (void)load {
-#define UT_SET(n, i) UTType##n = [[UTType typeWithIdentifier:@i] retain];
+#define UT_SET(n, i) UTType##n = [[self _of:@i] retain];
     UTTYPES(UT_SET)
 }
-+ (instancetype)typeWithIdentifier:(NSString *)i { UTType *t = [[self new] autorelease]; t->_id = [i copy]; return t; }
-+ (instancetype)typeWithFilenameExtension:(NSString *)e {
-    e = e.lowercaseString; if ([e isEqual:@"jpg"]) e = @"jpeg"; if ([e isEqual:@"tif"]) e = @"tiff";
-    for (NSString *i in mw_ut_ext()) if ([mw_ut_ext()[i] isEqual:e]) return [self typeWithIdentifier:i];
-    return nil;
-}
++ (instancetype)_of:(NSString *)i { if (!i) return nil; UTType *t = [[self new] autorelease]; t->_id = [i copy]; return t; }
++ (instancetype)typeWithIdentifier:(NSString *)i { return [i hasPrefix:@"dyn."] || mw_uti_known(i) ? [self _of:i] : nil; }
++ (instancetype)typeWithTag:(NSString *)t tagClass:(NSString *)c conformingToType:(UTType *)in { return [self _of:mw_uti_for(c, t, in ? in->_id : nil)]; }
++ (instancetype)typeWithFilenameExtension:(NSString *)e { return [self typeWithTag:e tagClass:EXT conformingToType:nil]; } + (instancetype)typeWithFilenameExtension:(NSString *)e conformingToType:(UTType *)in { return [self typeWithTag:e tagClass:EXT conformingToType:in]; }
++ (instancetype)typeWithMIMEType:(NSString *)m { return [self typeWithTag:m tagClass:MIME conformingToType:nil]; } + (instancetype)typeWithMIMEType:(NSString *)m conformingToType:(UTType *)in { return [self typeWithTag:m tagClass:MIME conformingToType:in]; }
++ (instancetype)exportedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)exportedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; }
 - (void)dealloc { [_id release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 - (NSString *)identifier { return _id; }
-- (NSString *)preferredFilenameExtension { NSString *e = mw_ut_ext()[_id]; return e.length ? e : nil; }
+- (NSString *)preferredFilenameExtension { return mw_uti_tag(_id, EXT); } - (NSString *)preferredMIMEType { return mw_uti_tag(_id, MIME); } - (NSString *)localizedDescription { return mw_uti_text(_id); } - (NSDictionary *)tags { return @{EXT: mw_uti_tags(_id, NO) ?: @[], MIME: mw_uti_tags(_id, YES) ?: @[]}; }
+- (BOOL)conformsToType:(UTType *)t { return t && mw_uti_conforms(_id, t->_id); } - (BOOL)isSubtypeOfType:(UTType *)t { return ![self isEqual:t] && [self conformsToType:t]; } - (BOOL)isSupertypeOfType:(UTType *)t { return [t isSubtypeOfType:self]; }
+- (NSSet *)supertypes { NSMutableSet *r = [NSMutableSet set]; for (NSString *p in mw_uti_parents(_id)) { UTType *t = [UTType _of:p]; [r addObject:t]; [r unionSet:[t supertypes]]; } return r; }
+- (BOOL)isDynamic { return [_id hasPrefix:@"dyn."]; } - (BOOL)isDeclared { return mw_uti_known(_id); } - (BOOL)isPublicType { return [_id hasPrefix:@"public."]; }
 - (BOOL)isEqual:(id)o { return [o isKindOfClass:[UTType class]] && [_id isEqual:((UTType *)o)->_id]; }
 - (NSUInteger)hash { return _id.hash; }
 - (NSString *)description { return _id; }
+@end
+@implementation NSWorkspace (ScionTypes)
+- (NSString *)typeOfFile:(NSString *)p error:(NSError **)e { NSString *t = mw_uti_of_file(p); if (!t && e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:260 userInfo:@{NSFilePathErrorKey: p ?: @""}]; return t; }
+- (BOOL)type:(NSString *)a conformsToType:(NSString *)b { return mw_uti_conforms(a, b); } - (NSString *)localizedDescriptionForType:(NSString *)t { return mw_uti_text(t); } - (NSString *)preferredFilenameExtensionForType:(NSString *)t { return mw_uti_tag(t, EXT); } - (BOOL)filenameExtension:(NSString *)e isValidForType:(NSString *)t { return mw_uti_conforms(mw_uti_for(EXT, e, nil), t); }
+- (NSImage *)iconForContentType:(UTType *)t { return [self iconForFileType:t.preferredFilenameExtension ?: @""]; }
 @end
 
 /* a CGImageDestinationRef is this object (CFRelease releases it); the image is encoded when finalized */
@@ -1142,6 +1178,13 @@ CGImageSourceRef CGImageSourceCreateWithURL(CFURLRef url, CFDictionaryRef option
     return d ? CGImageSourceCreateWithData((CFDataRef)d, options) : NULL;
 }
 size_t CGImageSourceGetCount(CGImageSourceRef s) { return s && [(_MWImageSource *)s rep] ? 1 : 0; }   /* ponytail: one frame */
+CFStringRef CGImageSourceGetType(CGImageSourceRef s) {   /* by its first bytes; NULL when no format that is read here */
+    const uint8_t *b = s ? ((_MWImageSource *)s)->_data.bytes : NULL; NSUInteger n = b ? ((_MWImageSource *)s)->_data.length : 0; if (n < 12) return NULL;
+    static const struct { const char *magic; int n; CFStringRef type; } k[] = {{"\x89PNG", 4, CFSTR("public.png")}, {"\xff\xd8\xff", 3, CFSTR("public.jpeg")}, {"GIF8", 4, CFSTR("com.compuserve.gif")}, {"II*\0", 4, CFSTR("public.tiff")}, {"MM\0*", 4, CFSTR("public.tiff")}, {"BM", 2, CFSTR("com.microsoft.bmp")}, {"icns", 4, CFSTR("com.apple.icns")}, {"\0\0\1\0", 4, CFSTR("com.microsoft.ico")}};
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (!memcmp(b, k[i].magic, (size_t)k[i].n)) return k[i].type;
+    return NULL;
+}
+CFArrayRef CGImageDestinationCopyTypeIdentifiers(void) { return (CFArrayRef)[@[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp"] retain]; }
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
     NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;
     return r ? CGImageRetain([r CGImage]) : NULL;

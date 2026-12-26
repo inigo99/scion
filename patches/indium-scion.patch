@@ -76,18 +76,52 @@ index 900d03a..c4201cd 100644
  
  	struct OutputInfo {
 diff --git a/private-include/indium-kit/layer.private.hpp b/private-include/indium-kit/layer.private.hpp
-index b8aa21f..8ea4517 100644
+index b8aa21f..69010ef 100644
 --- a/private-include/indium-kit/layer.private.hpp
 +++ b/private-include/indium-kit/layer.private.hpp
-@@ -55,6 +55,7 @@ namespace IndiumKit {
- 		VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
+@@ -7,10 +7,19 @@
+ namespace IndiumKit {
+ 	class PrivateLayer;
+ 
++	// scion: a swapchain and its views, alive while the layer or a drawable of it uses them: a program can present a
++	// drawable that it took before the window changed its size (iTerm2)
++	struct Swapchain {
++		std::shared_ptr<Indium::PrivateDevice> device;
++		VkSwapchainKHR handle = VK_NULL_HANDLE;
++		std::vector<VkImageView> views;
++		~Swapchain();
++	};
++
+ 	class PrivateDrawable: public Drawable, public Indium::PrivateTexture {
+ 	private:
+ 		std::shared_ptr<PrivateLayer> _layer;
+-		VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
++		std::shared_ptr<Swapchain> _swapchain;
+ 		uint32_t _swapchainImageIndex;
+ 		VkImageView _imageView = VK_NULL_HANDLE;
+ 		VkImage _image = VK_NULL_HANDLE;
+@@ -19,7 +28,7 @@ namespace IndiumKit {
+ 		Indium::PixelFormat _pixelFormat;
+ 
+ 	public:
+-		PrivateDrawable(std::shared_ptr<PrivateLayer> layer, VkSwapchainKHR swapchain, uint32_t swapchainImageIndex, VkImageView imageView, VkImage image, std::shared_ptr<Indium::BinarySemaphore> extraWaitSemaphore, size_t width, size_t height, Indium::PixelFormat pixelFormat);
++		PrivateDrawable(std::shared_ptr<PrivateLayer> layer, std::shared_ptr<Swapchain> swapchain, uint32_t swapchainImageIndex, VkImageView imageView, VkImage image, std::shared_ptr<Indium::BinarySemaphore> extraWaitSemaphore, size_t width, size_t height, Indium::PixelFormat pixelFormat);
+ 		~PrivateDrawable();
+ 
+ 		virtual std::shared_ptr<Indium::Texture> texture() override;
+@@ -52,9 +61,9 @@ namespace IndiumKit {
+ 		std::shared_ptr<Indium::Device> _device;
+ 		Indium::PixelFormat _pixelFormat = Indium::PixelFormat::BGRA8Unorm;
+ 		VkSurfaceKHR _surface = VK_NULL_HANDLE;
+-		VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
++		std::shared_ptr<Swapchain> _swapchain;
  		std::vector<VkImage> _images;
- 		std::vector<VkImageView> _imageViews;
+-		std::vector<VkImageView> _imageViews;
 +		bool _inputAttachment = false; // scion: swapchain images with INPUT_ATTACHMENT usage
  		size_t _width;
  		size_t _height;
  
-@@ -67,5 +68,16 @@ namespace IndiumKit {
+@@ -67,5 +76,16 @@ namespace IndiumKit {
  		virtual void setPixelFormat(Indium::PixelFormat pixelFormat) override;
  
  		std::shared_ptr<Indium::Device> device();
@@ -97,7 +131,7 @@ index b8aa21f..8ea4517 100644
 +		// scion: swapchain rebuilt on resize / pixel format change
 +		void resize(size_t width, size_t height);
 +		void createSwapchain();
-+		void destroySwapchain(bool keepSwapchain);
++		bool isCurrent(const std::shared_ptr<Swapchain>& s) const { return s == _swapchain; }
 +
 +		// scion: the semaphore a present waits on can only be reused once its image is acquired again
 +		std::vector<std::shared_ptr<Indium::BinarySemaphore>> presentSemaphores, retiredSemaphores;
@@ -674,10 +708,10 @@ index 1ba86b7..2bb65ee 100644
  
  		public:
 diff --git a/src/indium-kit/layer.cpp b/src/indium-kit/layer.cpp
-index 8d00405..c51e61d 100644
+index 8d00405..da8e337 100644
 --- a/src/indium-kit/layer.cpp
 +++ b/src/indium-kit/layer.cpp
-@@ -1,6 +1,8 @@
+@@ -1,13 +1,15 @@
  #include <indium-kit/layer.private.hpp>
  #include <indium/dynamic-vk.hpp>
  #include <stdexcept>
@@ -686,7 +720,20 @@ index 8d00405..c51e61d 100644
  
  namespace DynamicVK = Indium::DynamicVK;
  
-@@ -105,10 +107,12 @@ void IndiumKit::PrivateDrawable::present() {
+ IndiumKit::Drawable::~Drawable() {};
+ IndiumKit::Layer::~Layer() {};
+ 
+-IndiumKit::PrivateDrawable::PrivateDrawable(std::shared_ptr<PrivateLayer> layer, VkSwapchainKHR swapchain, uint32_t swapchainImageIndex, VkImageView imageView, VkImage image, std::shared_ptr<Indium::BinarySemaphore> extraWaitSemaphore, size_t width, size_t height, Indium::PixelFormat pixelFormat):
++IndiumKit::PrivateDrawable::PrivateDrawable(std::shared_ptr<PrivateLayer> layer, std::shared_ptr<Swapchain> swapchain, uint32_t swapchainImageIndex, VkImageView imageView, VkImage image, std::shared_ptr<Indium::BinarySemaphore> extraWaitSemaphore, size_t width, size_t height, Indium::PixelFormat pixelFormat):
+ 	Indium::PrivateTexture(std::dynamic_pointer_cast<Indium::PrivateDevice>(layer->device())),
+ 	_layer(layer),
+ 	_swapchain(swapchain),
+@@ -101,14 +103,17 @@ void IndiumKit::PrivateDrawable::present() {
+ 	info.waitSemaphoreCount = sema ? 1 : 0;
+ 	info.pWaitSemaphores = sema ? &sema->semaphore : nullptr;
+ 	info.swapchainCount = 1;
+-	info.pSwapchains = &_swapchain;
++	info.pSwapchains = &_swapchain->handle;
  	info.pImageIndices = &_swapchainImageIndex;
  	info.pResults = nullptr;
  
@@ -698,11 +745,12 @@ index 8d00405..c51e61d 100644
 +		std::scoped_lock qlock(privateDevice->queueMutex);
 +		DynamicVK::vkQueuePresentKHR(privateDevice->graphicsQueue(), &info);
  	}
-+	_layer->presentSemaphores[_swapchainImageIndex] = sema;
++	if (_layer->isCurrent(_swapchain)) _layer->presentSemaphores[_swapchainImageIndex] = sema;
++	else _layer->retiredSemaphores.push_back(sema);
  };
  
  void IndiumKit::PrivateDrawable::replaceRegion(Indium::Region region, size_t mipmapLevel, const void* bytes, size_t bytesPerRow) {
-@@ -127,6 +131,8 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+@@ -127,6 +132,8 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
  	_surface(surface),
  	_device(device),
  	_width(framebufferWidth),
@@ -711,34 +759,23 @@ index 8d00405..c51e61d 100644
  	_height(framebufferHeight)
  {
  	auto privateDevice = std::dynamic_pointer_cast<Indium::PrivateDevice>(device);
-@@ -134,47 +140,85 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+@@ -134,48 +141,81 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
  	if (!(privateDevice->features() & Indium::PrivateDevice::Feature::Swapchain)) {
  		throw std::runtime_error("Device does not support swapchains");
  	}
 +	createSwapchain();
 +};
-+
-+// scion: the swapchain is rebuilt when the window is resized or the pixel format changes
-+void IndiumKit::PrivateLayer::destroySwapchain(bool keepSwapchain) {
-+	auto privateDevice = std::dynamic_pointer_cast<Indium::PrivateDevice>(_device);
-+	{
-+		std::scoped_lock qlock(privateDevice->queueMutex);
-+		DynamicVK::vkDeviceWaitIdle(privateDevice->device());
-+	}
-+	for (auto& imageView: _imageViews) {
-+		DynamicVK::vkDestroyImageView(privateDevice->device(), imageView, nullptr);
-+	}
-+	_imageViews.clear();
-+	_images.clear();
-+	// a present may still hold its wait semaphore after the device is idle: keep the last generation alive
-+	retiredSemaphores = std::move(presentSemaphores);
-+	presentSemaphores.clear();
-+	if (!keepSwapchain && _swapchain) {
-+		DynamicVK::vkDestroySwapchainKHR(privateDevice->device(), _swapchain, nullptr);
-+		_swapchain = VK_NULL_HANDLE;
-+	}
-+};
  
++// scion: the swapchain is rebuilt when the window is resized or the pixel format changes
++IndiumKit::Swapchain::~Swapchain() {
++	{
++		std::scoped_lock qlock(device->queueMutex);
++		DynamicVK::vkDeviceWaitIdle(device->device());
++	}
++	for (auto& view: views) DynamicVK::vkDestroyImageView(device->device(), view, nullptr);
++	if (handle) DynamicVK::vkDestroySwapchainKHR(device->device(), handle, nullptr);
++};
++
 +void IndiumKit::PrivateLayer::createSwapchain() {
 +	auto privateDevice = std::dynamic_pointer_cast<Indium::PrivateDevice>(_device);
  	VkSurfaceCapabilitiesKHR surfaceCaps;
@@ -770,7 +807,13 @@ index 8d00405..c51e61d 100644
 +		_pixelFormat = Indium::PixelFormat::BGRA8Unorm;
 +	}
 +
-+	VkSwapchainKHR old = _swapchain;
++	// a present may still hold its wait semaphore after the device is idle: keep the last generation alive
++	retiredSemaphores = std::move(presentSemaphores);
++	presentSemaphores.clear();
++	_images.clear();
++	auto old = std::move(_swapchain);
++	_swapchain = std::make_shared<Swapchain>();
++	_swapchain->device = privateDevice;
  	VkSwapchainCreateInfoKHR swapchainInfo {};
  	swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
  	swapchainInfo.surface = _surface;
@@ -795,27 +838,33 @@ index 8d00405..c51e61d 100644
 -	swapchainInfo.presentMode = /*(std::find(presentModes.begin(), presentModes.end(), VK_PRESENT_MODE_MAILBOX_KHR) != presentModes.end()) ? VK_PRESENT_MODE_MAILBOX_KHR :*/ VK_PRESENT_MODE_FIFO_KHR;
 +	swapchainInfo.presentMode = VK_PRESENT_MODE_FIFO_KHR;
  	swapchainInfo.clipped = VK_TRUE;
-+	swapchainInfo.oldSwapchain = old;
++	swapchainInfo.oldSwapchain = old ? old->handle : VK_NULL_HANDLE;
  
- 	if (DynamicVK::vkCreateSwapchainKHR(privateDevice->device(), &swapchainInfo, nullptr, &_swapchain) != VK_SUCCESS) {
+-	if (DynamicVK::vkCreateSwapchainKHR(privateDevice->device(), &swapchainInfo, nullptr, &_swapchain) != VK_SUCCESS) {
 -		// TODO
 -		abort();
++	if (DynamicVK::vkCreateSwapchainKHR(privateDevice->device(), &swapchainInfo, nullptr, &_swapchain->handle) != VK_SUCCESS) {
 +		throw std::runtime_error("vkCreateSwapchainKHR");
  	}
-+	if (old) DynamicVK::vkDestroySwapchainKHR(privateDevice->device(), old, nullptr);
++	old.reset();
  
- 	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain, &count, nullptr);
+-	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain, &count, nullptr);
++	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain->handle, &count, nullptr);
  	_images.resize(count);
+-	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain, &count, _images.data());
 +	presentSemaphores.resize(count);
- 	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain, &count, _images.data());
++	DynamicVK::vkGetSwapchainImagesKHR(privateDevice->device(), _swapchain->handle, &count, _images.data());
  
  	for (auto& image: _images) {
-@@ -195,37 +239,52 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+ 		VkImageViewCreateInfo viewInfo {};
+@@ -194,38 +234,51 @@ IndiumKit::PrivateLayer::PrivateLayer(VkSurfaceKHR surface, std::shared_ptr<Indi
+ 		viewInfo.subresourceRange.baseArrayLayer = 0;
  		viewInfo.subresourceRange.layerCount = 1;
  
- 		if (DynamicVK::vkCreateImageView(privateDevice->device(), &viewInfo, nullptr, &_imageViews.emplace_back()) != VK_SUCCESS) {
+-		if (DynamicVK::vkCreateImageView(privateDevice->device(), &viewInfo, nullptr, &_imageViews.emplace_back()) != VK_SUCCESS) {
 -			// TODO
 -			abort();
++		if (DynamicVK::vkCreateImageView(privateDevice->device(), &viewInfo, nullptr, &_swapchain->views.emplace_back()) != VK_SUCCESS) {
 +			throw std::runtime_error("vkCreateImageView (swapchain)");
  		}
  	}
@@ -838,12 +887,11 @@ index 8d00405..c51e61d 100644
 +	if (width == _width && height == _height) return;
 +	_width = width;
 +	_height = height;
-+	destroySwapchain(false);
 +	createSwapchain();
 +};
  
 +IndiumKit::PrivateLayer::~PrivateLayer() {
-+	destroySwapchain(false);
++	_swapchain.reset();
  	DynamicVK::vkDestroySurfaceKHR(Indium::globalInstance, _surface, nullptr);
  };
  
@@ -856,15 +904,14 @@ index 8d00405..c51e61d 100644
 +		uint32_t index;
  
 -	auto result = DynamicVK::vkAcquireNextImageKHR(privateDevice->device(), _swapchain, /* 1 sec = 1e9 nsec */ 1000000000ULL, binarySemaphore->semaphore, nullptr, &index);
-+		auto result = DynamicVK::vkAcquireNextImageKHR(privateDevice->device(), _swapchain, /* 1 sec = 1e9 nsec */ 1000000000ULL, binarySemaphore->semaphore, nullptr, &index);
++		auto result = DynamicVK::vkAcquireNextImageKHR(privateDevice->device(), _swapchain->handle, /* 1 sec = 1e9 nsec */ 1000000000ULL, binarySemaphore->semaphore, nullptr, &index);
  
 -	if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
 -		// none was available
 -		return nullptr;
 -	}
 +		if (result == VK_ERROR_OUT_OF_DATE_KHR) { // the window changed under us: rebuild and try again
-+			destroySwapchain(false);
-+			createSwapchain();
++					createSwapchain();
 +			continue;
 +		}
 +		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
@@ -873,7 +920,7 @@ index 8d00405..c51e61d 100644
 +		}
  
 -	return std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _imageViews[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
-+		auto drawable = std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _imageViews[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
++		auto drawable = std::make_shared<IndiumKit::PrivateDrawable>(shared_from_this(), _swapchain, index, _swapchain->views[index], _images[index], binarySemaphore, _width, _height, _pixelFormat);
 +		drawable->inputAttachment = _inputAttachment; // scion
 +		return drawable;
 +	}
@@ -881,7 +928,7 @@ index 8d00405..c51e61d 100644
  };
  
  Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
-@@ -233,8 +292,10 @@ Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
+@@ -233,8 +286,9 @@ Indium::PixelFormat IndiumKit::PrivateLayer::pixelFormat() {
  };
  
  void IndiumKit::PrivateLayer::setPixelFormat(Indium::PixelFormat pixelFormat) {
@@ -889,7 +936,6 @@ index 8d00405..c51e61d 100644
 -	abort();
 +	if (pixelFormat == _pixelFormat) return;
 +	_pixelFormat = pixelFormat;
-+	destroySwapchain(false);
 +	createSwapchain();
  };
  

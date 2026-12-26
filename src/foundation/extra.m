@@ -11,6 +11,12 @@ NSString *const NSUnderlyingErrorKey = @"NSUnderlyingError";
 /* ================================================================ NSMutableCharacterSet: union of parts, optionally inverted */
 @implementation NSMutableCharacterSet { NSMutableArray *_parts; BOOL _minv; }
 - (instancetype)init { _parts = [[NSMutableArray alloc] init]; return self; }
+/* the standard sets, of this class: one that can be changed */
+#define OWN(n) + (id)n { return [[[super n] mutableCopy] autorelease]; }
+OWN(whitespaceCharacterSet) OWN(whitespaceAndNewlineCharacterSet) OWN(newlineCharacterSet) OWN(decimalDigitCharacterSet) OWN(letterCharacterSet) OWN(alphanumericCharacterSet) OWN(punctuationCharacterSet)
+OWN(uppercaseLetterCharacterSet) OWN(lowercaseLetterCharacterSet) OWN(controlCharacterSet) OWN(decomposableCharacterSet) OWN(illegalCharacterSet) OWN(capitalizedLetterCharacterSet) OWN(symbolCharacterSet) OWN(nonBaseCharacterSet)
+OWN(URLUserAllowedCharacterSet) OWN(URLPasswordAllowedCharacterSet) OWN(URLHostAllowedCharacterSet) OWN(URLPathAllowedCharacterSet) OWN(URLQueryAllowedCharacterSet) OWN(URLFragmentAllowedCharacterSet)
++ (id)characterSetWithCharactersInString:(NSString *)s { return [[[super characterSetWithCharactersInString:s] mutableCopy] autorelease]; } + (id)characterSetWithRange:(NSRange)r { return [[[super characterSetWithRange:r] mutableCopy] autorelease]; }
 - (void)dealloc { [_parts release]; [super dealloc]; }
 - (BOOL)characterIsMember:(unichar)c {
     for (NSCharacterSet *p in _parts) if ([p characterIsMember:c]) return !_minv;
@@ -323,8 +329,10 @@ int access(const char *, int);
     char b[1024]; NSString *e = [self stringByExpandingTildeInPath];
     return realpath([e fileSystemRepresentation], b) ? [NSString stringWithUTF8String:b] : [e stringByStandardizingPath];
 }
-- (NSString *)decomposedStringWithCanonicalMapping { return [[self copy] autorelease]; }   /* ponytail: no Unicode normalization tables yet */
-- (NSString *)precomposedStringWithCanonicalMapping { return [[self copy] autorelease]; }
+- (NSString *)decomposedStringWithCanonicalMapping { return mw_normalize(self, "unorm2_getNFDInstance"); }
+- (NSString *)precomposedStringWithCanonicalMapping { return mw_normalize(self, "unorm2_getNFCInstance"); }
+- (NSString *)decomposedStringWithCompatibilityMapping { return mw_normalize(self, "unorm2_getNFKDInstance"); }
+- (NSString *)precomposedStringWithCompatibilityMapping { return mw_normalize(self, "unorm2_getNFKCInstance"); }
 @end
 @implementation NSData (Mapped)
 + (instancetype)dataWithContentsOfMappedFile:(NSString *)p { return [self dataWithContentsOfFile:p]; }

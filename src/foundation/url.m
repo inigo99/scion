@@ -344,8 +344,16 @@ static NSError *no_file(NSURL *u) {
     NSDictionary *a = [[NSFileManager defaultManager] attributesOfItemAtPath:p error:0];
     if ([k isEqualToString:NSURLIsDirectoryKey]) *v = [NSNumber numberWithBool:dir];
     else if ([k isEqualToString:NSURLIsRegularFileKey]) *v = [NSNumber numberWithBool:!dir];
-    else if ([k isEqualToString:NSURLIsSymbolicLinkKey] || [k isEqualToString:NSURLIsPackageKey] || [k isEqualToString:NSURLIsAliasFileKey]
-             || [k isEqualToString:NSURLIsVolumeKey] || [k isEqualToString:NSURLIsUbiquitousItemKey] || [k isEqualToString:NSURLIsExcludedFromBackupKey])
+    else if ([k isEqualToString:NSURLIsSymbolicLinkKey]) *v = [NSNumber numberWithBool:[a[NSFileType] isEqual:NSFileTypeSymbolicLink]];
+    else if ([k isEqualToString:NSURLIsVolumeKey]) *v = [NSNumber numberWithBool:[p isEqualToString:@"/"]];   /* ponytail: one volume, the root */
+    else if ([k hasPrefix:@"NSURLVolume"]) {
+        if ([k isEqualToString:@"NSURLVolumeURLKey"]) *v = [NSURL fileURLWithPath:@"/" isDirectory:YES];
+        else if ([k hasSuffix:@"NameKey"]) *v = @"Macintosh HD";
+        else if ([@[@"NSURLVolumeIsLocalKey", @"NSURLVolumeIsInternalKey", @"NSURLVolumeIsRootFileSystemKey", @"NSURLVolumeIsBrowsableKey", @"NSURLVolumeSupportsCasePreservedNamesKey"] containsObject:k]) *v = [NSNumber numberWithBool:YES];
+        else if ([k hasPrefix:@"NSURLVolumeIs"] || [k hasPrefix:@"NSURLVolumeSupports"]) *v = [NSNumber numberWithBool:NO];
+    }
+    else if ([k isEqualToString:NSURLIsPackageKey] || [k isEqualToString:NSURLIsAliasFileKey]
+             || [k isEqualToString:NSURLIsUbiquitousItemKey] || [k isEqualToString:NSURLIsExcludedFromBackupKey])
         *v = [NSNumber numberWithBool:NO];
     else if ([k isEqualToString:NSURLIsHiddenKey]) *v = [NSNumber numberWithBool:[[p lastPathComponent] hasPrefix:@"."]];
     else if ([k isEqualToString:NSURLIsReadableKey] || [k isEqualToString:NSURLIsWritableKey]) *v = [NSNumber numberWithBool:YES];
@@ -356,7 +364,7 @@ static NSError *no_file(NSURL *u) {
              || [k isEqualToString:NSURLContentAccessDateKey]) *v = a[NSFileModificationDate];
     else if ([k isEqualToString:NSURLNameKey] || [k isEqualToString:NSURLLocalizedNameKey]) *v = [p lastPathComponent];
     else if ([k isEqualToString:NSURLPathKey] || [k isEqualToString:NSURLCanonicalPathKey]) *v = p;
-    else if ([k isEqualToString:NSURLParentDirectoryURLKey]) *v = [self URLByDeletingLastPathComponent];
+    else if ([k isEqualToString:NSURLParentDirectoryURLKey]) *v = [p isEqualToString:@"/"] ? nil : [self URLByDeletingLastPathComponent];
     else if ([k isEqualToString:NSURLFileResourceTypeKey]) *v = dir ? NSURLFileResourceTypeDirectory : NSURLFileResourceTypeRegular;
     else if ([k isEqualToString:NSURLTypeIdentifierKey]) *v = dir ? @"public.folder" : @"public.data";
     else if ([k isEqualToString:NSURLLinkCountKey]) *v = [NSNumber numberWithInt:1];

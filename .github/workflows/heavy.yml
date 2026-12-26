@@ -57,6 +57,12 @@ jobs:
       - run: |
           scripts/fetch-deps.sh --swift
           scripts/build-dynarmic.sh
+      - name: Cache ICU, SQLite, zlib, bzip2 and Monocypher for the guest
+        uses: actions/cache@v6
+        with:
+          path: out/libs
+          key: libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c') }}
+
       - name: Build Scion (core, which the Swift libraries link against)
         run: scripts/rust-targets.sh x86_64-pc-windows-gnu && src/build.sh
       - name: Build the Swift libraries

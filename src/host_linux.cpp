@@ -186,7 +186,8 @@ HC hc_realpath(A path, A out, A fd, A, A, A) {   /* path == 0: the path of descr
     return 0;
 }
 HC hc_pipe(A fds, A, A, A, A, A) { return chk(pipe((int *)fds)); }
-HC hc_link(A sym, A from, A to, A n, A, A) { return sym == 2 ? chk(readlink((const char *)from, (char *)to, (size_t)n)) : chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
+HC hc_link(A sym, A from, A to, A n, A, A) { if (sym > 2) return chk(sym == 3 ? chmod((const char *)from, (mode_t)to & 07777) : fchmod((int)from, (mode_t)to & 07777));
+    return sym == 2 ? chk(readlink((const char *)from, (char *)to, (size_t)n)) : chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
 /* extended attributes: Linux's user.* namespace */
 HC hc_xattr(A op, A fd, A path, A name, A buf, A size) {
     const char *p = (const char *)path;
@@ -486,26 +487,31 @@ static struct gthread *enter_gthread(struct gthread *t) {
     return t;
 }
 HC hc_self(A, A, A, A, A, A) { return (A)tl_self; }
+static const size_t STACK_GUARD = 1 << 20;
 struct ThreadStart { A start, arg, stacksize; struct gthread *t; };
 static void *thread_entry(void *p) {
     ThreadStart ts = *(ThreadStart *)p; delete (ThreadStart *)p;
     struct gthread *t = enter_gthread(ts.t);
     if (!g_guest_arm) { ((SYSV void *(*)(void *))ts.start)((void *)ts.arg); return nullptr; }
     /* arm64 guests run on a stack of their own; the host thread's small stack is the JIT's */
-    uint8_t *stk = (uint8_t *)low_alloc((size_t)ts.stacksize, 0, 0);
+    uint8_t *mem = (uint8_t *)low_alloc((size_t)ts.stacksize + STACK_GUARD, 0, 0), *stk = mem + STACK_GUARD;
+    mprotect(mem, STACK_GUARD, PROT_NONE);
     t->stack_top = (uint64_t)(stk + ts.stacksize); t->stack_size = (uint64_t)ts.stacksize;
     uint64_t a[1] = {(uint64_t)ts.arg};
     run_arm64((uint64_t)ts.start, a, 1, t->stack_top, t);
     arm64_thread_end();
-    munmap(stk, (size_t)ts.stacksize);   /* games and servers start and end threads all the time */
-    maps_changed((uint64_t)stk, (uint64_t)ts.stacksize);
+    munmap(mem, (size_t)ts.stacksize + STACK_GUARD);   /* games and servers start and end threads all the time */
+    maps_changed((uint64_t)mem, (uint64_t)ts.stacksize + STACK_GUARD);
     t->stack_top = 0;
     return nullptr;
 }
 HC hc_thread(A start, A arg, A stacksize, A, A, A) {
+    /* half a megabyte more than on a Mac: Scion's host side runs on the same stack; and a guard that a large frame does not step over
+       into the stack of the next thread (glibc's is one page) */
     if (stacksize < 256 * 1024) stacksize = 256 * 1024;
+    stacksize = (stacksize + 0xffff) & ~(A)0xffff; stacksize += 512 * 1024;
     struct gthread *t = alloc_gthread();
-    pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, g_guest_arm ? 1 << 20 : (size_t)stacksize);
+    pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, g_guest_arm ? 2 << 20 : (size_t)stacksize + STACK_GUARD); pthread_attr_setguardsize(&a, STACK_GUARD);
     pthread_t pt;
     int r = pthread_create(&pt, &a, thread_entry, new ThreadStart{start, arg, stacksize, t});
     pthread_attr_destroy(&a);
@@ -938,6 +944,9 @@ int main(int argc, char **argv) {
     sa.sa_sigaction = on_suspend; sigaction(SIG_SUSPEND, &sa, nullptr);
     signal(SIGPIPE, SIG_IGN);   /* a closed pipe is EPIPE for the guest, as macOS programs expect from their own handlers */
 
+    /* what Scion says goes where it was started from, though the program sends its own errors to a file of its own (BBEdit does) */
+    if (int e = fcntl(2, F_DUPFD_CLOEXEC, 200); e >= 0) if (FILE *f = fdopen(e, "w")) { setvbuf(f, nullptr, _IONBF, 0); stderr = f; }
+
     std::string mainpath = argv[1];
     {   /* Foo.dmg, Foo.zip, Foo.pkg: the first App.app in it (and the others named, when there are more) */
         std::string app, err; std::vector<std::string> all;
@@ -958,6 +967,7 @@ int main(int argc, char **argv) {
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");
     g_missing_fn = g_libsys->syms["_scion_missing"];
+    if (uint64_t d = g_libsys->syms["_scion_lib_dir"]) snprintf((char *)d, 1024, "%s", g_lib_dir.c_str());
     if (main->arm) {   /* host calls arrive as SVC #n through these thunks (arm64.cpp) */
         arm64_init(mainpath);
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)(g_arm_thunks + 2 * i);
@@ -976,7 +986,7 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) s.argv.push_back(argv[i]);
     for (char **e = environ; *e; e++) s.envp.push_back(*e);
     s.apple.push_back("executable_path=" + s.argv[0]);
-    pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 8 << 20);   /* the main thread's 8 MB, as macOS */
+    pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, (8 << 20) + STACK_GUARD); pthread_attr_setguardsize(&a, STACK_GUARD);   /* the main thread's 8 MB, as macOS */
     pthread_t t; if (pthread_create(&t, &a, guest_main, &s)) die("could not start the main thread");
     /* SCION_THREAD_DUMP=<s> (arm64 guests): every <s> seconds, where each guest thread is (pc, return address and its
      * frame chain, by image and nearest symbol): for programs that hang or crawl. ponytail: not for x86_64 guests yet */

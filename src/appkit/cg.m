@@ -1,6 +1,7 @@
 /* cg.m — CoreGraphics (geometry, CGColor, displays, cursor), CoreVideo (CVDisplayLink) and MetalKit (MTKView), all in
  * AppKit.dylib (dyld maps those frameworks onto it). */
 #import "internal.h"
+#import <objc/runtime.h>
 #import <MetalKit/MetalKit.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -170,8 +171,10 @@ CGError CGSSetWindowBackgroundBlurRadius(int connection, long window, int radius
 const double NSAppKitVersionNumber = 2487;   /* macOS 14 */
 
 /* ======================================================================= CVDisplayLink: a thread that waits for each refresh */
+/* an object, as every Core Foundation type is: Swift retains and releases it as one */
+@interface _MWDisplayLink : NSObject @end
 struct __CVDisplayLink {
-    int refs;
+    void *isa;
     volatile int running;
     pthread_t thread;
     CVDisplayLinkOutputCallback cb; void *ctx;
@@ -208,8 +211,7 @@ static void *link_thread(void *p) {
 }
 CVReturn CVDisplayLinkCreateWithActiveCGDisplays(CVDisplayLinkRef *out) {
     if (!out) return kCVReturnInvalidArgument;
-    CVDisplayLinkRef l = calloc(1, sizeof *l);
-    l->refs = 1;
+    CVDisplayLinkRef l = (CVDisplayLinkRef)class_createInstance([_MWDisplayLink class], sizeof *l);
     l->period_ns = (uint64_t)(1e9 / fmax(1, [[NSScreen screens].firstObject maximumFramesPerSecond]));
     *out = l;
     return kCVReturnSuccess;
@@ -240,13 +242,11 @@ CVReturn CVDisplayLinkStop(CVDisplayLinkRef l) {
     return kCVReturnSuccess;
 }
 int CVDisplayLinkIsRunning(CVDisplayLinkRef l) { return l && l->running; }
-CVDisplayLinkRef CVDisplayLinkRetain(CVDisplayLinkRef l) { if (l) __atomic_add_fetch(&l->refs, 1, __ATOMIC_SEQ_CST); return l; }
-void CVDisplayLinkRelease(CVDisplayLinkRef l) {
-    if (!l || __atomic_sub_fetch(&l->refs, 1, __ATOMIC_SEQ_CST)) return;
-    CVDisplayLinkStop(l);
-    if (l->handler) [(id)l->handler release];
-    free(l);
-}
+CVDisplayLinkRef CVDisplayLinkRetain(CVDisplayLinkRef l) { return (CVDisplayLinkRef)[(id)l retain]; }
+void CVDisplayLinkRelease(CVDisplayLinkRef l) { [(id)l release]; }
+@implementation _MWDisplayLink
+- (void)dealloc { CVDisplayLinkRef l = (CVDisplayLinkRef)self; CVDisplayLinkStop(l); [(id)l->handler release]; [super dealloc]; }
+@end
 CVTime CVDisplayLinkGetNominalOutputVideoRefreshPeriod(CVDisplayLinkRef l) { CVTime t = {(int64_t)l->period_ns, 1000000000, 0}; return t; }
 double CVDisplayLinkGetActualOutputVideoRefreshPeriod(CVDisplayLinkRef l) { return l->period_ns / 1e9; }
 CVReturn CVDisplayLinkGetCurrentTime(CVDisplayLinkRef l, CVTimeStamp *out) { stamp(l, out, mach_absolute_time(), l->frames); return kCVReturnSuccess; }

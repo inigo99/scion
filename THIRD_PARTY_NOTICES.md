@@ -13,6 +13,7 @@ each under its own license. Full license texts are in [`licenses/`](licenses/).
 | `src/metal/air2spv/spirv.hpp11`, `src/metal/air2spv/GLSL.std.450.h` | SPIR-V headers from [Khronos](https://github.com/KhronosGroup/SPIRV-Headers) | MIT-style Khronos license (in each file) |
 | `docs/images/logo.svg`, `docs/images/logo-dark.svg` | The letters "c", "o" and "n" of the logo, outlines of [Poppins](https://github.com/itfoundry/Poppins) Light | SIL Open Font License 1.1 ([`licenses/OFL-1.1-Poppins.txt`](licenses/OFL-1.1-Poppins.txt)) |
 | The Swift SDK's macro plugin server (`scripts/build-macros.sh`) | [OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros), built from source; [swift-syntax](https://github.com/swiftlang/swift-syntax) | MIT (its `LICENSE.md` ships next to the server); Apache 2.0 with Runtime Library Exception |
+| `src/terminfo.c` (the names of the capabilities, and the entry for xterm-256color) | The terminal database of [ncurses](https://invisible-island.net/ncurses/) | MIT-X11 ([`licenses/ncurses.txt`](licenses/ncurses.txt)) |
 | `patches/` | Patches to the dependencies below | Each patch is under the license of the project it patches |
 
 ## Fetched when building (`scripts/fetch-deps.sh`)
@@ -28,6 +29,12 @@ Nothing below is stored in this repository; the build downloads it from upstream
 | [Indium](https://github.com/darlinghq/indium) | Metal on Vulkan, linked into `scion-metal.dll` | 0BSD ([`licenses/indium.txt`](licenses/indium.txt)) |
 | [ed25519-dalek, curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) and [subtle](https://github.com/dalek-cryptography/subtle), from crates.io (`src/readers/Cargo.lock`) | the signatures of the apps' updates, linked into `scion.exe` and `scion` | BSD-3-Clause ([`licenses/dalek.txt`](licenses/dalek.txt)) |
 | [RustCrypto](https://github.com/RustCrypto)'s sha2 and what it uses, from crates.io | SHA-256 and SHA-512, linked into `scion.exe` and `scion` | MIT OR Apache-2.0 ([`licenses/rustcrypto.txt`](licenses/rustcrypto.txt)) |
+| [ICU](https://icu.unicode.org/) 78.2 (`src/build_libs.sh`, as the four below) | `lib/libicucore.A.dylib` and `lib/icudt78l.dat`, Unicode for Mac programs | Unicode-3.0 ([`licenses/icu.txt`](licenses/icu.txt)) |
+| [SQLite](https://sqlite.org/) 3.50.2 | `lib/libsqlite3.dylib` | public domain |
+| [zlib](https://zlib.net/) 1.3.1 | `lib/libz.1.dylib` | Zlib ([`licenses/zlib.txt`](licenses/zlib.txt)) |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2) 2.13.8 | `lib/libxml2.2.dylib` | MIT ([`licenses/libxml2.txt`](licenses/libxml2.txt)) |
+| [bzip2](https://sourceware.org/bzip2/) 1.0.8 | `lib/libbz2.1.0.dylib` | bzip2-1.0.6 ([`licenses/bzip2.txt`](licenses/bzip2.txt)) |
+| [Monocypher](https://monocypher.org/) 4.0.2 | `lib/libmonocypher.dylib`, the ciphers and signatures of CryptoKit | CC0-1.0 or BSD-2-Clause ([`licenses/monocypher.txt`](licenses/monocypher.txt)) |
 | [LLVM and Clang](https://github.com/llvm/llvm-project) 20.1.2 | shader translation and the MSL compiler, linked into `scion-metal.dll` and `scion-msl.dll` | Apache-2.0 WITH LLVM-exception ([`licenses/llvm.txt`](licenses/llvm.txt)) |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) 1.3.296 | building `scion-metal.dll` | Apache-2.0 OR MIT |
 | [Swift](https://github.com/swiftlang/swift) 6.1.3 and 5.4.3 (SDK overlays), [swift-experimental-string-processing](https://github.com/swiftlang/swift-experimental-string-processing) 6.1.3 | the Swift runtime, standard library, Concurrency, Observation, Regex and overlays in `lib/libswift*.dylib` | Apache-2.0 with the Runtime Library Exception ([`licenses/swift.txt`](licenses/swift.txt)) |

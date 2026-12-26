@@ -53,9 +53,15 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
 + (instancetype)stringWithContentsOfFile:(NSString *)p encoding:(NSStringEncoding)e error:(NSError **)err {
     NSData *d = [NSData dataWithContentsOfFile:p];
     if (!d) { if (err) *err = mw_posix_error(errno, p); return nil; }
-    return [[[self alloc] initWithData:d encoding:e] autorelease];
+    id s = [[[self alloc] initWithData:d encoding:e] autorelease];
+    if (!s && err) *err = [NSError errorWithDomain:NSCocoaErrorDomain code:261 userInfo:@{@"NSFilePath": p, @"NSStringEncoding": @(e)}];   /* NSFileReadInapplicableStringEncodingError */
+    return s;
 }
-+ (instancetype)stringWithContentsOfFile:(NSString *)p usedEncoding:(NSStringEncoding *)e error:(NSError **)err { if (e) *e = NSUTF8StringEncoding; return [self stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:err]; }
++ (instancetype)stringWithContentsOfFile:(NSString *)p usedEncoding:(NSStringEncoding *)e error:(NSError **)err {   /* the mark at the start says it; UTF-8 without one */
+    NSData *d = [NSData dataWithContentsOfFile:p]; const unsigned char *b = [d bytes]; NSUInteger n = [d length];
+    NSStringEncoding k = n >= 4 && !memcmp(b, "\xFF\xFE\0\0", 4) ? NSUTF32StringEncoding : n >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF)) ? NSUTF16StringEncoding : NSUTF8StringEncoding;
+    if (e) *e = k; return [self stringWithContentsOfFile:p encoding:k error:err];
+}
 - (instancetype)_initTakingUTF16:(unichar *)u length:(NSUInteger)n { [self doesNotRecognizeSelector:_cmd]; return nil; }
 - (instancetype)init { return [self _initTakingUTF16:malloc(2) length:0]; }
 - (instancetype)initWithUTF8String:(const char *)s { NSUInteger n; unichar *u = mw_utf8_to_utf16(s, strlen(s), &n); return [self _initTakingUTF16:u length:n]; }
@@ -70,10 +76,13 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
         else if (n >= 2 && p[0] == 0xFE && p[1] == 0xFF) { p += 2; n -= 2; be = 1; }
         u = malloc(n + 2); k = n / 2;
         for (NSUInteger i = 0; i < k; i++) u[i] = be ? (unichar)(p[2 * i] << 8 | p[2 * i + 1]) : (unichar)(p[2 * i] | p[2 * i + 1] << 8);
-    } else if (e == NSISOLatin1StringEncoding || e == 12 /* WindowsCP1252 */ || e == 30 /* MacRoman approx */) {
+    } else if (e == NSISOLatin1StringEncoding) {
         u = malloc((n + 1) * 2); for (k = 0; k < n; k++) u[k] = p[k];
+    } else if (e != NSUTF8StringEncoding && e != NSASCIIStringEncoding && e != NSNonLossyASCIIStringEncoding) {
+        if (!(u = mw_icu_decode(e, b, n, &k))) { [self release]; return nil; }
     } else {
         if (e == NSASCIIStringEncoding) for (NSUInteger i = 0; i < n; i++) if (p[i] >= 128) { [self release]; return nil; }
+        if (e == NSUTF8StringEncoding && !mw_is_utf8(p, n)) { [self release]; return nil; }   /* an editor tries it first, and another one after this answer */
         if (n >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) { p += 3; n -= 3; }
         u = mw_utf8_to_utf16((const char *)p, n, &k);
     }
@@ -120,10 +129,11 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
         for (NSUInteger i = 0; i < n; i++) { if (u[i] > (e == NSASCIIStringEncoding ? 127 : 255)) { free(u); free(b); return nil; } b[i] = (char)u[i]; }
         free(u); return [NSData dataWithBytesNoCopy:b length:n freeWhenDone:YES];
     }
+    if (e != NSUTF8StringEncoding && e != NSNonLossyASCIIStringEncoding) return mw_icu_encode(e, self, NO);
     const char *s = [self UTF8String];
     return [NSData dataWithBytes:s length:strlen(s)];
 }
-- (NSData *)dataUsingEncoding:(NSStringEncoding)e allowLossyConversion:(BOOL)l { return [self dataUsingEncoding:e]; }
+- (NSData *)dataUsingEncoding:(NSStringEncoding)e allowLossyConversion:(BOOL)l { return [self dataUsingEncoding:e] ?: l ? mw_icu_encode(e, self, YES) : nil; }
 
 /* identity */
 /* hash and equality read the characters in chunks on the stack: no copy of the whole string on the heap */

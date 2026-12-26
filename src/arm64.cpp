@@ -1,6 +1,7 @@
 /* arm64.cpp — arm64 guests on dynarmic: memory, LSE/LRCPC2 emulation, hostcalls via SVC. */
 #include "scion.h"
 #include "uibridge.h"
+#include <cmath>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -273,6 +274,12 @@ struct ArmEnv final : Dynarmic::A64::UserCallbacks {
            __builtin_return_address on Apple targets) */
         if ((insn & 0xffff0000) == 0xdac10000 && ((insn >> 10) & 0x3f) <= 0x11) { jit->SetPC(pc + 4); return; }
         if ((insn & ~31u) == 0xd53be040) { setreg(insn & 31, GetCNTPCT()); jit->SetPC(pc + 4); return; }   /* MRS Xt, CNTVCT_EL0: the clock Go's profiler reads */
+        if ((insn & 0xfffffc00) == 0x1e7e0000) {   /* FJCVTZS Wd, Dn (ARMv8.3): JavaScript's ToInt32, modulo 2^32; Z says that nothing was lost */
+            uint64_t bits = jit->GetVector((insn >> 5) & 31)[0]; double d; memcpy(&d, &bits, 8); uint32_t v = 0;
+            if (std::isfinite(d)) { double m = std::fmod(std::trunc(d), 4294967296.0); v = (uint32_t)(int64_t)m; }
+            if ((insn & 31) != 31) setreg(insn & 31, v);
+            jit->SetPstate((jit->GetPstate() & 0x0fffffff) | ((double)(int32_t)v == d && bits != 0x8000000000000000ull ? 0x40000000 : 0)); jit->SetPC(pc + 4); return;
+        }
         fprintf(stderr, "scion: unsupported arm64 instruction %08x at pc=%llx\n", rd<uint32_t>(pc), (unsigned long long)pc);
         hc_exit(126, 0, 0, 0, 0, 0);
     }

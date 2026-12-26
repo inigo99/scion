@@ -814,7 +814,8 @@ static void mw_overlay_composite(id<MTLCommandBuffer> cb, id<MTLDrawable> d); /*
 - (void)addCompletedHandler:(MTLCommandBufferHandler)b { if (!_completed) _completed = [[NSMutableArray alloc] init]; [_completed addObject:[[b copy] autorelease]]; }
 - (void)addScheduledHandler:(MTLCommandBufferHandler)b { if (!_scheduled) _scheduled = [[NSMutableArray alloc] init]; [_scheduled addObject:[[b copy] autorelease]]; }
 - (void)enqueue { if (_status < MTLCommandBufferStatusEnqueued) _status = MTLCommandBufferStatusEnqueued; }
-- (void)presentDrawable:(id<MTLDrawable>)d { mw_overlay_composite(self, d); mw(MW_CB_PRESENT, _h, H_(d), 0, 0, 0); }
+static BOOL mw_present_apart(id<MTLCommandBuffer> cb, id<MTLDrawable> d);
+- (void)presentDrawable:(id<MTLDrawable>)d { if (mw_present_apart(self, d)) return; mw_overlay_composite(self, d); mw(MW_CB_PRESENT, _h, H_(d), 0, 0, 0); }
 - (void)presentDrawable:(id<MTLDrawable>)d atTime:(CFTimeInterval)t { [self presentDrawable:d]; }
 - (void)presentDrawable:(id<MTLDrawable>)d afterMinimumDuration:(CFTimeInterval)t { [self presentDrawable:d]; }
 - (void)pushDebugGroup:(NSString *)s { }
@@ -1089,14 +1090,15 @@ NSString *const kCAGravityResize = @"resize", *const kCAGravityResizeAspect = @"
 uint64_t mach_absolute_time(void);
 CFTimeInterval CACurrentMediaTime(void) { return mach_absolute_time() * 1e-9; } /* scion's mach time is in ns */
 
-@interface _MWDrawable : _MWObject <CAMetalDrawable> { @public _MWTexture *_texture; CAMetalLayer *_layer; NSUInteger _id; BOOL _queued; } @end
+@interface _MWDrawable : _MWObject <CAMetalDrawable> { @public _MWTexture *_texture; CAMetalLayer *_layer; NSUInteger _id; BOOL _queued, _apart; } @end
+@interface CAMetalLayer (ScionApart) - (void)_mwGiveBack:(_MWTexture *)t; - (void)_mwPresentApart:(id<MTLTexture>)t in:(id<MTLCommandBuffer>)cb; @end
 @implementation _MWDrawable
-- (void)dealloc { [_texture release]; [_layer release]; [super dealloc]; }
+- (void)dealloc { if (_apart) [_layer _mwGiveBack:_texture]; [_texture release]; [_layer release]; [super dealloc]; }
 - (id<MTLTexture>)texture { return _texture; }
 - (id)layer { return _layer; }
 - (NSUInteger)drawableID { return _id; }
 - (CFTimeInterval)presentedTime { return 0; }
-- (void)present { if (!_queued) mw(MW_DRAWABLE_PRESENT, _h, 0, 0, 0, 0); } /* _queued: a Metal 4 queue already presents it (signalDrawable:) */
+- (void)present { if (!_queued && !mw_present_apart(nil, self)) mw(MW_DRAWABLE_PRESENT, _h, 0, 0, 0, 0); } /* _queued: a Metal 4 queue already presents it (signalDrawable:) */
 - (void)presentAtTime:(CFTimeInterval)t { [self present]; }
 - (void)presentAfterMinimumDuration:(CFTimeInterval)t { [self present]; }
 - (void)addPresentedHandler:(MTLDrawablePresentedHandler)b { } /* ponytail: not called; add when an app waits on it */
@@ -1108,8 +1110,13 @@ CFTimeInterval CACurrentMediaTime(void) { return mach_absolute_time() * 1e-9; } 
     NSData *_ovPixels; NSUInteger _ovW, _ovH; BOOL _ovDirty; double _ovChanged, _lastPresent;
     id<MTLTexture> _ovTex; id<MTLRenderPipelineState> _ovPSO; MTLPixelFormat _ovFmt; id<MTLSamplerState> _ovSampler; id<MTLCommandQueue> _ovQueue;
     NSUInteger _ovDraws;
-    id<MTLResidencySet> _residency;
+    id<MTLResidencySet> _residency; CGColorSpaceRef _space;
+    /* apart: this layer's view is not the whole window, so its images are textures of their own, and the window's compositor
+     * draws the last one that was presented where the view is, like any other view */
+    void (^_apart)(void); NSData *_image; NSUInteger _imageW, _imageH; NSMutableArray *_spare;
 }
+- (BOOL)wantsExtendedDynamicRangeContent { return NO; } - (void)setWantsExtendedDynamicRangeContent:(BOOL)f { }
+- (CGColorSpaceRef)colorspace { return _space; } - (void)setColorspace:(CGColorSpaceRef)s { [(id)s retain]; [(id)_space release]; _space = s; }   /* ponytail: kept; every image goes out as sRGB */
 - (NSUInteger)_mwOverlayDraws { return _ovDraws; } /* tests */
 - (instancetype)init {
     if ((self = [super init])) { _pixelFormat = MTLPixelFormatBGRA8Unorm; _framebufferOnly = YES; _maximumDrawableCount = 3; _displaySyncEnabled = YES; _allowsNextDrawableTimeout = YES; }
@@ -1117,7 +1124,7 @@ CFTimeInterval CACurrentMediaTime(void) { return mach_absolute_time() * 1e-9; } 
 }
 - (void)dealloc {
     if (_win) mw(MW_RELEASE, _win, 0, 0, 0, 0);
-    [_ovPixels release]; [_ovTex release]; [_ovPSO release]; [_ovSampler release]; [_ovQueue release]; [_residency release];
+    [_ovPixels release]; [_ovTex release]; [_ovPSO release]; [_ovSampler release]; [_ovQueue release]; [_residency release]; [(id)_space release]; [_apart release]; [_image release]; [_spare release];
     [_device release]; [super dealloc];
 }
 - (id<MTLResidencySet>)residencySet {
@@ -1218,6 +1225,7 @@ static NSString *const g_ov_msl = @"#include <metal_stdlib>\nusing namespace met
     @synchronized(self) {
         if (hwnd == _host) return;
         _host = hwnd;
+        if (hwnd == ~0ull) { [_apart release]; _apart = nil; }   /* (it holds the window) */
         if (_win) { mw(MW_RELEASE, _win, 0, 0, 0, 0); _win = 0; }
     }
 }
@@ -1228,14 +1236,60 @@ static NSString *const g_ov_msl = @"#include <metal_stdlib>\nusing namespace met
 /* the window's size wins over a drawableSize the app keeps repeating: only a new request resizes the window */
 - (void)setDrawableSize:(CGSize)s {
     if (s.width < 1 || s.height < 1) return;
+    if (_apart) { _drawableSize = _requested = s; return; }
     if (_win && (s.width != _requested.width || s.height != _requested.height)) mw(MW_LAYER_SET_SIZE, _win, (uint64_t)s.width, (uint64_t)s.height, 0, 0);
     _requested = s;
     if (!_win) _drawableSize = s;
+}
+- (BOOL)_mwApart { return _apart != nil; }
+/* changed: called, on any thread, when there is a new image to draw. NULL: back to the window itself */
+- (void)_mwSetApart:(void (^)(void))changed {
+    @synchronized(self) {
+        if (!changed == !_apart) return;
+        if (changed && _pixelFormat != MTLPixelFormatBGRA8Unorm && _pixelFormat != MTLPixelFormatBGRA8Unorm_sRGB) return;   /* ponytail: 8-bit images; the others keep the whole window */
+        [_apart release]; _apart = [changed copy]; [_image release]; _image = nil; [_spare release]; _spare = nil;
+        [_ovPixels release]; _ovPixels = nil;
+        if (_win) { mw(MW_RELEASE, _win, 0, 0, 0, 0); _win = 0; }
+    }
+}
+- (NSData *)_mwImageWidth:(NSUInteger *)w height:(NSUInteger *)h { @synchronized(self) { *w = _imageW; *h = _imageH; return [[_image retain] autorelease]; } }
+- (id<CAMetalDrawable>)_mwApartDrawable {
+    CGSize s = _requested; if (s.width < 1 || s.height < 1) s = CGSizeMake(self.bounds.size.width * self.contentsScale, self.bounds.size.height * self.contentsScale);
+    if (s.width < 1 || s.height < 1) return nil;
+    _drawableSize = s;
+    _MWTexture *t = nil;
+    for (_MWTexture *x in _spare) if (x.width == (NSUInteger)s.width && x.height == (NSUInteger)s.height && x.pixelFormat == _pixelFormat) { t = [x retain]; break; }
+    if (t) [_spare removeObjectIdenticalTo:t]; else {
+        MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:_pixelFormat width:(NSUInteger)s.width height:(NSUInteger)s.height mipmapped:NO];
+        td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead; td.storageMode = MTLStorageModePrivate;
+        [_spare removeAllObjects]; if (!(t = (_MWTexture *)[_device newTextureWithDescriptor:td])) return nil;
+    }
+    _MWDrawable *d = [[_MWDrawable alloc] init]; d->_device = [_device retain]; d->_texture = t; d->_layer = [self retain]; d->_id = _frames++; d->_apart = YES;
+    return [d autorelease];
+}
+- (void)_mwGiveBack:(_MWTexture *)t { @synchronized(self) { if (!_apart) return; if (!_spare) _spare = [[NSMutableArray alloc] init]; if (_spare.count < 3) [_spare addObject:t]; } }
+/* copies the image out once the GPU has drawn it */
+- (void)_mwPresentApart:(id<MTLTexture>)t in:(id<MTLCommandBuffer>)cb {
+    NSUInteger w = t.width, h = t.height; BOOL own = !cb;
+    @synchronized(self) { _lastPresent = CACurrentMediaTime(); if (own && !_ovQueue) _ovQueue = [t.device newCommandQueue]; }
+    if (own) cb = [_ovQueue commandBuffer];
+    id<MTLBuffer> b = [t.device newBufferWithLength:w * h * 4 options:MTLResourceStorageModeShared];
+    id<MTLBlitCommandEncoder> e = [cb blitCommandEncoder];
+    [e copyFromTexture:t sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(w, h, 1) toBuffer:b destinationOffset:0 destinationBytesPerRow:w * 4 destinationBytesPerImage:w * h * 4];
+    [e endEncoding];
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> x) {
+        void (^f)(void) = nil;
+        @synchronized(self) { if (_apart) { [_image release]; _image = [[NSData alloc] initWithBytes:b.contents length:w * h * 4]; _imageW = w; _imageH = h; f = [_apart retain]; } }
+        if (f) f();
+        [f release]; [b release];
+    }];
+    if (own) [cb commit];
 }
 - (id<CAMetalDrawable>)nextDrawable { @synchronized(self) { _lastPresent = CACurrentMediaTime(); return [self _mwNextDrawable]; } } /* the app is drawing */
 - (id<CAMetalDrawable>)_mwNextDrawable {
     if (_host == ~0ull) return nil;
     if (!_device) _device = MTLCreateSystemDefaultDevice();
+    if (_apart) return [self _mwApartDrawable];
     if (!_win) {
         CGSize s = _drawableSize;
         if (s.width < 1 || s.height < 1) s = CGSizeMake(self.bounds.size.width * self.contentsScale, self.bounds.size.height * self.contentsScale);
@@ -1293,6 +1347,10 @@ const CAFrameRateRange CAFrameRateRangeDefault = {0, 0, 0};
 - (void)removeFromRunLoop:(NSRunLoop *)rl forMode:(NSRunLoopMode)mode { [self invalidate]; }
 - (void)invalidate { [_timer invalidate]; [_timer release]; _timer = nil; }
 @end
+static BOOL mw_present_apart(id<MTLCommandBuffer> cb, id<MTLDrawable> d) {
+    if (![(id)d isKindOfClass:[_MWDrawable class]] || !((_MWDrawable *)d)->_apart) return NO;
+    [((_MWDrawable *)d)->_layer _mwPresentApart:((_MWDrawable *)d)->_texture in:cb]; return YES;
+}
 static void mw_overlay_composite(id<MTLCommandBuffer> cb, id<MTLDrawable> d) {
     if (![(id)d isKindOfClass:[_MWDrawable class]]) return;
     _MWDrawable *x = (_MWDrawable *)d;

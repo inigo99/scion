@@ -6,7 +6,7 @@
 #import "internal.h"
 #import <objc/message.h>
 
-@interface NSKeyedUnarchiver (MWNib) - (void)_mwSetNibOwner:(id)owner; @end
+@interface NSKeyedUnarchiver (MWNib) - (void)_mwSetNibOwner:(id)owner; - (void)_mwIsReally:(id)x; @end
 @interface NSView (MWNib) - (void)_mwDecodeNib:(NSCoder *)c; @end
 
 @implementation NSObject (NSNibAwaking) - (void)awakeFromNib {} - (void)prepareForInterfaceBuilder {} @end
@@ -40,7 +40,7 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
     if (!cls || ![cls isSubclassOfClass:[NSView class]]) { if (name) NSLog(@"Unknown view class %@ in Interface Builder file.", name); cls = [NSView class]; }
     [self release];
     NSView *v = [[cls alloc] initWithFrame:[c containsValueForKey:@"NSFrame"] ? [c decodeRectForKey:@"NSFrame"] : (NSRect){NSZeroPoint, [c decodeSizeForKey:@"NSFrameSize"]}];
-    [v _mwDecodeNib:c];
+    [(NSKeyedUnarchiver *)c _mwIsReally:v]; [v _mwDecodeNib:c];
     return (id)v;
 }
 @end
@@ -52,7 +52,7 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
     Class cls = name ? NSClassFromString(name) : Nil;
     if (!cls) { if (name) NSLog(@"Unknown class %@ in Interface Builder file.", name); cls = orig ? NSClassFromString(orig) : [NSObject class]; }
     [self release];
-    id o = [cls alloc];
+    id o = [cls alloc]; [(NSKeyedUnarchiver *)c _mwIsReally:o];
     return [o respondsToSelector:@selector(initWithCoder:)] ? [o initWithCoder:c] : [o init];
 }
 @end
@@ -141,6 +141,7 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
 }
 @end
 @implementation NSFont (MWNib)
++ (BOOL)supportsSecureCoding { return YES; }
 - (void)encodeWithCoder:(NSCoder *)c { [c encodeObject:self.fontName forKey:@"NSName"]; [c encodeDouble:self.pointSize forKey:@"NSSize"]; }
 - (instancetype)initWithCoder:(NSCoder *)c {
     NSString *name = [c decodeObjectForKey:@"NSName"]; double size = [c decodeDoubleForKey:@"NSSize"];
@@ -152,7 +153,8 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
     return [f retain];
 }
 @end
-@implementation NSFontDescriptor (MWNib) - (instancetype)initWithCoder:(NSCoder *)c { [self release]; return [[[NSFont systemFontOfSize:0] fontDescriptor] retain]; } @end
+@implementation NSFontDescriptor (MWNib) - (void)encodeWithCoder:(NSCoder *)c { [c encodeObject:self.fontAttributes forKey:@"NSFontDescriptorAttributes"]; } + (BOOL)supportsSecureCoding { return YES; }
+- (instancetype)initWithCoder:(NSCoder *)c { NSDictionary *a = [c decodeObjectForKey:@"NSFontDescriptorAttributes"]; [self release]; return [([a isKindOfClass:[NSDictionary class]] ? [NSFontDescriptor fontDescriptorWithFontAttributes:a] : [[NSFont systemFontOfSize:0] fontDescriptor]) retain]; } @end
 @implementation NSColorSpace (MWNib) - (instancetype)initWithCoder:(NSCoder *)c { [self release]; return [[NSColorSpace sRGBColorSpace] retain]; } @end
 @implementation NSColor (MWNib)
 - (void)encodeWithCoder:(NSCoder *)c {   /* as AppKit archives sRGB colors (NSColorSpace 2, "r g b a") */
@@ -310,6 +312,10 @@ static NSDictionary *cell_attrs(NSCell *c);
     if ([self isKindOfClass:[NSTextFieldCell class]] && [d[@"NSTextColor"] isKindOfClass:[NSColor class]]) ((NSTextFieldCell *)self).textColor = d[@"NSTextColor"];
     uint32_t cf = [d[@"NSCellFlags"] unsignedIntValue];
     if (cf & 0x20000000u) self.enabled = NO;
+    if (cf & 0x80000000u) self.state = NSControlStateValueOn;
+    if ([c containsValueForKey:@"NSTag"]) self.tag = [c decodeIntegerForKey:@"NSTag"];
+    if (d[@"NSAction"]) self.action = NSSelectorFromString(d[@"NSAction"]);
+    if ([contents isKindOfClass:[NSString class]] && [self isKindOfClass:[NSButtonCell class]]) self.title = contents;
     if ([c containsValueForKey:@"NSAlignment"] || d[@"NSCellFlags2"]) self.alignment = mw_alignment((([d[@"NSCellFlags2"] unsignedIntValue] >> 26) & 7));
     return self;
 }
@@ -363,9 +369,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
 }
 @end
 @implementation NSButton (MWNib)
-- (void)_mwDecodeNib:(NSCoder *)c {
-    [super _mwDecodeNib:c];
-    NSDictionary *a = cell_attrs([c decodeObjectForKey:@"NSCell"]); if (!a) return;
+- (void)_mwDecodeNib:(NSCoder *)c { [super _mwDecodeNib:c]; [self _mwTakeCell:[c decodeObjectForKey:@"NSCell"]]; }
+- (void)_mwTakeCell:(NSCell *)cell {   /* (a matrix's cells too: matrix.m) */
+    NSDictionary *a = cell_attrs(cell); if (!a) return;
     id contents = a[@"NSContents"];
     if ([contents isKindOfClass:[NSString class]]) self.title = contents;
     else if ([contents isKindOfClass:[NSImage class]]) { self.title = @""; self.image = contents; }
@@ -455,6 +461,8 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
     self.vertical = [c decodeBoolForKey:@"NSIsVertical"] || ((uint32_t)[c decodeInt64ForKey:@"NSvFlags"] & 0x1000);
+    NSInteger style = [c decodeIntegerForKey:@"NSDividerStyle"]; if (style) [(id)self setDividerStyle:style];
+    NSString *name = [c decodeObjectForKey:@"NSAutosaveName"]; if ([name length]) [(id)self performSelector:@selector(setAutosaveName:) withObject:name afterDelay:0];
 }
 @end
 @implementation NSBox (MWNib)
@@ -598,17 +606,65 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
 }
 @end
 
+/* ======================================================================= storyboards: a folder with a nib for each scene, whose owner
+ * is told its controller. ponytail: segues between scenes are not made (a window's or a tab's own contents are) */
+@interface NSStoryboard : NSObject { @public NSString *_dir; NSBundle *_bundle; } @end
+static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboard whose scene is being read; what a scene's view refers to outside itself */
+@interface _MWSceneOwner : NSObject { @public id controller; } @end
+@implementation _MWSceneOwner - (void)setValue:(id)v forKey:(NSString *)k { if ([k isEqualToString:@"sceneController"]) controller = v; } @end
+@interface NSNibExternalObjectPlaceholder : NSObject @end
+@implementation NSNibExternalObjectPlaceholder - (instancetype)initWithCoder:(NSCoder *)c { [self release]; NSString *i = [c decodeObjectForKey:@"NSExternalObjectPlaceholderIdentifier"]; id o = [i isEqual:@"NSStoryboardPlaceholder"] ? g_scene : i ? g_outside[i] : nil; return [o ?: (id)[_MWFirstResponder shared] retain]; } @end   /* (nothing: as an unset outlet) */
+@interface NSIBUserDefinedRuntimeAttributesConnector : NSNibConnector { id _object; NSArray *_paths, *_values; } @end
+@implementation NSIBUserDefinedRuntimeAttributesConnector   /* "User Defined Runtime Attributes": key paths and their values */
+- (instancetype)initWithCoder:(NSCoder *)c { _object = [[c decodeObjectForKey:@"NSObject"] retain]; _paths = [[c decodeObjectForKey:@"NSKeyPaths"] retain]; _values = [[c decodeObjectForKey:@"NSValues"] retain]; return self; } - (void)dealloc { [_object release]; [_paths release]; [_values release]; [super dealloc]; }
+- (void)establishConnection { for (NSUInteger i = 0; i < _paths.count && i < _values.count; i++) @try { [real(_object) setValue:_values[i] == [NSNull null] ? nil : real(_values[i]) forKeyPath:_paths[i]]; } @catch (NSException *e) { NSLog(@"Failed to set (%@) user defined inspected property on (%@): %@", _paths[i], [real(_object) class], e.reason); } }
+@end
+@implementation NSViewController (MWNib)
+- (instancetype)initWithCoder:(NSCoder *)c {
+    NSString *n = [c decodeObjectForKey:@"NSNibName"], *b = [c decodeObjectForKey:@"NSNibBundleIdentifier"]; if (g_scene && [n length]) n = [g_scene->_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]];
+    self = [self initWithNibName:n bundle:g_scene ? g_scene->_bundle : [b length] ? [NSBundle bundleWithIdentifier:b] : nil]; NSString *t = [c decodeObjectForKey:@"NSTitle"]; if ([t isKindOfClass:[NSString class]]) self.title = t; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
+    id out = [c decodeObjectForKey:@"NSExternalObjectsTableForViewLoading"]; if ([out isKindOfClass:[NSDictionary class]] && [out count]) objc_setAssociatedObject(self, "mw_outside", out, OBJC_ASSOCIATION_RETAIN);
+    return self;
+}
+- (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b { NSDictionary *was = g_outside; g_outside = objc_getAssociatedObject(self, "mw_outside"); BOOL ok = [b loadNibNamed:n owner:self topLevelObjects:NULL]; g_outside = was; return ok; }
+- (NSStoryboard *)storyboard { return objc_getAssociatedObject(self, "mw_storyboard"); } - (void)setStoryboard:(NSStoryboard *)s { objc_setAssociatedObject(self, "mw_storyboard", s, OBJC_ASSOCIATION_RETAIN); }
+@end
+@implementation NSWindowController (MWNib)
+- (instancetype)initWithCoder:(NSCoder *)c {
+    id w = [c decodeObjectForKey:@"IBWindowTemplate"], v = [c decodeObjectForKey:@"IBWindowTemplateContentViewController"]; self = [self initWithWindow:[w isKindOfClass:[NSWindow class]] ? w : nil]; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
+    if ([v isKindOfClass:[NSViewController class]]) self.contentViewController = v; return self;
+}
+- (NSStoryboard *)storyboard { return objc_getAssociatedObject(self, "mw_storyboard"); } - (void)setStoryboard:(NSStoryboard *)s { objc_setAssociatedObject(self, "mw_storyboard", s, OBJC_ASSOCIATION_RETAIN); }
+@end
+@interface IBNSWindowController : NSWindowController @end @implementation IBNSWindowController @end   /* (the name that the compiler writes) */
+@implementation NSStoryboard
++ (instancetype)storyboardWithName:(NSString *)n bundle:(NSBundle *)b { b = b ?: [NSBundle mainBundle]; NSString *d = [b pathForResource:n ofType:@"storyboardc"]; if (!d) [NSException raise:NSInvalidArgumentException format:@"Could not find a storyboard named '%@' in bundle %@", n, b]; NSStoryboard *s = [[[self alloc] init] autorelease]; s->_dir = [d copy]; s->_bundle = [b retain]; return s; }
++ (instancetype)mainStoryboard { NSString *n = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainStoryboardFile"]; return [n length] ? [self storyboardWithName:n bundle:nil] : nil; }
+- (void)dealloc { [_dir release]; [_bundle release]; [super dealloc]; }
+- (NSDictionary *)_info { return [NSDictionary dictionaryWithContentsOfFile:[_dir stringByAppendingPathComponent:@"Info.plist"]]; }
+- (id)instantiateInitialController { NSString *i = [self _info][@"NSStoryboardDesignatedEntryPointIdentifier"]; return i ? [self instantiateControllerWithIdentifier:i] : nil; }
+- (id)instantiateInitialControllerWithCreator:(id)b { return [self instantiateInitialController]; } - (id)instantiateControllerWithIdentifier:(NSString *)i creator:(id)b { return [self instantiateControllerWithIdentifier:i]; }
+- (id)instantiateControllerWithIdentifier:(NSString *)i {
+    NSString *n = [self _info][@"NSViewControllerIdentifiersToNibNames"][i], *p = n ? mw_nib_path([_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]], nil) : nil; if (!p) [NSException raise:NSInvalidArgumentException format:@"Storyboard (%@) doesn't contain a controller with identifier '%@'", self, i];
+    _MWSceneOwner *o = [[[_MWSceneOwner alloc] init] autorelease]; NSNib *nib = [[[NSNib alloc] initWithNibData:[NSData dataWithContentsOfFile:p] bundle:_bundle] autorelease]; NSStoryboard *was = g_scene; g_scene = self; NSArray *top = nil; [nib instantiateWithOwner:o topLevelObjects:&top]; g_scene = was;
+    return [[o->controller retain] autorelease];
+}
+@end
+
 /* the main nib named in Info.plist, with the application as File's Owner */
 void mw_load_main_nib(void) {
     NSString *main = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"];
     NSString *sb = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainStoryboardFile"];
     if (![main length] && [sb length]) {
-        /* a main storyboard: its compiled folder names the main menu's nib (which holds the app delegate);
-           ponytail: no NSStoryboard, so an initial window controller is not instantiated */
+        /* a main storyboard: its compiled folder names the main menu's nib (which holds the app delegate) */
         NSString *d = [[NSBundle mainBundle] pathForResource:sb ofType:@"storyboardc"];
         NSString *menu = d ? [NSDictionary dictionaryWithContentsOfFile:[d stringByAppendingPathComponent:@"Info.plist"]][@"NSStoryboardMainMenu"] : nil;
         if ([menu isKindOfClass:[NSString class]]) main = [d stringByAppendingPathComponent:[menu stringByAppendingPathExtension:@"nib"]];
     }
     if (![main length]) return;
     if (![[NSBundle mainBundle] loadNibNamed:main owner:NSApp topLevelObjects:NULL]) NSLog(@"Unable to load nib file: %@, exiting", main);
+    if (![[[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"] length] && [sb length]) {   /* and its first window, if it has one */
+        id c = [[NSStoryboard mainStoryboard] instantiateInitialController]; if (!c) return;
+        NSWindowController *w = [c isKindOfClass:[NSWindowController class]] ? [c retain] : [[NSWindowController alloc] initWithWindow:[NSWindow windowWithContentViewController:c]]; [w showWindow:nil];
+    }
 }
