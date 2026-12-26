@@ -333,3 +333,6 @@ NSString *const MTKTextureLoaderOriginTopLeft = @"MTKTextureLoaderOriginTopLeft"
 @end
 @implementation NSBitmapImageRep (ScionSpaces) - (NSColorSpace *)colorSpace { return self.samplesPerPixel < 3 ? [NSColorSpace deviceGrayColorSpace] : [NSColorSpace sRGBColorSpace]; }
 - (NSBitmapImageRep *)bitmapImageRepByConvertingToColorSpace:(NSColorSpace *)s renderingIntent:(NSInteger)i { return self; } - (NSBitmapImageRep *)bitmapImageRepByRetaggingWithColorSpace:(NSColorSpace *)s { return self; } @end
+
+/* ---------------- OpenCL: no platform. What a program's own kernels register at the start is taken, and nothing runs them ---------------- */
+void gclRegisterBlockKernelMap(void *map) {} int clGetPlatformIDs(uint32_t n, void **p, uint32_t *k) { if (k) *k = 0; return -1001; } int clGetDeviceIDs(void *p, uint64_t t, uint32_t n, void **d, uint32_t *k) { if (k) *k = 0; return -1; }   /* CL_PLATFORM_NOT_FOUND_KHR, CL_DEVICE_NOT_FOUND */
