@@ -82,6 +82,7 @@ for a in x86_64 arm64; do
   for f in libsystem dispatch libc; do job clang $G -ffreestanding -std=c11 $W -Wno-deprecated-non-prototype -c $f.c -o $T/${f}_$a.o; done
   job clang $G -isysroot ../sdk/darwin -std=c11 $W -c libc_ext.c -o $T/libc_ext_$a.o
   job clang $G -isysroot ../sdk/darwin -std=c11 $W -Wno-deprecated-declarations -c stubs.c -o $T/stubs_$a.o
+  job clang $G -isysroot ../sdk/darwin -std=c11 $W -Wno-deprecated-declarations -c posix.c -o $T/posix_$a.o
   # libobjc: runtime (C) + msgSend (asm) + root classes (ObjC, MRC)
   O="$G -ffreestanding -funwind-tables -fexceptions $W -Wno-deprecated-non-prototype"
   job clang $O -std=c11 -c objc/objc.c -o $T/objc_$a.o
@@ -120,7 +121,7 @@ dylib() {  # arch install-name output objects...
 }
 F=/System/Library/Frameworks
 for a in x86_64 arm64; do
-  dylib $a /usr/lib/libSystem.B.dylib $T/ls_$a.dylib $T/libsystem_$a.o $T/dispatch_$a.o $T/libc_$a.o $T/libc_ext_$a.o $T/stubs_$a.o $RT/$a/unwind/*.o
+  dylib $a /usr/lib/libSystem.B.dylib $T/ls_$a.dylib $T/libsystem_$a.o $T/dispatch_$a.o $T/libc_$a.o $T/libc_ext_$a.o $T/stubs_$a.o $T/posix_$a.o $RT/$a/unwind/*.o
   # libc++.1.dylib = LLVM libc++ + libc++abi (libc++abi.dylib is aliased onto it by the loader)
   dylib $a /usr/lib/libc++.1.dylib $T/cxx_$a.dylib $RT/$a/cxx/*.o $RT/$a/cxxabi/*.o $T/ls_$a.dylib
   dylib $a /usr/lib/libobjc.A.dylib $T/objc_$a.dylib $T/objc_$a.o $T/nsobject_$a.o $T/msgsend_$a.o $T/cxx_$a.dylib $T/ls_$a.dylib

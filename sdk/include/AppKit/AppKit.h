@@ -1125,6 +1125,10 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(nullable NSDictionary<NSAttributedStringKey, id> *)a;
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(nullable NSDictionary<NSAttributedStringKey, id> *)a context:(nullable id)c;
 @end
+@interface NSMutableAttributedString (AppKitAdditions)
+- (void)setAlignment:(NSTextAlignment)a range:(NSRange)r;
+- (void)fixAttributesInRange:(NSRange)r;
+@end
 @interface NSAttributedString (AppKitDrawing)
 - (NSSize)size; - (void)drawAtPoint:(NSPoint)p; - (void)drawInRect:(NSRect)r;
 - (NSRect)boundingRectWithSize:(NSSize)s options:(NSStringDrawingOptions)o;

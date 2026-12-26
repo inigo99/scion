@@ -472,6 +472,18 @@ static NSRect bounding(NSString *s, NSSize size, NSStringDrawingOptions o, NSDic
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a { draw_in(self, r, a); }
 - (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a context:(id)c { draw_in(self, r, a); }
 @end
+@implementation NSMutableAttributedString (AppKitAdditions)
+/* each run keeps the rest of its paragraph style */
+- (void)setAlignment:(NSTextAlignment)a range:(NSRange)r {
+    for (NSUInteger i = r.location; i < NSMaxRange(r);) {
+        NSRange run; NSParagraphStyle *was = [self attribute:NSParagraphStyleAttributeName atIndex:i longestEffectiveRange:&run inRange:r];
+        NSMutableParagraphStyle *p = was ? [was mutableCopy] : [[NSMutableParagraphStyle alloc] init];
+        p.alignment = a; [self addAttribute:NSParagraphStyleAttributeName value:p range:run]; [p release];
+        i = NSMaxRange(run);
+    }
+}
+- (void)fixAttributesInRange:(NSRange)r { }
+@end
 /* attributed strings keep their runs: laid out by coretext.m */
 @implementation NSAttributedString (AppKitDrawing)
 - (NSSize)size { return mw_attr_size(self, 0); }
@@ -1038,17 +1050,17 @@ NSString *const NSImageCompressionFactor = @"NSImageCompressionFactor";
 /* ======================================================================= UniformTypeIdentifiers (image types), ImageIO (writing) */
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-UTType *UTTypePNG, *UTTypeJPEG, *UTTypeTIFF, *UTTypeGIF, *UTTypeBMP, *UTTypeImage, *UTTypeData;
+#define UTTYPES(X) X(PNG, "public.png") X(JPEG, "public.jpeg") X(TIFF, "public.tiff") X(GIF, "com.compuserve.gif") X(BMP, "com.microsoft.bmp") X(Image, "public.image") X(Data, "public.data") X(Item, "public.item") X(Content, "public.content") X(Directory, "public.directory") X(Folder, "public.folder") X(Volume, "public.volume") X(Package, "com.apple.package") X(Bundle, "com.apple.bundle") X(Application, "com.apple.application") X(ApplicationBundle, "com.apple.application-bundle") X(Executable, "public.executable") X(UnixExecutable, "public.unix-executable") X(Text, "public.text") X(PlainText, "public.plain-text") X(UTF8PlainText, "public.utf8-plain-text") X(SourceCode, "public.source-code") X(HTML, "public.html") X(XML, "public.xml") X(JSON, "public.json") X(YAML, "public.yaml") X(RTF, "public.rtf") X(RTFD, "com.apple.rtfd") X(FlatRTFD, "com.apple.flat-rtfd") X(PropertyList, "com.apple.property-list") X(CommaSeparatedText, "public.comma-separated-values-text") X(PDF, "com.adobe.pdf") X(URL, "public.url") X(FileURL, "public.file-url") X(SVG, "public.svg-image") X(HEIC, "public.heic") X(WebP, "org.webmproject.webp") X(ICO, "com.microsoft.ico") X(ICNS, "com.apple.icns") X(Movie, "public.movie") X(Video, "public.video") X(Audio, "public.audio") X(MP3, "public.mp3") X(MPEG4Movie, "public.mpeg-4") X(QuickTimeMovie, "com.apple.quicktime-movie") X(WAV, "com.microsoft.waveform-audio") X(Archive, "public.archive") X(ZIP, "public.zip-archive") X(GZIP, "org.gnu.gnu-zip-archive") X(DiskImage, "public.disk-image") X(Font, "public.font") X(ShellScript, "public.shell-script")
+#define UT_VAR(n, i) UTType *UTType##n;
+UTTYPES(UT_VAR)
 static NSDictionary *mw_ut_ext(void) {
     return @{@"public.png": @"png", @"public.jpeg": @"jpeg", @"public.tiff": @"tiff", @"com.compuserve.gif": @"gif", @"com.microsoft.bmp": @"bmp",
              @"public.image": @"", @"public.data": @""};
 }
 @implementation UTType { NSString *_id; }
 + (void)load {
-    UTTypePNG = [[UTType typeWithIdentifier:@"public.png"] retain]; UTTypeJPEG = [[UTType typeWithIdentifier:@"public.jpeg"] retain];
-    UTTypeTIFF = [[UTType typeWithIdentifier:@"public.tiff"] retain]; UTTypeGIF = [[UTType typeWithIdentifier:@"com.compuserve.gif"] retain];
-    UTTypeBMP = [[UTType typeWithIdentifier:@"com.microsoft.bmp"] retain]; UTTypeImage = [[UTType typeWithIdentifier:@"public.image"] retain];
-    UTTypeData = [[UTType typeWithIdentifier:@"public.data"] retain];
+#define UT_SET(n, i) UTType##n = [[UTType typeWithIdentifier:@i] retain];
+    UTTYPES(UT_SET)
 }
 + (instancetype)typeWithIdentifier:(NSString *)i { UTType *t = [[self new] autorelease]; t->_id = [i copy]; return t; }
 + (instancetype)typeWithFilenameExtension:(NSString *)e {

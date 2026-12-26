@@ -219,6 +219,23 @@ jobs:
 
   # Android, first step: bin/scion-android, the Linux host built with the NDK (static, headless: command-line programs
   # from a shell). The NDK has x86_64 tools only, so it is built here and tested on an ARM runner below.
+  # popular command-line programs for the Mac, from their authors (tests/cli.txt): on main, and on pull requests with the label "cli"
+  cli:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'cli')
+    needs: build
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest], arch: [x86_64, arm64] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: scion-build }
+      - name: Run them
+        shell: bash
+        run: |
+          tar xf build.tar ${{ runner.os == 'Windows' && '--exclude=bin/scion' || '' }}
+          if [ "$RUNNER_OS" = Linux ]; then scripts/ci-packages.sh libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 libjpeg-turbo8 libvulkan1; export SCION=$PWD/bin/scion; else export SCION=$PWD/bin/scion.exe; fi
+          ARCH=${{ matrix.arch }} bash tests/cli.sh
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

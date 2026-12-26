@@ -190,11 +190,7 @@ void srandom(unsigned s) { srand(s); }
 uint32_t arc4random(void) { uint32_t v; extern void arc4random_buf(void *, size_t); arc4random_buf(&v, 4); return v; }
 uint32_t arc4random_uniform(uint32_t n) { return n ? arc4random() % n : 0; }
 int64_t time(int64_t *t) { struct { int64_t s, ns; } ts; extern int clock_gettime(int, void *); clock_gettime(0, &ts); if (t) *t = ts.s; return ts.s; }
-int posix_memalign(void **p, size_t al, size_t n) { /* ponytail: over-allocate, never freed through free() correctly when al > 16 */
-    if (al <= 16) { *p = malloc(n); return *p ? 0 : 12; }
-    char *r = malloc(n + al); if (!r) return 12;
-    *p = (void *)(((uintptr_t)r + al - 1) & ~(uintptr_t)(al - 1)); return 0;
-}
+int posix_memalign(void **p, size_t al, size_t n);   /* libsystem.c, next to free */
 void *aligned_alloc(size_t al, size_t n) { void *p; return posix_memalign(&p, al, n) ? 0 : p; }
 void *valloc(size_t n) { return aligned_alloc(4096, n); }
 void *reallocf(void *p, size_t n) { void *r = realloc(p, n); if (!r) free(p); return r; }

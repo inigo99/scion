@@ -27,6 +27,9 @@ Darling:
 - **Third-party code** may be added only under a license compatible with MIT, with its notice kept and an entry in
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Code under the GPL cannot go into Scion's libraries.
 
+**AI assistants** are welcome, and Scion is developed with the help of one (Claude Code). The rule above is the same for them: do not give one Apple's closed-source code, or a
+disassembly of it, to write from. Whoever opens a pull request answers for every line in it, has run it, and can explain it; say in the description that you used one.
+
 When in doubt, ask in an issue before writing the code.
 
 ## Getting set up

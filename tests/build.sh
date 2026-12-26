@@ -35,6 +35,7 @@ done
 # C: signals, Mach, GCD, run-time code, vm_remap, sockets, dispatch sources, audio
 prog mach_signals c/mach_signals.c
 prog atomics c/atomics.c
+prog posix c/posix.c
 prog bench bench/bench.m "$OBJC" "$L/Foundation.dylib $L/libobjc.A.dylib"   # not a test: docs/performance.md
 prog pty c/pty.c
 prog gcd c/gcd.c

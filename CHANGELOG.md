@@ -4,6 +4,13 @@
 
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
   it only in its Windows programs: Scion now makes that room in the ones for a Mac.
+- **Command-line programs**: 35 of 37 popular ones do their job (gh, ripgrep, fd, bat, fzf, jq, deno, uv, pandoc, restic, caddy...), on Linux, for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
+- When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
+- Aligned memory (`posix_memalign`) can be freed: many Rust programs stopped, or damaged their memory, when they did.
+- Rust programs on tokio start: a `kqueue` can be duplicated. SQLite in WAL mode no longer waits 30 seconds: `F_GETLK` says that nobody has the file.
+- About 130 POSIX, BSD and Mach calls more in libSystem, `iconv` and `strptime` among them; symbolic links can be read on Linux.
+- Maccy: its About opens (`setAlignment:range:`). The standard About box of an app shows its version, credits and copyright.
+- Apps with Sparkle, such as Whisky, no longer stop the second time they are opened.
 - `pthread_join` gives what the thread returned; it always gave 0.
 - What Scion reads from outside is now read in Rust: .zip and .pkg, the lists of new versions, the signatures and SHA-256 of what is downloaded, and the fonts apps bring.
   A font made for it could make Scion read outside the file; it is now refused.

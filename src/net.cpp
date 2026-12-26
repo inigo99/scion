@@ -469,12 +469,14 @@ struct Kq {
 #ifdef _WIN32
     Sock wake_rx = BAD_SOCK, wake_tx = BAD_SOCK; int waiting = 0;
     void wake() { if (waiting) { char b = 0; send(wake_tx, &b, 1, 0); } }
+    ~Kq() { closesocket(wake_rx); closesocket(wake_tx); }
 #else
     int ep = -1, evfd = -1;
+    ~Kq() { close(ep); close(evfd); }
 #endif
 };
 static std::mutex g_kqmu;
-static std::unordered_map<int, std::shared_ptr<Kq>> g_kqs;   /* by descriptor */
+static std::unordered_map<int, std::shared_ptr<Kq>> g_kqs;   /* by descriptor: several, when one was duplicated (mio, under tokio, does) */
 static std::shared_ptr<Kq> kq_of(A fd) { std::lock_guard<std::mutex> l(g_kqmu); auto it = g_kqs.find((int)fd); return it == g_kqs.end() ? nullptr : it->second; }
 
 #ifdef _WIN32
@@ -499,38 +501,34 @@ HCABI A hc_kqueue(A, A, A, A, A, A) {
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); int al = sizeof a;
     if (k->wake_rx == BAD_SOCK || k->wake_tx == BAD_SOCK || bind(k->wake_rx, (sockaddr *)&a, sizeof a)
         || getsockname(k->wake_rx, (sockaddr *)&a, &al) || connect(k->wake_tx, (sockaddr *)&a, sizeof a)) {
-        A e = neg(); closesocket(k->wake_rx); closesocket(k->wake_tx); return e;
+        return neg();
     }
     u_long one = 1; ioctlsocket(k->wake_rx, FIONBIO, &one);
     int fd = host_fd_add_kqueue();
 #else
     k->ep = epoll_create1(EPOLL_CLOEXEC);
     k->evfd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-    if (k->ep < 0 || k->evfd < 0) { A e = neg(); close(k->ep); close(k->evfd); return e; }
+    if (k->ep < 0 || k->evfd < 0) return neg();
     epoll_event e{}; e.events = EPOLLIN; e.data.fd = k->evfd;
     epoll_ctl(k->ep, EPOLL_CTL_ADD, k->evfd, &e);
-    int fd = k->ep;
+    int fd = fcntl(k->ep, F_DUPFD_CLOEXEC, 0); if (fd < 0) return neg();   /* the guest's own: it may close it and go on with a duplicate */
 #endif
     std::lock_guard<std::mutex> l(g_kqmu); g_kqs[fd] = k;
     return fd;
 }
 
+/* fd was duplicated as other: the same kqueue */
+void net_fd_duped(int fd, int other) { std::lock_guard<std::mutex> l(g_kqmu); auto it = g_kqs.find(fd); if (it != g_kqs.end()) { auto k = it->second; g_kqs[other] = k; } }
+
 /* a descriptor was closed (host.cpp / host_linux.cpp hc_close): its kqueue, or its registrations, go */
 void net_fd_closed(int fd) {
-    std::shared_ptr<Kq> gone;
+    std::shared_ptr<Kq> gone;   /* (its sockets or descriptors go with the last one) */
     std::vector<std::shared_ptr<Kq>> kqs;
     {
         std::lock_guard<std::mutex> l(g_kqmu);
         auto it = g_kqs.find(fd);
         if (it != g_kqs.end()) { gone = it->second; g_kqs.erase(it); }
         for (auto &k : g_kqs) kqs.push_back(k.second);
-    }
-    if (gone) {
-#ifdef _WIN32
-        closesocket(gone->wake_rx); closesocket(gone->wake_tx);
-#else
-        close(gone->evfd);   /* (ep is fd itself: hc_close closes it) */
-#endif
     }
     for (auto &k : kqs) {
         std::lock_guard<std::mutex> l(k->mu);
@@ -899,6 +897,7 @@ HCABI A hc_net(A op, A a, A b, A c, A d, A e) {
         return (fl & O_ACCMODE) | (fl & O_NONBLOCK ? D_O_NONBLOCK : 0) | (fl & O_APPEND ? D_O_APPEND : 0);
 #endif
     }
+    case NET_HOSTNAME: { char *h = GP<char>(a); if (!h || b <= 0 || gethostname(h, (int)b)) return neg(); h[b - 1] = 0; return 0; }
     case NET_NREAD: {
         Sock s = sock_of(a);
         if (s == BAD_SOCK) return -D_ENOTSOCK;

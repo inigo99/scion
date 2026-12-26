@@ -639,6 +639,15 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
     case PROC_TTY: return proc_tty(a, b, c);
     case PROC_CHILD: return proc_child();
 #endif
+    case PROC_PPID: {
+#ifdef _WIN32
+        PROCESSENTRY32 e{}; e.dwSize = sizeof e; A r = 1; HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        for (BOOL ok = Process32First(h, &e); ok; ok = Process32Next(h, &e)) if (e.th32ProcessID == GetCurrentProcessId()) { r = (A)e.th32ParentProcessID; break; }
+        CloseHandle(h); return r;
+#else
+        return getppid();
+#endif
+    }
     case PROC_STATS: { dstats *s = GP<dstats>(a); if (!s) return -D_EINVAL; *s = dstats{}; return proc_stats(s); }
     case PROC_LOCATION: { dlocation *l = GP<dlocation>(a); return l ? proc_location(l, (int)b) : -D_EINVAL; }
     }

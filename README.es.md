@@ -166,14 +166,14 @@ Todos ejecutan software de macOS en otro sistema, de maneras distintas:
 | | Scion | [WSM](https://github.com/mxhm11cr/WSM) | [Darling](https://www.darlinghq.org/) | [XNULinux](https://github.com/AFK-surf/xnulinux) |
 |---|---|---|---|---|
 | Cómo | sus propias bibliotecas de macOS (AppKit, SwiftUI, Metal…) en un proceso normal | una máquina virtual con macOS, cuyas ventanas se ven en tu escritorio | el userland de código abierto de macOS, con un servidor en el papel del kernel | XNU, el kernel de macOS, como módulo del kernel de Linux |
-| Sistemas | Windows x64, Linux x86_64 y ARM | Windows | Linux x86_64 | Linux arm64 |
+| Sistemas | Windows x64, Linux x86_64 y ARM | Windows (en ARM, con una emulación más lenta) | Linux x86_64 y ARM | Linux arm64 |
 | Necesita de Apple | nada | macOS, que descarga su instalación | nada | tu propia instalación de macOS y un Mac para prepararla |
 | Antes de la primera app | un instalador de 36 MB | unos 20 GB y de 40 a 60 minutos, según su README | un paquete | preparar la instalación |
-| Apps que funcionan | [una lista corta](https://inigo99.github.io/scion/apps.html) | muchas más, incluidas las de Apple | sobre todo de línea de comandos, algunas con ventanas | muchas más |
+| Apps que funcionan | [una lista corta](https://inigo99.github.io/scion/apps.html) | muchas más, incluidas las de Apple; no las que son solo para Apple Silicon | más, y crece deprisa: Steam, VLC, juegos, apps antiguas de Mac, los primeros pasos de Xcode | muchas más |
 
 Lo que lleva macOS dentro ejecuta más apps. Scion no lleva nada: ocupa poco, abre una app en menos de un segundo y cada app es una ventana más,
 con tus menús, bandeja y diálogos. A cambio, cada app necesita lo que Scion tenga escrito hasta ahora. Si necesitas Xcode o GarageBand en
-Windows, usa WSM.
+Windows, usa WSM; si estás en Linux y una app no se abre con Scion, prueba Darling, que [avanza deprisa](https://blog.darlinghq.org/). (A diciembre de 2026.)
 
 ## Documentación
 

@@ -617,9 +617,14 @@ static NSTextInputContext *g_input;
 - (void)cancelUserAttentionRequest:(NSInteger)r { }
 - (void)orderFrontStandardAboutPanel:(id)s { [self orderFrontStandardAboutPanelWithOptions:nil]; }
 - (void)orderFrontStandardAboutPanelWithOptions:(NSDictionary *)o {
-    NSString *name = [NSProcessInfo processInfo].processName;
-    const char *text = [[NSString stringWithFormat:@"%@\n(scion)", name] UTF8String];
-    ui(UI_ALERT, U([name UTF8String]), U(text), 0, 1, 0);
+    /* the name, the version, the credits and the copyright: what the caller gives, else the app's Info.plist (ponytail: a plain box) */
+    NSBundle *b = [NSBundle mainBundle]; id (^info)(NSString *) = ^id(NSString *k) { return [b objectForInfoDictionaryKey:k]; };
+    NSString *name = o[@"ApplicationName"] ?: info(@"CFBundleDisplayName") ?: info(@"CFBundleName") ?: [NSProcessInfo processInfo].processName;
+    NSString *version = o[@"ApplicationVersion"] ?: info(@"CFBundleShortVersionString"), *build = o[@"Version"] ?: info(@"CFBundleVersion"), *copy = o[@"Copyright"] ?: info(@"NSHumanReadableCopyright");
+    NSMutableString *t = [NSMutableString string];
+    if (version.length) [t appendFormat:build.length && ![build isEqual:version] ? @"Version %@ (%@)" : @"Version %@", version, build];
+    for (NSString *more in @[[(NSAttributedString *)o[@"Credits"] string] ?: @"", copy ?: @""]) if (more.length) [t appendFormat:t.length ? @"\n\n%@" : @"%@", more];
+    ui(UI_ALERT, U([name UTF8String]), U([t UTF8String]), 0, 1, 0);
 }
 - (void)orderFrontCharacterPalette:(id)s { }
 - (void)registerForRemoteNotifications { }

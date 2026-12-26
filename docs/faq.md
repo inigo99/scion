@@ -5,7 +5,7 @@ Short answers, with links to where each one is explained. Scion's authors are no
 ## Is this legal?
 
 Scion is a compatibility layer, like [Wine](https://www.winehq.org/) (Windows apps on Linux) and
-[Darling](https://www.darlinghq.org/) (macOS command-line programs on Linux). It reimplements the interfaces macOS
+[Darling](https://www.darlinghq.org/) (macOS programs on Linux). It reimplements the interfaces macOS
 programs call, so those programs can run somewhere else. It does not contain, ship or need macOS.
 
 What keeps it that way:
@@ -54,7 +54,7 @@ the program asks of the system (windows, GPU, files, audio) goes through one tab
 
 [A comparison table is in the README](../README.md#scion-wsm-darling-and-xnulinux). In one line each: WSM (Windows Subsystem for macOS) runs macOS itself in a virtual
 machine and shows its windows on Windows, so it runs many more apps and needs macOS, about 20 GB and a long first setup; Darling runs macOS's open-source userland with
-its own kernel server, mostly command-line; XNULinux runs Apple's own kernel and needs your macOS installation; Scion implements its own AppKit, SwiftUI and Metal, so
+its own kernel server, on Linux, and at the end of 2026 it opens more apps than Scion (Steam, VLC, games); XNULinux runs Apple's own kernel and needs your macOS installation; Scion implements its own AppKit, SwiftUI and Metal, so
 apps become windows of your desktop, on Windows and Linux. Wine is the model for the way Scion grows, not an alternative: it runs Windows programs. (Scion's test suite
 runs on Wine too, for the Windows build.)
 
@@ -107,6 +107,16 @@ please.
 
 Macs already run macOS apps. Scion is for people who do not have one, or who want one app from the Mac world on their
 own machine. Windows came first; Linux (x86_64 and ARM) has its own native host with no Wine.
+
+## Was it written with AI?
+
+It was developed with the help of Claude Code. The [clean-room rule](../CONTRIBUTING.md#the-clean-room-rule) is the same whoever types, and the
+[test suite](testing.md) runs on Windows and Linux for every change.
+
+## Can I build iPhone or Mac apps without a Mac?
+
+Mac apps, yes: with Scion's [Swift SDK](swift-sdk.md), and no Apple SDK, or with [xtool](xtool.md). For the iPhone, [xtool](https://github.com/xtool-org/xtool) builds, signs
+and installs apps from Linux or Windows (WSL), with your Apple ID and the SDK in your own copy of Xcode, whose license is Apple's. Scion does not run iPhone apps.
 
 ## Why MIT?
 
