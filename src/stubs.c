@@ -215,7 +215,6 @@ _Bool SMJobRemove(const void *domain, const void *label, void *auth, _Bool wait,
 const void *SMJobCopyDictionary(const void *domain, const void *label) { return 0; }
 /* never valid: signatures are not verified, so an updater refuses what it downloaded instead of installing it unchecked */
 int SecStaticCodeCheckValidityWithErrors(void *code, uint32_t f, void *req, void **err) { if (err) *err = 0; return errSecUnimplemented; }
-int SecCodeCopySigningInformation(void *code, uint32_t f, const void **info) { if (info) *info = 0; return errSecUnimplemented; }
 int SecRequirementCopyString(void *req, uint32_t f, const void **s) { if (s) *s = 0; return errSecUnimplemented; }
 int SecItemImport(const void *data, const void *ext, void *fmt, void *type, uint32_t f, const void *params, void *kc, const void **out) { if (out) *out = 0; return errSecUnimplemented; }
 void *SecDigestTransformCreate(const void *type, long len, void **err) { if (err) *err = 0; return 0; }

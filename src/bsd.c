@@ -226,7 +226,8 @@ const char *const sys_siglist[NSIG] = {"Signal 0", "Hangup: 1", "Interrupt: 2", 
     "Stopped (tty output): 22", "I/O possible: 23", "Cputime limit exceeded: 24", "Filesize limit exceeded: 25", "Virtual timer expired: 26", "Profiling timer expired: 27", "Window size changes: 28", "Information request: 29", "User defined signal 1: 30", "User defined signal 2: 31"};
 char *strsignal(int n) { static char b[32]; if (n > 0 && n < NSIG) return (char *)sys_siglist[n]; snprintf(b, sizeof b, "Unknown signal: %d", n); return b; }
 static uint64_t seed48_ = 0x1234abcd330e; void srand48(long s) { seed48_ = (uint64_t)(uint32_t)s << 16 | 0x330e; }
-double drand48(void) { seed48_ = (seed48_ * 0x5deece66dull + 11) & 0xffffffffffffull; return (double)seed48_ / 281474976710656.0; }
+static uint64_t next48(void) { return seed48_ = (seed48_ * 0x5deece66dull + 11) & 0xffffffffffffull; }
+double drand48(void) { return (double)next48() / 281474976710656.0; } long lrand48(void) { return (long)(next48() >> 17); } long mrand48(void) { return (int)(next48() >> 16); }
 void arc4random_stir(void) { }
 void verr(int code, const char *f, va_list ap) { vwarn(f, ap); exit(code); }
 void err(int code, const char *f, ...) { va_list ap; va_start(ap, f); verr(code, f, ap); }

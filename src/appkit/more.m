@@ -9,8 +9,27 @@
 /* ---------------- Security: no code is known to be signed, there is no certificate or key ---------------- */
 enum { UNIMPLEMENTED = -4, UNSIGNED = -67062 };   /* errSecUnimplemented, errSecCSUnsigned */
 static int none(void *out, int e) { if (out) *(void **)out = NULL; return e; }
-int SecCodeCopySelf(uint32_t f, CFTypeRef *c) { return none(c, UNSIGNED); }
-int SecCodeCopyStaticCode(CFTypeRef c, uint32_t f, CFTypeRef *o) { return none(o, UNSIGNED); }
+/* this program's code: what its signature says about it can be read (that it is valid, nobody here can tell) */
+int SecCodeCopySelf(uint32_t f, CFTypeRef *c) { *c = (CFTypeRef)[@"scion.code.self" retain]; return 0; }
+int SecCodeCopyStaticCode(CFTypeRef c, uint32_t f, CFTypeRef *o) { *o = (CFTypeRef)[(id)c retain]; return 0; }
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static NSData *entitlements_of(NSData *file) {   /* the signature is a table of blobs at the end of the slice; 0xFADE7171 is the property list */
+    const uint8_t *b = [file bytes]; size_t n = [file length], at = 0; const uint32_t *me = (const uint32_t *)_dyld_get_image_header(0); if (n < 4096) return nil;
+    if (be32(b) == 0xCAFEBABE) { uint32_t k = be32(b + 4); for (uint32_t i = 0; i < k && i < 32; i++) if (be32(b + 8 + 20 * i) == me[1]) at = be32(b + 16 + 20 * i); }
+    if (at + 32 > n) return nil; const uint32_t *h = (const uint32_t *)(b + at); size_t c = at + 32;
+    for (uint32_t i = 0; i < h[4] && c + 16 <= n; i++) {
+        const uint32_t *l = (const uint32_t *)(b + c); if (!l[1]) return nil; c += l[1]; if (l[0] != 0x1D) continue;   /* LC_CODE_SIGNATURE */
+        size_t o = at + l[2]; if (o + 12 > n || be32(b + o) != 0xFADE0CC0) return nil;
+        for (uint32_t j = 0, k = be32(b + o + 8); j < k && o + 20 + 8 * j <= n; j++) { size_t q = o + be32(b + o + 16 + 8 * j); if (q + 8 > n || be32(b + q) != 0xFADE7171) continue; uint32_t z = be32(b + q + 4); return z < 8 || q + z > n ? nil : [NSData dataWithBytes:b + q + 8 length:z - 8]; }
+    }
+    return nil;
+}
+int SecCodeCopySigningInformation(CFTypeRef c, uint32_t f, CFDictionaryRef *o) {
+    if (![(id)c isEqual:@"scion.code.self"]) return none((CFTypeRef *)o, UNSIGNED); NSBundle *m = [NSBundle mainBundle]; NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    if ([m bundleIdentifier]) d[@"identifier"] = [m bundleIdentifier]; if ([m infoDictionary]) d[@"info-plist"] = [m infoDictionary]; if ([m executableURL]) d[@"main-executable"] = [m executableURL];
+    NSData *e = entitlements_of([NSData dataWithContentsOfFile:[m executablePath]]); id p = e ? [NSPropertyListSerialization propertyListWithData:e options:0 format:NULL error:NULL] : nil; if (p) { d[@"entitlements"] = e; d[@"entitlements-dict"] = p; }
+    *o = (CFDictionaryRef)[d copy]; return 0;
+}
 int SecCodeCopyGuestWithAttributes(CFTypeRef h, CFDictionaryRef a, uint32_t f, CFTypeRef *o) { return none(o, UNSIGNED); }
 int SecCodeCheckValidity(CFTypeRef c, uint32_t f, CFTypeRef r) { return UNSIGNED; }
 int SecStaticCodeCheckValidity(CFTypeRef c, uint32_t f, CFTypeRef r) { return UNSIGNED; }
