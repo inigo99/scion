@@ -18,7 +18,7 @@ deno ; https://github.com/denoland/deno/releases/download/v2.9.8/deno-{a}-apple-
 !bun ; https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-{b}.zip ; $P run a.js ; js 2,4
 uv ; https://github.com/astral-sh/uv/releases/download/0.14.0/uv-{a}-apple-darwin.tar.gz ; $P python list --all-versions --offline ; cpython-3
 ruff ; https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-{a}-apple-darwin.tar.gz ; $P check --no-cache p.py ; F401
-?pandoc ; https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-{r}-macOS.zip ; $P m.md -t html ; <em>text</em>
+pandoc ; https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-{r}-macOS.zip ; $P m.md -t html ; <em>text</em>
 shellcheck ; https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.{a}.tar.xz ; $P s.sh ; SC2086
 shfmt ; https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_{g} ; $P s.sh ; echo
 golangci-lint ; https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-{g}.tar.gz ; $P version && $P linters ; govet
@@ -34,7 +34,7 @@ xh ; https://github.com/ducaale/xh/releases/download/v0.26.3/xh-v0.26.3-{a}-appl
 dust ; https://github.com/bootandy/dust/releases/download/v1.2.8/dust-v1.2.8-{a}-apple-darwin.tar.gz ; $P -b d ; zed.txt|d
 sg ; https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-{a}-apple-darwin.zip ; ${P%/*}/ast-grep -p "print(\$A)" -l py q.py ; print
 chezmoi ; https://github.com/twpayne/chezmoi/releases/download/v2.75.0/chezmoi_2.75.0_darwin_{g}.tar.gz ; $P init && $P add f.txt && $P managed ; f.txt
-!zellij ; https://github.com/zellij-org/zellij/releases/download/v0.46.0/zellij-{a}-apple-darwin.tar.gz ; $P setup --dump-config ; keybinds
+zellij ; https://github.com/zellij-org/zellij/releases/download/v0.46.0/zellij-{a}-apple-darwin.tar.gz ; $P setup --dump-config ; keybinds
 caddy ; https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_mac_{g}.tar.gz ; $P file-server --root $W --listen :18099 >c.log 2>&1 & sleep 6; curl -s localhost:18099/f.txt; kill %1; cat c.log ; banana
 trivy ; https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_macOS-{t}.tar.gz ; $P --version ; Version
 micro ; https://github.com/zyedidia/micro/releases/download/v2.0.15/micro-2.0.15-{m}.tar.gz ; $P -version ; Version

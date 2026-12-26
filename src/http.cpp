@@ -7,9 +7,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#include <wincrypt.h>
 #include <shlwapi.h>
 #else
 #include <curl/curl.h>
+#include <dlfcn.h>
+#include <unistd.h>
 #endif
 #include <algorithm>
 #include <atomic>
@@ -385,8 +388,107 @@ static void http_cancel(Http *h) { h->cancelled = true; }
 #endif
 
 /* ======================================================================= NET_HTTP_* */
+/* ======================================================================= certificates (NET_VERIFY) */
+/* Whether the host trusts a server's certificates. Anything that goes wrong here is "not trusted": 0 is said in one place only.
+ * ponytail: whether a certificate was revoked is not asked */
+typedef std::vector<unsigned char> Der;
+static bool ders(uint64_t list, uint64_t n, std::vector<Der> &out) {
+    const dblob *b = GP<const dblob>((A)list);
+    if (n > 64 || (n && !b)) return false;
+    for (uint64_t i = 0; i < n; i++) {
+        const unsigned char *p = GP<const unsigned char>((A)b[i].p);
+        if (!p || !b[i].n || b[i].n > 1 << 20) return false;
+        out.emplace_back(p, p + b[i].n);
+    }
+    return true;
+}
+#ifdef _WIN32
+static A verify(const std::vector<Der> &certs, const std::vector<Der> &anchors, const std::string &host, int64_t when, bool only) {
+    HCERTSTORE mid = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr), roots = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr);
+    const DWORD enc = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
+    PCCERT_CONTEXT leaf = nullptr; A r = DV_NOT_TRUSTED; bool ok = mid && roots;
+    for (size_t i = 0; ok && i < certs.size(); i++) ok = CertAddEncodedCertificateToStore(mid, enc, certs[i].data(), (DWORD)certs[i].size(), CERT_STORE_ADD_ALWAYS, i ? nullptr : &leaf);
+    for (size_t i = 0; ok && i < anchors.size(); i++) ok = CertAddEncodedCertificateToStore(roots, enc, anchors[i].data(), (DWORD)anchors[i].size(), CERT_STORE_ADD_ALWAYS, nullptr);
+    FILETIME at, *t = nullptr;
+    if (when) { uint64_t x = (uint64_t)(when + 11644473600ll) * 10000000; at.dwLowDateTime = (DWORD)x; at.dwHighDateTime = (DWORD)(x >> 32); t = &at; }
+    for (int pass = only ? 1 : 0; ok && leaf && pass < (anchors.empty() ? 1 : 2) && r != 0; pass++) {   /* the system's roots; then the program's own */
+        HCERTCHAINENGINE engine = nullptr;
+        if (pass) {
+            CERT_CHAIN_ENGINE_CONFIG c{}; c.cbSize = sizeof c; c.hExclusiveRoot = roots;
+            if (!CertCreateCertificateChainEngine(&c, &engine)) break;
+        }
+        LPSTR use[] = {(LPSTR)szOID_PKIX_KP_SERVER_AUTH};
+        CERT_CHAIN_PARA para{}; para.cbSize = sizeof para; para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND; para.RequestedUsage.Usage.cUsageIdentifier = 1; para.RequestedUsage.Usage.rgpszUsageIdentifier = use;
+        PCCERT_CHAIN_CONTEXT chain = nullptr;
+        if (CertGetCertificateChain(engine, leaf, t, mid, &para, 0, nullptr, &chain)) {
+            std::wstring name(host.begin(), host.end());   /* (a host name in a certificate is ASCII) */
+            SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl{}; ssl.cbSize = sizeof ssl; ssl.dwAuthType = AUTHTYPE_SERVER; ssl.pwszServerName = name.empty() ? nullptr : &name[0];
+            CERT_CHAIN_POLICY_PARA pp{}; pp.cbSize = sizeof pp; pp.pvExtraPolicyPara = &ssl;
+            CERT_CHAIN_POLICY_STATUS st{}; st.cbSize = sizeof st;
+            if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &pp, &st))
+                r = st.dwError == 0 ? 0 : st.dwError == (DWORD)CERT_E_EXPIRED ? DV_EXPIRED : st.dwError == (DWORD)CERT_E_CN_NO_MATCH ? DV_HOST : st.dwError == (DWORD)CERT_E_WRONG_USAGE ? DV_USAGE : DV_NOT_TRUSTED;
+            CertFreeCertificateChain(chain);
+        }
+        if (engine) CertFreeCertificateChainEngine(engine);
+    }
+    if (leaf) CertFreeCertificateContext(leaf);
+    if (mid) CertCloseStore(mid, 0);
+    if (roots) CertCloseStore(roots, 0);
+    return r;
+}
+#else
+/* OpenSSL's libcrypto, when it is installed (libcurl brings it; no build dependency) */
+static A verify(const std::vector<Der> &certs, const std::vector<Der> &anchors, const std::string &host, int64_t when, bool only) {
+    static void *so = [] { void *h = dlopen("libcrypto.so.3", RTLD_NOW | RTLD_LOCAL); return h ? h : dlopen("libcrypto.so.1.1", RTLD_NOW | RTLD_LOCAL); }();
+    static bool all = so != nullptr;
+#define FN(ret, name, ...) static auto name = (ret (*)(__VA_ARGS__))(so ? dlsym(so, #name) : nullptr); [[maybe_unused]] static bool have_##name = (all = all && name)
+    FN(void *, d2i_X509, void **, const unsigned char **, long); FN(void, X509_free, void *);
+    FN(void *, X509_STORE_new, void); FN(void, X509_STORE_free, void *); FN(int, X509_STORE_set_default_paths, void *); FN(int, X509_STORE_load_locations, void *, const char *, const char *);
+    FN(int, X509_STORE_add_cert, void *, void *); FN(void *, OPENSSL_sk_new_null, void); FN(int, OPENSSL_sk_push, void *, const void *); FN(void, OPENSSL_sk_free, void *);
+    FN(void *, X509_STORE_CTX_new, void); FN(void, X509_STORE_CTX_free, void *); FN(int, X509_STORE_CTX_init, void *, void *, void *, void *); FN(int, X509_STORE_CTX_set_default, void *, const char *);
+    FN(void *, X509_STORE_CTX_get0_param, void *); FN(int, X509_VERIFY_PARAM_set1_host, void *, const char *, size_t); FN(int, X509_VERIFY_PARAM_set1_ip_asc, void *, const char *);
+    FN(void, X509_VERIFY_PARAM_set_time, void *, time_t); FN(int, X509_VERIFY_PARAM_set_flags, void *, unsigned long); FN(int, X509_verify_cert, void *); FN(int, X509_STORE_CTX_get_error, void *);
+    FN(void, ERR_clear_error, void);
+#undef FN
+    if (!all) { static bool told; if (!told) { told = true; fprintf(stderr, "[scion] no OpenSSL (libcrypto.so.3) to check a server's certificate with: it is not trusted\n"); } return DV_NOT_TRUSTED; }
+    std::vector<void *> x; void *store = X509_STORE_new(), *mid = OPENSSL_sk_new_null(), *ctx = X509_STORE_CTX_new();
+    auto parse = [&](const Der &d) { const unsigned char *p = d.data(); void *c = d2i_X509(nullptr, &p, (long)d.size()); if (c) x.push_back(c); return c; };
+    bool ok = store && mid && ctx; A r = DV_NOT_TRUSTED;
+    if (ok && !only) {
+        X509_STORE_set_default_paths(store);   /* (SSL_CERT_FILE and SSL_CERT_DIR too) */
+        if (!getenv("SSL_CERT_FILE"))          /* an OpenSSL from another distribution (the AppImage's) looks elsewhere */
+            for (const char *f : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"})
+                if (!access(f, R_OK)) { X509_STORE_load_locations(store, f, nullptr); break; }
+    }
+    for (auto &d : anchors) { void *c = ok ? parse(d) : nullptr; ok = c && X509_STORE_add_cert(store, c) == 1; }
+    void *leaf = ok ? parse(certs[0]) : nullptr;
+    for (size_t i = 1; leaf && ok && i < certs.size(); i++) { void *c = parse(certs[i]); ok = c && OPENSSL_sk_push(mid, c) > 0; }
+    if (ok && leaf && X509_STORE_CTX_init(ctx, store, leaf, mid) == 1 && X509_STORE_CTX_set_default(ctx, "ssl_server") == 1) {
+        void *p = X509_STORE_CTX_get0_param(ctx);
+        ok = p && (host.empty() || X509_VERIFY_PARAM_set1_ip_asc(p, host.c_str()) == 1 || X509_VERIFY_PARAM_set1_host(p, host.c_str(), host.size()) == 1);
+        if (ok && when) X509_VERIFY_PARAM_set_time(p, (time_t)when);
+        if (ok && !anchors.empty()) X509_VERIFY_PARAM_set_flags(p, 0x80000 /* PARTIAL_CHAIN: an anchor need not be a root, as on macOS */);
+        if (ok && X509_verify_cert(ctx) == 1) r = 0;
+        else if (ok) { int e = X509_STORE_CTX_get_error(ctx); r = e == 9 || e == 10 ? DV_EXPIRED : e == 62 || e == 64 ? DV_HOST : e == 26 ? DV_USAGE : DV_NOT_TRUSTED; }
+    }
+    if (ctx) X509_STORE_CTX_free(ctx);
+    if (mid) OPENSSL_sk_free(mid);
+    if (store) X509_STORE_free(store);
+    for (void *c : x) X509_free(c);
+    ERR_clear_error();
+    return r;
+}
+#endif
+static A net_verify(const dverify *v) {
+    std::vector<Der> certs, anchors;
+    if (!v || !v->ncerts || !ders(v->certs, v->ncerts, certs) || !ders(v->anchors, v->nanchors, anchors)) return DV_NOT_TRUSTED;
+    const char *h = GP<const char>((A)v->host);
+    return verify(certs, anchors, h ? h : "", v->when, v->only_anchors != 0);
+}
+
 A http_op(A op, A a, A b, A c) {
     switch (op) {
+    case NET_VERIFY: return net_verify(GP<const dverify>(a));
     case NET_HTTP_NEW: {
         dhttpreq *q = GP<dhttpreq>(a);
         if (!q || !q->url) return E_BAD_URL;

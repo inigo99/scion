@@ -151,6 +151,7 @@ enum {
     NET_HTTP_READ,  /* handle, buf, n -> bytes of the (decoded) body, 0 at its end */
     NET_HTTP_CANCEL,/* handle: a SEND or READ blocked on it in another thread returns NSURLErrorCancelled */
     NET_HTTP_CLOSE, /* handle */
+    NET_VERIFY,     /* struct dverify * -> 0 only when the host trusts the certificates; else a DV_ code */
 };
 struct dnetio { uint64_t buf, len; int32_t flags; uint32_t addrlen; uint64_t addr; };   /* send(to), recv(from) */
 struct dnethints { int32_t flags, family, socktype, protocol; uint64_t canon, canonlen; };
@@ -164,6 +165,10 @@ struct dhttpreq {
     int32_t status, flags;          /* out (SEND): the status, the headers ("Name: value\r\n" lines, cut at the */
     uint64_t resp_headers, resp_headers_cap, final_url, final_url_cap;   /* capacity), the URL after redirects */
 };                                  /* flags (in, NEW): NET_HTTP_* below */
+/* NET_VERIFY: a server's certificates (DER, its own first) checked with the host's trust store (Windows' own; on Linux OpenSSL's) */
+struct dblob { uint64_t p, n; };
+struct dverify { uint64_t certs, ncerts, anchors, nanchors /* struct dblob[] */, host; int64_t when /* Unix time; 0: now */; uint64_t only_anchors; };
+enum { DV_NOT_TRUSTED = -1, DV_EXPIRED = -2, DV_HOST = -3, DV_USAGE = -4 };
 enum { NET_HTTP_NO_REDIRECT = 1 };  /* a redirect is the response (Foundation follows it, for cookies and its delegate) */
 
 /* Darwin ABI values used by both sides. */

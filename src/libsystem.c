@@ -732,15 +732,6 @@ int proc_regionfilename() { return 0; }
 int notify_is_valid_token(int t) { return 0; }
 void *xpc_date_create_from_current(void) { return 0; }
 
-/* ---------- CoreFoundation / Security stubs (Go's crypto/x509 only) ---------- */
-#define STUB(name) void *name() { return 0; }
-STUB(CFArrayAppendValue) STUB(CFArrayCreateMutable) STUB(CFArrayGetCount) STUB(CFArrayGetValueAtIndex)
-STUB(CFDataCreate) STUB(CFDataGetBytePtr) STUB(CFDataGetLength) STUB(CFDateCreate) STUB(CFErrorCopyDescription)
-STUB(CFErrorGetCode) STUB(CFRelease) STUB(CFStringCreateExternalRepresentation) STUB(CFStringCreateWithBytes)
-STUB(SecCertificateCopyData) STUB(SecCertificateCreateWithData) STUB(SecPolicyCreateSSL)
-STUB(SecTrustCopyCertificateChain) STUB(SecTrustCreateWithCertificates) STUB(SecTrustEvaluateWithError)
-STUB(SecTrustSetVerifyDate)
-
 /* dyld calls this through LC_LOAD_DYLINKER-less binaries' lazy stubs; we bind eagerly */
 void dyld_stub_binder(void) __asm__("dyld_stub_binder");
 void dyld_stub_binder(void) { H(log, "dyld_stub_binder called: unresolved lazy bind"); H(exit, 127); }
@@ -1510,6 +1501,7 @@ struct sincos_ret { double s, c; };
 struct sincos_ret __sincos_stret(double x) { struct sincos_ret r = {sin(x), cos(x)}; return r; }
 
 /* ---------- CoreFoundation / CoreServices: stubs (file watching, run loops unsupported) ---------- */
+#define STUB(name) void *name() { return 0; }
 STUB(CFArrayInsertValueAtIndex) STUB(CFArrayRemoveValueAtIndex) STUB(CFRunLoopGetCurrent) STUB(CFRunLoopIsWaiting)
 STUB(CFRunLoopStop) STUB(CFStringCompare) STUB(CFURLCopyAbsoluteURL) STUB(CFURLCopyFileSystemPath)
 STUB(CFURLCopyLastPathComponent) STUB(CFURLCreateCopyAppendingPathComponent) STUB(CFURLCreateCopyDeletingLastPathComponent)

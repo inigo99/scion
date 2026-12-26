@@ -328,3 +328,7 @@ CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone sy
 CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
 void CFTimeZoneResetSystem(void) { }   /* ponytail: the zone is read once */
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef z) { return (CFStringRef)[(NSTimeZone *)z name]; }
+CFDateRef CFDateCreate(CFAllocatorRef a, CFAbsoluteTime t) { return (CFDateRef)[[NSDate alloc] initWithTimeIntervalSinceReferenceDate:t]; }
+CFStringRef CFStringCreateWithBytesNoCopy(CFAllocatorRef a, const UInt8 *b, CFIndex n, CFStringEncoding e, Boolean ext, CFAllocatorRef freer) {   /* (copied: the bytes stay the caller's) */
+    extern CFStringRef CFStringCreateWithBytes(CFAllocatorRef, const UInt8 *, CFIndex, CFStringEncoding, Boolean); return CFStringCreateWithBytes(a, b, n, e, ext);
+}

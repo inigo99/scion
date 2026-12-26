@@ -31,11 +31,12 @@ architectures unless noted.
 `tests/cli.sh` downloads the Mac versions of 37 popular programs from their authors and gives each a small job (`tests/cli.txt`: search a folder, turn Markdown into HTML, back a
 folder up, serve a file...), on Intel and Apple Silicon builds.
 
-- **35 do it on Linux, 34 on Windows** (all but pandoc): age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
-  ripgrep, ruff, ast-grep, shellcheck, shfmt, starship, trivy, typst, uv, xh, yq and zoxide.
-- **2 do not**: bun (needs Apple's ICU library) and zellij (needs libcurl).
+- **36 do it**: age, bat, caddy, chezmoi, delta, deno, dust, fd, fzf, gh, golangci-lint, helix, hyperfine, jq, just, k9s, lazygit, micro, nushell, opentofu, pandoc, rclone, restic,
+  ripgrep, ruff, ast-grep, shellcheck, shfmt, starship, trivy, typst, uv, xh, yq, zellij and zoxide.
+- **bun does not**: it needs Apple's ICU library, and Mach messages.
 - helix, k9s, lazygit, micro and trivy are only asked to start.
-- Go programs cannot use HTTPS yet: they ask macOS whether a certificate is good, and Scion answers no.
+- HTTPS works, for Go programs too: whether a server's certificate is good is asked of the host (Windows' own store; on Linux, OpenSSL with the system's CA files). Revocation is not looked at.
+- zellij has no libcurl to download plugins with.
 
 Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
 permission, event taps, other apps' windows or list of the Mac's processes (Rectangle, KeyCastr, Sloth, Amethyst...).

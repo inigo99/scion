@@ -65,7 +65,6 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - **Mac and iPhone apps without a Mac.** Building for the Mac is there ([Swift SDK](swift-sdk.md)). For the iPhone, [xtool](https://github.com/xtool-org/xtool) builds, signs and installs
   SwiftPM apps from Linux and WSL, from the user's own copy of Xcode. What it lacks is what Scion could add: `actool` and `ibtool` (asset catalogs, storyboards) are Mac programs, and an open
   replacement for them would serve both. First step: a guide tried from an empty machine to an app on an iPhone. To settle before: what Xcode's license allows outside a Mac.
-- HTTPS for Go programs: `SecTrust` on the host's own certificates (Windows' store, Linux's CA files).
 - `xcodebuild`-compatible builds with Apple's open-source Swift Build, so Xcode projects build on Windows.
 
 ## Proposing something

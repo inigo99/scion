@@ -137,6 +137,9 @@ static int msg_flags(int f) {
 uintptr_t host_fd_socket(int fd);                                  /* INVALID_SOCKET if fd is not a socket */
 int host_fd_add_socket(uintptr_t s, std::shared_ptr<void> owner);   /* a descriptor for s; owner closes it with the last */
 int host_fd_add_kqueue();
+#ifdef _WIN32
+HANDLE host_fd_handle(int fd);
+#endif
 /* Windows cannot ask a socket whether it is non-blocking or what it is doing: kept here, per socket */
 struct SockInfo { bool stream = true, nonblock = false; int state = 0; };   /* state: 0 new, 1 connecting, 2 connected, 3 listening, 4 failed */
 static std::mutex g_sockmu;
@@ -562,6 +565,17 @@ static int nread(Sock s) {
 #endif
 }
 
+#ifdef _WIN32
+/* a pipe with something to read (*n bytes; -1: its other end is closed); writing, files and the console: always. ponytail: a full pipe and an
+ * idle console say so too */
+static bool other_ready(int fd, int filter, int64_t *n) {
+    HANDLE h = host_fd_handle(fd); *n = 65536;
+    if (filter != D_EVFILT_READ || GetFileType(h) != FILE_TYPE_PIPE) return true;
+    DWORD avail = 0; if (!PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr)) { *n = -1; return true; }
+    *n = avail; return avail > 0;
+}
+#endif
+
 HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
     auto k = kq_of(kqfd); if (!k) return -D_EBADF;
     const dkevent *ch = GP<const dkevent>(chp);
@@ -591,7 +605,9 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
                 auto key = std::make_pair(fd, (int)c.filter);
                 auto it = k->regs.find(key);
 #ifdef _WIN32
-                if (sock_of(fd) == BAD_SOCK) err = (c.flags & D_EV_DELETE) ? D_ENOENT : D_EINVAL;   /* sockets only */
+                /* what is not a socket (pipes, files, the console) is looked at now and then, below. Edge-triggered, no: who asks for that (Go,
+                 * mio) then reads until EAGAIN, and a pipe's read waits here; they go on without a kqueue */
+                if (sock_of(fd) == BAD_SOCK && (c.flags & D_EV_CLEAR || host_fd_handle(fd) == INVALID_HANDLE_VALUE)) err = (c.flags & D_EV_DELETE) ? D_ENOENT : D_EINVAL;
                 else
 #endif
                 if (c.flags & D_EV_ADD) {
@@ -628,6 +644,7 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
 #ifdef _WIN32
         std::vector<WSAPOLLFD> w;
         std::vector<int> fds;   /* w[i + 1] polls fds[i] */
+        bool others = false;    /* registrations of what is not a socket */
         {
             std::lock_guard<std::mutex> l(k->mu);
             if (k->user_on && k->user_fired) ms = 0;
@@ -635,7 +652,11 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             for (auto &r : k->regs) {
                 if (!r.second.enabled) continue;
                 Sock s = sock_of(r.first.first);
-                if (s == BAD_SOCK) continue;
+                if (s == BAD_SOCK) {
+                    others = true;
+                    if (int64_t n; other_ready(r.first.first, r.first.second, &n)) ms = 0;
+                    continue;
+                }
                 SockInfo si = info_of(s);
                 bool rd = r.first.second == D_EVFILT_READ;
                 /* an edge-triggered read registration on a connected socket with nothing left to read: whatever comes
@@ -649,6 +670,7 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
             }
             k->waiting++;
         }
+        if (others && (ms < 0 || ms > 5)) ms = 5;
         int r = WSAPoll(w.data(), (ULONG)w.size(), ms);
         std::lock_guard<std::mutex> l(k->mu);
         k->waiting--;
@@ -682,6 +704,13 @@ HCABI A hc_kevent(A kqfd, A chp, A nch, A evp, A nev, A timeout) {
                 else if (it->second.flags & D_EV_DISPATCH) it->second.enabled = false;
                 else if (it->second.flags & D_EV_CLEAR) it->second.armed = false;
             }
+        }
+        if (others) for (auto it = k->regs.begin(); it != k->regs.end() && out < nev;) {
+            auto r = it++; int64_t n;
+            if (!r->second.enabled || sock_of(r->first.first) != BAD_SOCK || !other_ready(r->first.first, r->first.second, &n)) continue;
+            dkevent e{}; e.ident = (uint64_t)r->first.first; e.filter = (int16_t)r->first.second; e.udata = r->second.udata; e.data = n < 0 ? 0 : n; e.flags = n < 0 ? D_EV_EOF : 0;
+            emit(e);
+            if (r->second.flags & D_EV_ONESHOT) k->regs.erase(r); else if (r->second.flags & D_EV_DISPATCH) r->second.enabled = false;
         }
 #else
         epoll_event e[64];

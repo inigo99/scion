@@ -36,6 +36,13 @@ done
 prog mach_signals c/mach_signals.c
 prog atomics c/atomics.c
 prog posix c/posix.c
+prog trust c/trust.c "" "$L/Foundation.dylib"
+# its certificates: root > mid > leaf (scion.test, *.scion.test), and another root
+(cd $W; new() { n=$1; shift; openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $n.key -subj "/CN=Scion test $n" "$@" 2>/dev/null; }
+  for r in root other; do new $r -x509 -days 3650 -addext basicConstraints=critical,CA:TRUE -out $r.pem; done
+  new mid -out mid.csr; printf 'basicConstraints=critical,CA:TRUE\n' > mid.ext; openssl x509 -req -in mid.csr -CA root.pem -CAkey root.key -CAcreateserial -days 3650 -extfile mid.ext -out mid.pem 2>/dev/null
+  new leaf -out leaf.csr; printf 'subjectAltName=DNS:scion.test,DNS:*.scion.test\nextendedKeyUsage=serverAuth\n' > leaf.ext; openssl x509 -req -in leaf.csr -CA mid.pem -CAkey mid.key -CAcreateserial -days 3650 -extfile leaf.ext -out leaf.pem 2>/dev/null
+  mkdir -p ../trust; for c in root other mid leaf; do openssl x509 -in $c.pem -outform DER -out ../trust/$c.der; done)
 prog bench bench/bench.m "$OBJC" "$L/Foundation.dylib $L/libobjc.A.dylib"   # not a test: docs/performance.md
 prog pty c/pty.c
 prog gcd c/gcd.c

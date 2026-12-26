@@ -65,7 +65,7 @@ jobs:
 ```
 
 What it finds: a program that does not start, a wrong build tag, a missing file, a different answer on the Mac's side of an `#if`. What it does not: anything that depends on
-a real Mac, such as signing, notarization, the Keychain, and, for now, HTTPS from a Go program (Scion has no trust store for it yet, so the connection is refused).
+a real Mac, such as signing, notarization and the Keychain.
 
 It is a quick check that a build opens, not a replacement for testing on macOS: an app can work here and fail there, and the other way round.
 

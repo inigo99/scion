@@ -38,6 +38,11 @@ int main(int argc, char **argv) {
     int kq = kqueue(), two = fcntl(kq, F_DUPFD_CLOEXEC, 0); struct kevent e, got; struct timespec soon = {5, 0};
     EV_SET(&e, 1, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, (void *)9); CHECK(two >= 0 && !kevent(kq, &e, 1, 0, 0, 0)); close(kq);
     EV_SET(&e, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, (void *)9); CHECK(!kevent(two, &e, 1, 0, 0, 0) && kevent(two, 0, 0, &got, 1, &soon) == 1 && got.udata == (void *)9); close(two);
+    /* a pipe in a kqueue: quiet, then something to read, then its end */
+    int pp[2]; char one; struct timespec none = {0, 20000000}; CHECK(!pipe(pp) && (kq = kqueue()) >= 0);
+    EV_SET(&e, (uintptr_t)pp[0], EVFILT_READ, EV_ADD, 0, 0, 0); CHECK(!kevent(kq, &e, 1, 0, 0, 0) && kevent(kq, 0, 0, &got, 1, &none) == 0);
+    write(pp[1], "x", 1); CHECK(kevent(kq, 0, 0, &got, 1, &soon) == 1 && got.ident == (uintptr_t)pp[0] && got.data == 1); read(pp[0], &one, 1);
+    close(pp[1]); CHECK(kevent(kq, 0, 0, &got, 1, &soon) == 1 && got.flags & EV_EOF); close(pp[0]); close(kq);
     /* a child looked at, and then waited for */
     int pid, st = 0; char *av[] = {argv[0], "child", 0}; siginfo_t si;
     CHECK(!posix_spawn(&pid, argv[0], 0, 0, av, environ));

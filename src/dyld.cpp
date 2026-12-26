@@ -111,9 +111,9 @@ static uint64_t find_export(Image *im, const std::string &name, int depth = 0) {
 /* a few instructions that call scion_missing(name): what an import that Scion lacks is bound to */
 static uint64_t missing_stub(const char *name, bool arm) {
     static std::map<std::string, uint64_t> made; static uint8_t *at, *end;
-    uint64_t &s = made[name]; if (s) return s;
+    auto it = made.emplace(name, 0).first; uint64_t &s = it->second; if (s) return s;
     if (at == end) { at = (uint8_t *)image_alloc(0, 65536); end = at + 65536; }
-    uint64_t n = (uint64_t)strdup(name + (*name == '_')), fn = (uint64_t)&g_missing_fn;
+    uint64_t n = (uint64_t)(it->first.c_str() + (*name == '_')), fn = (uint64_t)&g_missing_fn;
     if (arm) {   /* ldr x0, name; ldr x16, fn; ldr x16, [x16]; br x16; name; fn */
         const uint32_t c[4] = {0x58000080, 0x580000B0, 0xF9400210, 0xD61F0200};
         memcpy(at, c, 16); memcpy(at + 16, &n, 8); memcpy(at + 24, &fn, 8);

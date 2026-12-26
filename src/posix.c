@@ -109,11 +109,6 @@ kern_return_t mach_vm_map(vm_map_t t, mach_vm_address_t *a, mach_vm_size_t n, ma
 /* Security, without a keychain or a trust store of the program's own */
 int SecRandomCopyBytes(const void *r, size_t n, void *b) { arc4random_buf(b, n); return 0; }
 const void *kSecRandomDefault = 0;
-const void *SecCopyErrorMessageString(int st, void *r) { return 0; }
-const void *SecCertificateCopySubjectSummary(const void *c) { return 0; }
-int SecTrustSetAnchorCertificates(const void *t, const void *certs) { return -4 /* errSecUnimplemented */; }
-int SecTrustSetAnchorCertificatesOnly(const void *t, unsigned char only) { return -4; }
-int SecTrustSetOCSPResponse(const void *t, const void *r) { return -4; }
 int SecTrustSettingsCopyCertificates(int domain, const void **out) { *out = 0; return -25263 /* errSecNoTrustSettings */; }
 int SecTrustSettingsCopyTrustSettings(const void *c, int domain, const void **out) { *out = 0; return -25300 /* errSecItemNotFound */; }
 #define NO_KEYCHAIN(f) int f() { return -25291; }   /* errSecNotAvailable */
@@ -484,3 +479,33 @@ size_t iconv(iconv_t cd, char **restrict in, size_t *restrict inn, char **restri
     return odd;
 }
 const char *locale_charset(void) { return "UTF-8"; }
+
+/* ---------------- libcurl: there, and without a network (zellij links it, to download plugins) ----------------
+ * ponytail: every transfer fails at once; the host's libcurl behind a host call when a program needs more */
+struct curl_version { int age; const char *version; unsigned num; const char *host; int features; const char *ssl; long sslnum; const char *libz; const char *const *protocols; const char *ares; int aresnum; const char *idn; int iconv; const char *ssh; void *more[24]; };
+struct curl_version *curl_version_info(int age) {
+    static const char *const protocols[] = {"http", "https", 0};
+    static struct curl_version v = {3, "8.7.1", 0x080701, "x86_64-apple-darwin23.0", 1 << 2 | 1 << 7, "(SecureTransport)", 0, "1.2.12", protocols, 0, 0, 0, 0, 0, {0}};
+    return &v;
+}
+int curl_global_init(long fl) { return 0; }
+void *curl_easy_init(void) { return calloc(1, 16); }
+void curl_easy_cleanup(void *c) { free(c); }
+int curl_easy_setopt(void *c, int o, ...) { return 0; }
+int curl_easy_getinfo(void *c, int i, ...) { return 48; }   /* CURLE_UNKNOWN_OPTION */
+int curl_easy_pause(void *c, int m) { return 0; }
+const char *curl_easy_strerror(int e) { return e ? "Scion has no libcurl for programs yet" : "No error"; }
+struct curl_slist { char *data; struct curl_slist *next; };
+struct curl_slist *curl_slist_append(struct curl_slist *l, const char *s) {
+    struct curl_slist *n = calloc(1, sizeof *n), **p = &l; n->data = strdup(s); while (*p) p = &(*p)->next; *p = n; return l;
+}
+void curl_slist_free_all(struct curl_slist *l) { while (l) { struct curl_slist *n = l->next; free(l->data); free(l); l = n; } }
+void curl_formfree(void *f) {}
+void *curl_multi_init(void) { return calloc(1, 16); }
+int curl_multi_cleanup(void *m) { free(m); return 0; }
+int curl_multi_setopt(void *m, int o, ...) { return 0; }
+int curl_multi_add_handle(void *m, void *e) { return 4; }   /* CURLM_INTERNAL_ERROR */
+int curl_multi_remove_handle(void *m, void *e) { return 0; }
+void *curl_multi_info_read(void *m, int *left) { *left = 0; return 0; }
+int curl_multi_socket_action(void *m, int s, int ev, int *running) { *running = 0; return 0; }
+const char *curl_multi_strerror(int e) { return curl_easy_strerror(e); }
