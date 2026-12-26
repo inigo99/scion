@@ -32,9 +32,50 @@ func index(i int) (msg string) {
 	return fmt.Sprint(a[i])
 }
 
+// waiting goroutines, whose small stacks are next to those that fault: each finds its own as it left it
+func neighbors() bool {
+	good := true
+	for round := 0; round < 20; round++ {
+		var ready, faults, done sync.WaitGroup
+		release := make(chan bool)
+		var mu sync.Mutex
+		for i := 0; i < 200; i++ {
+			ready.Add(1)
+			done.Add(1)
+			go func(i int) {
+				defer done.Done()
+				var mine [40]int
+				for j := range mine {
+					mine[j] = i ^ j
+				}
+				ready.Done()
+				<-release
+				for j := range mine {
+					if mine[j] != i^j {
+						mu.Lock()
+						good = false
+						mu.Unlock()
+					}
+				}
+			}(i)
+			faults.Add(1)
+			go func() { defer faults.Done(); nilDeref() }()
+		}
+		ready.Wait()
+		faults.Wait()
+		close(release)
+		done.Wait()
+	}
+	return good
+}
+
 func main() {
 	fmt.Println("nil:", nilDeref())
 	fmt.Println("index:", index(len(os.Args)+5))
+	if !neighbors() {
+		fmt.Println("a fault wrote over the stack next to it")
+		os.Exit(1)
+	}
 	runtime.GOMAXPROCS(2)
 	var stop bool
 	go func() {
@@ -51,7 +92,12 @@ func main() {
 	sum := make([]int, 8)
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
-		go func(i int) { defer wg.Done(); for j := 0; j < 1000000; j++ { sum[i] += j % 7 } }(i)
+		go func(i int) {
+			defer wg.Done()
+			for j := 0; j < 1000000; j++ {
+				sum[i] += j % 7
+			}
+		}(i)
 	}
 	wg.Wait()
 	fmt.Println("goroutines:", sum[0], sum[7])

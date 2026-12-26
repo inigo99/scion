@@ -156,6 +156,7 @@ void setup_tlv(Image &im);
 uint64_t call_guest(uint64_t fn, const uint64_t *args, int n); /* host.cpp */
 extern std::string g_lib_dir;
 int patch_gs_tsd(Image &im, DWORD tls_idx);
+int patch_go_guard(Image &im);
 extern Image *g_libsys;
 extern std::vector<Image *> g_images;
 bool guest_pc(uint64_t pc);

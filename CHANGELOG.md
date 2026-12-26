@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
+  it only in its Windows programs: Scion now makes that room in the ones for a Mac.
 - **Get apps**: a page of Scion's window, and `scion get`, with apps that work, for who has none at hand. One click brings each from its author, in the version that was
   tried, and only if it is that very file (SHA-256).
 - **OpenGL with shaders**, up to 3.3, on the computer's own driver. **Alacritty** opens on Linux, with its shell; **TomatoBar** (a Pomodoro timer) opens on both.

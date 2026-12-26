@@ -1140,6 +1140,7 @@ static void prepare_image(Image *im) {
     setup_tlv(*im);
     int patched = patch_gs_tsd(*im, g_tls_go);
     if (patched) TRACE("%s: gs:TSD patches -> TlsSlots[%lu]: %d\n", im->path.c_str(), g_tls_go, patched);
+    if (int k = patch_go_guard(*im)) TRACE("%s: Go stack limits: %d\n", im->path.c_str(), k);
     publish_image(im);
     release_image_file(*im);
 }
