@@ -10,7 +10,7 @@
 enum { UNIMPLEMENTED = -4, UNSIGNED = -67062 };   /* errSecUnimplemented, errSecCSUnsigned */
 static int none(void *out, int e) { if (out) *(void **)out = NULL; return e; }
 /* this program's code: what its signature says about it can be read (that it is valid, nobody here can tell) */
-int SecCodeCopySelf(uint32_t f, CFTypeRef *c) { *c = (CFTypeRef)[@"scion.code.self" retain]; return 0; }
+int SecCodeCopySelf(uint32_t f, CFTypeRef *c) { *c = (CFTypeRef)[[NSString alloc] initWithFormat:@"scion.code:%@", [[NSBundle mainBundle] bundlePath]]; return 0; }
 int SecCodeCopyStaticCode(CFTypeRef c, uint32_t f, CFTypeRef *o) { *o = (CFTypeRef)[(id)c retain]; return 0; }
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static NSData *entitlements_of(NSData *file) {   /* the signature is a table of blobs at the end of the slice; 0xFADE7171 is the property list */
@@ -25,7 +25,7 @@ static NSData *entitlements_of(NSData *file) {   /* the signature is a table of 
     return nil;
 }
 int SecCodeCopySigningInformation(CFTypeRef c, uint32_t f, CFDictionaryRef *o) {
-    if (![(id)c isEqual:@"scion.code.self"]) return none((CFTypeRef *)o, UNSIGNED); NSBundle *m = [NSBundle mainBundle]; NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    if (![(id)c isKindOfClass:[NSString class]]) return none((CFTypeRef *)o, UNSIGNED); NSBundle *m = [NSBundle bundleWithPath:[(NSString *)c substringFromIndex:11]]; NSMutableDictionary *d = [NSMutableDictionary dictionary];
     if ([m bundleIdentifier]) d[@"identifier"] = [m bundleIdentifier]; if ([m infoDictionary]) d[@"info-plist"] = [m infoDictionary]; if ([m executableURL]) d[@"main-executable"] = [m executableURL];
     NSData *e = entitlements_of([NSData dataWithContentsOfFile:[m executablePath]]); id p = e ? [NSPropertyListSerialization propertyListWithData:e options:0 format:NULL error:NULL] : nil; if (p) { d[@"entitlements"] = e; d[@"entitlements-dict"] = p; }
     *o = (CFDictionaryRef)[d copy]; return 0;

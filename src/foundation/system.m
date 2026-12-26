@@ -255,12 +255,12 @@ static NSUncaughtExceptionHandler *user_uncaught;
 void NSSetUncaughtExceptionHandler(NSUncaughtExceptionHandler *h) { user_uncaught = h; }
 NSUncaughtExceptionHandler *NSGetUncaughtExceptionHandler(void) { return user_uncaught; }
 static void foundation_uncaught(id e) {
-    if (user_uncaught && [e isKindOfClass:[NSException class]]) user_uncaught(e);
     char *m = 0;
     if ([e isKindOfClass:[NSException class]])
         asprintf(&m, "*** Terminating app due to uncaught exception '%s', reason: '%s'\n", [[e name] UTF8String], [[e reason] UTF8String] ?: "");
     else asprintf(&m, "*** Terminating app due to uncaught exception of class '%s'\n", class_getName(object_getClass(e)));
     write(2, m, strlen(m));
+    if (user_uncaught && [e isKindOfClass:[NSException class]]) user_uncaught(e);
 }
 
 @implementation NSAssertionHandler

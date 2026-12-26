@@ -310,6 +310,10 @@ static NSDictionary *cell_attrs(NSCell *c);
     if ([self isKindOfClass:[NSTextFieldCell class]] && [d[@"NSTextColor"] isKindOfClass:[NSColor class]]) ((NSTextFieldCell *)self).textColor = d[@"NSTextColor"];
     uint32_t cf = [d[@"NSCellFlags"] unsignedIntValue];
     if (cf & 0x20000000u) self.enabled = NO;
+    if (cf & 0x80000000u) self.state = NSControlStateValueOn;
+    if ([c containsValueForKey:@"NSTag"]) self.tag = [c decodeIntegerForKey:@"NSTag"];
+    if (d[@"NSAction"]) self.action = NSSelectorFromString(d[@"NSAction"]);
+    if ([contents isKindOfClass:[NSString class]] && [self isKindOfClass:[NSButtonCell class]]) self.title = contents;
     if ([c containsValueForKey:@"NSAlignment"] || d[@"NSCellFlags2"]) self.alignment = mw_alignment((([d[@"NSCellFlags2"] unsignedIntValue] >> 26) & 7));
     return self;
 }
@@ -363,9 +367,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
 }
 @end
 @implementation NSButton (MWNib)
-- (void)_mwDecodeNib:(NSCoder *)c {
-    [super _mwDecodeNib:c];
-    NSDictionary *a = cell_attrs([c decodeObjectForKey:@"NSCell"]); if (!a) return;
+- (void)_mwDecodeNib:(NSCoder *)c { [super _mwDecodeNib:c]; [self _mwTakeCell:[c decodeObjectForKey:@"NSCell"]]; }
+- (void)_mwTakeCell:(NSCell *)cell {   /* (a matrix's cells too: matrix.m) */
+    NSDictionary *a = cell_attrs(cell); if (!a) return;
     id contents = a[@"NSContents"];
     if ([contents isKindOfClass:[NSString class]]) self.title = contents;
     else if ([contents isKindOfClass:[NSImage class]]) { self.title = @""; self.image = contents; }

@@ -134,6 +134,7 @@ static id set_proxy(id owner, NSString *k, BOOL path) { ScionSetProxy *p = [[[Sc
 + (id)sharedKeySetForKeys:(NSArray *)k { return [[k copy] autorelease]; }
 - (void)enumerateKeysAndObjectsWithOptions:(NSEnumerationOptions)o usingBlock:(void (^)(id, id, BOOL *))b { [self enumerateKeysAndObjectsUsingBlock:b]; }
 @end
+@implementation NSMutableSet (ScionOlder) - (void)setSet:(NSSet *)s { s = [[s copy] autorelease]; [self removeAllObjects]; [self unionSet:s]; } @end
 @implementation NSMutableDictionary (ScionOlder) + (instancetype)dictionaryWithSharedKeySet:(id)s { return [self dictionary]; } @end
 @implementation NSString (ScionOlder)
 + (instancetype)stringWithContentsOfURL:(NSURL *)u usedEncoding:(NSStringEncoding *)e error:(NSError **)err { return [[[self alloc] initWithContentsOfURL:u usedEncoding:e error:err] autorelease]; }

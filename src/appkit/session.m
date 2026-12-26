@@ -73,7 +73,7 @@ int SecItemDelete(CFDictionaryRef q) { return -25300; }
 int SecStaticCodeCreateWithPath(CFURLRef url, uint32_t f, CFTypeRef *code) {
     NSString *p = [(NSURL *)url path]; NSFileManager *m = [NSFileManager defaultManager];
     BOOL is = [m fileExistsAtPath:[p stringByAppendingPathComponent:@"Contents/_CodeSignature/CodeResources"]] || [m fileExistsAtPath:[p stringByAppendingPathComponent:@"_CodeSignature/CodeResources"]];
-    if (code) *code = is ? (CFTypeRef)[[NSObject alloc] init] : NULL;
+    if (code) *code = is ? (CFTypeRef)[[NSString alloc] initWithFormat:@"scion.code:%@", p] : NULL;   /* (more.m reads its information) */
     return is ? 0 : -67062;   /* errSecCSUnsigned */
 }
 int SecCodeCopyDesignatedRequirement(CFTypeRef code, uint32_t f, CFTypeRef *req) { if (req) *req = code ? (CFTypeRef)[[NSObject alloc] init] : NULL; return code ? 0 : -67062; }

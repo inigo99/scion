@@ -1,0 +1,46 @@
+/* Older controls and older Foundation: a matrix of radio buttons, a collection view with its flow layout, collections by key, comparison
+ * predicates, notification queues, map tables from C. */
+#import <AppKit/AppKit.h>
+#import <objc/message.h>
+static int bad;
+#define CHECK(c) do { if (!(c)) { printf("line %d: %s\n", __LINE__, #c); bad = 1; } } while (0)
+@interface NSMatrix : NSControl - (instancetype)initWithFrame:(NSRect)f mode:(NSUInteger)m prototype:(NSCell *)c numberOfRows:(NSInteger)r numberOfColumns:(NSInteger)k; - (id)cellAtRow:(NSInteger)r column:(NSInteger)c; - (id)selectedCell; - (NSInteger)selectedRow; - (BOOL)selectCellWithTag:(NSInteger)t; - (void)addRow; - (NSInteger)numberOfRows; - (void)sizeToCells; - (void)setCellSize:(NSSize)s; - (BOOL)getRow:(NSInteger *)r column:(NSInteger *)c ofCell:(NSCell *)x; @end
+@interface NSCollectionViewItem : NSViewController @property(getter=isSelected) BOOL selected; @end
+@interface NSCollectionView : NSView @property(assign) id dataSource, delegate; @property(copy) NSSet *selectionIndexPaths; @property(getter=isSelectable) BOOL selectable; - (id)collectionViewLayout; - (void)registerClass:(Class)c forItemWithIdentifier:(NSString *)i; - (id)makeItemWithIdentifier:(NSString *)i forIndexPath:(NSIndexPath *)p; - (void)reloadData; - (NSArray *)visibleItems; - (NSCollectionViewItem *)itemAtIndex:(NSUInteger)i; @end
+@interface NSObject (Flow) - (void)setItemSize:(NSSize)s; - (void)setMinimumInteritemSpacing:(CGFloat)s; - (void)setMinimumLineSpacing:(CGFloat)s; @end
+@interface NSIndexPath (Items) @property(readonly) NSInteger item, section; + (NSIndexPath *)indexPathForItem:(NSInteger)i inSection:(NSInteger)s; @end
+@interface NSExpression : NSObject + (instancetype)expressionForKeyPath:(NSString *)k; + (instancetype)expressionForConstantValue:(id)v; @end
+@interface NSComparisonPredicate : NSPredicate + (instancetype)predicateWithLeftExpression:(id)l rightExpression:(id)r modifier:(NSUInteger)m type:(NSUInteger)t options:(NSUInteger)o; @end
+@interface NSNotificationQueue : NSObject + (instancetype)defaultQueue; - (void)enqueueNotification:(NSNotification *)n postingStyle:(NSUInteger)s; @end
+@interface NSObject (Keys) - (NSMutableArray *)mutableArrayValueForKey:(NSString *)k; @end
+typedef struct { void *h, *e, *r, *l, *d; const void *no; } KeyCalls; typedef struct { void *r, *l, *d; } ValueCalls;
+extern const KeyCalls NSIntegerMapKeyCallBacks, NSObjectMapKeyCallBacks; extern const ValueCalls NSIntegerMapValueCallBacks, NSObjectMapValueCallBacks; extern void *NSCreateMapTable(KeyCalls, ValueCalls, NSUInteger), *NSMapGet(void *, const void *); extern void NSMapInsert(void *, const void *, const void *), NSMapRemove(void *, const void *); extern NSUInteger NSCountMapTable(void *);
+@interface Item : NSCollectionViewItem @end @implementation Item - (void)loadView { self.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)]; } @end
+@interface Owner : NSObject { @public int hits; } @property(retain) NSArray *names; @end
+@implementation Owner
+- (void)pick:(id)s { hits++; } - (void)note:(NSNotification *)n { hits++; }
+- (NSInteger)collectionView:(id)v numberOfItemsInSection:(NSInteger)s { return 1000; }
+- (id)collectionView:(id)v itemForRepresentedObjectAtIndexPath:(NSIndexPath *)p { Item *i = [v makeItemWithIdentifier:@"x" forIndexPath:p]; i.representedObject = @(p.item); return i; }
+- (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)x { hits++; }
+@end
+int main(void) { @autoreleasepool {
+    [NSApplication sharedApplication]; Owner *o = [[Owner alloc] init]; NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    NSButtonCell *p = [[NSButtonCell alloc] init]; NSMatrix *m = [[NSMatrix alloc] initWithFrame:NSMakeRect(0, 0, 200, 60) mode:0 prototype:p numberOfRows:3 numberOfColumns:1]; [w.contentView addSubview:m]; m.target = o; m.action = @selector(pick:);
+    for (int i = 0; i < 3; i++) { [[m cellAtRow:i column:0] setTag:10 + i]; [[m cellAtRow:i column:0] setTitle:[NSString stringWithFormat:@"option %d", i]]; }
+    CHECK(m.selectedRow == 0 && m.subviews.count == 3); CHECK([m selectCellWithTag:12] && m.selectedRow == 2 && [[m cellAtRow:0 column:0] state] == 0 && [[m selectedCell] tag] == 12); [m setNeedsDisplay:YES]; NSButton *two = m.subviews[1]; CHECK([two.title isEqual:@"option 1"] && ((NSButton *)m.subviews[2]).state == 1);
+    [two performClick:nil]; CHECK(o->hits == 1 && m.selectedRow == 1 && ((NSButton *)m.subviews[2]).state == 0); [m addRow]; CHECK(m.numberOfRows == 4 && m.subviews.count == 4 && m.selectedRow == 1); [m setCellSize:NSMakeSize(80, 20)]; [m sizeToCells]; CHECK(NSHeight(m.frame) == 83 && NSWidth(m.frame) == 80);
+
+    /* a thousand items, ten to a row, and only those in sight made */
+    NSScrollView *s = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)]; NSCollectionView *v = [[NSCollectionView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)]; s.documentView = v; [w.contentView addSubview:s];
+    [v.collectionViewLayout setItemSize:NSMakeSize(30, 30)]; [v.collectionViewLayout setMinimumInteritemSpacing:10]; [v.collectionViewLayout setMinimumLineSpacing:10]; [v registerClass:[Item class] forItemWithIdentifier:@"x"]; v.dataSource = o; [v reloadData]; [v layout];
+    CHECK(NSHeight(v.frame) == 100 * 40 - 10 && v.visibleItems.count > 70 && v.visibleItems.count < 200); CHECK(NSEqualRects([v itemAtIndex:13].view.frame, NSMakeRect(120, 40, 30, 30)) && [[v itemAtIndex:13].representedObject intValue] == 13);
+    v.selectionIndexPaths = [NSSet setWithObject:[NSIndexPath indexPathForItem:13 inSection:0]]; CHECK([v itemAtIndex:13].isSelected && ![v itemAtIndex:12].isSelected);
+
+    o->hits = 0; o.names = @[@"b"]; [o addObserver:o forKeyPath:@"names" options:0 context:NULL]; NSMutableArray *names = [o mutableArrayValueForKey:@"names"]; [names addObject:@"a"]; CHECK(o->hits == 1 && [o.names isEqual:(@[@"b", @"a"])]); [names sortUsingSelector:@selector(compare:)]; CHECK([o.names isEqual:(@[@"a", @"b"])]); [o removeObserver:o forKeyPath:@"names"];
+    NSPredicate *q = [NSComparisonPredicate predicateWithLeftExpression:[NSExpression expressionForKeyPath:@"names.@count"] rightExpression:[NSExpression expressionForConstantValue:@2] modifier:0 type:4 options:0]; CHECK([q evaluateWithObject:o]); o.names = @[]; CHECK(![q evaluateWithObject:o]);
+    CHECK([[NSComparisonPredicate predicateWithLeftExpression:[NSExpression expressionForConstantValue:@"Hello"] rightExpression:[NSExpression expressionForConstantValue:@"ELL"] modifier:0 type:99 options:1] evaluateWithObject:nil]);
+    o->hits = 0; [[NSNotificationCenter defaultCenter] addObserver:o selector:@selector(note:) name:@"later" object:nil]; for (int i = 0; i < 3; i++) [[NSNotificationQueue defaultQueue] enqueueNotification:[NSNotification notificationWithName:@"later" object:nil] postingStyle:2]; CHECK(o->hits == 0);
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]; CHECK(o->hits == 1);
+    void *t = NSCreateMapTable(NSIntegerMapKeyCallBacks, NSIntegerMapValueCallBacks, 0); NSMapInsert(t, (void *)7, (void *)70); NSMapInsert(t, 0, (void *)5); NSMapInsert(t, (void *)7, (void *)71); CHECK(NSMapGet(t, (void *)7) == (void *)71 && NSMapGet(t, 0) == (void *)5 && NSCountMapTable(t) == 2); NSMapRemove(t, 0); CHECK(!NSMapGet(t, 0));
+    puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
+} }
