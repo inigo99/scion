@@ -228,7 +228,9 @@ extern int scion_link(int symbolic, const char *from, const char *to); /* libsys
 int link(const char *a, const char *b) { return scion_link(0, a, b); }
 int symlink(const char *a, const char *b) { return scion_link(1, a, b); }
 int truncate(const char *p, off_t n) { int fd = open(p, O_WRONLY); if (fd < 0) return -1; int r = ftruncate(fd, n); close(fd); return r; }
-int fchmodat(int fd, const char *p, mode_t m, int flag) { return 0; } /* ponytail: Windows ACLs are not mapped to modes */
+int fchmodat(int fd, const char *p, mode_t m, int flag) {   /* ponytail: under a directory descriptor other than the current one, not done */
+    return fd == AT_FDCWD || *p == '/' ? chmod(p, m) : 0;
+}
 int utimensat(int fd, const char *p, const struct timespec t[2], int flag) { return 0; } /* ponytail: timestamps are not set */
 int futimens(int fd, const struct timespec t[2]) { return 0; }
 int utimes(const char *p, const struct timeval t[2]) { return 0; }
@@ -464,7 +466,7 @@ CCCryptorStatus CCCrypt(CCOperation op, CCAlgorithm alg, CCOptions o, const void
 
 /* clonefile: a plain copy (no copy-on-write on Windows) of a file, or of a directory tree, with the extended attributes */
 #include <sys/xattr.h>
-static void copy_xattrs(const char *src, const char *dst) {
+void scion_copy_xattrs(const char *src, const char *dst) {
     char names[4096]; ssize_t n = listxattr(src, names, sizeof names, 0);
     for (ssize_t i = 0; i < n; i += (ssize_t)strlen(names + i) + 1) {
         char val[4096]; ssize_t v = getxattr(src, names + i, val, sizeof val, 0, 0);
@@ -488,7 +490,7 @@ int clonefile(const char *src, const char *dst, uint32_t flags) {
             r = clonefile(a, b, flags);
         }
         closedir(d);
-        if (!r) copy_xattrs(src, dst);
+        if (!r) scion_copy_xattrs(src, dst);
         return r;
     }
     int in = open(src, O_RDONLY), out;
@@ -497,7 +499,7 @@ int clonefile(const char *src, const char *dst, uint32_t flags) {
     char buf[65536]; ssize_t r;
     while ((r = read(in, buf, sizeof buf)) > 0) if (write(out, buf, (size_t)r) != r) { r = -1; break; }
     close(in); close(out);
-    if (r >= 0) copy_xattrs(src, dst);
+    if (r >= 0) scion_copy_xattrs(src, dst);
     return r < 0 ? -1 : 0;
 }
 int clonefileat(int sfd, const char *src, int dfd, const char *dst, uint32_t flags) { return clonefile(src, dst, flags); } /* ponytail: AT_FDCWD only */

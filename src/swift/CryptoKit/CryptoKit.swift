@@ -1,5 +1,5 @@
 // CryptoKit (macOS 10.15): hash functions with Apple's names. SHA-256 for now, which apps use to fingerprint files and
-// data. ponytail: no SHA-384/512, Insecure, HMAC or keys yet.
+// data, and SHA-512. Keys.swift has the ciphers and signatures. ponytail: no SHA-384, Insecure or NIST curves yet.
 import Foundation
 
 public protocol Digest: Hashable, ContiguousBytes, CustomStringConvertible, Sequence where Element == UInt8 {

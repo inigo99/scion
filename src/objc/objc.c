@@ -49,8 +49,9 @@ struct class_ro_t {
     const uint8_t *ivarLayout; const char *name;
     struct method_list_t *baseMethods; struct protocol_list_t *baseProtocols; struct ivar_list_t *ivars;
     const uint8_t *weakIvarLayout; struct property_list_t *baseProperties;
+    Class (*swiftInit)(Class, void *);   /* only with RO_SWIFT_INIT */
 };
-enum { RO_META = 1, RO_ROOT = 2, RO_HAS_CXX_STRUCTORS = 4 };
+enum { RO_META = 1, RO_ROOT = 2, RO_HAS_CXX_STRUCTORS = 4, RO_SWIFT_INIT = 1 << 6, RO_ABSENT = 1 << 30 /* a class that Scion lacks (dyld.cpp, missing_class) */ };
 struct category_t {
     const char *name; Class cls; struct method_list_t *instanceMethods, *classMethods;
     struct protocol_list_t *protocols; struct property_list_t *instanceProperties;
@@ -61,8 +62,9 @@ struct class_rw {
     const struct class_ro_t *ro;
     struct method_list_t **mlists; int nmlists, cap;   /* categories first (newest first), base last */
     struct protocol_list_t **plists; int nplists;
+    struct property_list_t **props; int nprops;         /* the class's own, categories', added ones */
     uint32_t instanceSize;
-    int realized, initialized, initializing, has_cxx_destruct, loaded;
+    int realized, initialized, initializing, has_cxx_destruct, cxx, loaded;   /* cxx: it or a superclass */
     void *init_thread;
     Class nonmeta;                                      /* for metaclasses */
 };
@@ -191,6 +193,10 @@ static void add_plist(struct class_rw *rw, struct protocol_list_t *pl) {
     rw->plists[rw->nplists++] = pl;
 }
 /* method list access: classic 24-byte entries or Apple's relative "small" lists (12 bytes, int32 offsets) */
+static void add_props(struct class_rw *rw, struct property_list_t *l) {
+    if (!l) return;
+    rw->props = realloc(rw->props, (rw->nprops + 1) * sizeof *rw->props); rw->props[rw->nprops++] = l;
+}
 static int ml_small(struct method_list_t *ml) { return (ml->entsize_flags & 0x80000000) != 0; }
 static uint32_t ml_entsize(struct method_list_t *ml) { return ml->entsize_flags & 0xFFFC & ~3u; }
 static void ml_get(struct method_list_t *ml, uint32_t i, SEL *name, const char **types, IMP *imp, int32_t **imp_slot) {
@@ -217,10 +223,18 @@ static void attach_category(Class c, struct category_t *cat) {
     fixup_mlist(cat->instanceMethods); fixup_mlist(cat->classMethods);
     add_mlist(c->rw, cat->instanceMethods, 1);
     add_mlist(c->isa->rw, cat->classMethods, 1);
-    add_plist(c->rw, cat->protocols);
+    add_plist(c->rw, cat->protocols); add_props(c->rw, cat->instanceProperties);
 }
+static void realize_now(Class c);
+/* A Swift class with fields whose size only the running program knows (a Foundation.URL): its size and offsets in the file
+ * are placeholders. Its initializer works them out and then calls _objc_realizeClassFromSwift. (Unlocked: Swift has locks.) */
 static void realize(Class c) {
     if (!c || (c->rw && c->rw->realized)) return;
+    if (!c->rw && (RO(c)->flags & (RO_SWIFT_INIT | RO_META)) == RO_SWIFT_INIT) { realize(c->superclass); RO(c)->swiftInit(c, 0); }
+    realize_now(c);
+}
+static void realize_now(Class c) {
+    if (c->rw && c->rw->realized) return;
     lock_rt();
     if (c->rw) { unlock_rt(); return; } /* realized, or being realized higher up this (recursive-locked) stack */
     const struct class_ro_t *ro = RO(c);
@@ -231,7 +245,7 @@ static void realize(Class c) {
     if (c->isa != c) realize(c->isa);
     fixup_mlist(ro->baseMethods);
     add_mlist(rw, ro->baseMethods, 0);
-    add_plist(rw, ro->baseProtocols);
+    add_plist(rw, ro->baseProtocols); if (!(ro->flags & RO_META)) add_props(rw, ro->baseProperties);
     rw->instanceSize = ro->instanceSize;
     /* non-fragile ivars: slide our ivars if the superclass grew */
     if (c->superclass && !(ro->flags & RO_META)) {
@@ -252,6 +266,7 @@ static void realize(Class c) {
         }
     }
     rw->has_cxx_destruct = (ro->flags & RO_HAS_CXX_STRUCTORS) != 0;
+    rw->cxx = rw->has_cxx_destruct || (c->superclass && c->superclass->rw->cxx);
     if (!(ro->flags & RO_META)) {
         c->isa->rw->nonmeta = c;
         uintptr_t *p = pm_slot(&pending_cats, (uintptr_t)c, 0);
@@ -414,18 +429,36 @@ static int shim_lookup(id self, SEL sel, void *frame) {
  * NSInvocation from the registers the forwarding stub saved in frame; it returns 0 when the class gives no method
  * signature), else -doesNotRecognizeSelector:. A NULL result tells the stub the call is done. */
 int (*_scion_forward_invocation_hook)(id self, SEL sel, void *frame);
+struct dl_info { const char *fname; void *fbase; const char *sname; void *saddr; }; int dladdr(const void *, struct dl_info *);
+static int of_system(Class c) {   /* one of Scion's own, or one that it lacks: its data lies in a library of the system */
+    struct dl_info i; if (RO(c)->flags & RO_ABSENT) return 1;
+    return dladdr(RO(c), &i) && i.fname && (!strncmp(i.fname, "/usr/lib/", 9) || !strncmp(i.fname, "/System/", 8));
+}
 id _scion_objc_forward_target(id self, SEL sel, void *frame) {
     SEL f = S("forwardingTargetForSelector:");
     IMP fi = find_method(self->isa, f);
     if (fi && sel != f) { id t = ((id (*)(id, SEL, SEL))fi)(self, f, sel); if (t && t != self) return t; }
     if (_scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;
     if (shim_lookup(self, sel, frame)) return 0;
-    /* SCION_TOLERANT=1: an unknown message logs and returns 0 instead of raising, to list what an app is missing in
-       one run (diagnosis only: the app may misbehave) */
+    /* a message that a class of the system does not know here is one that Scion lacks, not the program's mistake: it is said
+       once, and answered with 0 (nil, NO), which programs survive far more often than an exception. A class of the
+       program's own, straight below NSObject, or one that has its say in doesNotRecognizeSelector:, raises as on a Mac.
+       SCION_TOLERANT=1: every one of them is let through and listed (scion doctor) */
     static int tolerant = -1;
     if (tolerant < 0) tolerant = getenv("SCION_TOLERANT") != 0;
-    if (tolerant) {
-        say(IS_META(self->isa) ? "[tolerant] +" : "[tolerant] -"); say(sel); say(" to "); say(RO(self->isa)->name); say("\n");
+    Class sys = self->isa, absent = 0; int own = 0;
+    if (IS_META(sys)) sys = sys->rw->nonmeta;
+    for (; sys && !of_system(sys); sys = sys->superclass) own |= find_in_class(sys, S("doesNotRecognizeSelector:"), 0) != 0;
+    for (Class c = sys; c && !absent; c = c->superclass) if (RO(c)->flags & RO_ABSENT) absent = c;
+    if (tolerant || (sys && !own && strcmp(RO(sys)->name, "NSObject") && strcmp(RO(sys)->name, "NSProxy"))) {
+        if (tolerant) { say(IS_META(self->isa) ? "[tolerant] +" : "[tolerant] -"); say(sel); say(" to "); say(RO(self->isa)->name); say("\n"); }
+        else {
+            static const char *said[256]; static int n; const char *what = absent ? RO(absent)->name : sel; int k = 0; while (k < n && said[k] != what) k++;
+            if (k == n && n < 256) {
+                said[n++] = what; say("[scion] this program uses "); if (!absent) { say(IS_META(self->isa) ? "+[" : "-["); say(RO(sys)->name); say(" "); } say(what); say(absent ? "" : "]");
+                say(", which Scion does not have yet: it goes on without\n");
+            }
+        }
         uint64_t *r = (uint64_t *)frame;
         r[0] = r[1] = 0;   /* the returned registers: rax/rdx (x86_64) or x0/x1 (arm64) */
         memset((char *)frame + 48, 0, 64);   /* xmm0-3 (x86_64, from 48) or q0/q1 (arm64, from 80) */
@@ -671,6 +704,14 @@ void objc_removeAssociatedObjects(id o) {
 }
 
 /* ===================================================================== object lifecycle */
+/* C++ members of an object (a std::map ivar): their constructors, the superclasses' first. 0: one of them failed */
+static int cxx_construct(Class c, id o) {
+    if (!c) return 1;
+    if (!cxx_construct(c->superclass, o)) return 0;
+    if (!c->rw->has_cxx_destruct) return 1;
+    IMP f = find_in_class(c, S(".cxx_construct"), 0);
+    return !f || ((id (*)(id, SEL))f)(o, S(".cxx_construct")) != 0;
+}
 id class_createInstance(Class c, size_t extra) {
     if (!c) return 0;
     realize(c);
@@ -678,6 +719,7 @@ id class_createInstance(Class c, size_t extra) {
     if (!o) return 0;
     o->isa = c;
     _scion_obj_mark(o);
+    if (c->rw->cxx && !cxx_construct(c, o)) { free(o); return 0; }
     return o;
 }
 id _objc_rootAllocWithZone(Class c, void *zone) { return class_createInstance(c, 0); }
@@ -743,6 +785,73 @@ id _scion_objc_rootAutorelease(id o) {
 }
 
 /* ===================================================================== properties / misc */
+static struct property_t *prop_at(struct property_list_t *l, uint32_t i) { return (struct property_t *)((char *)&l->first + (size_t)i * (l->entsize_flags & ~7u)); }
+struct property_t **class_copyPropertyList(Class c, unsigned *count) {
+    unsigned n = 0, k = 0; if (count) *count = 0; if (!c) return 0;
+    realize(c); for (int i = 0; i < c->rw->nprops; i++) n += c->rw->props[i]->count;
+    if (!n) return 0;
+    struct property_t **v = malloc((n + 1) * sizeof *v);
+    for (int i = 0; i < c->rw->nprops; i++) for (uint32_t j = 0; j < c->rw->props[i]->count; j++) v[k++] = prop_at(c->rw->props[i], j);
+    v[k] = 0; if (count) *count = k;
+    return v;
+}
+struct property_t **protocol_copyPropertyList(struct protocol_t *p, unsigned *count) {
+    struct property_list_t *l = p ? p->instanceProperties : 0; unsigned n = l ? l->count : 0; if (count) *count = n; if (!n) return 0;
+    struct property_t **v = malloc((n + 1) * sizeof *v); for (unsigned i = 0; i < n; i++) v[i] = prop_at(l, i);
+    v[n] = 0; return v;
+}
+struct property_t *class_getProperty(Class c, const char *name) {
+    for (; c; c = c->superclass) { realize(c); for (int i = 0; i < c->rw->nprops; i++) for (uint32_t j = 0; j < c->rw->props[i]->count; j++) { struct property_t *p = prop_at(c->rw->props[i], j); if (!strcmp(p->name, name)) return p; } }
+    return 0;
+}
+const char *property_getName(struct property_t *p) { return p->name; }
+const char *property_getAttributes(struct property_t *p) { return p ? p->attributes : 0; }
+typedef struct { const char *name, *value; } objc_property_attribute_t;
+/* T@"NSString",C,N,V_name -> {T, @"NSString"}, {C, }, {N, }, {V, _name}; one block of memory */
+objc_property_attribute_t *property_copyAttributeList(struct property_t *p, unsigned *count) {
+    const char *a = p ? p->attributes : 0; unsigned n = a && *a ? 1 : 0; if (count) *count = 0; if (!n) return 0;
+    size_t len = 0; int q = 0; for (; a[len]; len++) { if (a[len] == '"') q = !q; else if (a[len] == ',' && !q) n++; }
+    objc_property_attribute_t *v = malloc((n + 1) * sizeof *v + len + 1 + n); char *s = (char *)(v + n + 1); unsigned k = 0;
+    while (*a) { v[k].name = s; *s++ = *a++; *s++ = 0; v[k++].value = s; for (q = 0; *a && (q || *a != ','); a++) { if (*a == '"') q = !q; *s++ = *a; } *s++ = 0; if (*a) a++; }
+    v[k].name = v[k].value = 0; if (count) *count = k;
+    return v;
+}
+char *property_copyAttributeValue(struct property_t *p, const char *name) {
+    unsigned n; objc_property_attribute_t *v = property_copyAttributeList(p, &n); char *r = 0;
+    for (unsigned i = 0; i < n && !r; i++) if (!strcmp(v[i].name, name)) { size_t l = strlen(v[i].value); r = malloc(l + 1); memcpy(r, v[i].value, l + 1); }
+    free(v); return r;
+}
+BOOL class_addProperty(Class c, const char *name, const objc_property_attribute_t *a, unsigned n) {
+    if (!c || class_getProperty(c, name) != (c->superclass ? class_getProperty(c->superclass, name) : 0)) return 0;
+    size_t len = 1, nl = strlen(name) + 1; for (unsigned i = 0; i < n; i++) len += strlen(a[i].name) + strlen(a[i].value) + 1;
+    struct property_list_t *l = malloc(sizeof *l + nl + len); char *s = (char *)(l + 1); l->entsize_flags = sizeof(struct property_t); l->count = 1;
+    memcpy(s, name, nl); l->first.name = s; s += nl; l->first.attributes = s;
+    for (unsigned i = 0; i < n; i++) { if (i) *s++ = ','; size_t x = strlen(a[i].name), y = strlen(a[i].value); memcpy(s, a[i].name, x); memcpy(s + x, a[i].value, y); s += x + y; }
+    *s = 0; lock_rt(); add_props(c->rw, l); unlock_rt(); return 1;
+}
+/* a method out of a block: a few instructions that put the block first, and self (for _cmd) second */
+extern void *mmap(void *, size_t, int, int, int, long); extern void *_Block_copy(const void *); extern void _Block_release(const void *);
+struct blk { void *isa; int flags, reserved; void *invoke; };
+IMP imp_implementationWithBlock(id block) {
+    static uint8_t *at, *end; struct blk *b = _Block_copy(block); lock_rt();
+    if (at == end) { at = mmap(0, 16384, 7, 0x1002, -1, 0); if (at == (void *)-1) { at = end = 0; unlock_rt(); return 0; } end = at + 16384; }
+    uint8_t *t = at; at += 32; memcpy(t + 24, &b, 8);
+#if defined(__x86_64__)
+    static const uint8_t plain[] = {0x48, 0x89, 0xFE, 0x48, 0x8B, 0x3D, 14, 0, 0, 0, 0xFF, 0x67, 0x10},      /* mov rsi, rdi; mov rdi, [rip+14]; jmp [rdi+16] */
+        stret[] = {0x48, 0x89, 0xF2, 0x48, 0x8B, 0x35, 14, 0, 0, 0, 0xFF, 0x66, 0x10};                       /* mov rdx, rsi; mov rsi, [rip+14]; jmp [rsi+16] */
+    memcpy(t, b->flags & (1 << 29) ? stret : plain, sizeof plain);
+#else
+    static const uint32_t c[] = {0xAA0003E1, 0x580000A0, 0xF9400810, 0xD61F0200}; memcpy(t, c, sizeof c);     /* mov x1, x0; ldr x0, block; ldr x16, [x0, #16]; br x16 */
+#endif
+    unlock_rt(); return (IMP)t;
+}
+id imp_getBlock(IMP i) { id b; memcpy(&b, (uint8_t *)i + 24, 8); return b; }
+BOOL imp_removeBlock(IMP i) { if (!i) return 0; _Block_release(imp_getBlock(i)); return 1; }   /* (the instructions stay) */
+/* a class that a Swift library builds when it is first asked for: the reference's low bit says so */
+Class objc_loadClassref(Class *ref) {
+    uintptr_t v = (uintptr_t)*ref; if (!(v & 1)) return *ref;
+    struct { uintptr_t isa; Class (*make)(void *, void *); } *stub = (void *)(v & ~(uintptr_t)1); return *ref = stub->make(stub, 0);
+}
 static pthread_mutex_t proplock;
 id objc_getProperty(id self, SEL _cmd, ptrdiff_t off, BOOL atomic) {
     id *slot = (id *)((char *)self + off);
@@ -811,7 +920,8 @@ void (*_ZSt13set_terminatePFvvE(void (*)(void)))(void); /* std::set_terminate */
 static void noop(void *a) {}
 static int no(void *a) { return 0; }
 static int do_catch(struct objc_typeinfo *catch_ti, struct objc_typeinfo *throw_ti, void **obj_p);
-const void *objc_ehtype_vtable[] = { 0, 0, (void *)noop, (void *)noop, (void *)no, (void *)no, (void *)do_catch, (void *)no, (void *)no, (void *)no };
+extern const char _ZTISt9type_info;   /* its own type, as C++ sees it: a catch of a C++ class asks with dynamic_cast, and must hear no */
+const void *objc_ehtype_vtable[] = { 0, &_ZTISt9type_info, (void *)noop, (void *)noop, (void *)no, (void *)no, (void *)do_catch, (void *)no, (void *)no, (void *)no };
 struct objc_typeinfo OBJC_EHTYPE_id = { objc_ehtype_vtable + 2, "id", 0 };
 static int do_catch(struct objc_typeinfo *catch_ti, struct objc_typeinfo *throw_ti, void **obj_p) {
     if (throw_ti->vtable != objc_ehtype_vtable + 2) return 0;   /* a C++ exception: not ours */
@@ -899,6 +1009,14 @@ BOOL class_respondsToSelector(Class c, SEL s) { return c && find_method(c, s) !=
 /* Method handles: we hand out pointers to method entries; small-list entries are wrapped */
 struct mhandle { SEL name; const char *types; IMP imp; struct method_list_t *ml; uint32_t idx; };
 static struct ptrmap mhandles;
+static struct mhandle *handle_at(struct method_list_t *ml, uint32_t i) {
+    SEL n; const char *t; IMP imp; ml_get(ml, i, &n, &t, &imp, 0);
+    lock_rt();
+    uintptr_t *v = pm_slot(&mhandles, (uintptr_t)ml + i, 1);
+    if (!*v) { struct mhandle *h = malloc(sizeof *h); *h = (struct mhandle){n, t, imp, ml, i}; *v = (uintptr_t)h; }
+    struct mhandle *h = (struct mhandle *)*v; unlock_rt();
+    return h;
+}
 static struct mhandle *method_handle(Class c, SEL sel) {
     for (; c; c = c->superclass) {
         realize(c);
@@ -907,16 +1025,20 @@ static struct mhandle *method_handle(Class c, SEL sel) {
             for (uint32_t i = 0; i < ml->count; i++) {
                 SEL n; const char *t; IMP imp; ml_get(ml, i, &n, &t, &imp, 0);
                 if (n != sel) continue;
-                uintptr_t key = (uintptr_t)ml + i;
-                lock_rt();
-                uintptr_t *v = pm_slot(&mhandles, key, 1);
-                if (!*v) { struct mhandle *h = malloc(sizeof *h); *h = (struct mhandle){n, t, imp, ml, i}; *v = (uintptr_t)h; }
-                unlock_rt();
-                return (struct mhandle *)*v;
+                return handle_at(ml, i);
             }
         }
     }
     return 0;
+}
+struct mhandle **class_copyMethodList(Class c, unsigned *count) {   /* the class's own, categories' included */
+    unsigned n = 0, k = 0; if (count) *count = 0; if (!c) return 0;
+    realize(c); for (int i = 0; i < c->rw->nmlists; i++) n += c->rw->mlists[i]->count;
+    if (!n) return 0;
+    struct mhandle **v = malloc((n + 1) * sizeof *v);
+    for (int i = 0; i < c->rw->nmlists; i++) for (uint32_t j = 0; j < c->rw->mlists[i]->count; j++) v[k++] = handle_at(c->rw->mlists[i], j);
+    v[k] = 0; if (count) *count = k;
+    return v;
 }
 void *class_getInstanceMethod(Class c, SEL s) { return c ? method_handle(c, s) : 0; }
 void *class_getClassMethod(Class c, SEL s) { return c ? method_handle(c->isa, s) : 0; }
@@ -998,6 +1120,7 @@ BOOL protocol_conformsToProtocol(struct protocol_t *a, struct protocol_t *b) { r
 BOOL class_conformsToProtocol(Class c, struct protocol_t *p) {
     if (!c || !p) return 0;
     realize(c);
+    if (!c->superclass && !strcmp(p->name, "NSObject")) return 1;   /* the root classes (NSObject, NSProxy, Swift's) */
     for (int k = 0; k < c->rw->nplists; k++)
         for (uintptr_t i = 0; i < c->rw->plists[k]->count; i++) if (proto_conforms(c->rw->plists[k]->list[i], p)) return 1;
     return 0;
@@ -1149,18 +1272,14 @@ Class objc_readClassPair(Class c, const void *imageInfo) {
     if (n) { lock_rt(); if (!sm_get(&classes, n)) sm_put(&classes, n, c); unlock_rt(); }
     return c;
 }
-Class _objc_realizeClassFromSwift(Class c, void *previously) { if (c) realize(c); return c; }
+Class _objc_realizeClassFromSwift(Class c, void *previously) { if (c) realize_now(c); return c; }
 
 /* an instance in memory the caller allocated: isa, then C++ ivar constructors */
 id objc_constructInstance(Class c, void *bytes) {
     if (!c || !bytes) return 0;
     realize(c);
     id o = (id)bytes; o->isa = c;
-    for (Class k = c; k; k = k->superclass) {
-        const struct class_ro_t *ro = RO(k);
-        if (ro->flags & RO_HAS_CXX_STRUCTORS) { IMP ctor = find_in_class(k, S(".cxx_construct"), 0); if (ctor) { ((id (*)(id, SEL))ctor)(o, S(".cxx_construct")); break; } }
-    }
-    return o;
+    return cxx_construct(c, o) ? o : 0;
 }
 Class class_setSuperclass(Class c, Class sup) {
     lock_rt();
@@ -1181,4 +1300,6 @@ struct ivar_t **class_copyIvarList(Class c, unsigned int *count) {
     v[n] = 0;
     return v;
 }
+void *_objc_autoreleasePoolPush(void) { return objc_autoreleasePoolPush(); }
+void _objc_autoreleasePoolPop(void *p) { objc_autoreleasePoolPop(p); }
 id _objc_rootAutorelease(id o) { return _scion_objc_rootAutorelease(o); }

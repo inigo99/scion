@@ -114,6 +114,7 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 @end
 @interface CALayer (MWHost)
 - (void)_mwSetHostWindow:(uint64_t)hwnd;
+- (BOOL)_mwApart; - (void)_mwSetApart:(void (^)(void))changed; - (NSData *)_mwImageWidth:(NSUInteger *)w height:(NSUInteger *)h;   /* CAMetalLayer: see Metal.m */
 - (void)_mwSetOverlay:(const void *)bgra width:(NSUInteger)w height:(NSUInteger)h; /* CAMetalLayer: views drawn over the Metal image */
 @end
 @interface NSRunLoop (MWRunLoop)
@@ -143,3 +144,4 @@ void mw_open_again(void);                       /* document.m: UI_EV_OPEN */
 BOOL mw_has_status_item(void);                  /* statusbar.m: an icon in the menu bar */
 BOOL mw_apple_event_url(NSString *url);         /* session.m: YES when the app has a handler for them */
 BOOL mw_open_files(NSArray *paths);             /* document.m: NO when the app opens none */
+void mw_metal_modes(NSView *root);   /* draw.m: which Metal views get the window itself, and which only their part of it */

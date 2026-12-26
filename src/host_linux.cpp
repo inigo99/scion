@@ -186,7 +186,8 @@ HC hc_realpath(A path, A out, A fd, A, A, A) {   /* path == 0: the path of descr
     return 0;
 }
 HC hc_pipe(A fds, A, A, A, A, A) { return chk(pipe((int *)fds)); }
-HC hc_link(A sym, A from, A to, A n, A, A) { return sym == 2 ? chk(readlink((const char *)from, (char *)to, (size_t)n)) : chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
+HC hc_link(A sym, A from, A to, A n, A, A) { if (sym > 2) return chk(sym == 3 ? chmod((const char *)from, (mode_t)to & 07777) : fchmod((int)from, (mode_t)to & 07777));
+    return sym == 2 ? chk(readlink((const char *)from, (char *)to, (size_t)n)) : chk(sym ? symlink((const char *)from, (const char *)to) : link((const char *)from, (const char *)to)); }
 /* extended attributes: Linux's user.* namespace */
 HC hc_xattr(A op, A fd, A path, A name, A buf, A size) {
     const char *p = (const char *)path;
@@ -958,6 +959,7 @@ int main(int argc, char **argv) {
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");
     g_missing_fn = g_libsys->syms["_scion_missing"];
+    if (uint64_t d = g_libsys->syms["_scion_lib_dir"]) snprintf((char *)d, 1024, "%s", g_lib_dir.c_str());
     if (main->arm) {   /* host calls arrive as SVC #n through these thunks (arm64.cpp) */
         arm64_init(mainpath);
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)(g_arm_thunks + 2 * i);

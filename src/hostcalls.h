@@ -51,7 +51,7 @@
     X(safecopy)   /* dst, src, n, need_writable_dst -> 0 / -errno (never faults) */ \
     X(thread_ctl) /* port, op (0 suspend, 1 resume, 2 get_state, 3 set_state), flavor, state* */ \
     X(dl)         /* op (0 dlopen path|0, 1 dlsym handle name, 2 dladdr addr Dl_info*, 3 last error buf n) */ \
-    X(link)       /* symbolic, from, to; 2: readlink(from, buf, n)       */ \
+    X(link)       /* symbolic, from, to; 2: readlink(from, buf, n); 3: chmod(from, mode); 4: fchmod(fd, mode) */ \
     X(futex)      /* addr(u32*), op (0 wait if *addr==val, 1 wake one, 2 wake all), val, timeout_ns (-1 inf) -> 0 / -ETIMEDOUT */ \
     X(icache)     /* addr, len: guest code changed (sys_icache_invalidate / __clear_cache) */ \
     X(alias)      /* dst (0 = anywhere), len, src, fixed, int *cur_prot -> dst / -errno: vm_remap(copy=FALSE), arm64 only */ \
@@ -153,7 +153,8 @@ enum {
     NET_HTTP_CLOSE, /* handle */
     NET_VERIFY,     /* struct dverify * -> 0 only when the host trusts the certificates; else a DV_ code */
 };
-struct dnetio { uint64_t buf, len; int32_t flags; uint32_t addrlen; uint64_t addr; };   /* send(to), recv(from) */
+/* send(to), recv(from). nfds: descriptors passed with the message (SCM_RIGHTS), and on receiving how many fit */
+struct dnetio { uint64_t buf, len; int32_t flags; uint32_t addrlen; uint64_t addr; uint32_t nfds; int32_t fds[16]; };
 struct dnethints { int32_t flags, family, socktype, protocol; uint64_t canon, canonlen; };
 struct dnetai { int32_t family, socktype, protocol; uint32_t addrlen; uint8_t addr[28]; uint8_t pad[4]; };
 struct dnetni { uint64_t addr; uint32_t addrlen; int32_t flags; uint64_t host, hostlen, serv, servlen; };
@@ -184,9 +185,10 @@ enum {
     D_AT_FDCWD = -2, D_AT_SYMLINK_NOFOLLOW = 0x20,
     D_S_IFIFO = 0010000, D_S_IFCHR = 0020000, D_S_IFDIR = 0040000, D_S_IFREG = 0100000, D_S_IFLNK = 0120000,
     D_DT_DIR = 4, D_DT_REG = 8, D_DT_LNK = 10,
-    D_EVFILT_READ = -1, D_EVFILT_WRITE = -2, D_EVFILT_USER = -10,
+    D_EVFILT_READ = -1, D_EVFILT_WRITE = -2, D_EVFILT_USER = -10, D_EVFILT_PROC = -5, D_EVFILT_TIMER = -7,
     D_EV_ADD = 1, D_EV_DELETE = 2, D_EV_ENABLE = 4, D_EV_DISABLE = 8, D_EV_ONESHOT = 0x10, D_EV_CLEAR = 0x20,
     D_EV_RECEIPT = 0x40, D_EV_DISPATCH = 0x80, D_EV_ERROR = 0x4000, D_EV_EOF = 0x8000, D_NOTE_TRIGGER = 0x1000000,
+    D_NOTE_SECONDS = 1, D_NOTE_USECONDS = 2, D_NOTE_NSECONDS = 4, D_NOTE_ABSOLUTE = 8, D_NOTE_EXIT = (int)0x80000000, D_NOTE_EXITSTATUS = 0x4000000,
     D_EPIPE = 32, D_EINPROGRESS = 36, D_EALREADY = 37, D_ENOPROTOOPT = 42, D_EOPNOTSUPP = 45, D_ECONNRESET = 54,
     D_ENOTCONN = 57, D_ECONNREFUSED = 61, D_S_IFSOCK = 0140000,
 };

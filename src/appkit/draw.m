@@ -941,7 +941,17 @@ static void render_body(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
     } else _mwCGContextClipToRectAligned(c, b);
     NSGraphicsContext *g = [NSGraphicsContext graphicsContextWithCGContext:c flipped:v.isFlipped];
     [NSGraphicsContext setCurrentContext:g];
-    if ([L isKindOfClass:[CAMetalLayer class]]) { if (!*metal) *metal = (CAMetalLayer *)L; }
+    if ([L isKindOfClass:[CAMetalLayer class]] && ![L _mwApart]) { if (!*metal) *metal = (CAMetalLayer *)L; }
+    else if ([L isKindOfClass:[CAMetalLayer class]]) {
+        NSUInteger w = 0, h = 0; NSData *px = [L _mwImageWidth:&w height:&h];
+        CGDataProviderRef p = px ? CGDataProviderCreateWithCFData((CFDataRef)px) : NULL; CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGImageRef i = p ? CGImageCreate(w, h, 8, 32, w * 4, cs, (L.isOpaque ? kCGImageAlphaNoneSkipFirst : kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little, p, NULL, false, kCGRenderingIntentDefault) : NULL;
+        CGContextSaveGState(c);
+        if (v.isFlipped) { CGContextTranslateCTM(c, 0, 2 * b.origin.y + b.size.height); CGContextScaleCTM(c, 1, -1); }
+        if (i) CGContextDrawImage(c, b, i);
+        CGContextRestoreGState(c);
+        CGImageRelease(i); CGDataProviderRelease(p); CGColorSpaceRelease(cs);
+    }
     else {
         if (L && v.wantsUpdateLayer) [v updateLayer];
         if (L.backgroundColor) mw_fill_round(b, radius, [NSColor colorWithCGColor:L.backgroundColor]);
@@ -995,9 +1005,25 @@ void mw_render_view_into(NSView *v, CGContextRef c, CAMetalLayer **metal) {
 }
 static CAMetalLayer *find_metal(NSView *v) {
     if (v.isHidden) return nil;
-    if ([v.layer isKindOfClass:[CAMetalLayer class]]) return (CAMetalLayer *)v.layer;
+    if ([v.layer isKindOfClass:[CAMetalLayer class]] && ![v.layer _mwApart]) return (CAMetalLayer *)v.layer;
     for (NSView *s in v.subviews) { CAMetalLayer *m = find_metal(s); if (m) return m; }
     return nil;
+}
+static void metal_views(NSView *v, NSMutableArray *a) {
+    if (v.isHidden) return;
+    if ([v.layer isKindOfClass:[CAMetalLayer class]]) [a addObject:v];
+    for (NSView *s in v.subviews) metal_views(s, a);
+}
+/* the only Metal view of a window, over all of it (a game): it presents to the window. Any other one draws apart */
+void mw_metal_modes(NSView *root) {
+    NSMutableArray *a = [NSMutableArray array]; metal_views(root, a);
+    for (NSView *v in a) {
+        NSRect r = [v convertRect:v.bounds toView:root], b = root.bounds;
+        BOOL whole = a.count == 1 && NSMinX(r) <= NSMinX(b) + 1 && NSMinY(r) <= NSMinY(b) + 1 && NSMaxX(r) >= NSMaxX(b) - 1 && NSMaxY(r) >= NSMaxY(b) - 1;
+        if (whole == ![v.layer _mwApart]) continue;
+        NSWindow *w = v.window;
+        [v.layer _mwSetApart:whole ? nil : ^{ dispatch_async(dispatch_get_main_queue(), ^{ [w _mwSetNeedsRender]; }); }];
+    }
 }
 static void render_window(NSWindow *w);
 void mw_render_window(NSWindow *w) {
@@ -1023,6 +1049,7 @@ static void render_window(NSWindow *w) {
     CGContextScaleCTM(c, s, s);
     /* the content view sits at the origin of the window's content */
     CGContextTranslateCTM(c, -root.frame.origin.x, -root.frame.origin.y);
+    mw_metal_modes(root);
     CAMetalLayer *metal = nil;
     /* with a Metal view the other views go over its image (transparent background); otherwise the window's background */
     if (!find_metal(root)) {

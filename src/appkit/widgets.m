@@ -516,7 +516,7 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     if (!_view) _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 270)];
 }
 - (void)viewDidLoad { } - (void)viewWillAppear { } - (void)viewDidAppear { } - (void)viewWillDisappear { } - (void)viewDidDisappear { }
-- (void)viewWillLayout { } - (void)viewDidLayout { } - (void)updateViewConstraints { }
+- (void)viewWillLayout { } - (void)viewDidLayout { } - (void)updateViewConstraints { [self.view updateConstraints]; }
 - (void)presentViewControllerAsSheet:(NSViewController *)vc { [[NSWindow windowWithContentViewController:vc] makeKeyAndOrderFront:nil]; }
 - (void)presentViewControllerAsModalWindow:(NSViewController *)vc { [self presentViewControllerAsSheet:vc]; }
 - (void)dismissViewController:(NSViewController *)vc { [vc.view.window close]; }
@@ -630,7 +630,7 @@ static void vfl_connect(NSMutableArray *out, id a, BOOL aSuper, id b, BOOL bSupe
                       size = vertical ? NSLayoutAttributeHeight : NSLayoutAttributeWidth;
     id prev = nil;           /* the item the next connection starts at (a view, or the superview) */
     BOOL prevIsSuper = NO;
-    VflPred gap[4]; NSUInteger ngap = 0; BOOL pendingGap = NO, standard = NO;
+    VflPred gap[16]; NSUInteger ngap = 0; BOOL pendingGap = NO, standard = NO;
     NSMutableArray *chain = [NSMutableArray array];
     NSView *superview = nil;
     for (id v in views.allValues) if ([v isKindOfClass:[NSView class]] && [v superview]) { superview = [v superview]; break; }
@@ -641,14 +641,14 @@ static void vfl_connect(NSMutableArray *out, id a, BOOL aSuper, id b, BOOL bSupe
         } else if ([sc scanString:@"-" intoString:NULL]) {
             pendingGap = YES; standard = YES;
             NSUInteger at = sc.scanLocation;
-            ngap = vfl_preds(sc, metrics, views, gap, 4);
+            ngap = vfl_preds(sc, metrics, views, gap, 16);
             if (ngap) { standard = NO; [sc scanString:@"-" intoString:NULL]; } else sc.scanLocation = at;
         } else if ([sc scanString:@"[" intoString:NULL]) {
             NSString *name = vfl_word(sc);
             id view = name ? views[name] : nil;
-            VflPred sp[4]; NSUInteger nsp = 0;
+            VflPred sp[16]; NSUInteger nsp = 0;
             if ([sc scanString:@"(" intoString:NULL]) {
-                do { if (nsp < 4 && vfl_pred(sc, metrics, views, &sp[nsp])) nsp++; } while ([sc scanString:@"," intoString:NULL]);
+                do { if (nsp < 16 && vfl_pred(sc, metrics, views, &sp[nsp])) nsp++; } while ([sc scanString:@"," intoString:NULL]);
                 [sc scanString:@")" intoString:NULL];
             }
             [sc scanString:@"]" intoString:NULL];
@@ -1041,7 +1041,7 @@ SET_VAL(Bordered, _bordered, BOOL)
 - (BOOL)acceptsFirstResponder { return (_editable || _selectable) && self.isEnabled; }
 - (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
 - (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
-- (void)selectText:(id)s { if ([self.window makeFirstResponder:self]) [_editor selectAll:nil]; }
+- (void)selectText:(id)s { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) [_editor selectAll:nil]; }
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
 /* the click that starts the editing also puts the caret (or the selection) where it is */
 - (void)mouseDown:(NSEvent *)e { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) [_editor mouseDown:e]; }
@@ -1154,7 +1154,7 @@ SET_VAL(Bordered, _bordered, BOOL)
     return NO;
 }
 /* called by an app on the field itself, not on its editor */
-- (void)insertText:(id)s { if ([self.window makeFirstResponder:self]) { [_editor moveToEndOfDocument:nil]; [_editor insertText:s]; } }
+- (void)insertText:(id)s { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) { [_editor moveToEndOfDocument:nil]; [_editor insertText:s]; } }
 - (void)drawRect:(NSRect)r {
     NSRect b = self.bounds;
     BOOL en = self.isEnabled, field = _bezeled || _bordered;
@@ -2202,22 +2202,4 @@ static NSGridCellPlacement place(NSGridCellPlacement cell, NSGridCellPlacement l
         y += rh[r] + (rh[r] > 0 ? _rowSpacing : 0);
     }
 }
-@end
-@implementation NSSplitView @end
-@implementation NSTabViewItem
-- (instancetype)initWithIdentifier:(id)i { if ((self = [super init])) self.identifier = i; return self; }
-+ (instancetype)tabViewItemWithViewController:(NSViewController *)vc { NSTabViewItem *t = [[[self alloc] initWithIdentifier:nil] autorelease]; t.viewController = vc; t.view = vc.view; t.label = vc.title; return t; }
-- (void)dealloc { [_label release]; [_view release]; [_identifier release]; [_viewController release]; [super dealloc]; }
-@end
-@implementation NSTabView { NSMutableArray *_items; NSInteger _sel; }
-- (void)dealloc { [_items release]; [super dealloc]; }
-- (void)addTabViewItem:(NSTabViewItem *)i { if (!_items) _items = [[NSMutableArray alloc] init]; [_items addObject:i]; if ([_items count] == 1) [self selectTabViewItemAtIndex:0]; }
-- (void)selectTabViewItemAtIndex:(NSInteger)i {
-    [[self selectedTabViewItem].view removeFromSuperview];
-    _sel = i;
-    NSView *v = [self selectedTabViewItem].view;
-    if (v) { v.frame = self.bounds; v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; [self addSubview:v]; }
-}
-- (NSArray *)tabViewItems { return _items ? [[_items copy] autorelease] : @[]; }
-- (NSTabViewItem *)selectedTabViewItem { return _sel >= 0 && _sel < (NSInteger)[_items count] ? _items[(NSUInteger)_sel] : nil; }
 @end

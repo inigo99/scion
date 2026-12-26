@@ -207,7 +207,7 @@ struct Win {
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0;   /* UI_PRESENT */
     int mb = 0;                      /* the menu bar's height: the client area is the content plus the bar, above it */
     int dpi = 96;                    /* its screen's scale (UI thread) */
-    unsigned long content = 0;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
+    unsigned long content = 0; bool content_shown = false;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
     unsigned long gl_content = 0;    /* the same for OpenGL frames (gl_linux.inc); hidden while the guest composites the window */
     std::atomic<bool> gl_shown{false}; std::atomic<int> gl_w{0}, gl_h{0};   /* it is mapped; its size */
     bool dark = false;               /* UI_W_DARK (UI thread) */
@@ -782,8 +782,9 @@ static A ui_thread_op(Req *q) {
             w->content = XCreateWindow(d, i.info.x11.window, 0, w->mb, (unsigned)std::max(1, cw), (unsigned)std::max(1, ch - w->mb), 0, CopyFromParent,
                                        InputOutput, CopyFromParent, CWBackPixmap, &a);
             no_input(d, w->content);
-            XMapWindow(d, w->content); XSync(d, False);
+            w->content_shown = false;
         }
+        if (!w->content_shown) { XMapWindow(i.info.x11.display, w->content); XSync(i.info.x11.display, False); w->content_shown = true; }
         return (A)w->content;
     }
     case UI_PRIV_GL: {   /* every window's own is left to SDL, which shows what the guest composites */
@@ -875,6 +876,10 @@ static A ui_thread_op(Req *q) {
     case UI_PRESENT: {
         Win *w = win_by_id((uint32_t)q->a);
         if (!w || !w->sw) return -1;
+        if (w->content && w->content_shown) {   /* the Metal view no longer is the whole window: the compositor draws it all */
+            SDL_SysWMinfo i; SDL_VERSION(&i.version);
+            if (SDL_GetWindowWMInfo(w->sw, &i)) { XUnmapWindow(i.info.x11.display, w->content); XSync(i.info.x11.display, False); w->content_shown = false; }
+        }
         if (w->gl_shown) { Req hide{UI_PRIV_GL, q->a, 0, 0, 0, 0, 0, false}; ui_thread_op(&hide); }   /* OpenGL frames no longer cover it */
         redraw(w);
         return 0;

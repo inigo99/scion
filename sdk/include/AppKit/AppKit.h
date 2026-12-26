@@ -2149,6 +2149,7 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 @property(getter=isVertical) BOOL vertical;
 @property CGFloat dividerThickness;
 @end
+@class NSTabView;
 @interface NSTabViewItem : NSObject
 - (instancetype)initWithIdentifier:(nullable id)i;
 + (instancetype)tabViewItemWithViewController:(NSViewController *)vc;
@@ -2156,11 +2157,22 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 @property(retain) NSView *view;
 @property(retain) id identifier;
 @property(retain) NSViewController *viewController;
+@property(copy) NSString *toolTip;
+@property(retain) NSColor *color;
+@property(retain) NSView *initialFirstResponder;
+@property(readonly) NSTabView *tabView;
+@property(readonly) NSUInteger tabState;
 @end
 @interface NSTabView : NSView
-- (void)addTabViewItem:(NSTabViewItem *)i; - (void)selectTabViewItemAtIndex:(NSInteger)i;
-@property(readonly, copy) NSArray<NSTabViewItem *> *tabViewItems;
+- (void)addTabViewItem:(NSTabViewItem *)i; - (void)insertTabViewItem:(NSTabViewItem *)i atIndex:(NSInteger)n; - (void)removeTabViewItem:(NSTabViewItem *)i;
+- (void)selectTabViewItem:(nullable NSTabViewItem *)i; - (void)selectTabViewItemAtIndex:(NSInteger)i; - (void)selectTabViewItemWithIdentifier:(id)i;
+- (NSInteger)indexOfTabViewItem:(NSTabViewItem *)i; - (NSInteger)indexOfTabViewItemWithIdentifier:(id)i; - (NSTabViewItem *)tabViewItemAtIndex:(NSInteger)i;
+@property(copy) NSArray<NSTabViewItem *> *tabViewItems;
 @property(nullable, readonly, retain) NSTabViewItem *selectedTabViewItem;
+@property(readonly) NSInteger numberOfTabViewItems;
+@property(readonly) NSRect contentRect;
+@property NSUInteger tabViewType;
+@property(nullable, assign) id delegate;
 @end
 
 NS_ASSUME_NONNULL_END

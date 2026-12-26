@@ -135,7 +135,7 @@ ssize_t pwrite(int fd, const void *b, size_t n, off_t o) {
 }
 int rmdir(const char *p) { return (int)ret(H(unlink, p, 1, D_AT_FDCWD)); }
 int unlink(const char *p) { return (int)ret(H(unlink, p, 0, D_AT_FDCWD)); }
-int chmod(const char *p, int m) { return 0; }
+int chmod(const char *p, int m) { return (int)ret(H(link, 3, p, m)); }
 ssize_t readlink(const char *p, char *b, size_t n) { return ret(H(link, 2, p, b, n)); }
 
 /* DIR* is opaque to callers: we hand out fd+1 */
@@ -744,6 +744,7 @@ void scion_missing(const char *name) {
 }
 
 /* ---------- stack protector ---------- */
+char scion_lib_dir[1024];   /* where these libraries are (the host fills it): icu_init.c */
 uint64_t __stack_chk_guard = 0x2f8a0c1d5e6b7a39ull;
 void __stack_chk_fail(void) { H(log, "stack smashing detectado"); H(exit, 134); for (;;) ; }
 
@@ -976,7 +977,7 @@ ssize_t writev(int fd, const uint64_t *iov, int n) {
 int isatty(int fd) { return H(isatty, fd) ? 1 : (fail(D_ENOTTY), 0); }
 int chdir(const char *p) { return (int)ret(H(chdir, p)); }
 int chroot(const char *p) { return fail(D_EPERM); }
-int fchmod(int fd, int m) { return 0; }
+int fchmod(int fd, int m) { return (int)ret(H(link, 4, fd, m)); }
 int ftruncate(int fd, off_t n) { return (int)ret(H(ftruncate, fd, n)); }
 int rename(const char *a, const char *b) { return (int)ret(H(rename, a, b)); }
 int unlinkat(int dfd, const char *p, int fl) { return (int)ret(H(unlink, p, (fl & 0x80) != 0, dfd)); }
@@ -1172,7 +1173,6 @@ int forkpty(int *master, char *name, const void *t, const void *size) {
     if (!pid) { close(m); login_tty(s); return 0; }
     close(s); *master = m; return pid;
 }
-void *sem_open(const char *name, int flags, ...) { fail(D_ENOSYS); return (void *)-1; } /* SEM_FAILED: no named semaphores */
 /* posix_spawn_file_actions_t and posix_spawnattr_t are pointers to these */
 struct spawn_actions { int n, cap; struct dspawn_action *v; };
 struct spawn_attr { short flags; int pgroup; uint32_t sigmask, sigdefault; };
@@ -1769,24 +1769,37 @@ ssize_t send(int s, const void *b, size_t n, int f) { return sendto(s, b, n, f, 
 ssize_t recv(int s, void *b, size_t n, int f) { return recvfrom(s, b, n, f, 0, 0); }
 struct iovec { void *base; size_t len; };
 struct msghdr { void *name; socklen_t namelen; struct iovec *iov; int iovlen; void *control; socklen_t controllen; int flags; };
-/* gathered into one buffer (ponytail: no control messages, so no descriptor passing) */
+struct cmsg { uint32_t len; int level, type; };   /* its data right after, the next one at 4 bytes */
+/* gathered into one buffer. ponytail: of the control messages only SCM_RIGHTS (descriptors), up to 16, and not on Windows */
 ssize_t sendmsg(int s, const struct msghdr *m, int f) {
     size_t n = 0; for (int i = 0; i < m->iovlen; i++) n += m->iov[i].len;
     char *b = malloc(n ? n : 1), *p = b; if (!b) return fail(D_ENOMEM);
     for (int i = 0; i < m->iovlen; i++) { memcpy(p, m->iov[i].base, m->iov[i].len); p += m->iov[i].len; }
-    ssize_t r = sendto(s, b, n, f, m->name, m->name ? m->namelen : 0);
+    struct dnetio io = {(uint64_t)b, n, f, m->name ? m->namelen : 0, (uint64_t)m->name};
+    for (uint32_t at = 0; m->control && at + sizeof(struct cmsg) <= m->controllen;) {
+        struct cmsg *c = (struct cmsg *)((char *)m->control + at); if (c->len < sizeof *c || c->len > m->controllen - at) break;
+        if (c->level == 0xffff && c->type == 1) for (uint32_t i = 0; i < (c->len - sizeof *c) / 4 && io.nfds < 16; i++) io.fds[io.nfds++] = ((int *)(c + 1))[i];
+        at += (c->len + 3) & ~3u;
+    }
+    ssize_t r = ret(H(net, NET_SEND, s, &io));
     free(b); return r;
 }
 ssize_t recvmsg(int s, struct msghdr *m, int f) {
     size_t n = 0; for (int i = 0; i < m->iovlen; i++) n += m->iov[i].len;
     char *b = malloc(n ? n : 1); if (!b) return fail(D_ENOMEM);
-    socklen_t al = m->name ? m->namelen : 0;
-    ssize_t r = recvfrom(s, b, n, f, m->name, m->name ? &al : 0);
+    struct dnetio io = {(uint64_t)b, n, f, m->name ? m->namelen : 0, (uint64_t)m->name};
+    uint32_t room = m->control && m->controllen > sizeof(struct cmsg) ? (m->controllen - (uint32_t)sizeof(struct cmsg)) / 4 : 0;
+    io.nfds = room > 16 ? 16 : room;
+    ssize_t r = ret(H(net, NET_RECV, s, &io)); socklen_t al = io.addrlen;
     if (r >= 0) {
         size_t left = (size_t)r; char *p = b;
         for (int i = 0; i < m->iovlen && left; i++) { size_t k = m->iov[i].len < left ? m->iov[i].len : left; memcpy(m->iov[i].base, p, k); p += k; left -= k; }
         if (m->name) m->namelen = al;
         m->controllen = 0; m->flags = 0;
+        if (room && io.nfds) {
+            struct cmsg *c = m->control; *c = (struct cmsg){(uint32_t)sizeof *c + io.nfds * 4, 0xffff, 1};   /* SOL_SOCKET, SCM_RIGHTS */
+            memcpy(c + 1, io.fds, io.nfds * 4); m->controllen = c->len;
+        }
     }
     free(b); return r;
 }

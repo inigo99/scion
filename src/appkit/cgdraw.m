@@ -869,6 +869,15 @@ static void clip_path(_MWCGContext *x, _MWCGPath *path, BOOL eo) {
     if (g->cy1 < g->cy0) g->cy1 = g->cy0;
     free(E.e);
 }
+/* the parts of r that an image leaves: a mask's painted ones, or as much as the image is white */
+void CGContextClipToMask(CGContextRef c, CGRect r, CGImageRef im) {
+    if (!c || !im) return;
+    size_t w = C(c)->_w, h = C(c)->_h; CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); CGContextRef t = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast); CGColorSpaceRelease(cs); if (!t) return;
+    CGContextConcatCTM(t, CGContextGetCTM(c)); CGContextSetRGBFillColor(t, 1, 1, 1, 1); CGContextDrawImage(t, r, im);
+    const uint8_t *p = CGBitmapContextGetData(t); GState *g = C(c)->_gs; BOOL mask = CGImageIsMask(im); if (!g->mask) { g->mask = malloc(w * h); memset(g->mask, 255, w * h); }
+    for (size_t i = 0, n = w * h; i < n; i++, p += 4) { unsigned v = mask ? p[3] : (p[0] * 77u + p[1] * 151u + p[2] * 28u) >> 8; g->mask[i] = (uint8_t)((g->mask[i] * v + 127) / 255); }
+    CGContextRelease(t);
+}
 void CGContextClip(CGContextRef c) { if (c) { clip_path(C(c), C(c)->_path, NO); C(c)->_path->_n = 0; } }
 void CGContextEOClip(CGContextRef c) { if (c) { clip_path(C(c), C(c)->_path, YES); C(c)->_path->_n = 0; } }
 void CGContextClipToRect(CGContextRef c, CGRect r) {

@@ -126,6 +126,24 @@ static uint64_t missing_stub(const char *name, bool arm) {
     }
     s = (uint64_t)at; at += 32; return s;
 }
+/* a class that Scion lacks: an empty one of that name, laid out as a compiler would, below NSObject. The runtime ignores what its
+ * objects are told and do not know (objc.c, RO_ABSENT), so a program goes on without that feature; NSClassFromString still says that
+ * the class is not there */
+static uint64_t missing_class(const char *name) {   /* _OBJC_CLASS_$_X or _OBJC_METACLASS_$_X */
+    bool meta = !strncmp(name, "_OBJC_METACLASS_$_", 18); std::string n = name + (meta ? 18 : 14);
+    struct ro { uint32_t flags, start, size, reserved; const void *layout; const char *name; const void *rest[5]; };
+    struct cls { uint64_t isa, super, cache[1], rw, bits; };
+    struct both { cls c, m; ro cr, mr; };
+    static std::map<std::string, both *> made; auto it = made.emplace(n, nullptr).first;
+    if (!it->second) {
+        auto sym = [](const char *s) { for (Image *i : g_images) if (uint64_t v = find_export(i, s)) return v; return (uint64_t)0; };
+        uint64_t root = sym("_OBJC_CLASS_$_NSObject"), rootm = sym("_OBJC_METACLASS_$_NSObject"), cache = sym("__objc_empty_cache"); if (!root) return 0;
+        both *b = (both *)calloc(1, sizeof(both)); const char *id = it->first.c_str();
+        b->cr = {1u << 30, 8, 8, 0, nullptr, id, {}}; b->mr = {1u << 30 | 1, 40, 40, 0, nullptr, id, {}};
+        b->c = {(uint64_t)&b->m, root, {cache}, 0, (uint64_t)&b->cr}; b->m = {rootm, rootm, {cache}, 0, (uint64_t)&b->mr}; it->second = b;
+    }
+    return (uint64_t)(meta ? &it->second->m : &it->second->c);
+}
 /* two-level lookup by library ordinal; scion falls back to a flat search because its libraries
  * do not always place a symbol in the same dylib Apple does */
 static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false) {
@@ -134,6 +152,7 @@ static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false)
     for (Image *i : g_images) if (i != target) if (uint64_t v = find_export(i, name)) return v;
     if (weak) { g_missing_weak.insert(name); return 0; } /* weak import not provided: NULL, like dyld */
     g_missing.push_back(name);
+    if (!strncmp(name, "_OBJC_CLASS_$_", 14) || !strncmp(name, "_OBJC_METACLASS_$_", 18)) if (uint64_t c = missing_class(name)) return c;
     return missing_stub(name, im.arm);
 }
 
@@ -154,9 +173,9 @@ static std::string locate(const std::string &name, Image *loader) {
     static const std::map<std::string, std::string> alias = {
         {"CoreFoundation", "Foundation"}, {"QuartzCore", "Metal"}, {"MetalFX", "Metal"}, {"Cocoa", "AppKit"}, {"OpenGL", "AppKit"}, {"CoreGraphics", "AppKit"}, {"CoreText", "AppKit"}, {"ApplicationServices", "AppKit"},
         {"CoreVideo", "AppKit"}, {"IOSurface", "AppKit"}, {"ImageIO", "AppKit"}, {"UserNotifications", "AppKit"}, {"MetalKit", "AppKit"}, {"IOKit", "AppKit"}, {"CoreBluetooth", "AppKit"}, {"IOBluetooth", "AppKit"}, {"SpriteKit", "AppKit"}, {"Intents", "AppKit"}, {"AVFoundation", "AppKit"}, {"AVFAudio", "AppKit"}, {"CoreLocation", "AppKit"}, {"CoreHaptics", "GameController"}, {"AudioUnit", "AudioToolbox"}, {"CoreAudio", "AudioToolbox"}, {"CoreServices", "Foundation"}, {"EventKit", "Foundation"}, {"ScriptingBridge", "Foundation"}, {"libSystem.B", "libSystem.B"},
-        {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"},
+        {"libc++abi", "libc++.1"}, {"libc++", "libc++.1"}, {"libicucore", "libicucore.A"}, {"libz", "libz.1"}, {"libz.1.1.3", "libz.1"}, {"libz.1.2.11", "libz.1"}, {"libbz2", "libbz2.1.0"}, {"libbz2.1.0.5", "libbz2.1.0"}, {"libsqlite3.0", "libsqlite3"},
         {"libswiftUniformTypeIdentifiers", "UniformTypeIdentifiers"},   /* the Swift overlay ships inside scion's framework */
-        {"libswiftIOKit", "AppKit"},
+        {"libswiftIOKit", "AppKit"}, {"libswiftNetwork", "Network"},
     };
     if (!name.rfind("@rpath/", 0)) {
         std::vector<std::string> rp = loader->rpaths;

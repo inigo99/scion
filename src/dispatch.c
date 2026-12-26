@@ -127,20 +127,23 @@ enum { DK_QUEUE, DK_GROUP, DK_SEMAPHORE, DK_SOURCE, DK_DATA, DK_IO, DK_ATTR, DK_
 static void *dk_class[DK_COUNT];
 void *_scion_dispatch_isa(int k) { return dk_class[k] ? dk_class[k] : (void *)_dispatch_object_class; }
 #define ISA(k) _scion_dispatch_isa(DK_##k)
+#define QUEUE_MAGIC 0x6d777175ull   /* "mwqu": tells a queue in the generic calls (as SRC_MAGIC does a source) */
 struct dqueue {
-    void *isa; const char *label; int serial, running, is_main, refs;
+    void *isa; uint64_t magic; const char *label; int serial, running, is_main, refs;
     pthread_mutex_t lock; struct ditem *head, *tail;
+    int suspend, inactive;   /* suspended: its items wait (a concurrent queue's too, in the same list) */
 };
 /* set by AppKit: wakes the main thread when it sleeps in the event loop */
 void (*_scion_main_wake)(void);
 void (*_scion_main_rl_wake)(void);   /* Foundation: the main NSRunLoop */
 static pthread_cond_t main_cv;   /* zero = initialized, as pool_cv */
-struct dqueue _dispatch_main_q = {_dispatch_object_class, "com.apple.main-thread", 1, 0, 1, 1};
-struct dqueue_attr { void *isa; int concurrent; } _dispatch_queue_attr_concurrent = {_dispatch_object_class, 1};
+struct dqueue _dispatch_main_q = {_dispatch_object_class, QUEUE_MAGIC, "com.apple.main-thread", 1, 0, 1, 1};
+char *strdup(const char *); int pthread_main_np(void);
+struct dqueue_attr { void *isa; int concurrent, inactive; } _dispatch_queue_attr_concurrent = {_dispatch_object_class, 1};
 static struct dqueue global_q[6] = {
-    {_dispatch_object_class, "com.apple.root.default-qos", 0}, {_dispatch_object_class, "com.apple.root.user-interactive-qos", 0},
-    {_dispatch_object_class, "com.apple.root.user-initiated-qos", 0}, {_dispatch_object_class, "com.apple.root.utility-qos", 0},
-    {_dispatch_object_class, "com.apple.root.background-qos", 0}, {_dispatch_object_class, "com.apple.root.low-qos", 0},
+    {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.default-qos", 0}, {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.user-interactive-qos", 0},
+    {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.user-initiated-qos", 0}, {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.utility-qos", 0},
+    {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.background-qos", 0}, {_dispatch_object_class, QUEUE_MAGIC, "com.apple.root.low-qos", 0},
 };
 
 /* worker pool: one shared FIFO */
@@ -206,7 +209,7 @@ static void drain(void *qp) { /* runs a serial queue's items one at a time on a 
     set_current(q);
     for (;;) {
         pthread_mutex_lock(&q->lock);
-        struct ditem *it = q->head;
+        struct ditem *it = q->suspend ? 0 : q->head;
         if (!it) { q->running = 0; pthread_mutex_unlock(&q->lock); set_current(0); return; }
         q->head = it->next; if (!q->head) q->tail = 0;
         pthread_mutex_unlock(&q->lock);
@@ -215,12 +218,12 @@ static void drain(void *qp) { /* runs a serial queue's items one at a time on a 
     }
 }
 void dispatch_async_f(struct dqueue *q, void *ctx, dfunc fn) {
-    if (!q->serial) { pool_push(fn, ctx); return; }
+    if (!q->serial && !q->suspend) { pool_push(fn, ctx); return; }
     struct ditem *it = malloc(sizeof *it); it->fn = fn; it->ctx = ctx; it->next = 0;
     pthread_mutex_lock(&q->lock);
     if (q->tail) q->tail->next = it; else q->head = it;
     q->tail = it;
-    int start = !q->running && !q->is_main;
+    int start = !q->running && !q->is_main && !q->suspend;
     if (start) q->running = 1;
     pthread_mutex_unlock(&q->lock);
     if (start) pool_push(drain, q);
@@ -239,7 +242,7 @@ int _scion_dispatch_drain_main(void) {
     int n = 0;
     for (;;) {
         pthread_mutex_lock(&_dispatch_main_q.lock);
-        struct ditem *it = _dispatch_main_q.head;
+        struct ditem *it = _dispatch_main_q.suspend ? 0 : _dispatch_main_q.head;
         if (it) { _dispatch_main_q.head = it->next; if (!_dispatch_main_q.head) _dispatch_main_q.tail = 0; }
         pthread_mutex_unlock(&_dispatch_main_q.lock);
         if (!it) return n;
@@ -250,7 +253,7 @@ void dispatch_main(void) {
     for (;;) {
         _scion_dispatch_drain_main();
         pthread_mutex_lock(&_dispatch_main_q.lock);
-        while (!_dispatch_main_q.head) pthread_cond_wait(&main_cv, &_dispatch_main_q.lock);
+        while (!_dispatch_main_q.head || _dispatch_main_q.suspend) pthread_cond_wait(&main_cv, &_dispatch_main_q.lock);
         pthread_mutex_unlock(&_dispatch_main_q.lock);
     }
 }
@@ -261,10 +264,10 @@ static void sync_tramp(void *p) {
     pthread_mutex_lock(&s->m); s->done = 1; pthread_cond_signal(&s->cv); pthread_mutex_unlock(&s->m);
 }
 void dispatch_sync_f(struct dqueue *q, void *ctx, dfunc fn) {
-    if (!q->serial) { fn(ctx); return; }
+    if (!q->serial && !q->suspend) { fn(ctx); return; }
     if (!q->is_main) { /* like GCD: an idle serial queue runs the block on the calling thread (no worker needed) */
         pthread_mutex_lock(&q->lock);
-        if (!q->running && !q->head) {
+        if (!q->running && !q->head && !q->suspend) {
             q->running = 1; pthread_mutex_unlock(&q->lock);
             dispatch_once_f(&cur_once, 0, cur_key_init);
             void *prev = pthread_getspecific(cur_key);
@@ -291,13 +294,20 @@ struct dqueue *dispatch_get_global_queue(long id, unsigned long flags) {
 }
 struct dqueue *dispatch_queue_create(const char *label, struct dqueue_attr *attr) {
     struct dqueue *q = calloc(1, sizeof *q);
-    q->isa = ISA(QUEUE); q->label = label; q->serial = !(attr && attr->concurrent); q->refs = 1;
+    q->isa = ISA(QUEUE); q->magic = QUEUE_MAGIC; q->label = strdup(label ? label : ""); q->serial = !(attr && attr->concurrent); q->refs = 1;
+    if (attr && attr->inactive) q->suspend = q->inactive = 1;
     return q;
 }
 struct dqueue *dispatch_queue_create_with_target(const char *l, struct dqueue_attr *a, void *t) { return dispatch_queue_create(l, a); }
 struct dqueue_attr *dispatch_queue_attr_make_with_qos_class(struct dqueue_attr *a, int qos, int prio) { return a; }
-struct dqueue_attr *dispatch_queue_attr_make_initially_inactive(struct dqueue_attr *a) { return a; }
-const char *dispatch_queue_get_label(struct dqueue *q) { return q ? q->label : "com.apple.main-thread"; }
+struct dqueue_attr *dispatch_queue_attr_make_initially_inactive(struct dqueue_attr *a) {
+    static struct dqueue_attr in[2] = {{_dispatch_object_class, 0, 1}, {_dispatch_object_class, 1, 1}};
+    return &in[a && a->concurrent];
+}
+const char *dispatch_queue_get_label(struct dqueue *q) {   /* no queue: the one that this thread is running */
+    if (!q) { dispatch_once_f(&cur_once, 0, cur_key_init); q = pthread_getspecific(cur_key); }
+    return q ? q->label : pthread_main_np() ? "com.apple.main-thread" : "com.apple.root.default-qos";
+}
 struct dqueue *dispatch_get_current_queue(void) { return &global_q[0]; }
 void dispatch_set_target_queue(void *o, void *q) {}
 void dispatch_retain(void *o) {}
@@ -539,6 +549,7 @@ static void fd_register(struct dsource *s) {   /* on activation */
     pthread_mutex_lock(&fd_lock);
     if (fd_kq < 0 && (fd_kq = kqueue()) >= 0) { void *t; pthread_create(&t, 0, fd_watch, 0); }
     pthread_mutex_unlock(&fd_lock);
+    if ((int)s->handle < 0) return;   /* no descriptor at all: never ready */
     if (fd_kq < 0 || fd_change(s, KV_ADD | KV_DISPATCH) < 0) { s->always = 1; dispatch_async_f(s->q, s, fd_always); }
 }
 static void fd_rearm(struct dsource *s) {
@@ -611,7 +622,21 @@ uintptr_t dispatch_source_get_handle(struct dsource *s) { return s ? s->handle :
 unsigned long dispatch_source_get_mask(struct dsource *s) { return s ? s->mask : 0; }
 
 /* generic object calls */
+static int is_queue(void *o) { return o && ((struct dqueue *)o)->magic == QUEUE_MAGIC && !(o >= (void *)global_q && o < (void *)(global_q + 6)); }   /* (one that can be suspended) */
+static void queue_resume(struct dqueue *q) {
+    pthread_mutex_lock(&q->lock);
+    if (!q->suspend || --q->suspend) { pthread_mutex_unlock(&q->lock); return; }
+    q->inactive = 0;
+    struct ditem *it = 0; int start = 0;
+    if (!q->serial) { it = q->head; q->head = q->tail = 0; } else if (q->head && !q->running && !q->is_main) start = q->running = 1;
+    pthread_mutex_unlock(&q->lock);
+    while (it) { struct ditem *n = it->next; pool_push(it->fn, it->ctx); free(it); it = n; }
+    if (start) pool_push(drain, q);
+    if (q->is_main && _scion_main_rl_wake) _scion_main_rl_wake();
+    if (q->is_main && _scion_main_wake) _scion_main_wake();
+}
 void dispatch_resume(void *o) {
+    if (is_queue(o)) { queue_resume(o); return; }
     if (!is_source(o)) return;
     struct dsource *s = o;
     pthread_mutex_lock(&s->m);
@@ -627,8 +652,9 @@ void dispatch_resume(void *o) {
     }
     pthread_mutex_unlock(&s->m);
 }
-void dispatch_activate(void *o) { if (is_source(o) && !((struct dsource *)o)->activated) dispatch_resume(o); }
+void dispatch_activate(void *o) { if (is_queue(o)) { if (((struct dqueue *)o)->inactive) queue_resume(o); } else if (is_source(o) && !((struct dsource *)o)->activated) dispatch_resume(o); }
 void dispatch_suspend(void *o) {
+    if (is_queue(o)) { struct dqueue *q = o; pthread_mutex_lock(&q->lock); q->suspend++; pthread_mutex_unlock(&q->lock); return; }
     if (!is_source(o)) return;
     struct dsource *s = o;
     pthread_mutex_lock(&s->m); s->suspend++; pthread_mutex_unlock(&s->m);

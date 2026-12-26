@@ -455,6 +455,8 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
     self.vertical = [c decodeBoolForKey:@"NSIsVertical"] || ((uint32_t)[c decodeInt64ForKey:@"NSvFlags"] & 0x1000);
+    NSInteger style = [c decodeIntegerForKey:@"NSDividerStyle"]; if (style) [(id)self setDividerStyle:style];
+    NSString *name = [c decodeObjectForKey:@"NSAutosaveName"]; if ([name length]) [(id)self performSelector:@selector(setAutosaveName:) withObject:name afterDelay:0];
 }
 @end
 @implementation NSBox (MWNib)

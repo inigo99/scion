@@ -344,7 +344,10 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {
     while (m) { d._mantissa[n++] = (unsigned short)(m & 0xffff); m >>= 16; } d._length = (unsigned)n; return [self initWithDecimal:d];
 }
 - (instancetype)initWithString:(NSString *)s { return [self initWithString:s locale:nil]; }
-- (instancetype)initWithString:(NSString *)s locale:(id)l { return [self initWithDecimal:dec_from_double(strtod([s UTF8String], 0))]; }
+- (instancetype)initWithString:(NSString *)s locale:(id)l {   /* (nil and what is no number: NaN) */
+    const char *c = [s UTF8String]; char *e = (char *)c; double d = c ? strtod(c, &e) : 0;
+    return [self initWithDecimal:dec_from_double(e != c ? d : __builtin_nan(""))];
+}
 + (NSDecimalNumber *)decimalNumberWithDecimal:(NSDecimal)d { return [[[self alloc] initWithDecimal:d] autorelease]; }
 + (NSDecimalNumber *)decimalNumberWithString:(NSString *)s { return [[[self alloc] initWithString:s] autorelease]; }
 + (NSDecimalNumber *)zero { return [self decimalNumberWithDecimal:dec_from_double(0)]; }
@@ -569,14 +572,12 @@ static id adopt(NSString *me, NSString *s) { if (!s) { [me release]; return nil;
     }
     return [self substringToIndex:i];
 }
-- (NSString *)decomposedStringWithCompatibilityMapping { return [self decomposedStringWithCanonicalMapping]; }
-- (NSString *)precomposedStringWithCompatibilityMapping { return [self precomposedStringWithCanonicalMapping]; }
 - (NSString *)stringByFoldingWithOptions:(NSStringCompareOptions)o locale:(NSLocale *)l {
     NSString *s = (o & NSCaseInsensitiveSearch) ? [self lowercaseString] : self;
     return (o & NSDiacriticInsensitiveSearch) ? [s stringByApplyingTransform:NSStringTransformStripDiacritics reverse:NO] : [[s copy] autorelease];
 }
 - (NSString *)stringByApplyingTransform:(NSStringTransform)t reverse:(BOOL)rev {
-    if (rev || !([t isEqualToString:NSStringTransformStripDiacritics] || [t isEqualToString:NSStringTransformStripCombiningMarks])) return nil; /* ponytail: no ICU transforms */
+    if (rev || !([t isEqualToString:NSStringTransformStripDiacritics] || [t isEqualToString:NSStringTransformStripCombiningMarks])) return mw_transform(self, t, rev);
     NSUInteger n, k = 0; unichar *u = mw_chars(self, &n);
     for (NSUInteger i = 0; i < n; i++) if (!is_mark(u[i])) u[k++] = strip_accent(u[i]);
     return mw_str_take(u, k);

@@ -101,6 +101,7 @@ void mw_screens_changed(void) {
     CGFloat _dx, _dy, _sdx, _sdy; BOOL _precise, _repeat; unsigned short _key; NSString *_chars, *_nomod; NSTrackingArea *_area;
 }
 @end
+void *mw_cgevent(NSEvent *e);   /* events.m */
 @implementation NSEvent
 - (void)dealloc { [_win release]; [_chars release]; [_nomod release]; [_area release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
@@ -135,7 +136,7 @@ void mw_screens_changed(void) {
 - (NSInteger)trackingNumber { return 0; }
 - (NSTrackingArea *)trackingArea { return _area; }
 - (void *)userData { return [_area userInfo]; }
-- (void *)CGEvent { return NULL; }
+- (void *)CGEvent { return mw_cgevent(self); }
 - (NSString *)description { return [NSString stringWithFormat:@"NSEvent: type=%lu loc=(%g,%g) flags=0x%lx keyCode=%u chars=\"%@\"",
                                        (unsigned long)_type, _loc.x, _loc.y, (unsigned long)_mods, _key, _chars ? _chars : @""]; }
 
@@ -405,6 +406,10 @@ static NSTextInputContext *g_input;
 
 /* ======================================================================= NSApplication */
 @interface NSApplication () { BOOL _launched, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
+static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in a window */
+    printf("%*s%s %s%s\n", level * 2, "", [NSStringFromClass([v class]) UTF8String], [NSStringFromRect(v.frame) UTF8String], v.isHidden ? " hidden" : "");
+    for (NSView *s in v.subviews) view_tree(s, level + 1);
+}
 @implementation NSApplication
 + (NSApplication *)sharedApplication {
     if (!NSApp) { NSApp = [[self alloc] init]; mw_app_activate(); }
@@ -474,6 +479,7 @@ static NSTextInputContext *g_input;
             for (NSWindow *w in self.windows) if (w.isVisible) {
                 n++; [titles appendFormat:@" \"%@\"", w.title];
                 if (getenv("SCION_TEST_FRAMES")) [titles appendFormat:@" %@ (%@)", NSStringFromRect(w.frame), NSStringFromRect(w.contentView.frame)];
+                if (getenv("SCION_TEST_VIEWS")) { printf("== %s\n", [w.title UTF8String]); view_tree(w.contentView, 1); }
             }
             NSDocument *d = [mw_document_controller_if_any() currentDocument] ?: [[mw_document_controller_if_any() documents] firstObject];
             printf("APP OK: %lu visible windows%s; documents: %lu%s%s%s\n", (unsigned long)n, [titles UTF8String],

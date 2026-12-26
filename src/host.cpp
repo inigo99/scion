@@ -750,6 +750,7 @@ static A hc_math(A, A, A, A, A, A);
 static A hc_safecopy(A, A, A, A, A, A); static A hc_thread_ctl(A, A, A, A, A, A);
 
 static A hc_link(A sym, A from, A to, A, A, A) {
+    if (sym > 2) return 0;   /* ponytail: Windows ACLs are not mapped to modes */
     if (sym == 2) return GetFileAttributesW(darwin_to_win((const char *)from, -1).c_str()) == INVALID_FILE_ATTRIBUTES ? err_from_win() : -D_EINVAL;   /* ponytail: links are followed, never read */
     std::wstring f = darwin_to_win((const char *)from, -1), t = darwin_to_win((const char *)to, -1);
     if (!sym) return CreateHardLinkW(t.c_str(), f.c_str(), nullptr) ? 0 : err_from_win();
@@ -1328,6 +1329,7 @@ int wmain(int wargc, wchar_t **wargv) {
     uint64_t *table = (uint64_t *)g_libsys->syms["_scion_hc"];
     if (!table) die("libSystem lacks _scion_hc");
     g_missing_fn = g_libsys->syms["_scion_missing"];
+    if (uint64_t d = g_libsys->syms["_scion_lib_dir"]) snprintf((char *)d, 1024, "%s", win_to_darwin(g_lib_dir).c_str());
     if (main->arm) {
         arm64_init(mainpath);
         for (int i = 0; i < HC_COUNT; i++) table[i] = (uint64_t)(g_arm_thunks + 2 * i);

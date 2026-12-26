@@ -37,16 +37,6 @@ CFTypeRef CGEventSourceCreate(int state) { return NULL; }
 double CGEventSourceSecondsSinceLastEventType(int state, uint32_t type) { return 0; }   /* the user is there */
 uint64_t CGEventSourceFlagsState(int state) { return [NSEvent modifierFlags]; }
 void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CFTypeRef s, uint32_t f, uint32_t st) { }
-CFTypeRef CGEventCreateKeyboardEvent(CFTypeRef s, uint16_t k, bool down) { return NULL; }
-CFTypeRef CGEventCreateMouseEvent(CFTypeRef s, uint32_t t, CGPoint p, uint32_t b) { return NULL; }
-void CGEventPost(uint32_t tap, CFTypeRef e) { }
-void CGEventSetFlags(CFTypeRef e, uint64_t f) { }
-void CGEventSetLocation(CFTypeRef e, CGPoint p) { }
-uint64_t CGEventGetFlags(CFTypeRef e) { return 0; }
-uint32_t CGEventGetType(CFTypeRef e) { return 0; }
-uint64_t CGEventGetTimestamp(CFTypeRef e) { return 0; }
-int64_t CGEventGetIntegerValueField(CFTypeRef e, uint32_t f) { return 0; }
-CGPoint CGEventGetLocation(CFTypeRef e) { return CGPointZero; }
 bool CGPreflightPostEventAccess(void) { return false; }
 bool CGRequestPostEventAccess(void) { return false; }
 bool CGPreflightScreenCaptureAccess(void) { return false; }
@@ -180,30 +170,6 @@ INERT(NSTouchBar)   /* there is no Touch Bar: nobody asks a provider for its ite
 INERT(NSTouchBarItem)
 @interface NSCustomTouchBarItem : NSTouchBarItem @end
 @implementation NSCustomTouchBarItem - (instancetype)initWithIdentifier:(NSString *)i { return [self init]; } @end
-@interface NSAppleEventManager : _MWInert @end
-@implementation NSAppleEventManager
-+ (instancetype)sharedAppleEventManager { static id m; return m ?: (m = [[self alloc] init]); }
-/* ponytail: the only event there is: a link of the app's ('GURL') */
-static id g_url_handler; static SEL g_url_sel;
-- (void)setEventHandler:(id)h andSelector:(SEL)s forEventClass:(uint32_t)c andEventID:(uint32_t)i { if (c == 'GURL' && i == 'GURL') { g_url_handler = h; g_url_sel = s; } }
-- (void)removeEventHandlerForEventClass:(uint32_t)c andEventID:(uint32_t)i { if (c == 'GURL' && i == 'GURL') g_url_handler = nil; }
-@end
-@interface NSAppleEventDescriptor : NSObject @end
-@implementation NSAppleEventDescriptor { NSString *_s; }
-+ (instancetype)descriptorWithString:(NSString *)s { NSAppleEventDescriptor *d = [[[self alloc] init] autorelease]; d->_s = [s copy]; return d; }
-- (void)dealloc { [_s release]; [super dealloc]; }
-- (NSString *)stringValue { return _s; }
-- (uint32_t)eventClass { return 'GURL'; } - (uint32_t)eventID { return 'GURL'; } - (uint32_t)descriptorType { return 'utxt'; }
-- (NSAppleEventDescriptor *)paramDescriptorForKeyword:(uint32_t)k { return k == '----' ? self : nil; }
-- (NSAppleEventDescriptor *)descriptorForKeyword:(uint32_t)k { return [self paramDescriptorForKeyword:k]; }
-- (NSAppleEventDescriptor *)attributeDescriptorForKeyword:(uint32_t)k { return nil; }
-- (NSInteger)numberOfItems { return 0; }
-@end
-BOOL mw_apple_event_url(NSString *url) {
-    if (!g_url_handler) return NO;
-    NSAppleEventDescriptor *e = [NSAppleEventDescriptor descriptorWithString:url];
-    ((void (*)(id, SEL, id, id))objc_msgSend)(g_url_handler, g_url_sel, e, [NSAppleEventDescriptor descriptorWithString:nil]); return YES;
-}
 @interface NSCache : NSObject @property (copy) NSString *name; @property NSUInteger countLimit, totalCostLimit; @property (assign) id delegate; @end
 @implementation NSCache { NSMutableDictionary *_d; NSLock *_l; }   /* thread safe; past countLimit it starts over */
 - (instancetype)init { if ((self = [super init])) { _d = [[NSMutableDictionary alloc] init]; _l = [[NSLock alloc] init]; } return self; }
@@ -322,8 +288,6 @@ BOOL mw_apple_event_url(NSString *url) {
 - (BOOL)isAnimating { return NO; }
 - (void)addProgressMark:(float)p { }
 @end
-@interface CABasicAnimation : _MWInert @end
-@implementation CABasicAnimation + (instancetype)animationWithKeyPath:(NSString *)k { return [[[self alloc] init] autorelease]; } + (instancetype)animation { return [self animationWithKeyPath:nil]; } @end
 @implementation NSColor (MWIgnoresAlpha) + (void)setIgnoresAlpha:(BOOL)i { } + (BOOL)ignoresAlpha { return NO; } + (NSUInteger)currentControlTint { return 1; } @end
 int TransformProcessType(const void *psn, uint32_t type) { [NSApp setActivationPolicy:type == 1 ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory]; return 0; }
 CFTypeRef CFNotificationCenterGetDistributedCenter(void) { static id c; return (CFTypeRef)(c ?: (c = [[NSObject alloc] init])); }   /* nobody posts to it */
@@ -402,7 +366,6 @@ ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
 + (NSColor *)systemFillColor { return [[self labelColor] colorWithAlphaComponent:0.2]; } + (NSColor *)secondarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.15]; }
 + (NSColor *)tertiarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.1]; } + (NSColor *)quaternarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.06]; }
 @end
-@implementation NSAppleEventManager (MWCurrent) - (id)currentAppleEvent { return nil; } - (id)currentReplyAppleEvent { return nil; } @end
 @implementation NSAttributedString (MWDocuments)   /* ponytail: no RTF or HTML reader: nil, as for data that cannot be read */
 - (instancetype)initWithRTF:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
 /* ponytail: Markdown is shown as it was written */

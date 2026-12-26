@@ -323,8 +323,10 @@ int access(const char *, int);
     char b[1024]; NSString *e = [self stringByExpandingTildeInPath];
     return realpath([e fileSystemRepresentation], b) ? [NSString stringWithUTF8String:b] : [e stringByStandardizingPath];
 }
-- (NSString *)decomposedStringWithCanonicalMapping { return [[self copy] autorelease]; }   /* ponytail: no Unicode normalization tables yet */
-- (NSString *)precomposedStringWithCanonicalMapping { return [[self copy] autorelease]; }
+- (NSString *)decomposedStringWithCanonicalMapping { return mw_normalize(self, "unorm2_getNFDInstance"); }
+- (NSString *)precomposedStringWithCanonicalMapping { return mw_normalize(self, "unorm2_getNFCInstance"); }
+- (NSString *)decomposedStringWithCompatibilityMapping { return mw_normalize(self, "unorm2_getNFKDInstance"); }
+- (NSString *)precomposedStringWithCompatibilityMapping { return mw_normalize(self, "unorm2_getNFKCInstance"); }
 @end
 @implementation NSData (Mapped)
 + (instancetype)dataWithContentsOfMappedFile:(NSString *)p { return [self dataWithContentsOfFile:p]; }
