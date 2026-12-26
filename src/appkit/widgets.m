@@ -490,6 +490,7 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 @end
 
 /* ======================================================================= controllers */
+@interface NSViewController (MWNib) - (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b; @end
 @implementation NSViewController
 @synthesize view = _view, preferredContentSize = _preferredContentSize;
 - (instancetype)initWithNibName:(NSString *)n bundle:(NSBundle *)b { if ((self = [super init])) { _nibName = [n copy]; _nibBundle = [b retain]; } return self; }
@@ -512,7 +513,7 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     if (!n && [cn rangeOfString:@"."].location != NSNotFound) cn = [cn pathExtension]; /* Swift: Module.Class */
     if (!n && [b pathForResource:cn ofType:@"nib"]) n = cn;
     if (!n && [cn hasSuffix:@"Controller"] && [b pathForResource:[cn substringToIndex:[cn length] - 10] ofType:@"nib"]) n = [cn substringToIndex:[cn length] - 10];
-    if (n) [b loadNibNamed:n owner:self topLevelObjects:NULL];
+    if (n) [self _mwLoad:n from:b];
     if (!_view) _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 270)];
 }
 - (void)viewDidLoad { } - (void)viewWillAppear { } - (void)viewDidAppear { } - (void)viewWillDisappear { } - (void)viewDidDisappear { }

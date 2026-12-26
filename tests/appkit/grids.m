@@ -48,5 +48,6 @@ int main(void) { @autoreleasepool {
     /* types of files: what they conform to, and one that nothing declares */
     UTType *py = [UTType typeWithFilenameExtension:@"PY"], *txt = [UTType typeWithIdentifier:@"public.text"], *odd = [UTType typeWithFilenameExtension:@"zzy"]; CHECK([py.identifier isEqual:@"public.python-script"] && ((BOOL (*)(id, SEL, id))objc_msgSend)(py, sel_registerName("conformsToType:"), txt) && ![UTType typeWithIdentifier:@"no.such.type"]);
     CHECK([odd.preferredFilenameExtension isEqual:@"zzy"] && [odd.identifier hasPrefix:@"dyn."] && !((BOOL (*)(id, SEL, id))objc_msgSend)(odd, sel_registerName("conformsToType:"), txt)); CHECK([((id (*)(id, SEL, id, id))objc_msgSend)([NSWorkspace sharedWorkspace], sel_registerName("typeOfFile:error:"), @"/", nil) isEqual:@"public.folder"]);
+    NSFont *mono = [NSKeyedUnarchiver unarchiveObjectWithData:[NSKeyedArchiver archivedDataWithRootObject:[[NSFont fontWithName:@"Menlo-Regular" size:13] fontDescriptor]]]; CHECK([((NSFontDescriptor *)mono).fontAttributes[NSFontNameAttribute] isEqual:@"Menlo-Regular"]);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }

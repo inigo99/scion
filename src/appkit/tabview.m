@@ -103,3 +103,6 @@
 - (NSUInteger)tabPosition { return _tabViewType < 4 ? _tabViewType + 1 : 0; } - (void)setTabPosition:(NSUInteger)p { self.tabViewType = p ? p - 1 : 6; }
 - (NSUInteger)tabViewBorderType { return 0; } - (void)setTabViewBorderType:(NSUInteger)t { }
 @end
+
+@implementation NSTabViewItem (ScionImage) - (NSImage *)image { return objc_getAssociatedObject(self, "mw_image"); } - (void)setImage:(NSImage *)i { objc_setAssociatedObject(self, "mw_image", i, OBJC_ASSOCIATION_RETAIN); } @end
+@interface NSTabViewController : NSViewController @end @implementation NSTabViewController (ScionTabView) - (id)tabView { return nil; } - (void)setTabView:(id)v {} @end   /* (it shows the items itself: session.m) */
