@@ -405,7 +405,7 @@ static NSTextInputContext *g_input;
 @end
 
 /* ======================================================================= NSApplication */
-@interface NSApplication () { BOOL _launched, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
+@interface NSApplication () { BOOL _launched, _finished, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
 static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in a window */
     printf("%*s%s %s%s\n", level * 2, "", [NSStringFromClass([v class]) UTF8String], [NSStringFromRect(v.frame) UTF8String], v.isHidden ? " hidden" : "");
     for (NSView *s in v.subviews) view_tree(s, level + 1);
@@ -461,11 +461,13 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 - (void)activate { [self activateIgnoringOtherApps:YES]; }
 - (void)deactivate { }
 - (void)yieldActivationToApplication:(NSRunningApplication *)a { }
+- (BOOL)_mwFinished { return _finished; }
 - (void)finishLaunching {
     if (_launched) return;
     _launched = YES;
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc postNotificationName:NSApplicationWillFinishLaunchingNotification object:self];
+    _finished = YES;
     [nc postNotificationName:NSApplicationDidFinishLaunchingNotification object:self];
     mw_open_launch_documents();
     /* SCION_TEST_GUI=<s>: smoke test for GUI apps; after <s> seconds of running, report the windows and quit */
@@ -677,7 +679,8 @@ void NSBeep(void) { }
 - (NSImage *)icon { return [NSApp applicationIconImage]; }
 - (NSDate *)launchDate { return nil; }
 - (BOOL)isTerminated { return NO; }
-- (BOOL)isFinishedLaunching { return YES; }
+/* NO in applicationWillFinishLaunching:, where apps quit the copies of themselves that already run (CalendarX) */
+- (BOOL)isFinishedLaunching { return [NSApp _mwFinished]; }
 - (BOOL)ownsMenuBar { return [NSApp isActive]; }
 - (NSApplicationActivationPolicy)activationPolicy { return [NSApp activationPolicy]; }
 - (BOOL)isActive { return [NSApp isActive]; }

@@ -8,6 +8,8 @@ static int bad;
 @interface NSCollectionViewItem : NSViewController @property(getter=isSelected) BOOL selected; @end
 @interface NSCollectionView : NSView @property(assign) id dataSource, delegate; @property(copy) NSSet *selectionIndexPaths; @property(getter=isSelectable) BOOL selectable; - (id)collectionViewLayout; - (void)registerClass:(Class)c forItemWithIdentifier:(NSString *)i; - (id)makeItemWithIdentifier:(NSString *)i forIndexPath:(NSIndexPath *)p; - (void)reloadData; - (NSArray *)visibleItems; - (NSCollectionViewItem *)itemAtIndex:(NSUInteger)i; @end
 @interface NSObject (Flow) - (void)setItemSize:(NSSize)s; - (void)setMinimumInteritemSpacing:(CGFloat)s; - (void)setMinimumLineSpacing:(CGFloat)s; @end
+@interface CALayer (Clock) @property float speed; @property double beginTime, timeOffset; - (double)convertTime:(double)t fromLayer:(CALayer *)l; - (double)convertTime:(double)t toLayer:(CALayer *)l; @end
+@interface NSRunningApplication (Launch) @property(readonly, getter=isFinishedLaunching) BOOL finishedLaunching; @end
 @interface NSIndexPath (Items) @property(readonly) NSInteger item, section; + (NSIndexPath *)indexPathForItem:(NSInteger)i inSection:(NSInteger)s; @end
 @interface NSExpression : NSObject + (instancetype)expressionForKeyPath:(NSString *)k; + (instancetype)expressionForConstantValue:(id)v; @end
 @interface NSComparisonPredicate : NSPredicate + (instancetype)predicateWithLeftExpression:(id)l rightExpression:(id)r modifier:(NSUInteger)m type:(NSUInteger)t options:(NSUInteger)o; @end
@@ -56,5 +58,8 @@ int main(void) { @autoreleasepool {
     void *ramp = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)@[(__bridge id)[NSColor blackColor].CGColor, (__bridge id)[NSColor whiteColor].CGColor], NULL); CGContextDrawLinearGradient(g, ramp, CGPointMake(20, 0), CGPointMake(80, 0), 1);
     CHECK(abs(AT(50, 50)[0] - 128) < 4 && AT(5, 10)[3] == 255 && AT(5, 10)[0] == 0 && AT(90, 10)[3] == 0); memset(px, 0, sizeof px); CGContextDrawRadialGradient(g, ramp, CGPointMake(50, 50), 0, CGPointMake(50, 50), 40, 0); CHECK(AT(50, 50)[0] < 10 && abs(AT(70, 50)[1] - 130) < 6 && abs(AT(50, 30)[1] - 126) < 8 && AT(95, 50)[3] == 0);
     memset(px, 0, sizeof px); CGFloat dash[] = {10, 5}; CGContextSetLineWidth(g, 4); CGContextSetLineDash(g, 0, dash, 2); CGContextMoveToPoint(g, 0, 50); CGContextAddLineToPoint(g, 100, 50); CGContextStrokePath(g); CHECK(AT(5, 50)[3] == 255 && AT(12, 50)[3] == 0 && AT(20, 50)[3] == 255 && AT(28, 50)[3] == 0);
+    /* a layer's clock, and an app that has not finished starting */
+    CALayer *clock = [CALayer layer], *inner = [CALayer layer]; [clock addSublayer:inner]; CHECK(clock.speed == 1 && [clock convertTime:9 fromLayer:nil] == 9); clock.speed = 2; clock.beginTime = 3; clock.timeOffset = 1; CHECK([inner convertTime:9 fromLayer:nil] == 13 && [inner convertTime:13 toLayer:nil] == 9);
+    CHECK(![NSRunningApplication currentApplication].finishedLaunching); [NSApp finishLaunching]; CHECK([NSRunningApplication currentApplication].finishedLaunching);
     puts(bad ? "GRIDS FAIL" : "GRIDS OK"); return bad != 0;
 } }
