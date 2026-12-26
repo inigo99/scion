@@ -18,7 +18,7 @@ while IFS= read -r line; do
   [ $# = 0 ] || [[ " $* " == *" $n "* ]] || continue
   f="$D/$n-$ARCH"; mkdir -p "$f"; g="$f/${url##*/}"
   [ -f "$g" ] || curl -sfL --retry 3 -o "$g" "$url" || { echo "SKIP $n: no $ARCH download"; rm -rf "$f"; continue; }
-  case $g in *.zip) unzip -qo "$g" -d "$f";; *.tar.*|*.tgz) tar xf "$g" -C "$f";; *.bz2) bunzip2 -kc "$g" > "$f/$n";; esac
+  case $g in *.zip) if [ "$OS" = Windows_NT ]; then 7z x -y -o"$f" "$g" >/dev/null; else unzip -qo "$g" -d "$f"; fi;; *.tar.*|*.tgz) tar xf "$g" -C "$f";; *.bz2) bunzip2 -kc "$g" > "$f/$n";; esac
   p=$(find "$f" -type f -size +100k | while IFS= read -r x; do macho "$x" && { b=${x##*/}; [ "$b" = "$n" ] && k=0 || k=1; echo "$k ${#b} $x"; }; done | sort -n | head -1 | cut -d' ' -f3-)
   [ -n "$p" ] || { echo "SKIP $n: no Mach-O program in the download"; continue; }
   chmod +x "$p"; rm -rf d2 proj repo k o t.pdf

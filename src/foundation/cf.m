@@ -324,3 +324,7 @@ const CFStringRef kSCDynamicStoreUseSessionKeys = CFSTR("UseSessionKeys"), kSCPr
 CFTypeRef SCDynamicStoreCreateWithOptions(CFAllocatorRef a, CFStringRef name, CFDictionaryRef o, void *cb, void *ctx) { return (CFTypeRef)[[NSDictionary alloc] initWithObjectsAndKeys:@"scion", @"store", nil]; }
 CFTypeRef SCDynamicStoreCreate(CFAllocatorRef a, CFStringRef name, void *cb, void *ctx) { return SCDynamicStoreCreateWithOptions(a, name, 0, cb, ctx); }
 CFDictionaryRef SCDynamicStoreCopyProxies(CFTypeRef store) { return (CFDictionaryRef)[[NSDictionary alloc] init]; }
+CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone systemTimeZone] retain]; }
+CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
+void CFTimeZoneResetSystem(void) { }   /* ponytail: the zone is read once */
+CFStringRef CFTimeZoneGetName(CFTimeZoneRef z) { return (CFStringRef)[(NSTimeZone *)z name]; }

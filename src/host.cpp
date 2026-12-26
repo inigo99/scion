@@ -426,6 +426,10 @@ static A hc_mmap(A addr, A len, A prot, A flags, A fd, A off) {
         DWORD type = MEM_RESERVE | (commit ? MEM_COMMIT : 0), pr = commit ? wp : PAGE_NOACCESS;
         if (addr) p = VirtualAlloc((void *)addr, n, type, pr);
         if (!p) p = low_alloc(n, type, pr);
+        if (!p && commit && flags & D_MAP_ANON && n >= 1ull << 30) {   /* macOS commits nothing: a terabyte to begin with (Haskell's runtime) is only reserved, and mapped again, piece by piece, for use */
+            p = low_alloc(n, MEM_RESERVE, PAGE_NOACCESS);
+            if (!p && !g_guest_arm) p = VirtualAlloc(nullptr, n, MEM_RESERVE, PAGE_NOACCESS);
+        }
         if (!p) return -D_ENOMEM;
     }
     if (fd >= 0 && !(flags & D_MAP_ANON)) { /* ponytail: private copy of the file, no shared mappings */
@@ -1349,8 +1353,10 @@ int wmain(int wargc, wchar_t **wargv) {
         std::string kv = narrow(e);
         if (kv[0] == '=' || kv.rfind("SCION_RAW_ARGS=", 0) == 0) continue;
         std::string k = kv.substr(0, kv.find('='));
-        if (k == "USERPROFILE") s.envp.push_back("HOME=" + win_to_darwin(kv.substr(k.size() + 1)));
-        if (k == "TEMP") s.envp.push_back("TMPDIR=" + win_to_darwin(kv.substr(k.size() + 1)));
+        /* Git Bash and others give these as Windows paths */
+        if ((k == "HOME" || k == "TMPDIR" || k == "PWD" || k.rfind("XDG_", 0) == 0) && kv.size() > k.size() + 2 && kv[k.size() + 2] == ':') kv = k + "=" + win_to_darwin(kv.substr(k.size() + 1));
+        if (k == "USERPROFILE" && !getenv("HOME")) s.envp.push_back("HOME=" + win_to_darwin(kv.substr(k.size() + 1)));
+        if (k == "TEMP" && !getenv("TMPDIR")) s.envp.push_back("TMPDIR=" + win_to_darwin(kv.substr(k.size() + 1)));
         s.envp.push_back(kv);
     }
     FreeEnvironmentStringsW(env);

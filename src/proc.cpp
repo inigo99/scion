@@ -102,6 +102,7 @@ static A proc_spawn(dspawn *s) {
     for (const char *d : {"/bin/", "/usr/bin/", "/usr/local/bin/", "/sbin/", "/usr/sbin/", "/opt/homebrew/bin/"})
         if (path.rfind(d, 0) == 0 && slash == strlen(d) - 1) unix_bin = true;
     std::wstring wp = slash == std::string::npos && s->search ? std::wstring() : darwin_to_win(path.c_str(), D_AT_FDCWD);
+    if (!wp.empty() && !exists(wp) && exists(wp + L".exe")) wp += L".exe";   /* found on the PATH by its Unix name */
     if (!cmd.empty()) {
     } else if (!wp.empty() && exists(wp)) {
         HANDLE f = CreateFileW(wp.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
