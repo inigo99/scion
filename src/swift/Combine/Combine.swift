@@ -958,3 +958,7 @@ public struct ImmediateScheduler: Scheduler {
     public func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
                          options: SchedulerOptions?, _ action: @escaping () -> Void) -> Cancellable { action(); return AnyCancellable {} }
 }
+
+// ponytail: the protocols, for decoders that conform to them (Yams in BBEdit); no decode(type:decoder:) operator
+public protocol TopLevelDecoder { associatedtype Input; func decode<T: Decodable>(_ type: T.Type, from: Input) throws -> T }
+public protocol TopLevelEncoder { associatedtype Output; func encode<T: Encodable>(_ value: T) throws -> Output }

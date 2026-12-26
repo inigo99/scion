@@ -29,3 +29,12 @@ public struct Logger: @unchecked Sendable {
     public init(_ logObject: OSLog) { self.logObject = logObject }
     public init() { logObject = .default }
 }
+
+/// a lock and the state it guards, in one heap object (macOS 13); its methods are compiled into the apps
+@frozen public struct OSAllocatedUnfairLock<State>: @unchecked Sendable {
+    @usableFromInline let __lock: ManagedBuffer<State, os_unfair_lock>
+    public init(uncheckedState: State) { __lock = ManagedBuffer.create(minimumCapacity: 1) { b in b.withUnsafeMutablePointerToElements { $0.initialize(to: os_unfair_lock()) }; return uncheckedState } }
+    public func withLockUnchecked<R>(_ body: (inout State) throws -> R) rethrows -> R {
+        try __lock.withUnsafeMutablePointers { s, l in os_unfair_lock_lock(l); defer { os_unfair_lock_unlock(l) }; return try body(&s.pointee) }
+    }
+}

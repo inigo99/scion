@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds scion's own Swift frameworks for x86_64 and arm64: Combine, Symbols, UniformTypeIdentifiers, SwiftUI, Charts, CryptoKit, WidgetKit, SwiftData and AppIntents
+# Builds scion's own Swift frameworks for x86_64 and arm64: Combine, Symbols, UniformTypeIdentifiers, SwiftUI, Charts, CryptoKit, WidgetKit, SwiftData, AppIntents and Network
 # (src/swift/NAME),
 # with the module names and install names of Apple's (/System/Library/Frameworks/X.framework/Versions/A/X), so apps
 # compiled by Apple bind to them -> bin/lib/X.dylib and out/swift/<arch>/X.swiftmodule.
@@ -25,13 +25,14 @@ fw() {
     || { echo "compilation failed ($n, $a): $B/$n-$a.log"; grep -m8 "error" $B/$n-$a.log; exit 1; }
   llvm-strip-18 -x $O/$n.dylib
 }
-for n in ${ONLY:-Combine Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit SwiftData AppIntents}; do
+for n in ${ONLY:-Combine Symbols UniformTypeIdentifiers SwiftUI Charts CryptoKit WidgetKit SwiftData AppIntents Network}; do
   # lib$n.dylib: the module's autolink entry is -l$n (Apple's is -framework $n)
   # scion's ObjC frameworks: their module maps autolink -lAppKit, -lFoundation (scion names them AppKit.dylib, ...)
   case $n in
     SwiftUI) deps="$MW/bin/lib/AppKit.dylib $MW/bin/lib/Foundation.dylib $MW/bin/lib/Symbols.dylib $MW/bin/lib/UniformTypeIdentifiers.dylib" ;;
     UniformTypeIdentifiers) deps="$MW/bin/lib/Foundation.dylib $MW/bin/lib/AppKit.dylib" ;;   # AppKit.dylib has the UTType class
-    CryptoKit|WidgetKit|SwiftData|AppIntents) deps="$MW/bin/lib/Foundation.dylib" ;;
+    CryptoKit) deps="$MW/bin/lib/Foundation.dylib $MW/bin/lib/libmonocypher.dylib" ;;
+    WidgetKit|SwiftData|AppIntents|Network) deps="$MW/bin/lib/Foundation.dylib" ;;
     Charts) deps="$MW/bin/lib/SwiftUI.dylib $MW/bin/lib/AppKit.dylib $MW/bin/lib/Foundation.dylib" ;;
     *) deps="" ;;
   esac

@@ -133,7 +133,7 @@ static id jvalue(JR *r) {
         if (r->i < r->n && r->s[r->i] == '}') r->i++;
         else for (;;) {
             ws(r);
-            if ((r->opt & RD_JSON5) && r->i < r->n && r->s[r->i] == '}') { r->i++; break; }   /* trailing comma */
+            if (r->i < r->n && r->s[r->i] == '}') { r->i++; break; }   /* trailing comma */
             NSString *k;
             if ((r->opt & RD_JSON5) && r->i < r->n && r->s[r->i] != '"' && r->s[r->i] != '\'') {   /* identifier key */
                 size_t b = r->i; while (r->i < r->n && (isalnum(r->s[r->i]) || r->s[r->i] == '_' || r->s[r->i] == '$' || r->s[r->i] >= 0x80)) r->i++;
@@ -161,7 +161,7 @@ static id jvalue(JR *r) {
         if (r->i < r->n && r->s[r->i] == ']') r->i++;
         else for (;;) {
             ws(r);
-            if ((r->opt & RD_JSON5) && r->i < r->n && r->s[r->i] == ']') { r->i++; break; }   /* trailing comma */
+            if (r->i < r->n && r->s[r->i] == ']') { r->i++; break; }   /* trailing comma */
             id v = jvalue(r); if (!v) return nil;
             [a addObject:v];
             ws(r);

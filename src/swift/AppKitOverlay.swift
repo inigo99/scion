@@ -95,3 +95,9 @@ extension AttributeScopes {
         @frozen public enum FontAttribute: AttributedStringKey { public typealias Value = NSFont; public static let name = "NSFont" }
     }
 }
+
+extension IndexPath {   // collection views' index paths: a section and an item in it
+    public init(item: Int, section: Int) { self.init(indexes: [section, item]) }
+    public var item: Int { get { self[1] } set { self[1] = newValue } }
+    public var section: Int { get { self[0] } set { self[0] = newValue } }
+}

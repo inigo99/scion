@@ -372,3 +372,57 @@ extension CGColor {
         return Array(UnsafeBufferPointer(start: p, count: unsafeBitCast(n, to: Count.self)(self)))
     }
 }
+
+//===----------------------------------------------------------------------===//
+// Colors, contexts and paths: the names of the open overlay (CoreGraphics.swift), over scion's C functions
+//===----------------------------------------------------------------------===//
+
+extension CGAffineTransform: Equatable {
+  public static func == (lhs: CGAffineTransform, rhs: CGAffineTransform) -> Bool { CGAffineTransformEqualToTransform(lhs, rhs) }
+}
+extension CGColor {
+  public class var white: CGColor { CGColorCreateGenericGray(1, 1) }
+  public class var black: CGColor { CGColorCreateGenericGray(0, 1) }
+  public class var clear: CGColor { CGColorCreateGenericGray(0, 0) }
+}
+public enum CGPathFillRule: Int { case winding, evenOdd }
+
+extension CGContext {
+  public func setLineDash(phase: CGFloat, lengths: [CGFloat]) { CGContextSetLineDash(self, phase, lengths, lengths.count) }
+  public func move(to point: CGPoint) { CGContextMoveToPoint(self, point.x, point.y) }
+  public func addLine(to point: CGPoint) { CGContextAddLineToPoint(self, point.x, point.y) }
+  public func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) { CGContextAddCurveToPoint(self, control1.x, control1.y, control2.x, control2.y, end.x, end.y) }
+  public func addQuadCurve(to end: CGPoint, control: CGPoint) { CGContextAddQuadCurveToPoint(self, control.x, control.y, end.x, end.y) }
+  public func addRects(_ rects: [CGRect]) { CGContextAddRects(self, rects, rects.count) }
+  public func addLines(between points: [CGPoint]) { CGContextAddLines(self, points, points.count) }
+  public func addArc(center: CGPoint, radius: CGFloat, startAngle: CGFloat, endAngle: CGFloat, clockwise: Bool) { CGContextAddArc(self, center.x, center.y, radius, startAngle, endAngle, clockwise ? 1 : 0) }
+  public func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat) { CGContextAddArcToPoint(self, tangent1End.x, tangent1End.y, tangent2End.x, tangent2End.y, radius) }
+  public func fillPath(using rule: CGPathFillRule = .winding) { if rule == .winding { CGContextFillPath(self) } else { CGContextEOFillPath(self) } }
+  public func clip(using rule: CGPathFillRule = .winding) { if rule == .winding { CGContextClip(self) } else { CGContextEOClip(self) } }
+  public func fill(_ rects: [CGRect]) { CGContextFillRects(self, rects, rects.count) }
+  public func strokeLineSegments(between points: [CGPoint]) { CGContextStrokeLineSegments(self, points, points.count) }
+  public func clip(to rects: [CGRect]) { CGContextClipToRects(self, rects, rects.count) }
+  public var textPosition: CGPoint { get { CGContextGetTextPosition(self) } set { CGContextSetTextPosition(self, newValue.x, newValue.y) } }
+  public func showGlyphs(_ glyphs: [CGGlyph], at positions: [CGPoint]) {
+    precondition(glyphs.count == positions.count)
+    CGContextShowGlyphsAtPositions(self, glyphs, positions, glyphs.count)
+  }
+}
+extension CGPath {
+  public func contains(_ point: CGPoint, using rule: CGPathFillRule = .winding, transform: CGAffineTransform = .identity) -> Bool { CGPathContainsPoint(self, [transform], point, rule == .evenOdd) }
+}
+extension CGMutablePath {
+  public func addRoundedRect(in rect: CGRect, cornerWidth: CGFloat, cornerHeight: CGFloat, transform: CGAffineTransform = .identity) { CGPathAddRoundedRect(self, [transform], rect, cornerWidth, cornerHeight) }
+  public func move(to point: CGPoint, transform: CGAffineTransform = .identity) { CGPathMoveToPoint(self, [transform], point.x, point.y) }
+  public func addLine(to point: CGPoint, transform: CGAffineTransform = .identity) { CGPathAddLineToPoint(self, [transform], point.x, point.y) }
+  public func addQuadCurve(to end: CGPoint, control: CGPoint, transform: CGAffineTransform = .identity) { CGPathAddQuadCurveToPoint(self, [transform], control.x, control.y, end.x, end.y) }
+  public func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint, transform: CGAffineTransform = .identity) { CGPathAddCurveToPoint(self, [transform], control1.x, control1.y, control2.x, control2.y, end.x, end.y) }
+  public func addRect(_ rect: CGRect, transform: CGAffineTransform = .identity) { CGPathAddRect(self, [transform], rect) }
+  public func addRects(_ rects: [CGRect], transform: CGAffineTransform = .identity) { CGPathAddRects(self, [transform], rects, rects.count) }
+  public func addLines(between points: [CGPoint], transform: CGAffineTransform = .identity) { CGPathAddLines(self, [transform], points, points.count) }
+  public func addEllipse(in rect: CGRect, transform: CGAffineTransform = .identity) { CGPathAddEllipseInRect(self, [transform], rect) }
+  public func addRelativeArc(center: CGPoint, radius: CGFloat, startAngle: CGFloat, delta: CGFloat, transform: CGAffineTransform = .identity) { CGPathAddRelativeArc(self, [transform], center.x, center.y, radius, startAngle, delta) }
+  public func addArc(center: CGPoint, radius: CGFloat, startAngle: CGFloat, endAngle: CGFloat, clockwise: Bool, transform: CGAffineTransform = .identity) { CGPathAddArc(self, [transform], center.x, center.y, radius, startAngle, endAngle, clockwise) }
+  public func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat, transform: CGAffineTransform = .identity) { CGPathAddArcToPoint(self, [transform], tangent1End.x, tangent1End.y, tangent2End.x, tangent2End.y, radius) }
+  public func addPath(_ path: CGPath, transform: CGAffineTransform = .identity) { CGPathAddPath(self, [transform], path) }
+}

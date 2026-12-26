@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -192,6 +193,13 @@ static A proc_spawn(dspawn *s) {
 }
 
 enum : DWORD { KILLED = 0xC5C10000 };   /* exit code of a process kill() ended: KILLED | signal */
+/* for kqueue's EVFILT_PROC (net.cpp): 1 a child that ended, with its status; 0 it runs; -1 no child of this process (any more) */
+int child_ended(int pid, int *st) {
+    std::lock_guard<std::mutex> l(g_pmu); auto it = g_children.find((DWORD)pid); DWORD code = 0;
+    if (it == g_children.end()) return -1;
+    if (WaitForSingleObject(it->second, 0) != WAIT_OBJECT_0) return 0;
+    GetExitCodeProcess(it->second, &code); *st = (code & 0xFFFFFF00) == KILLED ? (int)(code & 0x7f) : (int)((code & 0xff) << 8); return 1;
+}
 static A proc_wait(A pid, A status, A options) {
     std::vector<DWORD> pids; std::vector<HANDLE> hs;
     {
@@ -277,6 +285,11 @@ static A proc_spawn(dspawn *s) {
     if (path.empty()) return -ENOENT;
     if (path == "/usr/bin/login" && args.size() > 3 && args[1].find('f') != std::string::npos) {   /* login -flp USER PROGRAM ARGS: a terminal opens its shell so; here the user is in already */
         args.erase(args.begin(), args.begin() + 3); path = args[0];
+        const passwd *u = getpwuid(getuid()); auto set = [&](const char *k, std::string v) {   /* what login sets */
+            for (auto &e : env) if (!e.compare(0, strlen(k), k) && e.size() > strlen(k) && e[strlen(k)] == '=') return;
+            env.push_back(std::string(k) + "=" + v);
+        };
+        set("SHELL", u && u->pw_shell && *u->pw_shell ? u->pw_shell : "/bin/sh"); if (u) { set("HOME", u->pw_dir); set("USER", u->pw_name); set("LOGNAME", u->pw_name); }
     }
     if (path == "/bin/zsh" && access(path.c_str(), X_OK) && !access("/bin/bash", X_OK)) path = "/bin/bash";   /* every Mac has zsh; what apps ask of it (-c, exec -a), bash does */
     if (s->search && path.find('/') == std::string::npos) {
@@ -421,6 +434,12 @@ static A proc_child() {
     return 0;
 }
 
+/* for kqueue's EVFILT_PROC (net.cpp): 1 a child that ended, with its status; 0 it runs; -1 no child of this process (any more) */
+int child_ended(int pid, int *st) {
+    siginfo_t i{}; if (waitid(P_PID, (id_t)pid, &i, WEXITED | WNOHANG | WNOWAIT)) return -1;
+    if (!i.si_pid) return 0;
+    *st = i.si_code == CLD_EXITED ? i.si_status << 8 : to_darwin(i.si_status); return 1;
+}
 static A proc_wait(A pid, A status, A options) {
     int st = 0; pid_t r;
     while ((r = waitpid((pid_t)pid, &st, (options & D_WNOHANG) ? WNOHANG : 0)) < 0 && errno == EINTR) {}

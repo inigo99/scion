@@ -50,6 +50,12 @@ jobs:
           scripts/rust-targets.sh x86_64-pc-windows-gnu
           cargo test --locked --manifest-path src/readers/Cargo.toml --target-dir out/rust
 
+      - name: Cache ICU, SQLite, zlib, bzip2 and Monocypher for the guest
+        uses: actions/cache@v6
+        with:
+          path: out/libs
+          key: libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c') }}
+
       - name: Build Scion (core)
         run: src/build.sh
 

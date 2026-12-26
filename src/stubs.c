@@ -1,5 +1,5 @@
 /* stubs.c — parts of libSystem (and of the C frameworks scion does not provide) that apps import but rarely need to work:
- * OSAtomic, fts, statfs, Mach messaging, asl, compiler-rt odds and ends; and Tcl, xar, bzip2, zlib's uncompress, Disk
+ * OSAtomic, fts, statfs, Mach messaging, asl, compiler-rt odds and ends; and Tcl, xar, Disk
  * Arbitration, Authorization, Service Management, Security transforms and the Carbon File Manager, which answer "not
  * available" so the app takes its error path. Compiled against the Darwin SDK headers for the struct layouts. */
 #include <stdint.h>
@@ -125,15 +125,11 @@ float __extendhfsf2(_Float16 h) {   /* half to float, from the bits */
 }
 #endif
 
-/* ---------------- Mach messaging and asl: no Mach ports here ---------------- */
+/* ---------------- MIG and asl (Mach ports: mach.c) ---------------- */
 typedef struct { unsigned char mig_vers, if_vers, reserved1, mig_encoding, int_rep, char_rep, float_rep, reserved2; } NDR_record_t;
 NDR_record_t NDR_record = {0, 0, 0, 0, 1, 0, 0, 0};
 const char *mach_error_string(int e) { return e ? "(os/kern) failure" : "(os/kern) successful"; }
-int mach_msg(void *m, int opt, unsigned ss, unsigned rs, unsigned rn, unsigned to, unsigned notify) { return 0x10000003; } /* MACH_SEND_INVALID_DEST */
-int mach_msg_send(void *m) { return 0x10000003; }
 void mach_msg_destroy(void *m) {}
-int mach_port_allocate(unsigned task, unsigned right, unsigned *name) { if (name) *name = 0; return 5; } /* KERN_FAILURE */
-int mach_port_insert_right(unsigned task, unsigned name, unsigned poly, unsigned type) { return 5; }
 unsigned mig_get_reply_port(void) { return 0; }
 void mig_put_reply_port(unsigned p) {}
 void mig_dealloc_reply_port(unsigned p) {}
@@ -146,11 +142,7 @@ void asl_free(void *m) {}
 void asl_close(void *c) {}
 int asl_log(void *c, void *m, int level, const char *f, ...) { va_list ap; va_start(ap, f); vfprintf(stderr, f, ap); va_end(ap); fputc('\n', stderr); return 0; }
 
-/* ---------------- zlib, bzip2, xar: archives the app may open; reported as unreadable ---------------- */
-int uncompress(unsigned char *d, unsigned long *dn, const unsigned char *s, unsigned long sn) { return -3; } /* Z_DATA_ERROR */
-void *BZ2_bzReadOpen(int *err, void *f, int verbosity, int small, void *unused, int nunused) { if (err) *err = -6; return 0; } /* BZ_IO_ERROR */
-int BZ2_bzRead(int *err, void *b, void *buf, int n) { if (err) *err = -6; return 0; }
-void BZ2_bzReadClose(int *err, void *b) { if (err) *err = 0; }
+/* ---------------- xar: archives the app may open; reported as unreadable ---------------- */
 void *xar_open(const char *file, int32_t flags) { return 0; }
 int xar_close(void *x) { return 0; }
 void *xar_iter_new(void) { return 0; }
@@ -204,7 +196,7 @@ void Tcl_LimitTypeSet(void *i, int t) {}
 void Tcl_SetErrno(int e) { errno = e; }
 
 /* ---------------- Disk Arbitration, Authorization, Service Management, Security, Carbon File Manager ---------------- */
-void *DASessionCreate(const void *alloc) { return 0; }
+void *DASessionCreate(const void *alloc) { return 0; } void *DADiskCreateFromVolumePath(const void *alloc, const void *session, const void *url) { return 0; }
 void DASessionScheduleWithRunLoop(void *s, void *rl, const void *mode) {}
 void DASessionUnscheduleFromRunLoop(void *s, void *rl, const void *mode) {}
 void DARegisterDiskAppearedCallback(void *s, const void *m, void *cb, void *ctx) {}
@@ -223,7 +215,6 @@ _Bool SMJobRemove(const void *domain, const void *label, void *auth, _Bool wait,
 const void *SMJobCopyDictionary(const void *domain, const void *label) { return 0; }
 /* never valid: signatures are not verified, so an updater refuses what it downloaded instead of installing it unchecked */
 int SecStaticCodeCheckValidityWithErrors(void *code, uint32_t f, void *req, void **err) { if (err) *err = 0; return errSecUnimplemented; }
-int SecCodeCopySigningInformation(void *code, uint32_t f, const void **info) { if (info) *info = 0; return errSecUnimplemented; }
 int SecRequirementCopyString(void *req, uint32_t f, const void **s) { if (s) *s = 0; return errSecUnimplemented; }
 int SecItemImport(const void *data, const void *ext, void *fmt, void *type, uint32_t f, const void *params, void *kc, const void **out) { if (out) *out = 0; return errSecUnimplemented; }
 void *SecDigestTransformCreate(const void *type, long len, void **err) { if (err) *err = 0; return 0; }

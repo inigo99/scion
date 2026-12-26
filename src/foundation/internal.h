@@ -28,6 +28,7 @@ void *objc_autoreleasePoolPush(void); void objc_autoreleasePoolPop(void *);
 @interface __NSCFConstantString : NSString { @public uint32_t _info, _pad; const void *_str; long _len; } @end
 
 unichar *mw_utf8_to_utf16(const char *s, size_t n, NSUInteger *outn);
+BOOL mw_is_utf8(const unsigned char *p, size_t n); unichar *mw_icu_decode(NSStringEncoding e, const void *b, NSUInteger n, NSUInteger *outn); NSData *mw_icu_encode(NSStringEncoding e, NSString *s, BOOL lossy);   /* cfmore.m; NULL: not text of that encoding */
 char *mw_utf16_to_utf8(const unichar *u, NSUInteger n, size_t *outn);
 unichar *mw_chars(NSString *s, NSUInteger *n);
 NSString *mw_str_take(unichar *u, NSUInteger n);
@@ -36,6 +37,7 @@ NSError *mw_posix_error(int code, NSString *path);
 BOOL mw_number_is_bool(NSNumber *n); BOOL mw_number_is_real(NSNumber *n);
 void mw_foundation_load(void);
 NSString *mw_darwin_errstr(int e);
+NSString *mw_normalize(NSString *s, const char *form); NSString *mw_transform(NSString *s, NSString *id_, BOOL reverse);   /* cfmore.m, with ICU */
 
 extern id (*mw_defaults_system_hook)(NSString *key);   /* the global domain, from the system: AppKit says AppleInterfaceStyle */
 extern void (*mw_defaults_change_hook)(NSString *key, BOOL did);   /* plist.m: NSUserDefaultsController follows the defaults */

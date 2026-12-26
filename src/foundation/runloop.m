@@ -312,6 +312,7 @@ double CFRunLoopTimerGetInterval(void *t) { return [(NSTimer *)t timeInterval]; 
 
 /* ================================================================ perform-selector helpers */
 @implementation NSObject (NSThreadPerformAdditions)
+static NSMutableArray *delayed(void);
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)o waitUntilDone:(BOOL)w {
     if (w && [NSThread isMainThread]) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); return; }
     [self retain]; [o retain];
@@ -320,18 +321,34 @@ double CFRunLoopTimerGetInterval(void *t) { return [(NSTimer *)t timeInterval]; 
 }
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)o waitUntilDone:(BOOL)w modes:(NSArray *)m { [self performSelectorOnMainThread:s withObject:o waitUntilDone:w]; }
 - (void)performSelectorInBackground:(SEL)s withObject:(id)o { [NSThread detachNewThreadSelector:s toTarget:self withObject:o]; }
-- (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d {
-    [self retain]; [o retain];
-    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); [o release]; [self release]; }];
-    [[NSRunLoop currentRunLoop] addTimer:t forMode:NSDefaultRunLoopMode];
-}
+- (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d { [self performSelector:s withObject:o afterDelay:d inModes:nil]; }
+/* each one waiting is a timer that says for whom it is, so that it can be canceled */
 - (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d inModes:(NSArray *)m {
-    [self retain]; [o retain];
-    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); [o release]; [self release]; }];
+    NSDictionary *what = @{@"to": [NSValue valueWithPointer:self], @"sel": NSStringFromSelector(s), @"with": o ?: [NSNull null], @"thread": [NSValue valueWithPointer:pthread_self()]};
+    [self retain];
+    NSTimer *t = [NSTimer timerWithTimeInterval:d repeats:NO block:^(NSTimer *x) {
+        @synchronized(@"scion.delayed") { [delayed() removeObjectIdenticalTo:x]; }
+        ((id (*)(id, SEL, id))objc_msgSend)(self, s, o);
+    }];
+    objc_setAssociatedObject(t, "scion_what", what, OBJC_ASSOCIATION_RETAIN);
+    [self release];   /* (the timer's block keeps it) */
+    @synchronized(@"scion.delayed") { [delayed() addObject:t]; }
     for (NSString *mode in ([m count] ? m : @[NSDefaultRunLoopMode])) [[NSRunLoop currentRunLoop] addTimer:t forMode:mode];
 }
-+ (void)cancelPreviousPerformRequestsWithTarget:(id)t { } /* ponytail: delayed performs cannot be cancelled yet */
-+ (void)cancelPreviousPerformRequestsWithTarget:(id)t selector:(SEL)s object:(id)o { }
+static NSMutableArray *delayed(void) { static NSMutableArray *a; if (!a) a = [[NSMutableArray alloc] init]; return a; }   /* under @synchronized */
+static void cancel_delayed(id t, SEL s, id o, BOOL any) {   /* those of this thread, as on macOS */
+    NSMutableArray *gone = [NSMutableArray array];
+    @synchronized(@"scion.delayed") {
+        for (NSTimer *x in delayed()) {
+            NSDictionary *w = objc_getAssociatedObject(x, "scion_what"); id with = w[@"with"], want = o ?: [NSNull null];
+            if ([w[@"to"] pointerValue] == t && [w[@"thread"] pointerValue] == pthread_self() && (any || ([w[@"sel"] isEqual:NSStringFromSelector(s)] && (with == want || [with isEqual:want])))) [gone addObject:x];
+        }
+        for (NSTimer *x in gone) [delayed() removeObjectIdenticalTo:x];
+    }
+    for (NSTimer *x in gone) [x invalidate];
+}
++ (void)cancelPreviousPerformRequestsWithTarget:(id)t { cancel_delayed(t, NULL, nil, YES); }
++ (void)cancelPreviousPerformRequestsWithTarget:(id)t selector:(SEL)s object:(id)o { cancel_delayed(t, s, o, NO); }
 @end
 
 /* ================================================================ NSNotification / NSNotificationCenter */
@@ -510,7 +527,11 @@ static unsigned long current_q_key;
 
 /* ================================================================ NSHashTable (weak or strong object sets) */
 enum { PF_STRONG = 0, PF_OPAQUE = 2, PF_WEAK = 5, PF_COPYIN = 1 << 16, PF_OBJECT_PERSONALITY = 0, PF_POINTER_PERSONALITY = 1 << 9 };
-@implementation NSHashTable { id **_slots; NSUInteger _n, _cap; NSUInteger _opt; unsigned long _mut; }
+/* the C interface's functions for what a table holds (NSCreateMapTable, NSCreateHashTable); keys, values and members alike */
+struct table_calls { NSUInteger (*hash)(id, const void *); BOOL (*same)(id, const void *, const void *); void (*retain)(id, const void *); void (*release)(id, void *); NSString *(*describe)(id, const void *); const void *not_a_key; };
+struct value_calls { void (*retain)(id, const void *); void (*release)(id, void *); NSString *(*describe)(id, const void *); };
+static BOOL is_object(NSUInteger opt) { NSUInteger m = opt & 0xFF; return m == PF_STRONG || m == PF_WEAK; }   /* the other kinds of memory are not the table's to keep */
+@implementation NSHashTable { id **_slots; NSUInteger _n, _cap; NSUInteger _opt; unsigned long _mut; const struct table_calls *_calls; }
 + (NSHashTable *)weakObjectsHashTable { return [[[self alloc] initWithOptions:PF_WEAK capacity:0] autorelease]; }
 + (NSHashTable *)hashTableWithOptions:(NSUInteger)o { return [[[self alloc] initWithOptions:o capacity:0] autorelease]; }
 + (NSHashTable *)hashTableWithWeakObjects { return [self weakObjectsHashTable]; }
@@ -523,21 +544,22 @@ enum { PF_STRONG = 0, PF_OPAQUE = 2, PF_WEAK = 5, PF_COPYIN = 1 << 16, PF_OBJECT
         if ([self _weak] && !*_slots[i]) { objc_destroyWeak(_slots[i]); free(_slots[i]); _slots[i] = _slots[--_n]; _mut++; } else i++;
     }
 }
-- (BOOL)_same:(id)a as:(id)b { return a == b || (!(_opt & PF_POINTER_PERSONALITY) && [a isEqual:b]); }
+- (void)_let:(id)o { if (_calls) { if (_calls->release) _calls->release(self, o); } else if (is_object(_opt)) [o release]; }
+- (BOOL)_same:(id)a as:(id)b { if (_calls) return a == b || (_calls->same && _calls->same(self, a, b)); return a == b || (is_object(_opt) && !(_opt & PF_POINTER_PERSONALITY) && [a isEqual:b]); }
 - (NSInteger)_find:(id)o { [self _compact]; for (NSUInteger i = 0; i < _n; i++) if ([self _same:[self _get:i] as:o]) return (NSInteger)i; return -1; }
 - (void)addObject:(id)o {
     if (!o || [self _find:o] >= 0) return;
     if (_n == _cap) { _cap = _cap * 2 + 8; _slots = realloc(_slots, _cap * sizeof(id *)); }
     id *box = calloc(1, sizeof(id));
-    if ([self _weak]) objc_storeWeak(box, o); else *box = (_opt & PF_COPYIN) ? [o copy] : [o retain];
+    if ([self _weak]) objc_storeWeak(box, o); else if (_calls) { *box = o; if (_calls->retain) _calls->retain(self, o); } else *box = !is_object(_opt) ? o : (_opt & PF_COPYIN) ? [o copy] : [o retain];
     _slots[_n++] = box; _mut++;
 }
 - (void)removeObject:(id)o {
     NSInteger i = [self _find:o]; if (i < 0) return;
-    if ([self _weak]) objc_destroyWeak(_slots[i]); else [*_slots[i] release];
+    if ([self _weak]) objc_destroyWeak(_slots[i]); else [self _let:*_slots[i]];
     free(_slots[i]); _slots[i] = _slots[--_n]; _mut++;
 }
-- (void)removeAllObjects { while (_n) { if ([self _weak]) objc_destroyWeak(_slots[_n - 1]); else [*_slots[_n - 1] release]; free(_slots[--_n]); } _mut++; }
+- (void)removeAllObjects { while (_n) { if ([self _weak]) objc_destroyWeak(_slots[_n - 1]); else [self _let:*_slots[_n - 1]]; free(_slots[--_n]); } _mut++; }
 - (void)dealloc { [self removeAllObjects]; free(_slots); [super dealloc]; }
 - (BOOL)containsObject:(id)o { return o && [self _find:o] >= 0; }
 - (id)member:(id)o { NSInteger i = o ? [self _find:o] : -1; return i >= 0 ? [self _get:(NSUInteger)i] : nil; }
@@ -558,11 +580,14 @@ enum { PF_STRONG = 0, PF_OPAQUE = 2, PF_WEAK = 5, PF_COPYIN = 1 << 16, PF_OBJECT
     return k;
 }
 - (id)copyWithZone:(NSZone *)z { NSHashTable *h = [[NSHashTable alloc] initWithOptions:_opt capacity:0]; for (id o in [self allObjects]) [h addObject:o]; return h; }
+NSHashTable *NSCreateHashTable(struct table_calls c, NSUInteger n) { NSHashTable *h = [[NSHashTable alloc] initWithOptions:PF_OPAQUE capacity:n]; struct table_calls *k = malloc(sizeof c); *k = c; h->_calls = k; return h; }   /* ponytail: the calls (48 bytes) stay */
 @end
+void NSFreeHashTable(NSHashTable *h) { [h release]; } void NSResetHashTable(NSHashTable *h) { [h removeAllObjects]; } NSUInteger NSCountHashTable(NSHashTable *h) { return [h count]; } void *NSHashGet(NSHashTable *h, const void *p) { return (void *)[h member:(id)p]; }
+void NSHashInsert(NSHashTable *h, const void *p) { [h removeObject:(id)p]; [h addObject:(id)p]; } void *NSHashInsertIfAbsent(NSHashTable *h, const void *p) { void *o = NSHashGet(h, p); if (!o) [h addObject:(id)p]; return o; } void NSHashRemove(NSHashTable *h, const void *p) { [h removeObject:(id)p]; }
 
 /* ================================================================ NSMapTable (weak or strong keys and values; keys are not copied)
  * ponytail: linear search, fine for the caches apps keep in them; a hash index if one grows large */
-@implementation NSMapTable { id **_k, **_v; NSUInteger _n, _cap, _ko, _vo; }
+@implementation NSMapTable { id **_k, **_v; NSUInteger _n, _cap, _ko, _vo; struct table_calls *_kc; struct value_calls _vc; }
 + (NSMapTable *)mapTableWithKeyOptions:(NSUInteger)k valueOptions:(NSUInteger)v { return [[[self alloc] initWithKeyOptions:k valueOptions:v capacity:0] autorelease]; }
 + (NSMapTable *)strongToStrongObjectsMapTable { return [self mapTableWithKeyOptions:PF_STRONG valueOptions:PF_STRONG]; }
 + (NSMapTable *)strongToWeakObjectsMapTable { return [self mapTableWithKeyOptions:PF_STRONG valueOptions:PF_WEAK]; }
@@ -572,16 +597,17 @@ enum { PF_STRONG = 0, PF_OPAQUE = 2, PF_WEAK = 5, PF_COPYIN = 1 << 16, PF_OBJECT
 - (instancetype)initWithKeyOptions:(NSUInteger)k valueOptions:(NSUInteger)v capacity:(NSUInteger)c { _ko = k; _vo = v; return self; }
 static id *mt_box(id o, NSUInteger opt) {
     id *b = calloc(1, sizeof(id));
-    if ((opt & 0xFF) == PF_WEAK) objc_storeWeak(b, o); else *b = (opt & PF_COPYIN) ? [o copy] : [o retain];
+    if ((opt & 0xFF) == PF_WEAK) objc_storeWeak(b, o); else *b = !is_object(opt) ? o : (opt & PF_COPYIN) ? [o copy] : [o retain];
     return b;
 }
-static void mt_free(id *b, NSUInteger opt) { if ((opt & 0xFF) == PF_WEAK) objc_destroyWeak(b); else [*b release]; free(b); }
+static void mt_free(id *b, NSUInteger opt) { if ((opt & 0xFF) == PF_WEAK) objc_destroyWeak(b); else if (is_object(opt)) [*b release]; free(b); }
 static id mt_get(id *b, NSUInteger opt) { return (opt & 0xFF) == PF_WEAK ? [objc_loadWeakRetained(b) autorelease] : *b; }
-- (void)_drop:(NSUInteger)i { mt_free(_k[i], _ko); mt_free(_v[i], _vo); _n--; _k[i] = _k[_n]; _v[i] = _v[_n]; }
-- (void)_compact { for (NSUInteger i = 0; i < _n;) if (!mt_get(_k[i], _ko) || !mt_get(_v[i], _vo)) [self _drop:i]; else i++; }
+- (void)_drop:(NSUInteger)i { if (_kc) { if (_kc->release) _kc->release(self, *_k[i]); if (_vc.release) _vc.release(self, *_v[i]); } mt_free(_k[i], _ko); mt_free(_v[i], _vo); _n--; _k[i] = _k[_n]; _v[i] = _v[_n]; }
+- (void)_compact { if ((_ko & 0xFF) == PF_WEAK || (_vo & 0xFF) == PF_WEAK) for (NSUInteger i = 0; i < _n;) { if (!mt_get(_k[i], _ko) || !mt_get(_v[i], _vo)) [self _drop:i]; else i++; } }
 - (NSInteger)_find:(id)key {
     [self _compact];
-    BOOL ptr = (_ko & PF_POINTER_PERSONALITY) != 0;
+    if (_kc) { for (NSUInteger i = 0; i < _n; i++) if (*_k[i] == key || (_kc->same && _kc->same(self, *_k[i], key))) return (NSInteger)i; return -1; }
+    BOOL ptr = (_ko & PF_POINTER_PERSONALITY) != 0 || !is_object(_ko);
     for (NSUInteger i = 0; i < _n; i++) { id k = mt_get(_k[i], _ko); if (k == key || (!ptr && [k isEqual:key])) return (NSInteger)i; }
     return -1;
 }
@@ -618,10 +644,34 @@ static id mt_get(id *b, NSUInteger opt) { return (opt & 0xFF) == PF_WEAK ? [objc
     for (NSUInteger i = 0; i < _n; i++) [m setObject:mt_get(_v[i], _vo) forKey:mt_get(_k[i], _ko)];
     return m;
 }
+NSMapTable *NSCreateMapTable(struct table_calls k, struct value_calls v, NSUInteger n) { NSMapTable *m = [[NSMapTable alloc] initWithKeyOptions:PF_OPAQUE valueOptions:PF_OPAQUE capacity:n]; m->_kc = malloc(sizeof k); *m->_kc = k; m->_vc = v; return m; }
+void *NSMapGet(NSMapTable *m, const void *k) { NSInteger i = [m _find:(id)k]; return i >= 0 ? (void *)mt_get(m->_v[i], m->_vo) : NULL; }
+BOOL NSMapMember(NSMapTable *m, const void *k, void **key, void **v) { NSInteger i = [m _find:(id)k]; if (i < 0) return NO; if (key) *key = (void *)mt_get(m->_k[i], m->_ko); if (v) *v = (void *)mt_get(m->_v[i], m->_vo); return YES; }
+void NSMapRemove(NSMapTable *m, const void *k) { NSInteger i = [m _find:(id)k]; if (i >= 0) [m _drop:(NSUInteger)i]; }
+void NSMapInsert(NSMapTable *m, const void *k, const void *v) {   /* (0 is a key and a value like others here, unless the keys' calls say not) */
+    if (!m->_kc) { [m setObject:(id)v forKey:(id)k]; return; }
+    if (m->_kc->retain) m->_kc->retain(m, k); if (m->_vc.retain) m->_vc.retain(m, v); NSMapRemove(m, k);
+    if (m->_n == m->_cap) { m->_cap = m->_cap * 2 + 8; m->_k = realloc(m->_k, m->_cap * sizeof(id *)); m->_v = realloc(m->_v, m->_cap * sizeof(id *)); }
+    m->_k[m->_n] = mt_box((id)k, m->_ko); m->_v[m->_n++] = mt_box((id)v, m->_vo);
+}
 @end
+void *NSMapInsertIfAbsent(NSMapTable *m, const void *k, const void *v) { void *o = NSMapGet(m, k); if (!o) NSMapInsert(m, k, v); return o; } void NSMapInsertKnownAbsent(NSMapTable *m, const void *k, const void *v) { NSMapInsert(m, k, v); }
+void NSResetMapTable(NSMapTable *m) { [m removeAllObjects]; } void NSFreeMapTable(NSMapTable *m) { [m release]; } NSUInteger NSCountMapTable(NSMapTable *m) { return [m count]; } NSArray *NSAllMapTableKeys(NSMapTable *m) { return [m _keys]; } NSArray *NSAllMapTableValues(NSMapTable *m) { return [[m objectEnumerator] allObjects]; }
+static NSUInteger h_id(id t, const void *p) { return [(id)p hash]; } static BOOL e_id(id t, const void *a, const void *b) { return [(id)a isEqual:(id)b]; } static void r_id(id t, const void *p) { [(id)p retain]; } static void l_id(id t, void *p) { [(id)p release]; } static NSString *d_id(id t, const void *p) { return [(id)p description]; }
+static NSUInteger h_ptr(id t, const void *p) { return (NSUInteger)p; } static BOOL e_ptr(id t, const void *a, const void *b) { return a == b; } static NSUInteger h_int(id t, const void *p) { return *(const unsigned *)p; } static BOOL e_int(id t, const void *a, const void *b) { return *(const int *)a == *(const int *)b; } static void l_mem(id t, void *p) { free(p); }
+#define KEYS(n, h, e, r, l, d, no) extern const struct table_calls n; const struct table_calls n = {h, e, r, l, d, no};
+#define VALUES(n, r, l, d) extern const struct value_calls n; const struct value_calls n = {r, l, d};
+KEYS(NSIntegerMapKeyCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, (void *)NSIntegerMin) KEYS(NSIntMapKeyCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, (void *)(NSInteger)(-2147483647 - 1)) KEYS(NSObjectMapKeyCallBacks, h_id, e_id, r_id, l_id, d_id, NULL) KEYS(NSNonRetainedObjectMapKeyCallBacks, h_id, e_id, NULL, NULL, d_id, NULL)
+KEYS(NSNonOwnedPointerMapKeyCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, NULL) KEYS(NSNonOwnedPointerOrNullMapKeyCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, (void *)NSIntegerMax) KEYS(NSOwnedPointerMapKeyCallBacks, h_ptr, e_ptr, NULL, l_mem, NULL, NULL)
+VALUES(NSIntegerMapValueCallBacks, NULL, NULL, NULL) VALUES(NSIntMapValueCallBacks, NULL, NULL, NULL) VALUES(NSObjectMapValueCallBacks, r_id, l_id, d_id) VALUES(NSNonRetainedObjectMapValueCallBacks, NULL, NULL, d_id) VALUES(NSNonOwnedPointerMapValueCallBacks, NULL, NULL, NULL) VALUES(NSOwnedPointerMapValueCallBacks, NULL, l_mem, NULL)
+KEYS(NSIntegerHashCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, NULL) KEYS(NSIntHashCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, NULL) KEYS(NSObjectHashCallBacks, h_id, e_id, r_id, l_id, d_id, NULL) KEYS(NSNonRetainedObjectHashCallBacks, h_id, e_id, NULL, NULL, d_id, NULL) KEYS(NSNonOwnedPointerHashCallBacks, h_ptr, e_ptr, NULL, NULL, NULL, NULL)
+KEYS(NSOwnedPointerHashCallBacks, h_ptr, e_ptr, NULL, l_mem, NULL, NULL) KEYS(NSOwnedObjectIdentityHashCallBacks, h_ptr, e_ptr, r_id, l_id, d_id, NULL) KEYS(NSPointerToStructHashCallBacks, h_int, e_int, NULL, NULL, NULL, NULL)
 
 /* ================================================================ NSNumberFormatter (en_US conventions) */
-@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet; NSString *_gsep, *_dsep; }
+double floor(double), log10(double), fabs(double), pow(double, double), round(double);
+#define isnan __builtin_isnan
+#define isinf __builtin_isinf
+@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet, _sig; NSString *_gsep, *_dsep; NSUInteger _minInt, _minSig, _maxSig; NSMutableDictionary *_say; }
 - (instancetype)init { _maxFrac = 3; _gsep = @","; _dsep = @"."; return self; }
 - (NSUInteger)numberStyle { return _style; }
 - (void)setNumberStyle:(NSUInteger)s { _style = s; if (!_groupingSet) _grouping = s == 1 || s == 2 || s == 3; if (s == 0) _maxFrac = 0; if (s == 3) _maxFrac = 0; if (s == 2) { _minFrac = 2; _maxFrac = 2; } }
@@ -636,25 +686,39 @@ static id mt_get(id *b, NSUInteger opt) { return (opt & 0xFF) == PF_WEAK ? [objc
 - (NSUInteger)maximumFractionDigits { return _maxFrac; }
 - (void)setMaximumFractionDigits:(NSUInteger)n { _maxFrac = n; if (_minFrac > n) _minFrac = n; }
 - (void)setLocale:(id)l { }
+- (void)dealloc { [_gsep release]; [_dsep release]; [_say release]; [super dealloc]; }
+- (NSUInteger)minimumIntegerDigits { return _minInt; } - (void)setMinimumIntegerDigits:(NSUInteger)n { _minInt = n; } - (NSUInteger)maximumIntegerDigits { return 42; } - (void)setMaximumIntegerDigits:(NSUInteger)n {}
+- (BOOL)usesSignificantDigits { return _sig; } - (void)setUsesSignificantDigits:(BOOL)f { _sig = f; } - (NSUInteger)minimumSignificantDigits { return _minSig ?: 1; } - (void)setMinimumSignificantDigits:(NSUInteger)n { _minSig = n; _sig = YES; } - (NSUInteger)maximumSignificantDigits { return _maxSig ?: 6; } - (void)setMaximumSignificantDigits:(NSUInteger)n { _maxSig = n; _sig = YES; }
+/* the texts around and instead of the digits */
+static NSString *const PLAIN[] = {@"nilSymbol", @"", @"notANumberSymbol", @"NaN", @"positiveInfinitySymbol", @"+\u221e", @"negativeInfinitySymbol", @"-\u221e", @"minusSign", @"-", @"plusSign", @"+", @"percentSymbol", @"%", @"perMillSymbol", @"\u2030", @"exponentSymbol", @"E", @"currencySymbol", @"$", @"positivePrefix", @"", @"positiveSuffix", @"", @"negativePrefix", @"-", @"negativeSuffix", @""};
+- (NSString *)_say:(NSString *)k { NSString *v = _say[k]; for (size_t i = 0; !v && i < sizeof PLAIN / sizeof *PLAIN; i += 2) if ([k isEqualToString:PLAIN[i]]) v = PLAIN[i + 1]; return v; } - (void)_set:(NSString *)v say:(NSString *)k { if (!_say) _say = [[NSMutableDictionary alloc] init]; if (v) _say[k] = v; else [_say removeObjectForKey:k]; }
+#define TEXT(get, set) - (NSString *)get { return [self _say:@#get]; } - (void)set:(NSString *)v { [self _set:v say:@#get]; }
+TEXT(nilSymbol, setNilSymbol) TEXT(notANumberSymbol, setNotANumberSymbol) TEXT(positiveInfinitySymbol, setPositiveInfinitySymbol) TEXT(negativeInfinitySymbol, setNegativeInfinitySymbol) TEXT(minusSign, setMinusSign) TEXT(plusSign, setPlusSign) TEXT(percentSymbol, setPercentSymbol) TEXT(perMillSymbol, setPerMillSymbol) TEXT(exponentSymbol, setExponentSymbol)
+TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) TEXT(positiveSuffix, setPositiveSuffix) TEXT(negativePrefix, setNegativePrefix) TEXT(negativeSuffix, setNegativeSuffix)
+#undef TEXT
+- (NSString *)currencyDecimalSeparator { return _dsep; } - (NSString *)currencyGroupingSeparator { return _gsep; } - (NSUInteger)groupingSize { return 3; } - (BOOL)isLenient { return NO; } - (void)setLenient:(BOOL)f {} - (BOOL)allowsFloats { return YES; } - (void)setAllowsFloats:(BOOL)f {} - (BOOL)generatesDecimalNumbers { return NO; } - (void)setGeneratesDecimalNumbers:(BOOL)f {} - (void)setLocalizesFormat:(BOOL)f {}
 - (NSString *)stringFromNumber:(NSNumber *)num {
-    if (!num) return nil;
+    if (!num) return _say[@"nilSymbol"];
     double v = [num doubleValue]; if (_style == 3) v *= 100;
-    char buf[64]; snprintf(buf, sizeof buf, "%.*f", (int)_maxFrac, v < 0 ? -v : v);
+    if (isnan(v)) return [self notANumberSymbol]; if (isinf(v)) return v > 0 ? [self positiveInfinitySymbol] : [self negativeInfinitySymbol];
+    int frac = (int)_maxFrac, least = (int)_minFrac; if (_sig) { int lead = v ? (int)floor(log10(fabs(v))) + 1 : 1; double u = pow(10, lead - (int)[self maximumSignificantDigits]); if (u > 1) v = round(v / u) * u; frac = MAX(0, (int)[self maximumSignificantDigits] - lead); least = MAX(0, (int)[self minimumSignificantDigits] - lead); }
+    char buf[400], *b = buf; snprintf(buf, sizeof buf, "%0*.*f", (int)_minInt + (frac ? frac + 1 : 0), frac, v < 0 ? -v : v);
     char *dot = strchr(buf, '.');
     size_t ilen = dot ? (size_t)(dot - buf) : strlen(buf);
     NSMutableString *s = [NSMutableString string];
-    if (v < 0 && strspn(buf, "0.") != strlen(buf)) [s appendString:@"-"];
-    if (_style == 2) [s appendString:@"$"];
+    BOOL minus = v < 0 && strspn(b, "0.") != strlen(b); [s appendString:minus ? _say[@"negativePrefix"] ?: [self minusSign] : [self positivePrefix]];
+    if (_style == 2) [s appendString:[self currencySymbol]];
     for (size_t i = 0; i < ilen; i++) {
         [s appendFormat:@"%c", buf[i]];
         if (_grouping && (ilen - i - 1) % 3 == 0 && i + 1 < ilen) [s appendString:_gsep];
     }
     if (dot) {
         size_t f = strlen(dot + 1);
-        while (f > _minFrac && dot[f] == '0') f--;
+        while (f > (size_t)least && dot[f] == '0') f--;
         if (f) { [s appendString:_dsep]; for (size_t i = 1; i <= f; i++) [s appendFormat:@"%c", dot[i]]; }
     }
-    if (_style == 3) [s appendString:@"%"];
+    if (_style == 3) [s appendString:[self percentSymbol]];
+    [s appendString:minus ? [self negativeSuffix] : [self positiveSuffix]];
     return s;
 }
 - (NSNumber *)numberFromString:(NSString *)str {

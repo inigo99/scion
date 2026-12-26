@@ -101,6 +101,7 @@ void mw_screens_changed(void) {
     CGFloat _dx, _dy, _sdx, _sdy; BOOL _precise, _repeat; unsigned short _key; NSString *_chars, *_nomod; NSTrackingArea *_area;
 }
 @end
+void *mw_cgevent(NSEvent *e);   /* events.m */
 @implementation NSEvent
 - (void)dealloc { [_win release]; [_chars release]; [_nomod release]; [_area release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
@@ -135,7 +136,7 @@ void mw_screens_changed(void) {
 - (NSInteger)trackingNumber { return 0; }
 - (NSTrackingArea *)trackingArea { return _area; }
 - (void *)userData { return [_area userInfo]; }
-- (void *)CGEvent { return NULL; }
+- (void *)CGEvent { return mw_cgevent(self); }
 - (NSString *)description { return [NSString stringWithFormat:@"NSEvent: type=%lu loc=(%g,%g) flags=0x%lx keyCode=%u chars=\"%@\"",
                                        (unsigned long)_type, _loc.x, _loc.y, (unsigned long)_mods, _key, _chars ? _chars : @""]; }
 
@@ -404,7 +405,11 @@ static NSTextInputContext *g_input;
 @end
 
 /* ======================================================================= NSApplication */
-@interface NSApplication () { BOOL _launched, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
+@interface NSApplication () { BOOL _launched, _finished, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
+static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in a window */
+    printf("%*s%s %s%s\n", level * 2, "", [NSStringFromClass([v class]) UTF8String], [NSStringFromRect(v.frame) UTF8String], v.isHidden ? " hidden" : "");
+    for (NSView *s in v.subviews) view_tree(s, level + 1);
+}
 @implementation NSApplication
 + (NSApplication *)sharedApplication {
     if (!NSApp) { NSApp = [[self alloc] init]; mw_app_activate(); }
@@ -456,11 +461,13 @@ static NSTextInputContext *g_input;
 - (void)activate { [self activateIgnoringOtherApps:YES]; }
 - (void)deactivate { }
 - (void)yieldActivationToApplication:(NSRunningApplication *)a { }
+- (BOOL)_mwFinished { return _finished; }
 - (void)finishLaunching {
     if (_launched) return;
     _launched = YES;
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc postNotificationName:NSApplicationWillFinishLaunchingNotification object:self];
+    _finished = YES;
     [nc postNotificationName:NSApplicationDidFinishLaunchingNotification object:self];
     mw_open_launch_documents();
     /* SCION_TEST_GUI=<s>: smoke test for GUI apps; after <s> seconds of running, report the windows and quit */
@@ -474,6 +481,7 @@ static NSTextInputContext *g_input;
             for (NSWindow *w in self.windows) if (w.isVisible) {
                 n++; [titles appendFormat:@" \"%@\"", w.title];
                 if (getenv("SCION_TEST_FRAMES")) [titles appendFormat:@" %@ (%@)", NSStringFromRect(w.frame), NSStringFromRect(w.contentView.frame)];
+                if (getenv("SCION_TEST_VIEWS")) { printf("== %s\n", [w.title UTF8String]); view_tree(w.contentView, 1); }
             }
             NSDocument *d = [mw_document_controller_if_any() currentDocument] ?: [[mw_document_controller_if_any() documents] firstObject];
             printf("APP OK: %lu visible windows%s; documents: %lu%s%s%s\n", (unsigned long)n, [titles UTF8String],
@@ -592,6 +600,7 @@ static NSTextInputContext *g_input;
 }
 - (void)endSheet:(NSWindow *)s { [self endSheet:s returnCode:0]; }
 - (void)endSheet:(NSWindow *)s returnCode:(NSInteger)r { [s endSheet:s returnCode:r]; }
+- (NSInteger)_mwModalLevel:(NSInteger)by { return _modal += by; }   /* (modal sessions: more.m) */
 - (NSModalResponse)runModalForWindow:(NSWindow *)w {
     [w _mwSetNoMenu:YES];
     [w makeKeyAndOrderFront:nil];
@@ -670,7 +679,8 @@ void NSBeep(void) { }
 - (NSImage *)icon { return [NSApp applicationIconImage]; }
 - (NSDate *)launchDate { return nil; }
 - (BOOL)isTerminated { return NO; }
-- (BOOL)isFinishedLaunching { return YES; }
+/* NO in applicationWillFinishLaunching:, where apps quit the copies of themselves that already run (CalendarX) */
+- (BOOL)isFinishedLaunching { return [NSApp _mwFinished]; }
 - (BOOL)ownsMenuBar { return [NSApp isActive]; }
 - (NSApplicationActivationPolicy)activationPolicy { return [NSApp activationPolicy]; }
 - (BOOL)isActive { return [NSApp isActive]; }

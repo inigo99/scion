@@ -73,8 +73,8 @@ QUIET="-Wno-objc-protocol-method-implementation -Wno-nonnull -Wno-missing-noesca
   -Wno-atomic-property-with-user-defined-accessor -Wno-gnu-folding-constant -Wno-mismatched-parameter-types"
 OBJC="-fobjc-runtime=macosx-11 -fno-objc-arc -fobjc-exceptions -funwind-tables -fconstant-cfstrings"
 KIT="-isysroot ../sdk/darwin -isystem ../sdk/include $W $QUIET -Wno-objc-property-no-attribute -Wno-objc-protocol-property-synthesis -Wno-protocol"
-FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security constlit"
-APPKIT="access session app window menu widgets cg cgdraw draw coretext layout nib document table misc statusbar lzfse assets notify iokit kits location opengl"
+FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security cfmore apps constlit older uti cfcoll"
+APPKIT="consts access session app window menu widgets cg cgdraw draw coretext layout nib document table misc statusbar lzfse assets notify iokit kits location opengl apps events more tabview carbon matrix older"
 
 # ---- 1. objects
 for a in x86_64 arm64; do
@@ -82,7 +82,7 @@ for a in x86_64 arm64; do
   for f in libsystem dispatch libc; do job clang $G -ffreestanding -std=c11 $W -Wno-deprecated-non-prototype -c $f.c -o $T/${f}_$a.o; done
   job clang $G -isysroot ../sdk/darwin -std=c11 $W -c libc_ext.c -o $T/libc_ext_$a.o
   job clang $G -isysroot ../sdk/darwin -std=c11 $W -Wno-deprecated-declarations -c stubs.c -o $T/stubs_$a.o
-  job clang $G -isysroot ../sdk/darwin -std=c11 $W -Wno-deprecated-declarations -c posix.c -o $T/posix_$a.o
+  for f in posix bsd mach terminfo; do job clang $G -isysroot ../sdk/darwin -std=c11 -fblocks $W -Wno-deprecated-declarations -c $f.c -o $T/${f}_$a.o; done
   # libobjc: runtime (C) + msgSend (asm) + root classes (ObjC, MRC)
   O="$G -ffreestanding -funwind-tables -fexceptions $W -Wno-deprecated-non-prototype"
   job clang $O -std=c11 -c objc/objc.c -o $T/objc_$a.o
@@ -121,7 +121,7 @@ dylib() {  # arch install-name output objects...
 }
 F=/System/Library/Frameworks
 for a in x86_64 arm64; do
-  dylib $a /usr/lib/libSystem.B.dylib $T/ls_$a.dylib $T/libsystem_$a.o $T/dispatch_$a.o $T/libc_$a.o $T/libc_ext_$a.o $T/stubs_$a.o $T/posix_$a.o $RT/$a/unwind/*.o
+  dylib $a /usr/lib/libSystem.B.dylib $T/ls_$a.dylib $T/libsystem_$a.o $T/dispatch_$a.o $T/libc_$a.o $T/libc_ext_$a.o $T/stubs_$a.o $T/posix_$a.o $T/bsd_$a.o $T/mach_$a.o $T/terminfo_$a.o $RT/$a/unwind/*.o
   # libc++.1.dylib = LLVM libc++ + libc++abi (libc++abi.dylib is aliased onto it by the loader)
   dylib $a /usr/lib/libc++.1.dylib $T/cxx_$a.dylib $RT/$a/cxx/*.o $RT/$a/cxxabi/*.o $T/ls_$a.dylib
   dylib $a /usr/lib/libobjc.A.dylib $T/objc_$a.dylib $T/objc_$a.o $T/nsobject_$a.o $T/msgsend_$a.o $T/cxx_$a.dylib $T/ls_$a.dylib
@@ -139,6 +139,7 @@ done
 for l in ls:libSystem.B cxx:libc++.1 objc:libobjc.A fnd:Foundation mtl:Metal ak:AppKit gc:GameController at:AudioToolbox; do
   llvm-lipo-18 -create $T/${l%%:*}_x86_64.dylib $T/${l%%:*}_arm64.dylib -output $OUT/lib/${l#*:}.dylib
 done
+./build_libs.sh   # ICU, SQLite, zlib and bzip2: libraries of macOS that are open source, built from it
 x86_64-w64-mingw32-g++-posix -municode $T/win_*.o $(rust_lib x86_64-pc-windows-gnu) -o $OUT/scion.exe \
   $B/src/dynarmic/libdynarmic.a $(find $B/externals -name '*.a') -lws2_32 -lwinhttp -lcrypt32 -lshlwapi -lbcrypt -lwinmm -lsynchronization -ldwmapi -lole32 -loleaut32 -luuid -lgdi32 -lopengl32 -lglu32 \
   -lshell32 -lcomctl32 -lwindowscodecs -static -Wl,-Map=../out/scion.map

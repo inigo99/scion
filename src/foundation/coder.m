@@ -344,6 +344,8 @@ static mwval *find(mwobj *o, NSString *k) {
     return o;
 }
 /* nibs: the File's Owner placeholder (NSIBObjectData's NSRoot) decodes to the owner given to the nib */
+/* the object being read turned out to be another one (a nib's custom class): whoever refers to it meanwhile gets that one */
+- (void)_mwIsReally:(id)x { if (_depth) _o[_stack[_depth - 1]].inst = x; }
 - (void)_mwSetNibOwner:(id)owner {
     mwval *v = _n ? find(&_o[_top], @"IB.objectdata") : NULL;   /* keyed-archive nibs keep it in $top, NIBArchive in object 0 */ if (!v || v->type != V_OBJ || v->ref >= _n) return;
     mwval *r = find(&_o[v->ref], @"NSRoot"); if (!r || r->type != V_OBJ || r->ref >= _n) return;

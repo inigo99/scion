@@ -19,6 +19,7 @@
 #include <pthread.h>
 #include <pwd.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -200,7 +201,8 @@ FILE *fopen_ext(const char *p, const char *m) { return fopen(p, m); }
 FILE *fdopen_ext(int fd, const char *m) __asm("_fdopen$DARWIN_EXTSN");
 FILE *fdopen_ext(int fd, const char *m) { return fdopen(fd, m); }
 int msync(void *a, size_t n, int fl) { return 0; }   /* a shared mapping reaches its file by itself */
-/* copyfile(3): the contents (ponytail: the rest, such as access lists and times, is not kept) */
+extern void scion_copy_xattrs(const char *from, const char *to);   /* libc_ext.c */
+/* copyfile(3): the contents, the mode and the extended attributes (ponytail: access lists and times are not kept) */
 int fcopyfile(int from, int to, void *state, uint32_t fl) {
     if (!(fl & (8 | 1 << 24))) return 0;   /* COPYFILE_DATA, COPYFILE_CLONE */
     char *b = malloc(1 << 17); ssize_t n = b ? 0 : no(ENOMEM);
@@ -210,8 +212,12 @@ out: free(b); return n < 0 ? -1 : 0;
 int copyfile(const char *from, const char *to, void *state, uint32_t fl) {
     int a = open(from, O_RDONLY), b, r; if (a < 0) return -1;
     if (fl & 1 << 21) unlink(to);   /* COPYFILE_UNLINK */
-    if ((b = open(to, O_WRONLY | O_CREAT | O_TRUNC | (fl & 1 << 17 ? O_EXCL : 0), 0666)) < 0) { r = errno; close(a); return no(r); }
-    r = fcopyfile(a, b, state, fl); int e = errno; close(a); close(b); errno = e; return r;
+    int data = (fl & (8 | 1 << 24)) != 0; struct stat st;   /* metadata alone leaves what `to` holds as it is */
+    if ((b = open(to, O_WRONLY | O_CREAT | (data ? O_TRUNC : 0) | (fl & 1 << 17 ? O_EXCL : 0), 0666)) < 0) { r = errno; close(a); return no(r); }
+    r = fcopyfile(a, b, state, fl); int e = errno;
+    if (!r && fl & (2 | 1 << 24) && !fstat(a, &st)) fchmod(b, st.st_mode & 07777);   /* COPYFILE_STAT */
+    close(a); close(b); if (!r && fl & (4 | 1 << 24)) scion_copy_xattrs(from, to);   /* COPYFILE_XATTR */
+    errno = e; return r;
 }
 /* sections of the program itself, at the address in its file (callers add the slide) */
 extern const struct mach_header_64 *_dyld_get_image_header(uint32_t); extern intptr_t _dyld_get_image_vmaddr_slide(uint32_t);
@@ -509,3 +515,30 @@ int curl_multi_remove_handle(void *m, void *e) { return 0; }
 void *curl_multi_info_read(void *m, int *left) { *left = 0; return 0; }
 int curl_multi_socket_action(void *m, int s, int ev, int *running) { *running = 0; return 0; }
 const char *curl_multi_strerror(int e) { return curl_easy_strerror(e); }
+
+/* ---------------- small ones that older programs use ---------------- */
+#include <inttypes.h>
+#include <search.h>
+struct tnode { const void *key; struct tnode *l, *r; };   /* ponytail: a plain binary tree, not a balanced one */
+void *tsearch(const void *k, void **root, int (*cmp)(const void *, const void *)) {
+    struct tnode **p = (struct tnode **)root; if (!p) return 0;
+    while (*p) { int c = cmp(k, (*p)->key); if (!c) return *p; p = c < 0 ? &(*p)->l : &(*p)->r; }
+    if ((*p = calloc(1, sizeof **p))) (*p)->key = k;
+    return *p;
+}
+void *tfind(const void *k, void *const *root, int (*cmp)(const void *, const void *)) { struct tnode *n = root ? *root : 0; while (n) { int c = cmp(k, n->key); if (!c) break; n = c < 0 ? n->l : n->r; } return n; }
+void *tdelete(const void *restrict k, void **restrict root, int (*cmp)(const void *, const void *)) {   /* gives the parent */
+    struct tnode **p = (struct tnode **)root, *up = p ? *p : 0, *n; int c; if (!p) return 0;
+    while (*p && (c = cmp(k, (*p)->key))) { up = *p; p = c < 0 ? &(*p)->l : &(*p)->r; }
+    if (!(n = *p)) return 0;
+    if (!n->l) *p = n->r; else if (!n->r) *p = n->l;
+    else { struct tnode **q = &n->r; while ((*q)->l) q = &(*q)->l; struct tnode *m = *q; *q = m->r; m->l = n->l; m->r = n->r; *p = m; }
+    free(n); return up;
+}
+intmax_t strtoimax(const char *restrict s, char **restrict e, int b) { return strtoll(s, e, b); } uintmax_t strtoumax(const char *restrict s, char **restrict e, int b) { return strtoull(s, e, b); }
+lldiv_t lldiv(long long a, long long b) { return (lldiv_t){a / b, a % b}; } int fls(int x) { return x ? 32 - __builtin_clz((unsigned)x) : 0; } int flsl(long x) { return x ? 64 - __builtin_clzl((unsigned long)x) : 0; }
+char *ctime(const time_t *t) { static char b[26]; return ctime_r(t, b); } int fpurge(FILE *f) { return 0; }
+char *mach_error_string(mach_error_t e); void mach_error(const char *s, mach_error_t e) { fprintf(stderr, "%s: %s\n", s, mach_error_string(e)); }
+/* signposts: marks for Instruments, and nobody is measuring */
+bool os_signpost_enabled(void *log) { return 0; } uint64_t os_signpost_id_generate(void *log) { static uint64_t n; return ++n; } void _os_signpost_emit_with_name_impl(void *dso, void *log, uint8_t t, uint64_t id, const char *name, const char *f, uint8_t *b, uint32_t n) {}
+bool os_trace_debug_enabled(void) { return 0; } void _os_trace_with_buffer(void *dso, const char *m, uint8_t t, const void *b, size_t n, void *payload) {}

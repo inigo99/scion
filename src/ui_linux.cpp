@@ -207,7 +207,7 @@ struct Win {
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0;   /* UI_PRESENT */
     int mb = 0;                      /* the menu bar's height: the client area is the content plus the bar, above it */
     int dpi = 96;                    /* its screen's scale (UI thread) */
-    unsigned long content = 0;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
+    unsigned long content = 0; bool content_shown = false;       /* a Metal layer's X window: a child under the menu bar (Vulkan presents to it) */
     unsigned long gl_content = 0;    /* the same for OpenGL frames (gl_linux.inc); hidden while the guest composites the window */
     std::atomic<bool> gl_shown{false}; std::atomic<int> gl_w{0}, gl_h{0};   /* it is mapped; its size */
     bool dark = false;               /* UI_W_DARK (UI thread) */
@@ -782,8 +782,9 @@ static A ui_thread_op(Req *q) {
             w->content = XCreateWindow(d, i.info.x11.window, 0, w->mb, (unsigned)std::max(1, cw), (unsigned)std::max(1, ch - w->mb), 0, CopyFromParent,
                                        InputOutput, CopyFromParent, CWBackPixmap, &a);
             no_input(d, w->content);
-            XMapWindow(d, w->content); XSync(d, False);
+            w->content_shown = false;
         }
+        if (!w->content_shown) { XMapWindow(i.info.x11.display, w->content); XSync(i.info.x11.display, False); w->content_shown = true; }
         return (A)w->content;
     }
     case UI_PRIV_GL: {   /* every window's own is left to SDL, which shows what the guest composites */
@@ -875,6 +876,10 @@ static A ui_thread_op(Req *q) {
     case UI_PRESENT: {
         Win *w = win_by_id((uint32_t)q->a);
         if (!w || !w->sw) return -1;
+        if (w->content && w->content_shown) {   /* the Metal view no longer is the whole window: the compositor draws it all */
+            SDL_SysWMinfo i; SDL_VERSION(&i.version);
+            if (SDL_GetWindowWMInfo(w->sw, &i)) { XUnmapWindow(i.info.x11.display, w->content); XSync(i.info.x11.display, False); w->content_shown = false; }
+        }
         if (w->gl_shown) { Req hide{UI_PRIV_GL, q->a, 0, 0, 0, 0, 0, false}; ui_thread_op(&hide); }   /* OpenGL frames no longer cover it */
         redraw(w);
         return 0;
@@ -2114,6 +2119,19 @@ static void nw_size(void *ctx, uint32_t *w, uint32_t *h) {   /* the content's si
     if (win->sw) SDL_GetWindowSizeInPixels(win->sw, &a, &b);
     *w = (uint32_t)a; *h = (uint32_t)std::max(1, b - win->mb);
 }
+/* lines of at most n characters, cut at spaces: SDL's message box writes each line whole, wider than the screen if need be */
+static std::string wrapped(const char *t, size_t n) {
+    std::string out; size_t col = 0, space = std::string::npos;
+    for (; *t; t++) {
+        char c = *t == '\r' ? '\n' : *t; if (*t == '\r' && t[1] == '\n') continue;
+        if ((c & 0xc0) != 0x80) col++;
+        if (c == ' ') space = out.size();
+        out += c;
+        if (c == '\n') { col = 0; space = std::string::npos; }
+        else if (col > n && space != std::string::npos) { out[space] = '\n'; col = 0; for (size_t i = space + 1; i < out.size(); i++) col += (out[i] & 0xc0) != 0x80; space = std::string::npos; }
+    }
+    return out;
+}
 static void nw_set_size(void *ctx, uint32_t w, uint32_t h) {
     Win *win = (Win *)ctx; int x = 0, y = 0;
     if (win->sw) SDL_GetWindowPosition(win->sw, &x, &y);
@@ -2203,7 +2221,8 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
         ui_start();
         SDL_MessageBoxButtonData bt[3] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, d >= 3 ? "Yes" : "OK"}, {0, 1, d >= 3 ? "No" : "Cancel"}, {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, "Cancel"}};
         Uint32 fl = c == 2 ? SDL_MESSAGEBOX_ERROR : c == 1 ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
-        SDL_MessageBoxData md{fl, nullptr, a ? (const char *)a : "", b ? (const char *)b : "", d < 1 ? 1 : d > 3 ? 3 : (int)d, bt, nullptr};
+        std::string text = wrapped(b ? (const char *)b : "", 80);
+        SDL_MessageBoxData md{fl, nullptr, a ? (const char *)a : "", text.c_str(), d < 1 ? 1 : d > 3 ? 3 : (int)d, bt, nullptr};
         int r = 0; SDL_ShowMessageBox(&md, &r);
         return r < 0 ? (d >= 3 ? 2 : d == 2 ? 1 : 0) : r;
     }
