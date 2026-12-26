@@ -290,52 +290,130 @@ static NSCharacterSet *range_set(unichar a, unichar b) { NSMutableCharacterSet *
 - (BOOL)hasMemberInPlane:(uint8_t)p { if (p) return NO; for (NSUInteger i = 0; i < 65536; i++) if ([self characterIsMember:(unichar)i]) return YES; return NO; }
 @end
 
-/* ======================================================================= NSDecimal (ponytail: through double) */
-static double dec_to_double(const NSDecimal *d) {
-    double m = 0; for (int i = (int)d->_length - 1; i >= 0; i--) m = m * 65536.0 + d->_mantissa[i];
-    double p = 1; int e = d->_exponent; double b = e < 0 ? 0.1 : 10; for (int i = 0; i < (e < 0 ? -e : e); i++) p *= b;
-    return (d->_isNegative ? -m : m) * p;
+/* ======================================================================= NSDecimal: up to 38 digits and a power of ten, exact */
+double strtod(const char *, char **);
+struct digits { int neg, nan, e, n; uint8_t d[180]; };   /* the lowest digit first; value: d x 10^e */
+static void trim(struct digits *x) { while (x->n && !x->d[x->n - 1]) x->n--; if (!x->n) x->neg = x->e = 0; }
+/* drops the k lowest digits, rounding */
+static void drop(struct digits *x, int k, NSRoundingMode m) {
+    if (k <= 0) return;
+    int half = k <= x->n ? x->d[k - 1] : 0, rest = 0, any; for (int i = 0; i < k - 1 && i < x->n; i++) rest |= x->d[i];
+    any = half || rest; int odd = k < x->n ? x->d[k] & 1 : 0;
+    int up = m == NSRoundDown ? any && x->neg : m == NSRoundUp ? any && !x->neg : half > 5 || (half == 5 && (rest || m == NSRoundPlain || odd));
+    x->n = x->n > k ? x->n - k : 0; memmove(x->d, x->d + k, (size_t)x->n); x->e += k;
+    if (up) { int i = 0; while (i < x->n && x->d[i] == 9) x->d[i++] = 0; if (i == x->n) x->d[x->n++] = 1; else x->d[i]++; }
 }
-static NSDecimal dec_from_double(double v) {
-    NSDecimal d; memset(&d, 0, sizeof d);
-    if (v != v) { d._length = 0; d._isNegative = 1; return d; } /* NaN */
-    if (v < 0) { d._isNegative = 1; v = -v; }
-    int e = 0;
-    while (v != 0 && v < 1e17 && v != (double)(unsigned long long)v && e > -40) { v *= 10; e--; }
-    while (v >= 1.8e19) { v /= 10; e++; }
-    unsigned long long m = (unsigned long long)(v + 0.5);
-    while (m && m % 10 == 0 && e < 0) { m /= 10; e++; }
-    d._exponent = e; int n = 0; while (m) { d._mantissa[n++] = (unsigned short)(m & 0xffff); m >>= 16; }
-    d._length = (unsigned)n; d._isCompact = 1;
-    return d;
+static struct digits take(const NSDecimal *d) {
+    struct digits x = {.neg = d->_isNegative, .e = d->_exponent}; if (!d->_length) { x.nan = d->_isNegative; x.neg = x.e = 0; return x; }
+    unsigned __int128 m = 0; for (int i = (int)d->_length - 1; i >= 0; i--) m = m << 16 | d->_mantissa[i];
+    while (m) { x.d[x.n++] = (uint8_t)(m % 10); m /= 10; }
+    trim(&x); return x;
+}
+static NSDecimal dec_nan(void) { NSDecimal d; memset(&d, 0, sizeof d); d._isNegative = 1; return d; }
+static NSCalculationError put(NSDecimal *r, struct digits x, NSRoundingMode m) {
+    NSCalculationError err = NSCalculationNoError; memset(r, 0, sizeof *r); if (x.nan) { *r = dec_nan(); return err; }
+    trim(&x);
+    if (x.n > 38) { for (int i = 0; i < x.n - 38; i++) if (x.d[i]) err = NSCalculationLossOfPrecision; drop(&x, x.n - 38, m); }
+    if (x.e < -128) { drop(&x, -128 - x.e, m); if (!x.n) err = NSCalculationUnderflow; }
+    int z = 0; while (z < x.n && !x.d[z]) z++;   /* no zeros at the end */
+    if (z == x.n) x.n = x.e = x.neg = 0; else { x.n -= z; memmove(x.d, x.d + z, (size_t)x.n); x.e += z; }
+    while (x.e > 127 && x.n && x.n < 38) { memmove(x.d + 1, x.d, (size_t)x.n++); x.d[0] = 0; x.e--; }
+    if (x.e > 127) { *r = dec_nan(); return NSCalculationOverflow; }
+    unsigned __int128 v = 0; for (int i = x.n - 1; i >= 0; i--) v = v * 10 + x.d[i];
+    unsigned n = 0; while (v) { r->_mantissa[n++] = (unsigned short)v; v >>= 16; }
+    r->_length = n; r->_exponent = x.e; r->_isNegative = x.neg != 0; r->_isCompact = 1; return err;
+}
+/* "-12.5e3" and where it ends; not a number: NaN */
+static NSDecimal dec_from_chars(const char *s, const char **end) {
+    struct digits x = {0}; uint8_t in[400]; int n = 0, dot = 0, any = 0; const char *p = s; while (*p == ' ' || (*p >= 9 && *p <= 13)) p++;
+    if (*p == '-' || *p == '+') x.neg = *p++ == '-';
+    for (; (*p >= '0' && *p <= '9') || (*p == '.' && !dot); p++) { if (*p == '.') { dot = 1; continue; } any = 1; if (n || *p != '0') { if (n < 170) in[n++] = (uint8_t)(*p - '0'); else x.e++; } if (dot) x.e--; }
+    if (!any) { if (end) *end = s; return dec_nan(); }
+    if (*p == 'e' || *p == 'E') { const char *q = p + 1; int neg = 0, v = 0; if (*q == '-' || *q == '+') neg = *q++ == '-'; if (*q >= '0' && *q <= '9') { while (*q >= '0' && *q <= '9') { if (v < 9999) v = v * 10 + *q - '0'; q++; } x.e += neg ? -v : v; p = q; } }
+    if (end) *end = p;
+    x.n = n; for (int i = 0; i < n; i++) x.d[i] = in[n - 1 - i];
+    NSDecimal d; put(&d, x, NSRoundPlain); return d;
+}
+static double dec_to_double(const NSDecimal *d) {
+    struct digits x = take(d); if (x.nan) return __builtin_nan(""); char b[64]; int k = 0; if (x.neg) b[k++] = '-';
+    for (int i = x.n - 1; i >= 0; i--) b[k++] = (char)('0' + x.d[i]);
+    if (!x.n) b[k++] = '0';
+    snprintf(b + k, sizeof b - (size_t)k, "e%d", x.e); return strtod(b, 0);
+}
+static NSDecimal dec_from_double(double v) {   /* the shortest decimal that reads back as it */
+    if (v != v || v - v != 0) return dec_nan();
+    char b[40]; for (int p = 1; p <= 17; p++) { snprintf(b, sizeof b, "%.*g", p, v); if (strtod(b, 0) == v) break; }
+    return dec_from_chars(b, 0);
 }
 void NSDecimalCopy(NSDecimal *dst, const NSDecimal *src) { *dst = *src; }
-void NSDecimalCompact(NSDecimal *n) { *n = dec_from_double(dec_to_double(n)); }
+void NSDecimalCompact(NSDecimal *n) { put(n, take(n), NSRoundPlain); }
+/* the same power of ten for both, the lower one */
+static void align(struct digits *a, struct digits *b) {
+    if (!a->n) a->e = b->e;
+    if (!b->n) b->e = a->e;
+    struct digits *h = a->e > b->e ? a : b, *l = h == a ? b : a; int k = h->e - l->e;
+    if (k > 80) { drop(l, k - 80 < l->n ? k - 80 : l->n, NSRoundPlain); l->e = h->e - 80; k = 80; }   /* (far below the 38 digits kept) */
+    memmove(h->d + k, h->d, (size_t)h->n); memset(h->d, 0, (size_t)k); h->n += k; h->e = l->e;
+}
+static int size_order(const struct digits *a, const struct digits *b) { for (int i = (a->n > b->n ? a->n : b->n) - 1; i >= 0; i--) { int x = i < a->n ? a->d[i] : 0, y = i < b->n ? b->d[i] : 0; if (x != y) return x < y ? -1 : 1; } return 0; }
+static struct digits plus(struct digits a, struct digits b) {
+    if (a.nan || b.nan) { a.nan = 1; return a; }
+    align(&a, &b);
+    if (a.neg != b.neg) {
+        int o = size_order(&a, &b); struct digits *h = o < 0 ? &b : &a, *l = o < 0 ? &a : &b; int c = 0;
+        for (int i = 0; i < h->n; i++) { int v = h->d[i] - (i < l->n ? l->d[i] : 0) - c; c = v < 0; h->d[i] = (uint8_t)(v + (c ? 10 : 0)); }
+        trim(h); return *h;
+    }
+    struct digits r = {.neg = a.neg, .e = a.e}; int c = 0, n = a.n > b.n ? a.n : b.n;
+    for (int i = 0; i < n || c; i++) { int v = (i < a.n ? a.d[i] : 0) + (i < b.n ? b.d[i] : 0) + c; r.d[r.n++] = (uint8_t)(v % 10); c = v / 10; }
+    return r;
+}
+static struct digits times(struct digits a, struct digits b) {
+    struct digits r = {.neg = a.neg ^ b.neg, .nan = a.nan || b.nan, .e = a.e + b.e, .n = a.n + b.n};
+    for (int i = 0; i < a.n; i++) { int c = 0; for (int j = 0; j < b.n || c; j++) { int v = r.d[i + j] + a.d[i] * (j < b.n ? b.d[j] : 0) + c; r.d[i + j] = (uint8_t)(v % 10); c = v / 10; } }
+    trim(&r); return r;
+}
 NSComparisonResult NSDecimalCompare(const NSDecimal *a, const NSDecimal *b) {
-    double x = dec_to_double(a), y = dec_to_double(b); return x < y ? NSOrderedAscending : x > y ? NSOrderedDescending : NSOrderedSame;
+    struct digits x = take(a), y = take(b); if (x.nan || y.nan) return x.nan && y.nan ? NSOrderedSame : x.nan ? NSOrderedAscending : NSOrderedDescending;
+    y.neg = !y.neg; struct digits d = plus(x, y); trim(&d); return !d.n ? NSOrderedSame : d.neg ? NSOrderedAscending : NSOrderedDescending;
 }
 double round(double); double floor(double); double ceil(double); double pow(double, double); double fabs(double);
 void NSDecimalRound(NSDecimal *r, const NSDecimal *n, NSInteger scale, NSRoundingMode mode) {
-    double v = dec_to_double(n), p = pow(10, (double)scale), x = v * p;
-    x = mode == NSRoundDown ? floor(x) : mode == NSRoundUp ? ceil(x) : round(x);
-    *r = dec_from_double(x / p);
+    struct digits x = take(n); if (!x.nan && scale != 32767 /* NSDecimalNoScale */ && x.e < -scale) drop(&x, (int)(-scale - x.e), mode);
+    put(r, x, mode);
 }
 NSCalculationError NSDecimalNormalize(NSDecimal *a, NSDecimal *b, NSRoundingMode m) { return NSCalculationNoError; }
-#define DEC_OP(name, expr) NSCalculationError name(NSDecimal *r, const NSDecimal *a, const NSDecimal *b, NSRoundingMode m) { \
-    double x = dec_to_double(a), y = dec_to_double(b); *r = dec_from_double(expr); return NSCalculationNoError; }
-DEC_OP(NSDecimalAdd, x + y) DEC_OP(NSDecimalSubtract, x - y) DEC_OP(NSDecimalMultiply, x * y)
+NSCalculationError NSDecimalAdd(NSDecimal *r, const NSDecimal *a, const NSDecimal *b, NSRoundingMode m) { return put(r, plus(take(a), take(b)), m); }
+NSCalculationError NSDecimalSubtract(NSDecimal *r, const NSDecimal *a, const NSDecimal *b, NSRoundingMode m) { struct digits y = take(b); y.neg = !y.neg; return put(r, plus(take(a), y), m); }
+NSCalculationError NSDecimalMultiply(NSDecimal *r, const NSDecimal *a, const NSDecimal *b, NSRoundingMode m) { return put(r, times(take(a), take(b)), m); }
 NSCalculationError NSDecimalDivide(NSDecimal *r, const NSDecimal *a, const NSDecimal *b, NSRoundingMode m) {
-    double y = dec_to_double(b); if (y == 0) { *r = dec_from_double(0.0 / 0.0); return NSCalculationDivideByZero; }
-    *r = dec_from_double(dec_to_double(a) / y); return NSCalculationNoError;
+    struct digits x = take(a), y = take(b); if (x.nan || y.nan) { *r = dec_nan(); return NSCalculationNoError; } if (!y.n) { *r = dec_nan(); return NSCalculationDivideByZero; }
+    /* by hand, a digit at a time, two digits past the 38 that are kept */
+    struct digits q = {.neg = x.neg ^ y.neg}, rem = {0}; int want = 40 + y.n, i = x.n - 1, down = 0; uint8_t out[180]; int k = 0;
+    for (; k < 170 && (i >= 0 || (rem.n && k < want)); i--) {
+        if (i < 0) down++;
+        memmove(rem.d + 1, rem.d, (size_t)rem.n++); rem.d[0] = i >= 0 ? x.d[i] : 0; trim(&rem);
+        int t = 0; while (size_order(&rem, &y) >= 0) { int c = 0; for (int j = 0; j < rem.n; j++) { int v = rem.d[j] - (j < y.n ? y.d[j] : 0) - c; c = v < 0; rem.d[j] = (uint8_t)(v + (c ? 10 : 0)); } trim(&rem); t++; }
+        if (k || t) out[k++] = (uint8_t)t;
+    }
+    if (rem.n && k && k < 180) { out[k++] = 1; down++; }   /* (something is left: it is not an exact half) */
+    q.n = k; for (int j = 0; j < k; j++) q.d[j] = out[k - 1 - j];
+    q.e = x.e - y.e - down; return put(r, q, m);
 }
-NSCalculationError NSDecimalPower(NSDecimal *r, const NSDecimal *n, NSUInteger p, NSRoundingMode m) { *r = dec_from_double(pow(dec_to_double(n), (double)p)); return NSCalculationNoError; }
-NSCalculationError NSDecimalMultiplyByPowerOf10(NSDecimal *r, const NSDecimal *n, short p, NSRoundingMode m) { *r = *n; r->_exponent += p; return NSCalculationNoError; }
-NSString *NSDecimalString(const NSDecimal *d, id locale) {
-    if (d->_length == 0 && d->_isNegative) return @"NaN";
-    char buf[64]; snprintf(buf, sizeof buf, "%.17g", dec_to_double(d));
-    /* shortest form that reads back the same */
-    for (int p = 1; p <= 17; p++) { char t[64]; snprintf(t, sizeof t, "%.*g", p, dec_to_double(d)); if (strtod(t, 0) == dec_to_double(d)) { memcpy(buf, t, sizeof t); break; } }
-    return [NSString stringWithUTF8String:buf];
+NSCalculationError NSDecimalPower(NSDecimal *r, const NSDecimal *n, NSUInteger p, NSRoundingMode m) {
+    NSDecimal x = *n, v = dec_from_double(1); NSCalculationError e = NSCalculationNoError;
+    for (; p; p >>= 1) { if (p & 1) e = NSDecimalMultiply(&v, &v, &x, m) ?: e; if (p > 1) e = NSDecimalMultiply(&x, &x, &x, m) ?: e; }
+    *r = v; return e;
+}
+NSCalculationError NSDecimalMultiplyByPowerOf10(NSDecimal *r, const NSDecimal *n, short p, NSRoundingMode m) { struct digits x = take(n); if (x.n) x.e += p; return put(r, x, m); }
+NSString *NSDecimalString(const NSDecimal *d, id locale) {   /* never with an exponent */
+    struct digits x = take(d); if (x.nan) return @"NaN"; if (!x.n) return @"0";
+    char b[400]; int k = 0; if (x.neg) b[k++] = '-';
+    int top = x.n + x.e;   /* the digits before the point */
+    if (top <= 0) { b[k++] = '0'; b[k++] = '.'; for (int i = 0; i < -top; i++) b[k++] = '0'; }
+    for (int i = x.n - 1; i >= 0; i--) { b[k++] = (char)('0' + x.d[i]); if (i && i == -x.e) b[k++] = '.'; }
+    for (int i = 0; i < x.e; i++) b[k++] = '0';
+    b[k] = 0; return [NSString stringWithUTF8String:b];
 }
 @implementation NSDecimalNumber { NSDecimal _d; }
 - (instancetype)initWithDecimal:(NSDecimal)d { _d = d; return self; }
@@ -345,16 +423,15 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {
 }
 - (instancetype)initWithString:(NSString *)s { return [self initWithString:s locale:nil]; }
 - (instancetype)initWithString:(NSString *)s locale:(id)l {   /* (nil and what is no number: NaN) */
-    const char *c = [s UTF8String]; char *e = (char *)c; double d = c ? strtod(c, &e) : 0;
-    return [self initWithDecimal:dec_from_double(e != c ? d : __builtin_nan(""))];
+    const char *c = [s UTF8String]; return [self initWithDecimal:c ? dec_from_chars(c, 0) : dec_nan()];
 }
 + (NSDecimalNumber *)decimalNumberWithDecimal:(NSDecimal)d { return [[[self alloc] initWithDecimal:d] autorelease]; }
 + (NSDecimalNumber *)decimalNumberWithString:(NSString *)s { return [[[self alloc] initWithString:s] autorelease]; }
 + (NSDecimalNumber *)zero { return [self decimalNumberWithDecimal:dec_from_double(0)]; }
 + (NSDecimalNumber *)one { return [self decimalNumberWithDecimal:dec_from_double(1)]; }
-+ (NSDecimalNumber *)minimumDecimalNumber { return [self decimalNumberWithDecimal:dec_from_double(-1.8e19)]; }
-+ (NSDecimalNumber *)maximumDecimalNumber { return [self decimalNumberWithDecimal:dec_from_double(1.8e19)]; }
-+ (NSDecimalNumber *)notANumber { return [self decimalNumberWithDecimal:dec_from_double(0.0 / 0.0)]; }
++ (NSDecimalNumber *)minimumDecimalNumber { return [self decimalNumberWithDecimal:dec_from_chars("-99999999999999999999999999999999999999e127", 0)]; }
++ (NSDecimalNumber *)maximumDecimalNumber { return [self decimalNumberWithDecimal:dec_from_chars("99999999999999999999999999999999999999e127", 0)]; }
++ (NSDecimalNumber *)notANumber { return [self decimalNumberWithDecimal:dec_nan()]; }
 - (NSDecimal)decimalValue { return _d; }
 - (double)doubleValue { return dec_to_double(&_d); }
 - (long long)longLongValue { return (long long)dec_to_double(&_d); }
@@ -367,7 +444,10 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {
 - (NSString *)descriptionWithLocale:(id)l { return NSDecimalString(&_d, l); }
 @end
 @implementation NSNumber (NSDecimalValue)
-- (NSDecimal)decimalValue { return dec_from_double([self doubleValue]); }
+- (NSDecimal)decimalValue {
+    char t = *[self objCType]; if (t == 'd' || t == 'f') return dec_from_double([self doubleValue]);
+    return dec_from_chars([[self stringValue] UTF8String], 0);
+}
 @end
 
 /* ======================================================================= index sets (sorted, coalesced ranges) */
@@ -810,7 +890,11 @@ static NSMutableDictionary *value_providers;
 @end
 @implementation NSScanner (MWSwiftOverlay)
 - (id)locale { return nil; } - (void)setLocale:(id)l {}
-- (BOOL)scanDecimal:(NSDecimal *)d { double v; if (![self scanDouble:&v]) return NO; if (d) *d = dec_from_double(v); return YES; }
+- (BOOL)scanDecimal:(NSDecimal *)d {
+    NSUInteger at = self.scanLocation; double v; if (![self scanDouble:&v]) return NO;
+    if (d) *d = dec_from_chars([[self.string substringWithRange:NSMakeRange(at, self.scanLocation - at)] UTF8String], 0);
+    return YES;
+}
 @end
 
 /* ======================================================================= CF type IDs and string hashes (Apple's values; the Swift runtime

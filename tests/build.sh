@@ -36,6 +36,7 @@ done
 prog mach_signals c/mach_signals.c
 prog atomics c/atomics.c
 prog posix c/posix.c
+prog system_libs c/system_libs.c "-fblocks" "$L/libicucore.A.dylib $L/libsqlite3.dylib $L/libz.1.dylib $L/libbz2.1.0.dylib"
 prog trust c/trust.c "" "$L/Foundation.dylib"
 # its certificates: root > mid > leaf (scion.test, *.scion.test), and another root
 (cd $W; new() { n=$1; shift; openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $n.key -subj "/CN=Scion test $n" "$@" 2>/dev/null; }
@@ -92,7 +93,7 @@ prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
-for t in appkit text_fields typed session drop appearance links reopen access hotkey opengl gl_core dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
+for t in appkit text_fields editors typed session drop appearance links reopen access hotkey opengl gl_core dialogs menubar drawing autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
 # a font file for the CoreText test to register (any TrueType/OpenType font fontconfig knows; skipped without one)
 f=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null) && case $f in *.ttf|*.otf) cp "$f" $O/font.ttf;; esac
 prog older_calls appkit/older_calls.m "$OBJC -fobjc-arc" "$FW"
