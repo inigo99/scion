@@ -501,6 +501,7 @@ struct Kq {
 #endif
 };
 static std::mutex g_kqmu;
+void net_fork(bool lock) { if (lock) g_kqmu.lock(); else g_kqmu.unlock(); }
 static std::unordered_map<int, std::shared_ptr<Kq>> g_kqs;   /* by descriptor: several, when one was duplicated (mio, under tokio, does) */
 static std::shared_ptr<Kq> kq_of(A fd) { std::lock_guard<std::mutex> l(g_kqmu); auto it = g_kqs.find((int)fd); return it == g_kqs.end() ? nullptr : it->second; }
 

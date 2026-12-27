@@ -260,12 +260,12 @@ extension Shape {
 }
 extension _ShapeView: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
-        let color = _mwColor(style, c.env), eo = fillStyle.isEOFilled
+        let color = _mwColor(style, c.env), eo = fillStyle.isEOFilled, gradient = (style as? _MWPaint)?._mwGradient(c.env)
         if shape is _MWStroked {
             return [_MWShapeNode(shape) { g, r, s in if let st = s as? _MWStroked { _mwStroke(g, st._mwPath(r), color, st._mwStyle) } }]
         }
-        let n = _MWShapeNode(shape) { g, r, s in _mwFill(g, s.path(in: r), color, eo: eo) }
-        n.clear = color.alphaComponent == 0
+        let n = _MWShapeNode(shape) { g, r, s in _mwFill(g, s.path(in: r), color, eo: eo, gradient: gradient, in: r) }
+        n.clear = color.alphaComponent == 0 && gradient == nil
         return [n]
     }
 }

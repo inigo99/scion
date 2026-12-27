@@ -410,8 +410,15 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 - (NSPasteboardType)availableTypeFromArray:(NSArray *)a { for (NSString *t in a) if ([_types containsObject:t]) return t; return nil; }
 @end
 
-/* ======================================================================= NSAlert (a Windows message box), panels */
-@implementation NSAlert { NSMutableArray *_btns; }
+/* ======================================================================= NSAlert, panels */
+@interface MWAlertPanel : NSPanel { @public NSAlert *_alert; } @end
+@interface NSAlert () - (void)_mwPress:(NSButton *)b; - (NSButton *)_mwCancel; @end
+@implementation MWAlertPanel   /* (Esc and the X of the window are its Cancel; without one they do nothing) */
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (void)performClose:(id)s { NSButton *b = [_alert _mwCancel]; if (b) [b performClick:s]; else NSBeep(); }
+- (void)cancelOperation:(id)s { [self performClose:s]; }
+@end
+@implementation NSAlert { NSMutableArray *_btns; MWAlertPanel *_panel; NSButton *_never; }
 @synthesize delegate = _mwDelegate, helpAnchor = _mwHelpAnchor;
 + (NSAlert *)alertWithError:(NSError *)e {
     NSAlert *a = [[[self alloc] init] autorelease];
@@ -420,18 +427,57 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     return a;
 }
 - (instancetype)init { if ((self = [super init])) { _btns = [[NSMutableArray alloc] init]; _messageText = @""; _informativeText = @""; } return self; }
-- (void)dealloc { [_btns release]; [_messageText release]; [_informativeText release]; [_icon release]; [_accessoryView release]; [super dealloc]; }
+- (void)dealloc { if (_panel) { _panel->_alert = nil; [_panel close]; [_panel release]; } [_never release]; [_btns release]; [_messageText release]; [_informativeText release]; [_icon release]; [_accessoryView release]; [super dealloc]; }
 - (NSArray *)buttons { return [[_btns copy] autorelease]; }
-- (NSButton *)addButtonWithTitle:(NSString *)t { NSButton *b = [NSButton buttonWithTitle:t target:nil action:NULL]; b.tag = NSAlertFirstButtonReturn + (NSInteger)[_btns count]; [_btns addObject:b]; return b; }
-- (NSButton *)suppressionButton { return nil; }
-- (NSWindow *)window { return nil; }
-- (void)layout { }
+- (NSButton *)addButtonWithTitle:(NSString *)t {
+    NSButton *b = [NSButton buttonWithTitle:t ?: @"" target:self action:@selector(_mwPress:)]; b.tag = NSAlertFirstButtonReturn + (NSInteger)[_btns count];
+    NSString *plain = [t.lowercaseString stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
+    if (!_btns.count) b.keyEquivalent = @"\r";
+    else if ([plain isEqualToString:@"cancel"]) b.keyEquivalent = @"\033";
+    else if ([plain isEqualToString:@"don't save"]) { b.keyEquivalent = @"d"; b.keyEquivalentModifierMask = NSEventModifierFlagCommand; }
+    [_btns addObject:b]; return b;
+}
+- (NSButton *)_mwCancel {
+    for (NSButton *b in _btns) if ([b.keyEquivalent isEqualToString:@"\033"]) return b;
+    return _btns.count == 1 ? _btns[0] : nil;
+}
+- (void)_mwPress:(NSButton *)b { [NSApp stopModalWithCode:b.tag]; }
+- (NSButton *)suppressionButton { if (!_never) _never = [[NSButton checkboxWithTitle:@"Do not show this message again" target:nil action:NULL] retain]; return _never; }
+- (NSWindow *)window {
+    if (!_panel) { _panel = [[MWAlertPanel alloc] initWithContentRect:NSMakeRect(0, 0, 420, 140) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO]; _panel.releasedWhenClosed = NO; _panel->_alert = self; }
+    return _panel;
+}
+/* the icon at the left; the message, the text, the accessory and the check box beside it; the buttons under them, the first one at the right */
+- (void)layout {
+    if (!_btns.count) [self addButtonWithTitle:@"OK"];
+    CGFloat left = 96, row = 0, h = 20, textw = MAX(320, _accessoryView.frame.size.width);
+    for (NSButton *b in _btns) { [b sizeToFit]; NSSize z = b.frame.size; [b setFrameSize:NSMakeSize(MAX(z.width + 12, 84), MAX(z.height, 26))]; row += b.frame.size.width + 10; }
+    textw = MAX(textw, row - 10);
+    NSMutableArray *col = [NSMutableArray array];
+    NSString *text[2] = {_messageText, _informativeText}; NSFont *font[2] = {[NSFont boldSystemFontOfSize:13], [NSFont systemFontOfSize:12]};
+    for (int i = 0; i < 2; i++) if (text[i].length) {
+        NSTextField *f = [NSTextField wrappingLabelWithString:text[i]]; f.font = font[i]; f.selectable = YES;
+        NSSize z = [text[i] boundingRectWithSize:NSMakeSize(textw - 6, 1e5) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName: font[i]}].size;
+        [f setFrameSize:NSMakeSize(textw, ceil(z.height) + 6)]; [col addObject:f];
+    }
+    if (_accessoryView) [col addObject:_accessoryView];
+    if (_showsSuppressionButton) { [[self suppressionButton] sizeToFit]; [col addObject:_never]; }
+    for (NSView *v in col) h += v.frame.size.height + 10;
+    h = MAX(h, 20 + 64 + 10) + 10 + 26 + 16;
+    NSView *c = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, left + textw + 20, h)] autorelease]; NSRect f = [self.window frameRectForContentRect:c.frame];
+    CGFloat y = h - 20, x = left + textw;
+    NSImageView *im = [[[NSImageView alloc] initWithFrame:NSMakeRect(20, y - 64, 64, 64)] autorelease];
+    NSImage *app = [NSApp applicationIconImage]; im.image = _icon ?: app.representations.count ? app : [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle" accessibilityDescription:nil]; im.imageScaling = NSImageScaleProportionallyUpOrDown; [c addSubview:im];
+    for (NSView *v in col) { y -= v.frame.size.height; [v setFrameOrigin:NSMakePoint(left, y)]; [c addSubview:v]; y -= 10; }
+    for (NSButton *b in _btns) { x -= b.frame.size.width; [b setFrameOrigin:NSMakePoint(x, 16)]; [c addSubview:b]; x -= 10; }
+    [_panel setFrame:f display:NO]; _panel.contentView = c;
+}
 - (NSModalResponse)runModal {
-    int style = _alertStyle == NSAlertStyleCritical ? 2 : _alertStyle == NSAlertStyleWarning ? 1 : 0;
-    NSUInteger n = [_btns count] ? [_btns count] : 1;
-    /* ponytail: Windows button captions (OK / Yes, No, Cancel), not the app's titles */
-    int64_t r = ui(UI_ALERT, U([_messageText UTF8String]), U([_informativeText UTF8String]), (uint64_t)style, n > 3 ? 3 : n, 0);
-    return NSAlertFirstButtonReturn + r;
+    if (![NSThread isMainThread]) { __block NSModalResponse r; dispatch_sync(dispatch_get_main_queue(), ^{ r = [self runModal]; }); return r; }
+    [NSApplication sharedApplication]; [self layout]; [_panel center];
+    if (_accessoryView.acceptsFirstResponder) [_panel makeFirstResponder:_accessoryView];
+    [self retain]; NSModalResponse r = [NSApp runModalForWindow:_panel]; [_panel orderOut:nil]; [self autorelease];
+    return r;
 }
 - (void)beginSheetModalForWindow:(NSWindow *)w completionHandler:(void (^)(NSModalResponse))h { NSModalResponse r = [self runModal]; if (h) h(r); }
 @end
@@ -933,7 +979,8 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     if (![_keyEquivalent length] || !self.isEnabled || self.isHiddenOrHasHiddenAncestor) return NO;
     NSEventModifierFlags m = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
-    if (![e.charactersIgnoringModifiers isEqualToString:_keyEquivalent] || m != (_keyEquivalentModifierMask & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))) return NO;
+    NSString *c = e.charactersIgnoringModifiers; if ([c isEqualToString:@"\003"]) c = @"\r";   /* the Enter of the keypad */
+    if (![c isEqualToString:_keyEquivalent] || m != (_keyEquivalentModifierMask & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))) return NO;
     [self performClick:self];
     return YES;
 }
@@ -1144,13 +1191,13 @@ SET_VAL(Bordered, _bordered, BOOL)
         [self _mwCommit];
         [self _mwPost:NSControlTextDidEndEditingNotification to:@selector(controlTextDidEndEditing:) movement:@0x10 /* NSReturnTextMovement */];
         _began = NO;
-        [self sendAction:self.action to:self.target];
+        if (![self sendAction:self.action to:self.target] && [NSApp currentEvent].type == NSEventTypeKeyDown) [self.window performKeyEquivalent:[NSApp currentEvent]];   /* the default button */
         [_editor selectAll:nil];
         return YES;
     }
     if (s == @selector(cancelOperation:)) {
         if ([self isKindOfClass:[NSSearchField class]] && [t.string length]) { [t selectAll:nil]; [t deleteBackward:nil]; }
-        else [self.nextResponder doCommandBySelector:s];   /* closes a popover or a panel that wants it */
+        else if ([NSApp currentEvent].type != NSEventTypeKeyDown || ![self.window performKeyEquivalent:[NSApp currentEvent]]) [self.nextResponder doCommandBySelector:s];   /* closes a popover or a panel that wants it */
         return YES;
     }
     return NO;

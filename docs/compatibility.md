@@ -25,8 +25,8 @@ architectures unless noted.
 | [Alacritty](https://alacritty.org/) 0.15.1 | winit (Rust), OpenGL 3.3, a pseudo-terminal | on Linux: a shell, typing, colors, a new size, `exit`. On Windows it stops when it opens the shell |
 | [iTerm2](https://iterm2.com/) 3.7.10 | Objective-C and Swift, Metal, a helper program of its own, x86_64 | on Linux, by hand: a shell, typing, colors, Unicode, tabs, split panes. Its web browser, AI, password manager and video do not work. Windows has no pseudo-terminals for Mac programs yet: it cannot open a shell there |
 | [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; no HTML output windows (WebKit) |
-| [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux, by hand: the calendar with its lunar dates, other months, a day, every page of its settings; the Windows version opens it under Wine. Its widget has no desktop to be on |
-| [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux, by hand: the animated icon, its menu, every page of its settings; the Windows version opens its menu under Wine. Screenshots, screen recording and the Wi-Fi part do not work |
+| [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the calendar with its lunar dates, other months, a day, its settings. Its widget has no desktop to be on |
+| [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the animated icon, its menu, its settings. Screenshots, screen recording and the Wi-Fi part do not work |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
@@ -130,7 +130,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   Network (TCP and UDP; no TLS or Bonjour); Swift Charts (`Chart`, line and point marks over
   numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
   rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
-  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; gradients are painted with their first color, and
+  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color), and
   split views cannot be resized yet), `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
   `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Focus, accessibility focus, move and exit commands, `openWindow`,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.

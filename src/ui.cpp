@@ -194,7 +194,7 @@ static Win *win_by_id(uint32_t id) { std::lock_guard<std::mutex> l(g_wmu); retur
 static Win *win_by_hwnd(HWND h) { return (Win *)GetWindowLongPtrW(h, GWLP_USERDATA); }
 
 static DWORD win_style(uint32_t s) {
-    if (!(s & UI_STYLE_TITLED)) return WS_POPUP;
+    if (!(s & UI_STYLE_TITLED)) return s & UI_STYLE_POPOVER ? WS_POPUP | WS_BORDER : WS_POPUP;
     DWORD st = WS_CAPTION | WS_SYSMENU;
     if (s & UI_STYLE_MINIATURIZABLE) st |= WS_MINIMIZEBOX;
     if (s & UI_STYLE_RESIZABLE) st |= WS_THICKFRAME | WS_MAXIMIZEBOX;
@@ -969,7 +969,7 @@ static A ui_thread_op(Req *q) {
             RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
             x = wa.left + (wa.right - wa.left - (r.right - r.left)) / 2; y = wa.top + (wa.bottom - wa.top - (r.bottom - r.top)) / 2;
         } else { x += r.left; y += r.top; }
-        w->hwnd = CreateWindowExW(0, L"scion-window", wide(d->title).c_str(), st, x, y, r.right - r.left, r.bottom - r.top,
+        w->hwnd = CreateWindowExW(d->style & UI_STYLE_POPOVER ? WS_EX_TOOLWINDOW : 0, L"scion-window", wide(d->title).c_str(), st, x, y, r.right - r.left, r.bottom - r.top,
                                   nullptr, menu, GetModuleHandleW(nullptr), nullptr);
         if (!w->hwnd) return 0;
         SetWindowLongPtrW(w->hwnd, GWLP_USERDATA, (LONG_PTR)w);
@@ -977,6 +977,7 @@ static A ui_thread_op(Req *q) {
         DragAcceptFiles(w->hwnd, TRUE);
         BOOL dark = system_dark();
         DwmSetWindowAttribute(w->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+        if (d->style & UI_STYLE_POPOVER) { int round = 2; DwmSetWindowAttribute(w->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE, Windows 11 */, &round, sizeof round); }
         if (d->visible) ShowWindow(w->hwnd, SW_SHOW);
         return w->id;
     }

@@ -150,7 +150,7 @@ extension Stepper: _MWResolvable {
         stops = colors.enumerated().map { Stop(color: $1, location: CGFloat($0) / n) }
     }
 }
-/// ponytail: painted with its first color (no gradient fills yet)
+/// fills shapes; ponytail: text and lines are painted with its first color
 @frozen public struct LinearGradient: ShapeStyle, View, @unchecked Sendable, _MWPaint {
     internal var gradient: Gradient
     internal var startPoint: UnitPoint
@@ -165,6 +165,9 @@ extension Stepper: _MWResolvable {
     public typealias Body = _ShapeView<Rectangle, LinearGradient>
     public var body: _ShapeView<Rectangle, LinearGradient> { _ShapeView(shape: Rectangle(), style: self) }
     func _mwColor(_ env: EnvironmentValues) -> NSColor { gradient.stops.first.map { $0.color._mwColor(env) } ?? .clear }
+    func _mwGradient(_ env: EnvironmentValues) -> _MWGradient? {
+        gradient.stops.count < 2 ? nil : _MWGradient(stops: gradient.stops.map { ($0.color._mwColor(env), $0.location) }, start: startPoint, end: endPoint)
+    }
 }
 
 // MARK: - file documents

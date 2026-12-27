@@ -133,14 +133,22 @@ static NSDictionary *abbr_dict;
 - (void)dealloc { [_id release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 + (instancetype)localeWithLocaleIdentifier:(NSString *)s { return [[[self alloc] initWithLocaleIdentifier:s] autorelease]; }
+/* the system's: LC_ALL or LANG, which the host sets on Windows */
+static NSString *system_locale(void) {
+    const char *l = getenv("LC_ALL"); if (!l || !*l) l = getenv("LANG");
+    char buf[32] = "en_US";
+    if (l && *l && strcmp(l, "C") && strcmp(l, "POSIX") && strncmp(l, "C.", 2)) { size_t i = 0; while (l[i] && l[i] != '.' && l[i] != '@' && i < 31) { buf[i] = l[i]; i++; } buf[i] = 0; }
+    return [NSString stringWithUTF8String:buf];
+}
 static NSLocale *current_locale;
+/* the system's; an app that is not translated to its language gets its region with a language the app has, so that its dates match the rest of it */
 + (NSLocale *)currentLocale {
     @synchronized(self) {
         if (!current_locale) {
-            const char *l = getenv("LC_ALL"); if (!l || !*l) l = getenv("LANG");
-            char buf[32] = "en_US";
-            if (l && *l && strcmp(l, "C") && strcmp(l, "POSIX")) { size_t i = 0; while (l[i] && l[i] != '.' && l[i] != '@' && i < 31) { buf[i] = l[i]; i++; } buf[i] = 0; }
-            current_locale = [[NSLocale alloc] initWithLocaleIdentifier:[NSString stringWithUTF8String:buf]];
+            NSString *s = system_locale(), *lang = [[[[NSBundle mainBundle] preferredLocalizations] firstObject] componentsSeparatedByString:@"-"][0];
+            NSArray *part = [s componentsSeparatedByString:@"_"];
+            if (lang.length == 2 && part.count > 1 && ![lang isEqualToString:part[0]]) s = [NSString stringWithFormat:@"%@_%@", lang, [part lastObject]];
+            current_locale = [[NSLocale alloc] initWithLocaleIdentifier:s];
         }
         return current_locale;
     }
@@ -156,7 +164,11 @@ static NSLocale *current_locale;
 + (NSArray<NSString *> *)ISOCountryCodes { return @[@"AR", @"AU", @"BR", @"CA", @"CN", @"DE", @"ES", @"FR", @"GB", @"IN", @"IT", @"JP", @"KR", @"MX", @"NL", @"PT", @"RU", @"SE", @"TW", @"US"]; }
 + (NSArray<NSString *> *)ISOCurrencyCodes { return @[@"EUR", @"USD", @"GBP", @"JPY", @"CNY", @"BRL", @"MXN", @"CAD", @"AUD", @"CHF", @"SEK", @"INR", @"KRW", @"RUB"]; }
 + (NSArray<NSString *> *)commonISOCurrencyCodes { return [self ISOCurrencyCodes]; }
-+ (NSArray<NSString *> *)preferredLanguages { NSString *l = [[self currentLocale] languageCode]; return @[l ? l : @"en"]; }
++ (NSArray<NSString *> *)preferredLanguages {
+    NSArray *part = [system_locale() componentsSeparatedByString:@"_"]; NSString *l = part[0], *r = [part lastObject];
+    if ([l isEqualToString:@"zh"]) return @[[@[@"TW", @"HK", @"MO"] containsObject:r] ? @"zh-Hant" : @"zh-Hans"];
+    return @[l.length ? l : @"en"];
+}
 + (NSDictionary *)componentsFromLocaleIdentifier:(NSString *)s {
     NSLocale *l = [self localeWithLocaleIdentifier:s]; NSMutableDictionary *d = [NSMutableDictionary dictionary];
     if ([l languageCode]) d[NSLocaleLanguageCode] = [l languageCode];
@@ -243,7 +255,14 @@ static long days_in_month(long y, long m) { static const int dm[] = {31, 28, 31,
 static long floordiv(long a, long b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 #define REF1970 978307200.0
 typedef struct { long era, year, month, day, hour, minute, second, nanosecond, weekday, weekdayOrdinal, quarter, weekOfMonth, weekOfYear, yearForWeekOfYear; } mw_fields;
-NSCalendar *mw_icu_calendar(NSString *kind);   /* icucal.m: the calendars that are not Gregorian */
+/* icucal.m: the calendars that are not Gregorian; and dates in a locale's language, nil for American English */
+NSCalendar *mw_icu_calendar(NSString *kind);
+NSString *mw_icu_date(NSDate *d, NSString *pattern, NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c, NSTimeZone *tz);
+BOOL mw_icu_parse(NSString *s, NSString *pattern, NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c, NSTimeZone *tz, BOOL lenient, NSDate **out);
+NSString *mw_icu_pattern(NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c);
+NSString *mw_icu_template(NSString *t, NSLocale *l);
+NSArray *mw_icu_names(int type, NSLocale *l, NSCalendar *c);
+void mw_icu_week(NSLocale *l, NSUInteger *first, NSUInteger *days);
 @implementation NSCalendar { NSString *_ident; NSTimeZone *_tz; NSLocale *_locale; NSUInteger _firstWeekday, _minDays; }
 - (id)initWithCalendarIdentifier:(NSCalendarIdentifier)ident {
     if (![ident isEqualToString:NSCalendarIdentifierGregorian] && ![ident isEqualToString:NSCalendarIdentifierISO8601]) { [self release]; return (id)mw_icu_calendar(ident); }
@@ -254,30 +273,35 @@ NSCalendar *mw_icu_calendar(NSString *kind);   /* icucal.m: the calendars that a
 }
 - (void)dealloc { [_ident release]; [_tz release]; [_locale release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { NSCalendar *c = [[NSCalendar alloc] initWithCalendarIdentifier:_ident]; [c setTimeZone:_tz]; [c setLocale:_locale]; c->_firstWeekday = _firstWeekday; c->_minDays = _minDays; return c; }
-+ (NSCalendar *)currentCalendar { return [[[self alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian] autorelease]; }
++ (NSCalendar *)currentCalendar {
+    NSCalendar *c = [[[self alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian] autorelease];
+    mw_icu_week(c->_locale, &c->_firstWeekday, &c->_minDays); return c;
+}
 + (NSCalendar *)autoupdatingCurrentCalendar { return [self currentCalendar]; }
 + (NSCalendar *)calendarWithIdentifier:(NSCalendarIdentifier)i { return [[[self alloc] initWithCalendarIdentifier:i] autorelease]; }
 - (NSCalendarIdentifier)calendarIdentifier { return _ident; }
 - (NSTimeZone *)timeZone { return _tz; }
 - (void)setTimeZone:(NSTimeZone *)tz { if (!tz) tz = [NSTimeZone defaultTimeZone]; [_tz release]; _tz = [tz retain]; }
 - (NSLocale *)locale { return _locale; }
-- (void)setLocale:(NSLocale *)l { [_locale release]; _locale = [l retain]; }
+- (void)setLocale:(NSLocale *)l { [_locale release]; _locale = [l retain]; if ([_ident isEqualToString:NSCalendarIdentifierGregorian]) mw_icu_week(l, &_firstWeekday, &_minDays); }
 - (NSUInteger)firstWeekday { return _firstWeekday; } - (void)setFirstWeekday:(NSUInteger)w { _firstWeekday = w; }
 - (NSUInteger)minimumDaysInFirstWeek { return _minDays; } - (void)setMinimumDaysInFirstWeek:(NSUInteger)m { _minDays = m; }
-- (NSArray *)monthSymbols { return @[@"January", @"February", @"March", @"April", @"May", @"June", @"July", @"August", @"September", @"October", @"November", @"December"]; }
-- (NSArray *)shortMonthSymbols { return @[@"Jan", @"Feb", @"Mar", @"Apr", @"May", @"Jun", @"Jul", @"Aug", @"Sep", @"Oct", @"Nov", @"Dec"]; }
-- (NSArray *)veryShortMonthSymbols { return @[@"J", @"F", @"M", @"A", @"M", @"J", @"J", @"A", @"S", @"O", @"N", @"D"]; }
-- (NSArray *)standaloneMonthSymbols { return [self monthSymbols]; } - (NSArray *)shortStandaloneMonthSymbols { return [self shortMonthSymbols]; }
-- (NSArray *)veryShortStandaloneMonthSymbols { return [self veryShortMonthSymbols]; }
-- (NSArray *)weekdaySymbols { return @[@"Sunday", @"Monday", @"Tuesday", @"Wednesday", @"Thursday", @"Friday", @"Saturday"]; }
-- (NSArray *)shortWeekdaySymbols { return @[@"Sun", @"Mon", @"Tue", @"Wed", @"Thu", @"Fri", @"Sat"]; }
-- (NSArray *)veryShortWeekdaySymbols { return @[@"S", @"M", @"T", @"W", @"T", @"F", @"S"]; }
-- (NSArray *)standaloneWeekdaySymbols { return [self weekdaySymbols]; } - (NSArray *)shortStandaloneWeekdaySymbols { return [self shortWeekdaySymbols]; }
-- (NSArray *)veryShortStandaloneWeekdaySymbols { return [self veryShortWeekdaySymbols]; }
-- (NSArray *)eraSymbols { return @[@"BC", @"AD"]; } - (NSArray *)longEraSymbols { return @[@"Before Christ", @"Anno Domini"]; }
-- (NSArray *)quarterSymbols { return @[@"1st quarter", @"2nd quarter", @"3rd quarter", @"4th quarter"]; }
-- (NSArray *)shortQuarterSymbols { return @[@"Q1", @"Q2", @"Q3", @"Q4"]; }
-- (NSArray *)standaloneQuarterSymbols { return [self quarterSymbols]; } - (NSArray *)shortStandaloneQuarterSymbols { return [self shortQuarterSymbols]; }
+#define NAMES(n, type, ...) - (NSArray *)n { return mw_icu_names(type, _locale, self) ?: @[__VA_ARGS__]; }
+#define MONTHS @"January", @"February", @"March", @"April", @"May", @"June", @"July", @"August", @"September", @"October", @"November", @"December"
+#define MONTHS3 @"Jan", @"Feb", @"Mar", @"Apr", @"May", @"Jun", @"Jul", @"Aug", @"Sep", @"Oct", @"Nov", @"Dec"
+#define MONTHS1 @"J", @"F", @"M", @"A", @"M", @"J", @"J", @"A", @"S", @"O", @"N", @"D"
+#define DAYS @"Sunday", @"Monday", @"Tuesday", @"Wednesday", @"Thursday", @"Friday", @"Saturday"
+#define DAYS3 @"Sun", @"Mon", @"Tue", @"Wed", @"Thu", @"Fri", @"Sat"
+#define DAYS1 @"S", @"M", @"T", @"W", @"T", @"F", @"S"
+#define QUARTERS @"1st quarter", @"2nd quarter", @"3rd quarter", @"4th quarter"
+NAMES(monthSymbols, 1, MONTHS) NAMES(shortMonthSymbols, 2, MONTHS3) NAMES(veryShortMonthSymbols, 8, MONTHS1)
+NAMES(standaloneMonthSymbols, 10, MONTHS) NAMES(shortStandaloneMonthSymbols, 11, MONTHS3) NAMES(veryShortStandaloneMonthSymbols, 12, MONTHS1)
+NAMES(weekdaySymbols, 3, DAYS) NAMES(shortWeekdaySymbols, 4, DAYS3) NAMES(veryShortWeekdaySymbols, 9, DAYS1)
+NAMES(standaloneWeekdaySymbols, 13, DAYS) NAMES(shortStandaloneWeekdaySymbols, 14, DAYS3) NAMES(veryShortStandaloneWeekdaySymbols, 15, DAYS1)
+NAMES(eraSymbols, 0, @"BC", @"AD") NAMES(longEraSymbols, 7, @"Before Christ", @"Anno Domini")
+NAMES(quarterSymbols, 16, QUARTERS) NAMES(shortQuarterSymbols, 17, @"Q1", @"Q2", @"Q3", @"Q4")
+NAMES(standaloneQuarterSymbols, 18, QUARTERS) NAMES(shortStandaloneQuarterSymbols, 19, @"Q1", @"Q2", @"Q3", @"Q4")
+#undef NAMES
 - (NSString *)AMSymbol { return @"AM"; } - (NSString *)PMSymbol { return @"PM"; }
 - (NSInteger)formattingContext { return 0; } - (void)setFormattingContext:(NSInteger)c { }
 static mw_fields fields_of(NSCalendar *c, NSDate *date, NSTimeZone *tz) {
@@ -691,8 +715,12 @@ static NSDate *parse_date(NSString *fmt, NSString *str, NSTimeZone *tz, NSCalend
     return date_of(1, y, mo, d, h, mi, sec, ns, tz);
 }
 @implementation NSDateFormatter { NSString *_fmt; NSDateFormatterStyle _ds, _ts; NSLocale *_loc; NSTimeZone *_tz; NSCalendar *_cal; NSDate *_two, *_def; BOOL _lenient, _rel, _gen; }
-/* the calendar's names (ponytail: English for every locale, like the styles below) */
-#define SYM(n) - (NSArray *)n { return [(_cal ?: [NSCalendar currentCalendar]) n]; } - (void)set##n:(NSArray *)a { }
+/* the calendar's names, in the formatter's locale */
+- (NSCalendar *)_named {
+    NSCalendar *c = [self calendar]; if ([[[c locale] localeIdentifier] isEqualToString:[[self locale] localeIdentifier]]) return c;
+    c = [[c copy] autorelease]; [c setLocale:[self locale]]; return c;
+}
+#define SYM(n) - (NSArray *)n { return [[self _named] n]; } - (void)set##n:(NSArray *)a { }
 SYM(monthSymbols) SYM(shortMonthSymbols) SYM(veryShortMonthSymbols) SYM(standaloneMonthSymbols) SYM(shortStandaloneMonthSymbols)
 SYM(veryShortStandaloneMonthSymbols) SYM(weekdaySymbols) SYM(shortWeekdaySymbols) SYM(veryShortWeekdaySymbols) SYM(standaloneWeekdaySymbols)
 SYM(shortStandaloneWeekdaySymbols) SYM(veryShortStandaloneWeekdaySymbols) SYM(eraSymbols) SYM(longEraSymbols) SYM(quarterSymbols) SYM(shortQuarterSymbols)
@@ -707,7 +735,7 @@ static NSString *style_format(NSDateFormatterStyle ds, NSDateFormatterStyle ts) 
     if (ds && ts) return [NSString stringWithFormat:@"%@, %@", d[ds], t[ts]];
     return ds ? d[ds] : t[ts];
 }
-- (NSString *)dateFormat { return _fmt ? _fmt : style_format(_ds, _ts); }
+- (NSString *)dateFormat { return _fmt ? _fmt : mw_icu_pattern(_ds, _ts, [self locale], [self calendar]) ?: style_format(_ds, _ts); }
 - (void)setDateFormat:(NSString *)f { [_fmt release]; _fmt = [f copy]; }
 - (NSDateFormatterStyle)dateStyle { return _ds; } - (void)setDateStyle:(NSDateFormatterStyle)s { _ds = s; [_fmt release]; _fmt = nil; }
 - (NSDateFormatterStyle)timeStyle { return _ts; } - (void)setTimeStyle:(NSDateFormatterStyle)s { _ts = s; [_fmt release]; _fmt = nil; }
@@ -720,8 +748,15 @@ static NSString *style_format(NSDateFormatterStyle ds, NSDateFormatterStyle ts) 
 - (BOOL)doesRelativeDateFormatting { return _rel; } - (void)setDoesRelativeDateFormatting:(BOOL)b { _rel = b; }
 - (NSDate *)twoDigitStartDate { return _two; } - (void)setTwoDigitStartDate:(NSDate *)d { [_two release]; _two = [d copy]; }
 - (NSDate *)defaultDate { return _def; } - (void)setDefaultDate:(NSDate *)d { [_def release]; _def = [d copy]; }
-- (NSString *)stringFromDate:(NSDate *)d { return d ? format_date([self dateFormat], d, [self timeZone], [self calendar]) : nil; }
-- (NSDate *)dateFromString:(NSString *)s { return s ? parse_date([self dateFormat], s, [self timeZone], [self calendar]) : nil; }
+- (NSString *)stringFromDate:(NSDate *)d {
+    if (!d) return nil;
+    return mw_icu_date(d, _fmt, _ds, _ts, [self locale], [self calendar], [self timeZone]) ?: format_date(_fmt ?: style_format(_ds, _ts), d, [self timeZone], [self _named]);
+}
+- (NSDate *)dateFromString:(NSString *)s {
+    NSDate *d = nil; if (!s) return nil;
+    if (mw_icu_parse(s, _fmt, _ds, _ts, [self locale], [self calendar], [self timeZone], _lenient, &d)) return d;
+    return parse_date(_fmt ?: style_format(_ds, _ts), s, [self timeZone], [self _named]);
+}
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSDate class]] ? [self stringFromDate:o] : nil; }
 - (BOOL)getObjectValue:(id *)obj forString:(NSString *)s errorDescription:(NSString **)e {   /* nothing typed: no value */
     id v = [s length] ? [self dateFromString:s] : nil;
@@ -733,9 +768,9 @@ static NSString *style_format(NSDateFormatterStyle ds, NSDateFormatterStyle ts) 
 + (NSString *)localizedStringFromDate:(NSDate *)d dateStyle:(NSDateFormatterStyle)ds timeStyle:(NSDateFormatterStyle)ts {
     NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease]; [f setDateStyle:ds]; [f setTimeStyle:ts]; return [f stringFromDate:d];
 }
-/* a skeleton ("dMMM", "EEEEdMMMMy", "jmm") to a pattern for the locale. ponytail: two orders (US "MMM d, y" and the
-   day-first one most locales use) and 12/24 h by locale; the full CLDR tables when an app needs them */
+/* a skeleton ("dMMM", "EEEEdMMMMy", "jmm") to a pattern for the locale: ICU's; without it, the US order or the day first, and 12/24 h by locale */
 + (NSString *)dateFormatFromTemplate:(NSString *)t options:(NSUInteger)o locale:(NSLocale *)l {
+    NSString *icu = mw_icu_template(t, l ?: [NSLocale currentLocale]); if (icu) return icu;
     NSString *loc = [(l ?: [NSLocale currentLocale]) localeIdentifier] ?: @"";
     BOOL us = [loc hasPrefix:@"en_US"] || [loc isEqualToString:@"en"], h12 = us || [loc hasPrefix:@"en_AU"] || [loc hasPrefix:@"en_CA"];
     NSMutableDictionary *tok = [NSMutableDictionary dictionary];

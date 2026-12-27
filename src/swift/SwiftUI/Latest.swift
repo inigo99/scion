@@ -37,10 +37,15 @@ extension Path { public func strokedPath(_ style: StrokeStyle) -> Path { var p =
     public var opacity: Float
     @inlinable public init(style: Style, opacity: Float) { self.style = style; self.opacity = opacity }
     func _mwColor(_ env: EnvironmentValues) -> NSColor { let c = SwiftUI._mwColor(style, env); return c.withAlphaComponent(c.alphaComponent * CGFloat(opacity)) }
+    func _mwGradient(_ env: EnvironmentValues) -> _MWGradient? {
+        guard var g = (style as? _MWPaint)?._mwGradient(env) else { return nil }
+        g.stops = g.stops.map { ($0.color.withAlphaComponent($0.color.alphaComponent * CGFloat(opacity)), $0.at) }
+        return g
+    }
 }
 extension ShapeStyle { @inlinable public func opacity(_ opacity: Double) -> some ShapeStyle { _OpacityShapeStyle(style: self, opacity: Float(opacity)) } }
 
-/// ponytail: painted with the color itself, as the other gradients are with their first one
+/// from a little lighter at the top to the color itself (ponytail: how much lighter is a guess: Apple does not say)
 @frozen public struct AnyGradient: Hashable, ShapeStyle, _MWPaint, @unchecked Sendable {
     @usableFromInline internal final class Box { let color: Color; init(_ c: Color) { color = c } }
     @usableFromInline internal var provider: Box
@@ -48,6 +53,11 @@ extension ShapeStyle { @inlinable public func opacity(_ opacity: Double) -> some
     public static func == (a: AnyGradient, b: AnyGradient) -> Bool { a.provider.color == b.provider.color }
     public func hash(into h: inout Hasher) { h.combine(provider.color) }
     func _mwColor(_ env: EnvironmentValues) -> NSColor { provider.color._mwColor(env) }
+    func _mwGradient(_ env: EnvironmentValues) -> _MWGradient? {
+        let c = _mwColor(env).usingColorSpace(.sRGB) ?? _mwColor(env)
+        func up(_ v: CGFloat) -> CGFloat { v + (1 - v) * 0.2 }
+        return _MWGradient(stops: [(NSColor(srgbRed: up(c.redComponent), green: up(c.greenComponent), blue: up(c.blueComponent), alpha: c.alphaComponent), 0), (c, 1)], start: .top, end: .bottom)
+    }
 }
 extension Color {
     public var gradient: AnyGradient { AnyGradient(self) }

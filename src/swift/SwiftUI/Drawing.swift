@@ -144,10 +144,14 @@ extension View {
 // MARK: - Canvas
 
 /// fills a path; one that is the outline of another (strokedPath) is that one stroked
-func _mwFill(_ g: CGContext, _ p: Path, _ color: NSColor, eo: Bool = false) {
+func _mwFill(_ g: CGContext, _ p: Path, _ color: NSColor, eo: Bool = false, gradient: _MWGradient? = nil, in box: CGRect = .zero) {
     if case .stroked(let s) = p.storage { _mwStroke(g, s.path, color, s.style); return }
     CGContextSaveGState(g)
     CGContextAddPath(g, p.cgPath)
+    if let gradient {
+        if eo { CGContextEOClip(g) } else { CGContextClip(g) }
+        gradient.paint(box); CGContextRestoreGState(g); return
+    }
     CGContextSetFillColorWithColor(g, color.cgColor)
     if eo { CGContextEOFillPath(g) } else { CGContextFillPath(g) }
     CGContextRestoreGState(g)

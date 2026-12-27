@@ -1,11 +1,13 @@
 /* what command-line programs ask of libSystem beyond files and threads: names, users, aligned memory, malloc zones, a duplicated kqueue,
  * waitid, symbolic links, iconv, strptime. Prints POSIX OK. */
+#include <sys/mman.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
 #include <iconv.h>
 #include <malloc/malloc.h>
 #include <poll.h>
+#include <pthread.h>
 #include <pwd.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -19,6 +21,8 @@
 #include <time.h>
 #include <unistd.h>
 extern char **environ;
+static int g_quit;
+static void *busy(void *a) { while (!g_quit) { void *m = mmap(0, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0); if (m != MAP_FAILED) munmap(m, 16384); } return 0; }
 int main(int argc, char **argv) {
     int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -27,6 +31,16 @@ int main(int argc, char **argv) {
     CHECK(!uname(&u) && !strcmp(u.sysname, "Darwin") && !gethostname(h, sizeof h) && *h && !strcmp(h, u.nodename));
     CHECK(getppid() > 0 && getegid() == getgid());
     struct group g, *gr = 0; CHECK(!getgrnam_r("staff", &g, h, sizeof h, &gr) && gr && gr->gr_gid == 20 && !strcmp(gr->gr_name, "staff"));
+    /* memory given back is given back whole: what stayed of each block ended by filling the mappings that Linux allows (65530) */
+    for (int i = 0; i < 140000; i++) {
+        size_t n = i < 70000 ? 100 : 300001; char *m = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (m != MAP_FAILED) m[n - 1] = 1;
+        if (m == MAP_FAILED || munmap(m, n)) { printf("FAIL: no memory after %d blocks\n", i); fails++; break; }
+    }
+    /* a fork while another thread is at work: the child waited for ever for a lock that thread had (Windows has no fork) */
+    pthread_t worker; pthread_create(&worker, 0, busy, 0);
+    for (int i = 0; i < 400; i++) { int st = 1; pid_t p = fork(); if (p < 0) break; if (!p) { char b[20]; void *m = mmap(0, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0); snprintf(b, sizeof b, "%.1f", i * 1.5); munmap(m, 16384); _exit(!*b); } waitpid(p, &st, 0); if (st) { CHECK(!"a child of a busy program"); break; } }
+    g_quit = 1; pthread_join(worker, 0);
     /* aligned blocks: freed, grown and measured like any other */
     for (int i = 0; i < 20000; i++) {
         size_t al = 16u << (i % 9), n = 1 + (size_t)(i * 37 % 9000); char *p = 0;
