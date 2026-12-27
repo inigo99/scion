@@ -297,9 +297,9 @@ public struct LazyVGrid<Content>: View where Content: View {
     public var body: Never { _primitive("LazyVGrid") }
 }
 extension LazyVGrid: _MWResolvable {
-    /// ponytail: adaptive columns count as one flexible column
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let items = _mwResolve(content, c.child("g")), n = max(1, columns.count)
+        if columns.contains(where: \.isAdaptive) { return [_MWAdaptiveGridNode(.vertical, columns, spacing: spacing, items)] }
         var rows: [_MWNode] = []
         var i = 0
         while i < items.count {
@@ -323,9 +323,10 @@ public struct LazyHGrid<Content>: View where Content: View {
     public var body: Never { _primitive("LazyHGrid") }
 }
 extension LazyHGrid: _MWResolvable {
-    /// columns of `rows.count` views, top to bottom (ponytail: adaptive rows count as one flexible row)
+    /// columns of `rows.count` views, top to bottom
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let items = _mwResolve(content, c.child("g")), n = max(1, rows.count)
+        if rows.contains(where: \.isAdaptive) { return [_MWAdaptiveGridNode(.horizontal, rows, spacing: spacing, items)] }
         var columns: [_MWNode] = []
         var i = 0
         while i < items.count {
@@ -338,6 +339,56 @@ extension LazyHGrid: _MWResolvable {
             i += n
         }
         return [_MWStackNode(.horizontal, spacing: spacing, cross: Alignment(horizontal: .center, vertical: alignment), columns)]
+    }
+}
+
+extension GridItem { var isAdaptive: Bool { if case .adaptive = size { return true }; return false } }
+/// a lazy grid with adaptive tracks: as many as fit in the room there is. `axis` is the way it grows, its lines across it
+final class _MWAdaptiveGridNode: _MWNode {
+    let axis: Axis, items: [GridItem], spacing: CGFloat
+    init(_ axis: Axis, _ items: [GridItem], spacing: CGFloat?, _ children: [_MWNode]) { self.axis = axis; self.items = items; self.spacing = spacing ?? 8; super.init(children) }
+    /// where each track starts, its size and its alignment
+    private func tracks(_ room: CGFloat?) -> [(at: CGFloat, size: CGFloat, alignment: Alignment)] {
+        let gaps = items.dropLast().reduce(CGFloat(0)) { $0 + ($1.spacing ?? 8) }
+        let fixed = items.reduce(CGFloat(0)) { if case .fixed(let w) = $1.size { return $0 + w }; return $0 }
+        let shared = items.filter { if case .fixed = $0.size { return false }; return true }.count
+        let share = room.flatMap { $0.isFinite ? max(0, $0 - gaps - fixed) / CGFloat(max(1, shared)) : nil }
+        var out: [(at: CGFloat, size: CGFloat, alignment: Alignment)] = [], x: CGFloat = 0
+        for i in items {
+            let gap = i.spacing ?? 8, a = i.alignment ?? .center
+            func add(_ w: CGFloat) { out.append((x, w, a)); x += w + gap }
+            switch i.size {
+            case .fixed(let w): add(w)
+            case .flexible(let lo, let hi): add(min(max(share ?? lo, lo), hi))
+            case .adaptive(let lo, let hi):
+                let s = share ?? lo, n = max(1, ((s + gap) / max(lo + gap, 1)).rounded(.down))
+                for _ in 0..<Int(n) { add(min(max((s - gap * (n - 1)) / n, min(lo, s)), hi)) }
+            }
+        }
+        return out
+    }
+    private func lines(_ t: [(at: CGFloat, size: CGFloat, alignment: Alignment)], _ f: (Int, _MWNode, CGSize, CGFloat, CGFloat) -> Void) -> CGFloat {
+        var at: CGFloat = 0, i = 0
+        while i < children.count {
+            let line = children[i..<min(i + t.count, children.count)]
+            let sizes = line.enumerated().map { $1.size(.along(axis, main: nil, cross: t[$0].size)) }
+            let thick = sizes.map { $0.main(axis) }.max() ?? 0
+            for (k, n) in line.enumerated() { f(k, n, sizes[k], at, thick) }
+            at += thick + spacing; i += t.count
+        }
+        return max(0, at - spacing)
+    }
+    override func size(_ p: _MWProposal) -> CGSize {
+        let t = tracks(p.cross(axis))
+        return .along(axis, main: lines(t) { _, _, _, _, _ in }, cross: t.last.map { $0.at + $0.size } ?? 0)
+    }
+    override func place(_ r: CGRect) {
+        frame = r
+        let t = tracks(r.size.cross(axis))
+        _ = lines(t) { k, n, s, at, thick in
+            let o = CGSize.along(axis, main: at, cross: t[k].at), cell = CGSize.along(axis, main: thick, cross: t[k].size)
+            n.place(_mwAlign(s, in: CGRect(x: r.minX + o.width, y: r.minY + o.height, width: cell.width, height: cell.height), t[k].alignment))
+        }
     }
 }
 

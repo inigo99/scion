@@ -475,7 +475,9 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 - (NSModalResponse)runModal {
     if (![NSThread isMainThread]) { __block NSModalResponse r; dispatch_sync(dispatch_get_main_queue(), ^{ r = [self runModal]; }); return r; }
     [NSApplication sharedApplication]; [self layout]; [_panel center];
-    if (_accessoryView.acceptsFirstResponder) [_panel makeFirstResponder:_accessoryView];
+    NSView *first = _accessoryView.acceptsFirstResponder ? _accessoryView : nil;
+    for (NSView *v in _accessoryView.subviews) if (!first && [v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable]) first = v;
+    if (first) [_panel makeFirstResponder:first];
     [self retain]; NSModalResponse r = [NSApp runModalForWindow:_panel]; [_panel orderOut:nil]; [self autorelease];
     return r;
 }

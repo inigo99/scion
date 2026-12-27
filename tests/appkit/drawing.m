@@ -448,11 +448,28 @@ static int check_flipped_image(void) {
     return memcmp(bgra, expected, sizeof expected) == 0;
 }
 
+/* an image of four colors: a piece of it fills the rectangle, in a context of each way up */
+static void pieces(void) {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); static uint32_t four[4], out[100];
+    four[0] = 0xFF0000FF; four[1] = 0xFF00FF00; four[2] = 0xFFFF0000; four[3] = 0xFFFFFFFF;   /* red, green over blue, white */
+    CGContextRef c = CGBitmapContextCreate(four, 2, 2, 8, 8, cs, kCGImageAlphaPremultipliedLast); CGImageRef m = CGBitmapContextCreateImage(c);
+    NSImage *i = [[NSImage alloc] initWithCGImage:m size:NSMakeSize(2, 2)];
+    for (int flipped = 0; flipped < 2; flipped++) for (int k = 0; k < 4; k++) {
+        CGContextRef o = CGBitmapContextCreate(out, 10, 10, 8, 40, cs, kCGImageAlphaPremultipliedLast); CGContextClearRect(o, CGRectMake(0, 0, 10, 10));
+        if (flipped) { CGContextTranslateCTM(o, 0, 10); CGContextScaleCTM(o, 1, -1); }
+        [NSGraphicsContext saveGraphicsState]; NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:o flipped:flipped];
+        [i drawInRect:NSMakeRect(2, 2, 6, 6) fromRect:NSMakeRect(k & 1, k < 2 ? 1 : 0, 1, 1) operation:NSCompositingOperationSourceOver fraction:1];
+        [NSGraphicsContext restoreGraphicsState];
+        CHECK(out[55] == four[k] && out[0] == 0 && out[95] == 0, "piece %d (flipped %d): %08x, not %08x; around it %08x %08x", k, flipped, out[55], four[k], out[0], out[95]);
+        CGContextRelease(o);
+    }
+}
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     @autoreleasepool {
         cg();
         CHECK(check_flipped_image(), "clipped bottom-up RGBA image at double scale");
+        pieces();
         offscreen();
         [NSApplication sharedApplication];
         CHECK(nib_style(-1) == 15 && nib_style(0) == 0 && nib_style(8) == 8, "nib windows without a style, borderless and resizable only");

@@ -127,10 +127,15 @@ extension Stepper where Label == Text {
 extension Stepper: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let inc = increment, dec = decrement
+        func half(_ up: Bool, _ f: (() -> Void)?) -> some View {
+            Button { f?() } label: { Image(systemName: up ? "chevron.up" : "chevron.down").resizable().frame(width: 7, height: 7).frame(width: 15, height: 11).contentShape(Rectangle()) }
+                .buttonStyle(.plain).disabled(f == nil).accessibilityLabel(up ? "Increment" : "Decrement")
+        }
         return _mwResolve(HStack(spacing: 6) {
             label
-            Button("−") { dec?() }.disabled(dec == nil)
-            Button("+") { inc?() }.disabled(inc == nil)
+            VStack(spacing: 0) { half(true, inc); half(false, dec) }
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: _mwGray(0.36, 1))))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: _mwGray(0.25, 0.78)), lineWidth: 1).allowsHitTesting(false))
         }, c)
     }
 }
@@ -324,9 +329,50 @@ extension AccessibilityFocusState: _MWDynamic {
 
 // MARK: - windows and the environment
 
-/// ponytail: window groups are not kept by id, so opening one does nothing
+/// opens a Window or WindowGroup of the app: a Window that is open comes to the front, and so does the group's window of a value
 public struct OpenWindowAction {
-    public func callAsFunction(id: String) {}
+    @MainActor @preconcurrency public func callAsFunction(id: String) { _mwShowScene { $0.id == id && $0.type == nil } }
+    @MainActor @preconcurrency public func callAsFunction<D>(value: D) where D: Decodable, D: Encodable, D: Hashable { _mwShowScene(AnyHashable(value)) { $0.type == D.self } }
+    @MainActor @preconcurrency public func callAsFunction<D>(id: String, value: D) where D: Decodable, D: Encodable, D: Hashable { _mwShowScene(AnyHashable(value)) { $0.id == id && $0.type == D.self } }
+}
+public struct DismissWindowAction {
+    let window: () -> Void
+    @MainActor @preconcurrency public func callAsFunction() { window() }
+    @MainActor @preconcurrency public func callAsFunction(id: String) { for s in _mwScenes where s.id == id { for (w, _) in s.open { w.close() } } }
+}
+private struct _MWDismissWindowKey: EnvironmentKey { static var defaultValue: DismissWindowAction { DismissWindowAction(window: {}) } }
+/// a scene that has windows
+final class _MWWindowScene {
+    let title: String, id: String?, single: Bool, type: Any.Type?, make: (AnyHashable?) -> AnyView
+    var size: CGSize?
+    var open: [(window: NSWindow, value: AnyHashable?)] = []
+    init(title: String, id: String?, single: Bool = false, type: Any.Type? = nil, make: @escaping (AnyHashable?) -> AnyView) { self.title = title; self.id = id; self.single = single; self.type = type; self.make = make }
+    func show(_ value: AnyHashable? = nil) {
+        open.removeAll { !$0.window.isVisible && !$0.window.isMiniaturized }
+        if single || value != nil, let w = open.first(where: { single || $0.value == value })?.window { w.makeKeyAndOrderFront(nil); return }
+        open.append((_mwOpenWindow(title, size: size, make(value)), value))
+    }
+}
+nonisolated(unsafe) var _mwScenes: [_MWWindowScene] = []
+func _mwShowScene(_ value: AnyHashable? = nil, _ f: (_MWWindowScene) -> Bool) {
+    if let s = _mwScenes.first(where: f) { s.show(value) } else { fputs("[scion] SwiftUI: openWindow: no such window\n", stderr) }
+}
+/// the content of WindowGroup(for:): what it shows for the value it was opened with
+public struct PresentedWindowContent<Data, Content>: View where Data: Decodable, Data: Encodable, Data: Hashable, Content: View {
+    @State var value: Data?
+    let content: (Binding<Data?>) -> Content
+    public var body: some View { content($value) }
+}
+extension WindowGroup {
+    public init<D, C>(for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>, D: Decodable, D: Encodable, D: Hashable, C: View { self.init("", nil, content) }
+    public init<D, C>(id: String, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>, D: Decodable, D: Encodable, D: Hashable, C: View { self.init("", id, content) }
+    public init<D, C>(_ titleKey: LocalizedStringKey, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>, D: Decodable, D: Encodable, D: Hashable, C: View { self.init(Text(titleKey)._mwPlain, nil, content) }
+    public init<D, C>(_ titleKey: LocalizedStringKey, id: String, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C>, D: Decodable, D: Encodable, D: Hashable, C: View { self.init(Text(titleKey)._mwPlain, id, content) }
+    private init<D, C>(_ title: String, _ id: String?, _ content: @escaping (Binding<D?>) -> C) where Content == PresentedWindowContent<D, C> {
+        self.title = title; self.id = id
+        self.content = { PresentedWindowContent(value: nil, content: content) }
+        make = { v in AnyView(PresentedWindowContent(value: v?.base as? D, content: content)) }; type = D.self
+    }
 }
 public enum ControlActiveState: Hashable, CaseIterable, Sendable { case key, active, inactive }
 private struct _MWControlActiveStateKey: EnvironmentKey { static var defaultValue: ControlActiveState { .key } }
@@ -334,6 +380,7 @@ private struct _MWMinRowHeightKey: EnvironmentKey { static var defaultValue: CGF
 private struct _MWTintStyleKey: EnvironmentKey { static var defaultValue: AnyShapeStyle? { nil } }
 extension EnvironmentValues {
     public var openWindow: OpenWindowAction { OpenWindowAction() }
+    public internal(set) var dismissWindow: DismissWindowAction { get { self[_MWDismissWindowKey.self] } set { self[_MWDismissWindowKey.self] = newValue } }
     public var controlActiveState: ControlActiveState {
         get { self[_MWControlActiveStateKey.self] }
         set { self[_MWControlActiveStateKey.self] = newValue }

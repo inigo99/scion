@@ -25,12 +25,12 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | CryptoKit (`src/swift/CryptoKit`) | 24 | 76 | 2 |
 | Network (`src/swift/Network`) | 39 | 114 | 1 |
 | SwiftData (`src/swift/SwiftData`) | 25 | 117 | 3 |
-| SwiftUI (`src/swift/SwiftUI`) | 340 | 1668 | 26 |
+| SwiftUI (`src/swift/SwiftUI`) | 342 | 1680 | 27 |
 | Symbols (`src/swift/Symbols`) | 7 | 14 | 1 |
 | UniformTypeIdentifiers (`src/swift/UniformTypeIdentifiers`) | 1 | 55 | 1 |
 | WidgetKit (`src/swift/WidgetKit`) | 12 | 22 | 1 |
 | _AppIntents_SwiftUI (`src/swift/_AppIntents_SwiftUI`) | 0 | 1 | 1 |
-| **All Swift sources** | 652 | 2942 | 47 |
+| **All Swift sources** | 654 | 2954 | 48 |
 
 Methods are counted by declaration (`- (` and `+ (` at the start of a line). A category adds methods to a class
 defined elsewhere. A Swift "member" is a public `func`, `var`, `let`, `init` or `subscript`; "All Swift sources"

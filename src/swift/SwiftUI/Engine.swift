@@ -211,6 +211,8 @@ class _MWNode {
     var help: String?
     var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
     var drop: _MWDrop?              // .onDrop
+    var hover: [(key: String, tell: (CGPoint?) -> Void, moves: Bool)] = []   // .onHover, .onContinuousHover: the point in the view, nil when the mouse leaves
+    var focus: _MWFocus?            // .focused
     var ax: _MWAX?                  // .accessibilityLabel and the like
     var isHidden = false
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
@@ -565,6 +567,10 @@ final class _MWHostView: NSView {
     var resolveRoot: ((_MWContext) -> [_MWNode])?
     var root: _MWNode?
     var store: [String: Any] = [:]
+    /// the views in the tree that said so (onAppear, tasks), with what to run when they go; and those of the update under way
+    var present: [String: (() -> Void)?] = [:], seen = Set<String>(), tasks: [String: Task<Void, Never>] = [:]
+    var onUpdate: (() -> Void)?
+    private var hovered: [String: (CGPoint?) -> Void] = [:], mouse: CGPoint?, area: NSTrackingArea?
     var environment = EnvironmentValues()
     private var observers: [String: (ObjectIdentifier, AnyCancellable)] = [:]
     private var embedded: [String: NSView] = [:]
@@ -592,7 +598,7 @@ final class _MWHostView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        _MWHostView.hosts.append(Weak(self)); _ = _MWHostView.urls
+        _MWHostView.hosts.append(Weak(self)); _ = _MWHostView.urls; _ = _MWHostView.focusChanges
     }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -614,7 +620,7 @@ final class _MWHostView: NSView {
     /// what .preferredColorScheme asked for while the tree resolved
     var preferredScheme: ColorScheme?
     private var hadPreference = false
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); applyPreference() }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); applyPreference(); DispatchQueue.main.async { [weak self] in self?.syncFocus() } }
     private func applyPreference() {   // on the window whose content this is
         guard let w = window, w.contentView === self || w.contentView === superview, preferredScheme != nil || hadPreference else { return }
         hadPreference = preferredScheme != nil
@@ -652,7 +658,7 @@ final class _MWHostView: NSView {
         onOpenURL = [:]
         environment.colorScheme = effectiveAppearance.name.contains("Dark") ? .dark : .light
         preferredScheme = nil
-        usedEmbedded = []
+        usedEmbedded = []; seen = []
         updateAnimation = pendingAnimation; pendingAnimation = nil
         wakeAt = nil; wantsFrames = false; continuous = []
         let c = _MWContext(host: self, env: environment, path: "")
@@ -673,11 +679,64 @@ final class _MWHostView: NSView {
         }
         if animator != nil || wakeAt != nil || wantsFrames { ensureTimer() }
         layoutNodes()
+        sweep()
+        track(); hover(at: mouse, moved: false)
+        syncFocus()
         needsDisplay = true
         let ideal = idealSize
         if _mwDumpUpdates, let r = root { print("-- update \(ideal)\n" + _mwDump(r), terminator: "") }
         if ideal != lastIdeal { lastIdeal = ideal; invalidateIntrinsicContentSize(); onSizeChange?(ideal) }
         _mwApplyTitle(self)
+        onUpdate?()
+    }
+    // the mouse over the views that ask
+    private func track() {
+        var any = false; root?.all { if !$0.hover.isEmpty { any = true } }
+        if any == (area != nil) { return }
+        if let a = area { removeTrackingArea(a); area = nil; mouse = nil; return }
+        let a = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: [:])
+        addTrackingArea(a); area = a
+    }
+    private func hover(at p: CGPoint?, moved: Bool) {
+        mouse = p
+        if area == nil && hovered.isEmpty { return }
+        var now: [String: (CGPoint?) -> Void] = [:]
+        func walk(_ n: _MWNode) {
+            guard let p = p, !n.isHidden, !(n is _MWScrollNode) || n.frame.contains(p) else { return }
+            if n.frame.contains(p) {
+                for h in n.hover {
+                    if hovered[h.key] == nil || (h.moves && moved) { h.tell(CGPoint(x: p.x - n.frame.minX, y: p.y - n.frame.minY)) }
+                    now[h.key] = h.tell
+                }
+            }
+            for c in n.children { walk(c) }
+        }
+        root.map(walk)
+        let left = hovered.filter { now[$0.key] == nil }
+        hovered = now
+        for (_, tell) in left { tell(nil) }
+    }
+    override func mouseEntered(with e: NSEvent) { hover(at: point(e), moved: true) }
+    override func mouseMoved(with e: NSEvent) { hover(at: point(e), moved: true) }
+    override func mouseExited(with e: NSEvent) { hover(at: nil, moved: true) }
+    /// @FocusState and the first responder: whichever changed since the last time tells the other
+    func syncFocus() {
+        guard let w = window else { return }
+        root?.all { n in
+            guard let f = n.focus else { return }
+            var view: NSView?
+            n.all { if view == nil, let v = ($0 as? _MWAppKitNode)?.view, v.acceptsFirstResponder || v is NSTextField { view = v } }
+            guard let v = view else { return }
+            func has() -> Bool { let r = w.firstResponder; return r === v || ((v as? NSTextField)?.currentEditor()).map { $0 === r } ?? false || ((r as? NSView)?.isDescendant(of: v) ?? false) }
+            let key = f.key + "#focused", last = store[key] as? Bool ?? false, wants = f.get()
+            if wants != last {
+                if wants && !has() { _ = w.makeFirstResponder(v) } else if !wants && has() { _ = w.makeFirstResponder(nil) }
+            } else if has() != wants { f.set(!wants) }
+            store[key] = f.get()
+        }
+    }
+    static let focusChanges: NSObjectProtocol = NotificationCenter.default.addObserver(forName: NSNotification.Name("_MWFocusChanged"), object: nil, queue: nil) { n in
+        DispatchQueue.main.async { for h in hosts { if let h = h.host, h.window === n.object as? NSWindow { h.syncFocus() } } }
     }
     /// an AppKit view kept across updates at `key`
     func embeddedView<V: NSView>(_ key: String, make: () -> V) -> V {
@@ -767,6 +826,9 @@ final class _MWHostView: NSView {
     override func performKeyEquivalent(with e: NSEvent) -> Bool { _mwPerformShortcut(root, e) || super.performKeyEquivalent(with: e) }
 }
 
+/// .focused: whether the state asks for the focus, and how to tell it that the focus came or went
+struct _MWFocus { let key: String, get: () -> Bool, set: (Bool) -> Void }
+
 /// the test report: SCION_SWIFTUI_DUMP=1 prints each host's tree after its first layout
 func _mwDump(_ n: _MWNode, _ depth: Int = 0) -> String {
     var s = String(repeating: "  ", count: depth) + "\(type(of: n)) \(Int(n.frame.minX)),\(Int(n.frame.minY)) \(Int(n.frame.width))x\(Int(n.frame.height))"
@@ -797,7 +859,7 @@ func _mwDump(_ n: _MWNode, _ depth: Int = 0) -> String {
     var found: _MWTapNode?
     func walk(_ n: _MWNode, _ tap: _MWTapNode?) {
         let t = (n as? _MWTapNode) ?? tap
-        if found == nil, let tn = n as? _MWTextNode, tn.string.string == text { found = t }
+        if found == nil, (n as? _MWTextNode)?.string.string == text || n.ax?.label == text { found = t }
         for c in n.children { walk(c, t) }
     }
     walk(r, nil)
@@ -813,6 +875,13 @@ func _mwDump(_ n: _MWNode, _ depth: Int = 0) -> String {
     r.all { if picker == nil, let p = $0 as? _MWPickerNode { picker = p } }
     picker?.choose(index)
     return picker != nil
+}
+/// the middle of the text `text`, in the window
+@_spi(ScionTest) public func _mwTestPoint(_ v: NSView, _ text: String) -> CGPoint? {
+    guard let h = _mwFindHost(v) else { return nil }
+    var r: CGRect?
+    h.root?.all { if r == nil, let t = $0 as? _MWTextNode, t.string.string == text { r = t.frame } }
+    return r.map { h.convert(CGPoint(x: $0.midX, y: $0.midY), to: nil) }
 }
 @_spi(ScionTest) public func _mwTestUpdate(_ v: NSView) { _mwFindHost(v)?.update() }
 func _mwFindHost(_ v: NSView) -> _MWHostView? {

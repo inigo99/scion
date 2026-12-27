@@ -108,6 +108,7 @@ SwiftUI phases, keyframes {arch}   | KEYFRAMES OK         | 0   | - | swift_keyf
 SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_transitions_{arch}
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
 SwiftUI canvas, own styles {arch}  | DRAWING OK           | 0   | - | swift_drawing_{arch}
+SwiftUI windows, dialogs, focus {arch} | WINDOWS OK          | 0   | - | swift_windows_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
 Swift: CryptoKit and Network {arch}  | CRYPTO AND NETWORK OK | 0  | - | swift_crypto_{arch}

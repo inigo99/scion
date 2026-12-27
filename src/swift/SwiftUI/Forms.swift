@@ -7,7 +7,7 @@ import Symbols
 
 // MARK: - focus
 
-/// ponytail: the value is kept, but focus does not follow it (no first responder is set from it, nor it from clicks)
+/// it follows the first responder and the first responder it (_MWHostView.syncFocus): text fields and AppKit views
 @frozen @propertyWrapper public struct FocusState<Value>: DynamicProperty where Value: Hashable {
     @frozen @propertyWrapper public struct Binding {
         var _binding: SwiftUI.Binding<Value>
@@ -40,9 +40,19 @@ extension FocusState: _MWDynamic {
     }
 }
 extension View {
-    public func focused<Value>(_ binding: FocusState<Value>.Binding, equals value: Value) -> some View where Value: Hashable { self }
-    public func focused(_ condition: FocusState<Bool>.Binding) -> some View { self }
+    public func focused<Value>(_ binding: FocusState<Value>.Binding, equals value: Value) -> some View where Value: Hashable {
+        modifier(_MWWrap { n, c in
+            n.focus = _MWFocus(key: c.path, get: { binding.wrappedValue == value },
+                               set: { if $0 { binding.wrappedValue = value } else if binding.wrappedValue == value, let none = (Value.self as? any _MWNone.Type)?._mwNone as? Value { binding.wrappedValue = none } })
+            return n
+        })
+    }
+    public func focused(_ condition: FocusState<Bool>.Binding) -> some View {
+        modifier(_MWWrap { n, c in n.focus = _MWFocus(key: c.path, get: { condition.wrappedValue }, set: { condition.wrappedValue = $0 }); return n })
+    }
 }
+private protocol _MWNone { static var _mwNone: Any { get } }
+extension Optional: _MWNone { fileprivate static var _mwNone: Any { Self.none as Any } }
 
 // MARK: - submit
 

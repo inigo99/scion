@@ -28,7 +28,7 @@ public struct _PlatformViewRepresentableLayoutOptions: OptionSet {
 
 // MARK: - scenes
 
-/// a single window scene; ponytail: not opened at launch (openWindow(id:) is not implemented yet)
+/// a single window scene, opened by openWindow(id:), or at launch when it is the app's first
 public struct Window<Content>: Scene, _MWScene where Content: View {
     let title: String, id: String, content: () -> Content
     public init(_ title: Text, id: String, @ViewBuilder content: () -> Content) { let c = content(); self.title = title._mwPlain; self.id = id; self.content = { c } }
@@ -36,7 +36,7 @@ public struct Window<Content>: Scene, _MWScene where Content: View {
     public init<S>(_ title: S, id: String, @ViewBuilder content: () -> Content) where S: StringProtocol { let c = content(); self.title = String(title); self.id = id; self.content = { c } }
     public typealias Body = Never
     public var body: Never { _primitive("Window") }
-    func _mwCollect(_ l: _MWSceneList) {}
+    func _mwCollect(_ l: _MWSceneList) { let c = content; l.windows.append(_MWWindowScene(title: title, id: id, single: true) { _ in AnyView(c()) }) }
 }
 
 @usableFromInline internal class LimitedAvailabilitySceneStorageBase {
@@ -61,7 +61,7 @@ weak var _mwSettingsWindow: NSWindow?
 func _mwOpenSettings() {
     if let w = _mwSettingsWindow { w.makeKeyAndOrderFront(nil); return }
     guard let s = _mwSettings else { return }
-    _mwSettingsWindow = _mwOpenWindow("Settings", hiddenTitleBar: false, s())
+    _mwSettingsWindow = _mwOpenWindow("Settings", s())
 }
 public struct OpenSettingsAction {
     init() {}
