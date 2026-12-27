@@ -1153,6 +1153,7 @@ void mw_metal_modes(NSView *root) {
         [v.layer _mwSetApart:whole ? nil : ^{ dispatch_async(dispatch_get_main_queue(), ^{ [w _mwSetNeedsRender]; }); }];
     }
 }
+BOOL mw_has_gpu_view(NSView *v) { if ([v isKindOfClass:objc_getClass("NSOpenGLView")]) return YES; if (find_metal(v)) return YES; for (NSView *s in v.subviews) if (mw_has_gpu_view(s)) return YES; return NO; }
 static void render_window(NSWindow *w);
 void mw_render_window(NSWindow *w) {
     static char key;

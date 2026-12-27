@@ -204,7 +204,7 @@ static NSEvent *make(NSEventType t, NSPoint p, NSEventModifierFlags f, NSTimeInt
 
 static NSString *str16(const char *s) { return [NSString stringWithUTF8String:s] ? [NSString stringWithUTF8String:s] : @""; }
 
-static NSPoint mw_event_location(const MwEvent *h, NSWindow *w) { CGFloat s = w ? w.backingScaleFactor : 1; return NSMakePoint(h->x / s, (w ? [w contentRectForFrameRect:w.frame].size.height : 0) - h->y / s); }
+static NSPoint mw_event_location(const MwEvent *h, NSWindow *w) { CGFloat s = w ? w.backingScaleFactor : 1; return NSMakePoint(h->x / s, (w ? [w contentRectForFrameRect:w.frame].size.height + [w _mwStrip] : 0) - h->y / s); }
 /* host event -> NSEvent (input only; nil for window events) */
 NSEvent *mw_event_from_host(const MwEvent *h, NSWindow *w) {
     NSEvent *e = [[[NSEvent alloc] init] autorelease];
@@ -213,7 +213,7 @@ NSEvent *mw_event_from_host(const MwEvent *h, NSWindow *w) {
     e->_win = [w retain];
     e->_ts = h->time_ns / 1e9;
     e->_mods = h->modifiers;
-    e->_loc = NSMakePoint(h->x / sc, content.size.height - h->y / sc);
+    e->_loc = NSMakePoint(h->x / sc, content.size.height + [w _mwStrip] - h->y / sc);
     switch (h->type) {
     case UI_EV_KEY_DOWN: case UI_EV_KEY_UP:
         e->_type = h->type == UI_EV_KEY_DOWN ? NSEventTypeKeyDown : NSEventTypeKeyUp;

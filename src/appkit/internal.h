@@ -129,7 +129,7 @@ void mw_load_main_nib(void);
 /* document.m */
 id mw_document_controller_if_any(void);
 void mw_open_launch_documents(void);
-@interface NSWindow (MWRoot) - (NSView *)_mwRootView; - (BOOL)_mwTransparent; - (void)_mwSetTransparent:(BOOL)t; @end
+@interface NSWindow (MWRoot) - (NSView *)_mwRootView; - (NSView *)_mwContent; - (CGFloat)_mwStrip; - (BOOL)_mwTransparent; - (void)_mwSetTransparent:(BOOL)t; @end
 @interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; @end
 @interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
 void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */
@@ -155,6 +155,11 @@ void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGP
 @end
 NSData *mw_gif_write(NSArray<NSBitmapImageRep *> *frames, NSArray<NSNumber *> *delays, NSInteger loop);
 @interface NSScrollView (MWScrollers) - (void)_mwShowScrollers; @end
+/* the strip of a window's toolbar (toolbar.m) */
+@class NSToolbar;
+@protocol MWToolbar - (void)_mwSetWindow:(NSWindow *)w; - (void)validateVisibleItems; @end
+@interface _MWToolbarView : NSView + (CGFloat)heightFor:(NSToolbar *)t; - (void)show:(NSToolbar *)t; - (void)arrange; @end
+BOOL mw_has_gpu_view(NSView *v);   /* (draw.m) */
 /* a view in a table's selected row, and what a black or gray text is painted with there (table.m) */
 BOOL mw_on_selection(NSView *v); NSColor *mw_selected_color(NSColor *c);
 /* bindings (misc.m) */

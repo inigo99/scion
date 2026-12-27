@@ -704,40 +704,6 @@ static NSData *wav_decode(NSData *d, int *rate, int *channels) {
 - (BOOL)setName:(NSString *)n { [_name release]; _name = [n copy]; return YES; }
 @end
 
-/* NSToolbar: kept as data; windows show no toolbar strip (ponytail: draw the items under the title bar) */
-@interface NSToolbarItem : NSObject <NSCopying>
-@property(readonly, copy) NSString *itemIdentifier; @property(copy) NSString *label, *paletteLabel, *toolTip;
-@property(retain) NSImage *image; @property(retain) NSView *view; @property(assign) id target; @property SEL action;
-@property NSInteger tag; @property(getter=isEnabled) BOOL enabled; @property(getter=isBordered) BOOL bordered;
-@end
-@implementation NSToolbarItem
-- (instancetype)initWithItemIdentifier:(NSString *)i { if ((self = [super init])) { _itemIdentifier = [i copy]; _enabled = YES; } return self; }
-- (void)dealloc { [_itemIdentifier release]; [_label release]; [_paletteLabel release]; [_toolTip release]; [_image release]; [_view release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [self retain]; }
-- (void)validate {}
-@end
-@interface NSToolbar : NSObject
-@property(readonly, copy) NSString *identifier; @property(assign) id delegate; @property(getter=isVisible) BOOL visible;
-@property BOOL allowsUserCustomization, autosavesConfiguration, showsBaselineSeparator; @property NSInteger displayMode, sizeMode;
-@property(copy) NSString *selectedItemIdentifier;
-@end
-@implementation NSToolbar { NSMutableArray *_items; }
-- (instancetype)initWithIdentifier:(NSString *)i { if ((self = [super init])) { _identifier = [i copy]; _visible = YES; _items = [[NSMutableArray alloc] init]; } return self; }
-- (instancetype)init { return [self initWithIdentifier:@""]; }
-- (void)dealloc { [_identifier release]; [_items release]; [_selectedItemIdentifier release]; [super dealloc]; }
-- (void)setDelegate:(id)d {
-    _delegate = d;
-    [_items removeAllObjects];
-    if ([d respondsToSelector:@selector(toolbarDefaultItemIdentifiers:)] && [d respondsToSelector:@selector(toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar:)])
-        for (NSString *i in [d toolbarDefaultItemIdentifiers:self]) { id it = [d toolbar:self itemForItemIdentifier:i willBeInsertedIntoToolbar:YES]; if (it) [_items addObject:it]; }
-}
-- (NSArray *)items { return [[_items copy] autorelease]; }
-- (NSArray *)visibleItems { return [self items]; }
-- (void)insertItemWithItemIdentifier:(NSString *)i atIndex:(NSInteger)n {}
-- (void)removeItemAtIndex:(NSInteger)n { if (n >= 0 && n < (NSInteger)_items.count) [_items removeObjectAtIndex:(NSUInteger)n]; }
-- (void)validateVisibleItems {}
-@end
-
 /* NSDatePicker: shows the date as text (ponytail: no stepper or calendar to pick with) */
 @interface NSDatePicker : NSControl
 @property(copy) NSDate *dateValue, *minDate, *maxDate; @property NSTimeInterval timeInterval;

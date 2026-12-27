@@ -50,6 +50,11 @@
     [_bar setFrameOrigin:NSMakePoint(floor((b.size.width - s.width) / 2), self.isFlipped ? 2 : b.size.height - s.height - 2)];
 }
 - (void)_pick:(NSSegmentedControl *)s { [self selectTabViewItemAtIndex:s.selectedSegment]; if (_chosen) s.selectedSegment = [self indexOfTabViewItem:_chosen]; }
+- (BOOL)_mwBound:(NSString *)b value:(id)v {   /* bindings: the page chosen, by index or label */
+    if ([b isEqualToString:@"selectedIndex"]) { NSInteger i = [v integerValue]; if (v && i >= 0 && i < [self numberOfTabViewItems]) [self selectTabViewItemAtIndex:i]; return YES; }
+    if ([b isEqualToString:@"selectedLabel"]) { for (NSTabViewItem *i in [self tabViewItems]) if ([i.label isEqual:v]) { [self selectTabViewItem:i]; break; } return YES; }
+    return NO;
+}
 - (void)setTabViewType:(NSUInteger)t { _tabViewType = t; [self _tabs]; _chosen.view.frame = self.contentRect; }
 - (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; [self _placeBar]; _chosen.view.frame = self.contentRect; }
 - (void)_changed { [self _tabs]; if ([_delegate respondsToSelector:@selector(tabViewDidChangeNumberOfTabViewItems:)]) [_delegate tabViewDidChangeNumberOfTabViewItems:self]; }
@@ -79,6 +84,7 @@
     if (v) { v.frame = self.contentRect; v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; if (v.superview != self) [self addSubview:v]; }
     if (_bar && i) _bar.selectedSegment = [self indexOfTabViewItem:i];
     if (i.initialFirstResponder) [self.window makeFirstResponder:i.initialFirstResponder];
+    if (old != i && i) { mw_store_binding(self, @"selectedIndex", @([self indexOfTabViewItem:i])); mw_store_binding(self, @"selectedLabel", i.label); }
     if (old != i && [_delegate respondsToSelector:@selector(tabView:didSelectTabViewItem:)]) [_delegate tabView:self didSelectTabViewItem:i];
     [self setNeedsDisplay:YES];
 }

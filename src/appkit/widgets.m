@@ -694,7 +694,11 @@ static void vfl_connect(NSMutableArray *out, id a, BOOL aSuper, id b, BOOL bSupe
     VflPred gap[16]; NSUInteger ngap = 0; BOOL pendingGap = NO, standard = NO;
     NSMutableArray *chain = [NSMutableArray array];
     NSView *superview = nil;
-    for (id v in views.allValues) if ([v isKindOfClass:[NSView class]] && [v superview]) { superview = [v superview]; break; }
+    for (NSString *k in views) {   /* "|" is the superview of the views in this format; the dictionary may name others */
+        id v = views[k]; NSRange at = [sc.string rangeOfString:[@"[" stringByAppendingString:k]];
+        unichar after = at.length && NSMaxRange(at) < sc.string.length ? [sc.string characterAtIndex:NSMaxRange(at)] : 0;
+        if ((after == ']' || after == '(') && [v isKindOfClass:[NSView class]] && [v superview]) { superview = [v superview]; break; }
+    }
     while (!sc.isAtEnd) {
         if ([sc scanString:@"|" intoString:NULL]) {
             if (prev) vfl_connect(out, prev, prevIsSuper, superview, YES, gap, ngap, pendingGap, standard, lead, trail);

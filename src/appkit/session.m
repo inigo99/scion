@@ -142,7 +142,6 @@ NAME(NSContentObjectBinding, @"contentObject") NAME(NSMaxValueBinding, @"maxValu
 KEY(NSWorkspaceSessionDidBecomeActiveNotification) KEY(NSWorkspaceSessionDidResignActiveNotification) KEY(NSWorkspaceDidRenameVolumeNotification) KEY(NSWorkspaceActiveSpaceDidChangeNotification)
 KEY(NSWorkspaceDidLaunchApplicationNotification) KEY(NSWorkspaceDidTerminateApplicationNotification) KEY(NSWorkspaceDidHideApplicationNotification) KEY(NSWorkspaceDidUnhideApplicationNotification)
 KEY(NSWorkspaceApplicationKey) NAME(NSFilenamesPboardType, @"NSFilenamesPboardType") NAME(kMDItemContentType, @"kMDItemContentType")
-NAME(NSToolbarFlexibleSpaceItemIdentifier, @"NSToolbarFlexibleSpaceItem")
 NAME(NSFileTypeSocket, @"NSFileTypeSocket") NAME(NSFileTypeCharacterSpecial, @"NSFileTypeCharacterSpecial") NAME(NSFileTypeBlockSpecial, @"NSFileTypeBlockSpecial")
 NAME(NSAccessibilityLayoutChangedNotification, @"AXLayoutChanged") NAME(NSAccessibilityTitleChangedNotification, @"AXTitleChanged") NAME(NSAccessibilityValueChangedNotification, @"AXValueChanged")
 NAME(NSAccessibilityUIElementsKey, @"AXUIElementsKey")
@@ -331,9 +330,6 @@ INERT_OF(VNRecognizeTextRequest, VNRequest) INERT(VNRecognizedText) INERT(VNReco
 @end
 INERT(NSTextContentStorage) INERT(NSTextLayoutManager) INERT(WKContentRuleListStore)
 @interface NSToolbarItem : NSObject @end
-@implementation NSToolbarItem (MWMenuForm) - (void)setMenuFormRepresentation:(id)m { } - (id)menuFormRepresentation { return nil; } @end
-@interface NSToolbarItemGroup : NSToolbarItem @property (copy) NSArray *subitems; @property NSInteger selectionMode, controlRepresentation, selectedIndex; @end
-@implementation NSToolbarItemGroup - (void)dealloc { [_subitems release]; [super dealloc]; } @end
 @interface CAMediaTimingFunction : NSObject @end
 @implementation CAMediaTimingFunction
 + (instancetype)functionWithName:(NSString *)n { return [[[self alloc] init] autorelease]; }
