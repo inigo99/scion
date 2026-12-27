@@ -214,9 +214,11 @@ HC hc_xattr(A op, A fd, A path, A name, A buf, A size) {
 /* ======================================================================= memory */
 /* Guest memory without a fixed address goes below 2^39, from 4 GB up, as on macOS arm64: guest code (JS engines,
  * emulators) checks that its pointers fit in 39 bits. ponytail: a moving cursor and MAP_FIXED_NOREPLACE probes */
-static void *low_map(size_t n, int prot, int flags, int fd, off_t off) {
+static uint64_t guest_page(uint64_t n) { uint64_t p = g_guest_arm ? 0x4000 : 0x1000; return (n + p - 1) & ~(p - 1); }
+static void *low_map(size_t n, int prot, int flags, int fd, off_t off, bool aligned = false /* to 64 KB */) {
     static std::atomic<uint64_t> cursor{1ull << 32};
-    n = (n + 0xFFFF) & ~(size_t)0xFFFF;
+    n = guest_page(n);   /* no more than munmap gives back: what stayed of each block ended by filling the 65530 mappings of a process */
+    if (aligned) { n = (n + 0xFFFF) & ~(size_t)0xFFFF; cursor = (cursor + 0xFFFF) & ~0xFFFFull; }
     for (int pass = 0; pass < 2; pass++)
         for (uint64_t a = pass ? 1ull << 32 : cursor.load(); a + n <= (1ull << 39); a += std::max<size_t>(n, 1 << 20)) {
             void *p = mmap((void *)a, n, prot, flags | MAP_FIXED_NOREPLACE, fd, off);
@@ -228,7 +230,7 @@ static void *low_map(size_t n, int prot, int flags, int fd, off_t off) {
 }
 void *image_alloc(uint64_t at, uint64_t len) {
     void *p = at ? mmap((void *)at, len, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) : MAP_FAILED;
-    return p != MAP_FAILED ? p : low_map(len, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    return p != MAP_FAILED ? p : low_map(len, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0, true);
 }
 const uint8_t *host_map_file(const std::string &path, size_t *size) {
     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC); if (fd < 0) return nullptr;
@@ -245,7 +247,7 @@ bool host_map_segment(void *dst, uint64_t len, const std::string &path, uint64_t
     close(fd);
     return p == dst;
 }
-void *low_alloc(size_t n, DWORD, DWORD) { return low_map(n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); }
+void *low_alloc(size_t n, DWORD, DWORD) { return low_map(n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0, true); }
 /* host_mem_query: a copy of /proc/self/maps, parsed again when an answer would come from a region that guest code
  * unmapped or reprotected since, from an inaccessible one, or the address is not in the copy. Reading it again on every change made threads
  * that start and end all the time queue up behind each other on the mutex. */
@@ -255,7 +257,9 @@ static std::vector<MapRegion> g_maps;
 static std::vector<std::pair<uint64_t, uint64_t>> g_maps_dirty;   /* [lo, hi) changed since the copy */
 static bool g_maps_loaded;
 static void maps_changed(uint64_t a, uint64_t n) {
-    { std::lock_guard<std::mutex> l(g_maps_mu); g_maps_dirty.push_back({a, a + n}); }
+    { std::lock_guard<std::mutex> l(g_maps_mu);
+      if (g_maps_dirty.size() > 64) { g_maps_dirty.clear(); g_maps_loaded = false; }   /* (read again when somebody asks) */
+      g_maps_dirty.push_back({a, a + n}); }
     if (g_guest_arm) arm64_mem_changed();
 }
 static void maps_load() {
@@ -305,6 +309,7 @@ HC hc_mmap(A addr, A len, A prot, A flags, A fd, A off) {
     return (A)p;
 }
 HC hc_munmap(A addr, A len, A, A, A, A) {
+    len = (A)guest_page((uint64_t)len);
     if (g_guest_arm) { arm64_alias_set((uint64_t)addr, ((uint64_t)len + 0xFFF) & ~0xFFFull, 0); arm64_invalidate((uint64_t)addr, (uint64_t)len); }
     A r = chk(munmap((void *)addr, (size_t)len));
     maps_changed((uint64_t)addr, (uint64_t)len);
@@ -786,6 +791,14 @@ static void publish_image(Image *im) {
 }
 static void prepare_image(Image *im) { link_image(*im); setup_tlv(*im); publish_image(im); release_image_file(*im); }
 static std::recursive_mutex g_dlmu;
+/* fork: the child has this thread alone, so a lock that another one held would stay closed in it for ever. They are all taken before, the ones
+ * that are held while taking others first */
+pid_t host_fork() {
+    std::lock(g_dlmu, g_thrmu, g_sigmu, g_dirmu); net_fork(true); arm64_fork(true); g_maps_mu.lock();
+    pid_t p = fork(); int e = errno;
+    g_maps_mu.unlock(); arm64_fork(false); net_fork(false); g_dirmu.unlock(); g_sigmu.unlock(); g_thrmu.unlock(); g_dlmu.unlock();
+    errno = e; return p;
+}
 static std::string g_dlerr;
 struct DlInfo { const char *fname; uint64_t fbase; const char *sname; uint64_t saddr; };
 HC hc_dl(A op, A a, A b, A, A, A) {

@@ -6,6 +6,8 @@
   the changes were lost. Alerts also show their icon, their check box and what the app puts in them (a field for a password, say).
 - **Windows: apps open in your language** when they are translated to it. They were not told which one it is, and opened in English.
 - Dates are written, read and named in the language and the order of each place (`NSDateFormatter`, `NSCalendar`), and in the other calendars; the week starts on its day.
+- Linux: an app open for long could stop for lack of memory with plenty of it free: of each block given back a piece stayed taken, and a program can have 65530 of them.
+- Linux: a program for Apple Silicon that started another (`fork`) while one of its threads was at work could leave it stopped for ever.
 - Return presses a window's default button, and Esc the one for it.
 - The window of a menu bar icon has no title bar, and closes with a click outside it.
 - Gradients fill with all their colors in SwiftUI, and some 110 more SF Symbols have a drawing; they were painted with the first color, and as a dot.

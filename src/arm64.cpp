@@ -498,6 +498,7 @@ static thread_local std::vector<ArmEnv *> *t_pool;
 #define t_idle_envs (*(t_pool ? t_pool : (t_pool = new std::vector<ArmEnv *>)))
 static std::mutex g_spare_mu;
 static std::vector<ArmEnv *> g_spare;
+void arm64_fork(bool lock) { if (lock) std::lock(g_alias_mu, g_inv_mu, g_spare_mu); else { g_spare_mu.unlock(); g_inv_mu.unlock(); g_alias_mu.unlock(); } }
 void arm64_thread_end() {
     if (!t_pool) return;
     {

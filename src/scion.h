@@ -186,6 +186,8 @@ void arm64_exit(void); /* process exit */
 uint64_t run_arm64(uint64_t pc, const uint64_t *args, int nargs, uint64_t sp, struct gthread *t);
 void arm64_thread_end(void); /* frees the thread's JITs (end of a guest thread) */
 void arm64_signal(struct gthread *t, int sig); /* async: deliver at the next block boundary */
+void arm64_fork(bool lock); void net_fork(bool lock);   /* their locks, around a fork (host_fork) */
+int host_fork(void);
 void arm64_invalidate(uint64_t addr, uint64_t len);   /* guest code at [addr, addr+len) changed */
 void arm64_alias_set(uint64_t dst, uint64_t len, uint64_t src); /* drop aliases overlapping dst; then dst -> src if src */
 void arm64_mem_changed(void);                         /* mprotect/munmap: forget the validated regions */

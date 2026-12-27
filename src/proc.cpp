@@ -654,7 +654,7 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
     case PROC_WAIT: return proc_wait(a, b, c);
     case PROC_KILL: return proc_kill(a, b);
 #ifndef _WIN32
-    case PROC_FORK: { pid_t p = fork(); return p < 0 ? -errno : p; }
+    case PROC_FORK: { pid_t p = host_fork(); return p < 0 ? -errno : p; }
     case PROC_FDFLAGS: { int had = ::fcntl((int)a, F_GETFD); if (had < 0) return -errno; if (b >= 0) ::fcntl((int)a, F_SETFD, b ? FD_CLOEXEC : 0); return had & FD_CLOEXEC ? 1 : 0; }
     case PROC_TTY: return proc_tty(a, b, c);
     case PROC_CHILD: return proc_child();
