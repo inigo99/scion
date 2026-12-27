@@ -362,6 +362,13 @@ extension EnvironmentValues {
     public var layoutDirection: LayoutDirection { get { self[_LayoutDirectionKey.self] } set { self[_LayoutDirectionKey.self] = newValue } }
     public var presentationMode: Binding<PresentationMode> { get { self[_PresentationKey.self] } set { self[_PresentationKey.self] = newValue } }
     public var dismiss: DismissAction { get { self[_DismissKey.self] } set { self[_DismissKey.self] = newValue } }
+    /// what is presented (a sheet, a popover, a window) with what closes it
+    func _mwPresented(_ close: @escaping () -> Void) -> EnvironmentValues {
+        var e = self
+        e.dismiss = DismissAction(action: close)
+        e.presentationMode = Binding(get: { PresentationMode(isPresented: true) }, set: { if !$0.isPresented { close() } })
+        return e
+    }
     public var openURL: OpenURLAction { get { self[_OpenURLKey.self] } set { self[_OpenURLKey.self] = newValue } }
     public var scenePhase: ScenePhase { get { self[_ScenePhaseKey.self] } set { self[_ScenePhaseKey.self] = newValue } }
     public var minimumScaleFactor: CGFloat { get { self[_MinimumScaleFactorKey.self] } set { self[_MinimumScaleFactorKey.self] = newValue } }
@@ -388,8 +395,8 @@ public enum ScenePhase: Comparable, Hashable, Sendable {
     case active
 }
 public struct PresentationMode {
-    public private(set) var isPresented: Bool = false
-    public mutating func dismiss() {}
+    public internal(set) var isPresented: Bool = false
+    public mutating func dismiss() { isPresented = false }
 }
 public struct DismissAction {
     let action: () -> Void

@@ -295,16 +295,20 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
 - (BOOL)canBecomeKeyWindow { return (_styleMask & NSWindowStyleMaskTitled) || [self isKindOfClass:[NSPanel class]]; }
 - (BOOL)canBecomeMainWindow { return [self canBecomeKeyWindow]; }
 - (BOOL)isOnActiveSpace { return YES; }
-- (BOOL)isSheet { return NO; }
+- (BOOL)isSheet { return self.sheetParent != nil; }
 - (BOOL)inLiveResize { return NO; }
 - (NSWindowOcclusionState)occlusionState { return (_isVisible && !_isMini) ? NSWindowOcclusionStateVisible : 0; }
 - (NSResponder *)firstResponder { return _first ? _first : self; }
 - (NSAppearance *)effectiveAppearance { return _appearance ?: [NSApp effectiveAppearance] ?: mw_system_appearance(); }
 - (NSWindow *)parentWindow { return nil; }
-- (NSWindow *)sheetParent { return nil; }
-- (NSWindow *)attachedSheet { return nil; }
+- (NSWindow *)sheetParent { NSValue *p = objc_getAssociatedObject(self, "mw_sheet_parent"); return [p nonretainedObjectValue]; }
+- (NSWindow *)attachedSheet { return [[self sheets] lastObject]; }
 - (NSArray *)childWindows { return @[]; }
-- (NSArray *)sheets { return @[]; }
+- (NSArray *)sheets {
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSWindow *w in g_windows) if (w.isVisible && w.sheetParent == self) [a addObject:w];
+    return a;
+}
 - (NSEvent *)currentEvent { return [NSApp currentEvent]; }
 - (NSPoint)mouseLocationOutsideOfEventStream { return [self convertPointFromScreen:[NSEvent mouseLocation]]; }
 
@@ -359,6 +363,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
         [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0];
 }
 - (void)performClose:(id)s {
+    if (self.attachedSheet) { [self.attachedSheet makeKeyAndOrderFront:nil]; NSBeep(); return; }
     if ([(id)_delegate respondsToSelector:@selector(windowShouldClose:)] && ![_delegate windowShouldClose:self]) return;
     if ([self respondsToSelector:@selector(windowShouldClose:)] && ![(id)self windowShouldClose:self]) return;
     if ([self.windowController respondsToSelector:@selector(_mwWindowShouldClose)] && !((BOOL (*)(id, SEL))objc_msgSend)(self.windowController, @selector(_mwWindowShouldClose))) return;
@@ -386,6 +391,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     if (r && r != self && (([r isKindOfClass:[NSTextField class]] && ![r acceptsFirstResponder]) || ![r becomeFirstResponder])) { _first = self; return NO; }   /* (acceptsFirstResponder is for the caller to ask, as on a Mac) */
     _first = r ? r : self;
     if ([r isKindOfClass:[NSTextField class]]) [(NSTextField *)r _mwBeginEditing];   /* its field editor gets the keys */
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"_MWFocusChanged" object:self];   /* (SwiftUI's @FocusState) */
     return YES;
 }
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
@@ -410,6 +416,9 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
 - (void)sendEvent:(NSEvent *)e {
     if ((e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && getenv("SCION_TRACE_INPUT"))
         mw_frame_trace("scion: AppKit key %s code=%u\n", e.type == NSEventTypeKeyDown ? "down" : "up", e.keyCode);
+    if (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeKeyDown) {
+        NSWindow *sheet = self.attachedSheet; if (sheet) { [sheet makeKeyAndOrderFront:nil]; return; }
+    }
     switch (e.type) { /* clicks and keys usually change what controls show */
     case NSEventTypeKeyDown: case NSEventTypeKeyUp: case NSEventTypeLeftMouseDown: case NSEventTypeLeftMouseUp: case NSEventTypeRightMouseDown:
     case NSEventTypeRightMouseUp: case NSEventTypeScrollWheel: [self _mwSetNeedsRender]; break;
@@ -517,16 +526,18 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
 - (NSButton *)standardWindowButton:(NSWindowButton)b { return nil; }
 - (void)addChildWindow:(NSWindow *)w ordered:(NSWindowOrderingMode)o { [w orderFront:nil]; }
 - (void)removeChildWindow:(NSWindow *)w { }
-/* sheets: shown as their own window; the handler runs when -endSheet: is called */
+/* sheets: shown as their own window over this one, which takes no clicks or keys until -endSheet:, when the handler runs */
 - (void)beginSheet:(NSWindow *)w completionHandler:(void (^)(NSModalResponse))h {
     objc_setAssociatedObject(w, "mw_sheet", h, 3 /* copy nonatomic */);
+    objc_setAssociatedObject(w, "mw_sheet_parent", w == self ? nil : [NSValue valueWithNonretainedObject:self], 1);
+    if (w != self && self.isVisible) { NSRect p = self.frame, f = w.frame; [w setFrameOrigin:NSMakePoint(round(NSMidX(p) - f.size.width / 2), round(NSMaxY(p) - f.size.height - 40))]; }
     [w makeKeyAndOrderFront:nil];
 }
 - (void)beginCriticalSheet:(NSWindow *)w completionHandler:(void (^)(NSModalResponse))h { [self beginSheet:w completionHandler:h]; }
 - (void)endSheet:(NSWindow *)w { [self endSheet:w returnCode:NSModalResponseStop]; }
 - (void)endSheet:(NSWindow *)w returnCode:(NSModalResponse)r {
     void (^h)(NSModalResponse) = [[objc_getAssociatedObject(w, "mw_sheet") retain] autorelease];
-    objc_setAssociatedObject(w, "mw_sheet", nil, 3);
+    objc_setAssociatedObject(w, "mw_sheet", nil, 3); objc_setAssociatedObject(w, "mw_sheet_parent", nil, 1);
     [w orderOut:nil];
     if (h) h(r);
 }

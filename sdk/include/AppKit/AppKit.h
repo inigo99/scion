@@ -640,7 +640,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 - (void)miniaturize:(nullable id)s; - (void)deminiaturize:(nullable id)s; - (void)performMiniaturize:(nullable id)s;
 - (void)zoom:(nullable id)s; - (void)performZoom:(nullable id)s;
 - (void)toggleFullScreen:(nullable id)s;
-- (BOOL)makeFirstResponder:(NSResponder *)r;
+- (BOOL)makeFirstResponder:(nullable NSResponder *)r;
 - (void)sendEvent:(NSEvent *)event;
 - (nullable NSEvent *)nextEventMatchingMask:(NSEventMask)m;
 - (nullable NSEvent *)nextEventMatchingMask:(NSEventMask)m untilDate:(NSDate *)d inMode:(NSRunLoopMode)mode dequeue:(BOOL)dq;

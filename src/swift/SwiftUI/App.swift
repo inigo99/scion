@@ -21,7 +21,7 @@ extension Never: Scene {}
 
 /// what the app opens: windows, the settings window and menus
 final class _MWSceneList {
-    var windows: [(title: String, style: Int, make: () -> AnyView)] = []
+    var windows: [_MWWindowScene] = []
     var settings: (() -> AnyView)?
     var menus: [_MWCommandMenu] = []
     var hiddenTitleBar = false
@@ -59,23 +59,24 @@ func _mwCollectScene<S: Scene>(_ s: S, _ l: _MWSceneList) {
 
 public struct WindowGroup<Content>: Scene, _MWScene where Content: View {
     let title: String, content: () -> Content
+    var id: String? = nil, type: Any.Type? = nil, make: ((AnyHashable?) -> AnyView)? = nil
     // (Apple's content closures do not escape: the content is built once, with the scene)
     public init(@ViewBuilder content: () -> Content) { self.init(title: "", content()) }
     @_disfavoredOverload public init(_ title: Text, @ViewBuilder content: () -> Content) { self.init(title: title._mwPlain, content()) }
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) { self.init(title: Text(titleKey)._mwPlain, content()) }
     @_disfavoredOverload public init<S>(_ title: S, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(title: String(title), content()) }
-    public init(id: String, @ViewBuilder content: () -> Content) { self.init(title: "", content()) }
-    @_disfavoredOverload public init(_ title: Text, id: String, @ViewBuilder content: () -> Content) { self.init(title: title._mwPlain, content()) }
-    public init(_ titleKey: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content) { self.init(title: Text(titleKey)._mwPlain, content()) }
-    @_disfavoredOverload public init<S>(_ title: S, id: String, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(title: String(title), content()) }
-    init(title: String, _ c: Content) { self.title = title; content = { c } }
+    public init(id: String, @ViewBuilder content: () -> Content) { self.init(title: "", content(), id: id) }
+    @_disfavoredOverload public init(_ title: Text, id: String, @ViewBuilder content: () -> Content) { self.init(title: title._mwPlain, content(), id: id) }
+    public init(_ titleKey: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content) { self.init(title: Text(titleKey)._mwPlain, content(), id: id) }
+    @_disfavoredOverload public init<S>(_ title: S, id: String, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(title: String(title), content(), id: id) }
+    init(title: String, _ c: Content, id: String? = nil) { self.title = title; content = { c }; self.id = id }
     /// (macOS 14.5: what apps compiled against it call when the OS is new enough; the content is built per window)
     @usableFromInline internal init(id: String? = nil, title: Text? = nil, @ViewBuilder lazyContent: @escaping () -> Content) {
-        self.title = title?._mwPlain ?? ""; content = lazyContent
+        self.title = title?._mwPlain ?? ""; content = lazyContent; self.id = id
     }
     public typealias Body = Never
     public var body: Never { _primitive("WindowGroup") }
-    func _mwCollect(_ l: _MWSceneList) { let c = content; l.windows.append((title, 0, { AnyView(c()) })) }
+    func _mwCollect(_ l: _MWSceneList) { let c = content; l.windows.append(_MWWindowScene(title: title, id: id, type: type, make: make ?? { _ in AnyView(c()) })) }
 }
 
 public struct Settings<Content>: Scene, _MWScene where Content: View {
@@ -97,8 +98,9 @@ public struct MenuBarExtra<Label, Content>: Scene, _MWScene where Label: View, C
         if let i = image { item.button?.image = NSImage(systemSymbolName: i, accessibilityDescription: title) } else { item.button?.title = title }
         let c = content
         let target = _MWMenuTarget {
-            guard let b = item.button, let w = b.window else { return }
-            _MWPopoverWindow.toggle(key: "menubarextra", near: w.frame) { AnyView(c()) }
+            guard let b = item.button else { return }
+            let key = "menubarextra\(ObjectIdentifier(item))"
+            if let p = _MWPopoverWindow.open[key]?.popover, p.isShown { p.close() } else { _MWPopoverWindow.show(key: key, b.bounds, of: b) { AnyView(c()) } }
         }
         _mwKeepAlive.append(target)
         item.button?.target = target
@@ -128,7 +130,11 @@ struct _MWModifiedScene<Content: Scene>: Scene, _MWScene {
     let apply: (_MWSceneList) -> Void
     typealias Body = Never
     var body: Never { _primitive("scene") }
-    func _mwCollect(_ l: _MWSceneList) { _mwCollectScene(content, l); apply(l) }
+    func _mwCollect(_ l: _MWSceneList) {   // (it changes only the windows of its own scenes)
+        let before = l.windows; l.windows = []
+        _mwCollectScene(content, l); apply(l)
+        l.windows = before + l.windows
+    }
 }
 extension Scene {
     public func windowStyle<S>(_ style: S) -> some Scene where S: WindowStyle {
@@ -138,7 +144,7 @@ extension Scene {
         let c = content()
         return _MWModifiedScene(content: self) { l in var r = _ResolvedCommands(); c._resolve(into: &r); l.menus += r.menus }
     }
-    public func defaultSize(width: CGFloat, height: CGFloat) -> some Scene { self }
+    public func defaultSize(width: CGFloat, height: CGFloat) -> some Scene { _MWModifiedScene(content: self) { for w in $0.windows { w.size = CGSize(width: width, height: height) } } }
     public func windowResizability(_ r: WindowResizability) -> some Scene { self }
 }
 public struct WindowResizability: Sendable {
@@ -150,8 +156,8 @@ public struct WindowResizability: Sendable {
 public struct _CommandsInputs {}
 public struct _CommandsOutputs {}
 final class _MWCommandMenu {
-    let title: String, items: () -> AnyView
-    init(_ t: String, _ i: @escaping () -> AnyView) { title = t; items = i }
+    let title: String, items: () -> AnyView, standard: Bool
+    init(_ t: String, standard: Bool = false, _ i: @escaping () -> AnyView) { title = t; items = i; self.standard = standard }
 }
 public struct _ResolvedCommands {
     var menus: [_MWCommandMenu] = []
@@ -214,13 +220,26 @@ public struct CommandGroupPlacement {
     public static let windowArrangement = CommandGroupPlacement(name: "windowArrangement"), help = CommandGroupPlacement(name: "help")
 }
 public struct CommandGroup<Content>: Commands where Content: View {
-    let content: () -> Content
-    public init(before group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c } }
-    public init(after group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c } }
-    public init(replacing group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c } }
+    let content: () -> Content, place: String
+    public init(before group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c }; place = group.name }
+    public init(after group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c }; place = group.name }
+    public init(replacing group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) { let c = addition(); content = { c }; place = group.name }
     public typealias Body = Never
     public var body: Never { _primitive("CommandGroup") }
-    public func _resolve(into r: inout _ResolvedCommands) {}   // ponytail: additions to the standard menus are not shown
+    /// in the menu a Mac has it in (ponytail: at its end: the standard items around it are not there to be before or after of)
+    public func _resolve(into r: inout _ResolvedCommands) {
+        let menu: String
+        switch place {
+        case "appInfo", "appSettings", "systemServices", "appVisibility", "appTermination": menu = ""
+        case "newItem", "saveItem", "importExport", "printItem": menu = "File"
+        case "undoRedo", "pasteboard", "textEditing": menu = "Edit"
+        case "textFormatting": menu = "Format"
+        case "toolbar", "sidebar": menu = "View"
+        case "help": menu = "Help"
+        default: menu = "Window"
+        }
+        let c = content; r.menus.append(_MWCommandMenu(menu, standard: true) { AnyView(c()) })
+    }
 }
 public struct SidebarCommands: Commands { public init() {}; public typealias Body = Never; public var body: Never { _primitive("SidebarCommands") }; public func _resolve(into r: inout _ResolvedCommands) {} }
 public struct TextEditingCommands: Commands { public init() {}; public typealias Body = Never; public var body: Never { _primitive("TextEditingCommands") }; public func _resolve(into r: inout _ResolvedCommands) {} }
@@ -240,21 +259,28 @@ extension App {
         if let d = _mwAppDelegate as? NSApplicationDelegate { nsApp.delegate = d }
         let scenes = _MWSceneList()
         _mwCollectScene(app.body, scenes)
+        _mwScenes = scenes.windows
         _mwInstallMenus(scenes)
         var token: NSObjectProtocol?
         token = NotificationCenter.default.addObserver(forName: NSNotification.Name("NSApplicationDidFinishLaunchingNotification"), object: nil, queue: nil) { _ in
             if let t = token { NotificationCenter.default.removeObserver(t) }
-            for w in scenes.windows { _mwOpenWindow(w.title, hiddenTitleBar: scenes.hiddenTitleBar, w.make()) }
+            // the first scene's window; the others wait for openWindow, and so does a Window of an app that lives in the menu bar
+            let agent = Bundle.main.object(forInfoDictionaryKey: "LSUIElement").map { "\($0)" == "1" || "\($0)" == "true" } ?? false
+            if let w = scenes.windows.first(where: { $0.type == nil }), !(agent && w.single) { w.show() }
         }
         _mwKeepAlive.append(scenes)
         nsApp.run()
     }
 }
-@discardableResult func _mwOpenWindow(_ title: String, hiddenTitleBar: Bool, _ v: AnyView) -> NSWindow {
-    let host = NSHostingView(rootView: v)
-    let size = host.fittingSize
+@discardableResult func _mwOpenWindow(_ title: String, size wanted: CGSize? = nil, _ v: AnyView) -> NSWindow {
+    weak var window: NSWindow?
+    var env = EnvironmentValues()._mwPresented { window?.close() }
+    env.dismissWindow = DismissWindowAction { window?.close() }
+    let host = NSHostingView(rootView: v, environment: env)
+    let fit = host.fittingSize, size = CGSize(width: max(fit.width, wanted?.width ?? 0), height: max(fit.height, wanted?.height ?? 0))
     let w: NSWindow = NSWindow(contentRect: NSRect(x: 200, y: 200, width: max(size.width, 200), height: max(size.height, 100)),
                      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window = w
     w.title = title.isEmpty ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "") : title
     w.contentView = host
     if let h = _mwFindHost(host) { _mwApplyTitle(h) }   // (its first update had no window yet)
@@ -276,12 +302,30 @@ func _mwInstallMenus(_ s: _MWSceneList) {
             let appItem: NSMenuItem = NSMenuItem(title: "", action: nil, keyEquivalent: ""); appItem.submenu = NSMenu(title: ""); appItem.submenu?.addItem(it); main.addItem(appItem)
         }
     }
-    for m in s.menus {
+    let rank = ["": 0, "File": 1, "Edit": 2, "Format": 3, "View": 4, "Window": 6, "Help": 7]
+    for (_, m) in s.menus.enumerated().sorted(by: { a, b in
+        let x = a.element.standard ? rank[a.element.title]! : 5, y = b.element.standard ? rank[b.element.title]! : 5
+        return x == y ? a.offset < b.offset : x < y
+    }) {
         let host = NSHostingView(rootView: m.items())
-        let it: NSMenuItem = NSMenuItem(title: m.title, action: nil, keyEquivalent: "")
-        it.submenu = _mwMenu(host.host.root.map { [$0] } ?? [])
-        it.submenu?.title = m.title
-        main.addItem(it)
+        let old = !m.standard ? nil : m.title.isEmpty ? main.items.first?.submenu : main.items.first { $0.title == m.title }?.submenu
+        let menu: NSMenu = old ?? {
+            let it: NSMenuItem = NSMenuItem(title: m.title, action: nil, keyEquivalent: ""), sub = NSMenu(title: m.title)
+            it.submenu = sub; if m.title.isEmpty { main.insertItem(it, at: 0) } else { main.addItem(it) }
+            return sub
+        }()
+        var shown: [NSMenuItem] = []
+        let fill = { [weak host] in   // again after each change of what the items read (their state, disabled or not)
+            guard let host = host else { return }
+            var at = shown.first.map { menu.index(of: $0) } ?? menu.numberOfItems
+            for i in shown { menu.removeItem(i) }
+            let made = _mwMenu(host.host.root.map { [$0] } ?? []); shown = made.items
+            if at > 0, !shown.isEmpty { shown.insert(.separator(), at: 0) }
+            for i in made.items { made.removeItem(i) }
+            for i in shown { menu.insertItem(i, at: at); at += 1 }
+        }
+        fill()
+        host.host.onUpdate = fill
         _mwKeepAlive.append(host)
     }
     NSApplication.shared.mainMenu = main
@@ -474,11 +518,18 @@ func _mwRepresentController<R: NSViewControllerRepresentable>(_ r: R, _ c: _MWCo
 
 extension _MWHostView {
     nonisolated(unsafe) static var current: _MWHostView?
-    func appeared(_ path: String, _ action: @escaping () -> Void) {
-        let k = path + "#appeared"
-        guard store[k] == nil else { return }
-        store[k] = true
-        DispatchQueue.main.async(execute: action)
+    /// a view in the tree: `action` when it comes, `gone` when an update leaves it out
+    func appeared(_ path: String, _ action: @escaping () -> Void, gone: (() -> Void)? = nil) {
+        seen.insert(path)
+        let new = present[path] == nil
+        present[path] = .some(gone)
+        if new { DispatchQueue.main.async(execute: action) }
+    }
+    /// a task that lives as long as its view, and starts again when its id changes
+    func task(_ path: String, _ start: @escaping () -> Task<Void, Never>) { appeared(path, { [weak self] in self?.restart(path, start) }, gone: { [weak self] in self?.tasks.removeValue(forKey: path)?.cancel() }) }
+    func restart(_ path: String, _ start: () -> Task<Void, Never>) { tasks[path]?.cancel(); tasks[path] = present[path] == nil ? nil : start() }
+    func sweep() {
+        for (path, gone) in present where !seen.contains(path) { present[path] = nil; if let g = gone { DispatchQueue.main.async(execute: g) } }
     }
     func changed<V: Equatable>(_ path: String, _ value: V, _ action: @escaping (V) -> Void) {
         let k = path + "#changed"
@@ -502,8 +553,9 @@ extension _MWHostView {
     func sheet(_ path: String, _ shown: Binding<Bool>, _ onDismiss: (() -> Void)?, env: EnvironmentValues, _ content: @escaping () -> AnyView) {
         let k = path + "#sheet"
         if shown.wrappedValue {
-            guard store[k] == nil, let parent = window else { return }
-            let host = NSHostingView(rootView: content(), environment: env)
+            if let w = store[k] as? NSWindow { (w.contentView as? NSHostingView<AnyView>)?.rootView = content(); return }
+            guard let parent = window else { return }
+            let host = NSHostingView(rootView: content(), environment: env._mwPresented { shown.wrappedValue = false })
             let s = host.fittingSize
             let w: NSWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: max(s.width, 200), height: max(s.height, 80)), styleMask: [.titled], backing: .buffered, defer: false)
             w.contentView = host
@@ -519,13 +571,12 @@ extension _MWHostView {
     func popover(_ path: String, _ shown: Binding<Bool>, anchor: _MWNode, env: EnvironmentValues, _ content: @escaping () -> AnyView) {
         let k = path + "#popover"
         if shown.wrappedValue {
-            guard store[k] == nil else { return }
+            guard store[k] == nil else { _MWPopoverWindow.update(key: k, content); return }
             store[k] = true
             DispatchQueue.main.async { [weak self] in
-                guard let self = self, let w = self.window else { return }
-                let r = self.convert(anchor.frame, to: nil)
-                let screen = w.convertToScreen(r)
-                _MWPopoverWindow.show(key: k, near: screen, env: env, onClose: { shown.wrappedValue = false }, content)
+                guard let self = self, self.window != nil else { return }
+                let close = { shown.wrappedValue = false }
+                _MWPopoverWindow.show(key: k, anchor.frame, of: self, env: env._mwPresented(close), onClose: close, content)
             }
         } else if store[k] != nil {
             store[k] = nil
@@ -539,20 +590,24 @@ final class _MWActionBox<T> {
     init(_ a: @escaping (T) -> Void) { action = a }
 }
 
-/// a borderless window under a point on screen (SwiftUI popovers, MenuBarExtra)
-enum _MWPopoverWindow {
-    nonisolated(unsafe) static var open: [String: NSWindow] = [:]
-    static func show(key: String, near r: CGRect, env: EnvironmentValues = EnvironmentValues(), onClose: (() -> Void)? = nil, _ content: () -> AnyView) {
-        let host = NSHostingView(rootView: AnyView(content().padding(10).background(Color(nsColor: .windowBackgroundColor))), environment: env)
-        let s = host.fittingSize
-        let w: NSWindow = NSWindow(contentRect: NSRect(x: r.midX - s.width / 2, y: r.minY - s.height - 4, width: s.width, height: s.height),
-                         styleMask: [], backing: .buffered, defer: false)
-        w.contentView = host
-        w.makeKeyAndOrderFront(nil)
-        open[key] = w
+/// SwiftUI popovers and MenuBarExtra's window
+final class _MWPopoverWindow: NSObject, NSPopoverDelegate {
+    nonisolated(unsafe) static var open: [String: _MWPopoverWindow] = [:]
+    let popover = NSPopover(), key: String, onClose: (() -> Void)?
+    init(key: String, onClose: (() -> Void)?) { self.key = key; self.onClose = onClose }
+    static func show(key: String, _ r: CGRect, of v: NSView, env: EnvironmentValues? = nil, onClose: (() -> Void)? = nil, _ content: () -> AnyView) {
+        let host = NSHostingView(rootView: framed(content()), environment: env ?? EnvironmentValues()._mwPresented { close(key: key) })
+        let p = _MWPopoverWindow(key: key, onClose: onClose), c = NSViewController()
+        c.view = host
+        p.popover.contentViewController = c; p.popover.contentSize = host.fittingSize; p.popover.behavior = .transient; p.popover.delegate = p
+        open[key] = p
+        p.popover.showRelative(to: r, of: v, preferredEdge: NSMinYEdge)
     }
-    static func close(key: String) { open[key]?.orderOut(nil); open[key] = nil }
-    static func toggle(key: String, near r: CGRect, _ content: () -> AnyView) {
-        if open[key] != nil { close(key: key) } else { show(key: key, near: r, content) }
+    static func framed(_ v: AnyView) -> AnyView { AnyView(v.padding(10).background(Color(nsColor: .windowBackgroundColor))) }
+    static func update(key: String, _ content: () -> AnyView) {
+        guard let p = open[key]?.popover, let h = p.contentViewController?.view as? NSHostingView<AnyView> else { return }
+        h.rootView = framed(content())
     }
+    static func close(key: String) { open[key]?.popover.close() }
+    func popoverDidClose(_ n: Notification) { if Self.open[key] === self { Self.open[key] = nil }; onClose?() }
 }

@@ -56,7 +56,7 @@
   {"name": "MacPass", "state": "no", "note": "It stops while starting."},
   {"name": "Boop", "state": "no", "note": "It needs JavaScriptCore, which Scion does not have."},
   {"name": "Clocker", "state": "no", "note": "It stops while starting."},
-  {"name": "TomatoBar", "state": "problems", "note": "It counts and rings, but its Start button shows no text.", "id": "com.github.ivoronin.TomatoBar"},
+  {"name": "TomatoBar", "state": "works", "note": "Pomodoro timer.", "id": "com.github.ivoronin.TomatoBar"},
   {"name": "Syntax Highlight", "state": "no", "note": "It stops while starting."},
   {"name": "Stats", "state": "no", "note": "It does not start yet, and it reads a Mac's sensors.", "id": "eu.exelban.Stats"},
   {"name": "MonitorControl", "state": "no", "note": "It does not start yet.", "id": "app.monitorcontrol.MonitorControl"},

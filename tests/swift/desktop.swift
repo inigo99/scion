@@ -87,12 +87,12 @@ enum Test {
 
         ok(_mwTestTap(v, "More"), "press the disclosure group")
         pause()
-        ok(_mwTestTap(v, "+"), "press +")
+        ok(_mwTestTap(v, "Increment"), "press +")
         pause()
         t = _mwTestDump(v)
         ok(line(t, "Hidden") != nil, "an expanded disclosure group shows its content")
         ok(m.count == 2 && line(t, "Count 2") != nil, "the stepper increments (\(m.count))")
-        for _ in 0..<3 { _ = _mwTestTap(v, "+"); pause(0.1) }
+        for _ in 0..<3 { _ = _mwTestTap(v, "Increment"); pause(0.1) }
         ok(m.count == 3, "the stepper stops at its upper bound (\(m.count))")
 
         m.id = 5

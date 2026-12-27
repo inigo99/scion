@@ -93,7 +93,7 @@ final class _MWNoHitNode: _MWNode {
     @inlinable public init(appear: (() -> Void)? = nil, disappear: (() -> Void)? = nil) { self.appear = appear; self.disappear = disappear }
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
-        if let a = appear { c.host.appeared(c.path, a) }
+        c.host.appeared(c.path, appear ?? {}, gone: disappear)
         return content(c)
     }
 }
@@ -114,11 +114,10 @@ final class _MWNoHitNode: _MWNode {
     @usableFromInline typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let a = action, p = priority
-        c.host.appeared(c.path) { Task(priority: p) { await a() } }
+        c.host.task(c.path) { Task(priority: p) { await a() } }
         return content(c)
     }
 }
-/// ponytail: a changed value starts the task again without cancelling the previous one
 @frozen public struct _TaskValueModifier<Value>: ViewModifier, _MWModifier where Value: Equatable {
     public var action: @Sendable () async -> Void
     public var priority: TaskPriority
@@ -129,8 +128,9 @@ final class _MWNoHitNode: _MWNode {
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let a = action, p = priority
-        c.host.appeared(c.path) { Task(priority: p) { await a() } }
-        c.host.changed(c.path + "/id", value) { _ in Task(priority: p) { await a() } }
+        let host = c.host, path = c.path
+        host.task(path) { Task(priority: p) { await a() } }
+        host.changed(path + "/id", value) { [weak host] _ in host?.restart(path) { Task(priority: p) { await a() } } }
         return content(c)
     }
 }
@@ -138,7 +138,21 @@ final class _MWNoHitNode: _MWNode {
     public let callback: (Bool) -> Void
     @inlinable public init(_ callback: @escaping (Bool) -> Void) { self.callback = callback }
     public typealias Body = Never
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }   // ponytail: no hover tracking
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode])  -> [_MWNode] {
+        let f = callback
+        return content(c).enumerated().map { i, n in n.hover.append(("\(c.path)#hover\(i)", { p in f(p != nil) }, false)); return n }
+    }
+}
+
+@frozen public enum HoverPhase: Equatable {
+    case active(CGPoint)
+    case ended
+}
+extension View {
+    /// (the point is always the view's own)
+    public func onContinuousHover(coordinateSpace: CoordinateSpace = .local, perform action: @escaping (HoverPhase) -> Void) -> some View {
+        modifier(_MWWrap { n, c in n.hover.append(("\(c.path)#moves", { action($0.map { .active($0) } ?? .ended) }, true)); return n })
+    }
 }
 
 // MARK: - insettable shapes

@@ -78,14 +78,30 @@ extension View {
 // MARK: - dialogs, text input and commands
 
 extension View {
-    /// ponytail: an alert with the title (the actions' buttons are not shown yet), as with the message form
-    public func confirmationDialog<A>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic,
-                                      @ViewBuilder actions: () -> A) -> some View where A: View {
-        alert(isPresented: isPresented) { Alert(title: Text(titleKey)) }
-    }
     public func dialogSuppressionToggle(isSuppressed: Binding<Bool>) -> some View { self }
     public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View { self }
-    public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], onCompletion: @escaping (Result<URL, any Error>) -> Void) -> some View { self }
+    public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], onCompletion: @escaping (Result<URL, any Error>) -> Void) -> some View {
+        _mwImporter(isPresented, allowedContentTypes, many: false) { if let u = $0.first { onCompletion(.success(u)) } }
+    }
+    public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool, onCompletion: @escaping (Result<[URL], any Error>) -> Void) -> some View {
+        _mwImporter(isPresented, allowedContentTypes, many: allowsMultipleSelection) { if !$0.isEmpty { onCompletion(.success($0)) } }
+    }
+    /// an open panel while isPresented is true; cancelling it tells nothing, as Apple's does
+    func _mwImporter(_ shown: Binding<Bool>, _ types: [UTType], many: Bool, _ done: @escaping ([URL]) -> Void) -> some View {
+        modifier(_MWWrap { n, c in
+            guard shown.wrappedValue else { c.host.dismissed(c.path + "#import"); return n }
+            c.host.presentOnce(c.path + "#import") {
+                shown.wrappedValue = false
+                let p = NSOpenPanel()
+                p.allowsMultipleSelection = many
+                p.canChooseDirectories = types.contains(.folder) || types.contains(.directory)
+                p.canChooseFiles = types.contains { $0 != .folder && $0 != .directory }
+                p.allowedContentTypes = types.filter { $0 != .folder && $0 != .directory }
+                done(Int(p.runModal()) == 1 ? p.urls : [])
+            }
+            return n
+        })
+    }
     public func disableAutocorrection(_ disable: Bool?) -> some View { self }
     public func onDeleteCommand(perform action: (() -> Void)?) -> some View { self }
 }
@@ -198,15 +214,20 @@ extension View {
 
 // MARK: - geometry changes
 
-/// onGeometryChange(for:of:action:). ponytail: the action runs once, when the view appears, with its first geometry (not on later size changes)
+/// onGeometryChange(for:of:action:). the action runs with the first geometry and each time the value changes
 @frozen public struct _GeometryActionModifier<Value>: ViewModifier, _MWModifier {
     public var value: (GeometryProxy) -> Value
     public var action: (Value) -> Void
     @inlinable public init(value: @escaping (GeometryProxy) -> Value, action: @escaping (Value) -> Void) { self.value = value; self.action = action }
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
-        let v = value, a = action
-        let bg = GeometryReader { p in Color.clear.onAppear { a(v(p)) } }
+        let v = value, a = action, key = c.path + "#geometry"
+        let bg = GeometryReader { [weak host = c.host] p in
+            let new = v(p)
+            func same<T: Equatable>(_ x: T) -> Bool { x == (host?.store[key] as? T) }
+            if let host = host, !host.bounds.isEmpty, host.store[key] == nil || (new as? any Equatable).map({ !same($0) }) ?? false { host.store[key] = new; DispatchQueue.main.async { a(new) } }
+            return Color.clear
+        }
         return content(c).enumerated().map { i, n in _MWDecorNode(n, below: _mwResolve(bg, c.child("ga\(i)")), above: [], alignment: .center) }
     }
 }

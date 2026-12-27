@@ -11,6 +11,14 @@
 - Return presses a window's default button, and Esc the one for it.
 - The window of a menu bar icon has no title bar, and closes with a click outside it.
 - Gradients fill with all their colors in SwiftUI, and some 110 more SF Symbols have a drawing; they were painted with the first color, and as a dot.
+- **SwiftUI apps do much more of what they do on a Mac**:
+  - Alerts and confirmation dialogs show the buttons, the message and the fields of the app (they had an OK that did nothing).
+  - `dismiss()` closes sheets, popovers and windows, and an open sheet follows the changes of what it shows. `openWindow` opens the app's other windows.
+  - Views hear when they go (`onDisappear`), and their tasks stop with them. They hear of the mouse over them (`onHover`), and `@FocusState` moves the focus.
+  - Grids with adaptive columns have as many as fit; they had one. Popovers close with a click outside and take keys.
+  - Commands that an app adds to File, Edit, View or Help are in the menus, and follow its state. Files are chosen with `fileImporter`.
+  - The button that Return presses is in the accent color, and steppers have a Mac's size. TomatoBar looks as it should.
+- A sheet opens over its window, which takes no clicks until it ends. A piece of an image (`drawInRect:fromRect:`) is that piece, not all of it.
 - GIF files are read and written with all their frames; on Linux none was read. FancyTool shows its animated icons.
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
   it only in its Windows programs: Scion now makes that room in the ones for a Mac.

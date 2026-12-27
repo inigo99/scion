@@ -27,7 +27,7 @@ architectures unless noted.
 | [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; no HTML output windows (WebKit) |
 | [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the calendar with its lunar dates, other months, a day, its settings. Its widget has no desktop to be on |
 | [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the animated icon, its menu, its settings. Screenshots, screen recording and the Wi-Fi part do not work |
-| [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
+| [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
 ### Command-line programs

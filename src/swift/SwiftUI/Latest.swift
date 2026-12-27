@@ -155,11 +155,10 @@ public struct _TaskModifier2: ViewModifier, _MWModifier {
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let p = priority
         nonisolated(unsafe) let a = action
-        c.host.appeared(c.path) { Task(priority: p) { await a() } }
+        c.host.task(c.path) { Task(priority: p) { await a() } }
         return content(c)
     }
 }
-/// ponytail: a changed id starts the task again without cancelling the previous one, as _TaskValueModifier
 @available(macOS 15.0, *)
 public struct _TaskValueModifier2<Value>: ViewModifier, _MWModifier where Value: Equatable {
     let id: Value, priority: TaskPriority, action: @isolated(any) () async -> Void
@@ -170,8 +169,9 @@ public struct _TaskValueModifier2<Value>: ViewModifier, _MWModifier where Value:
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let p = priority
         nonisolated(unsafe) let a = action
-        c.host.appeared(c.path) { Task(priority: p) { await a() } }
-        c.host.changed(c.path + "/id", id) { _ in Task(priority: p) { await a() } }
+        let host = c.host, path = c.path
+        host.task(path) { Task(priority: p) { await a() } }
+        host.changed(path + "/id", id) { [weak host] _ in host?.restart(path) { Task(priority: p) { await a() } } }
         return content(c)
     }
 }

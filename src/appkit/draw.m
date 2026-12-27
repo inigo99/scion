@@ -944,6 +944,18 @@ static NSData *icns_png(NSData *d) {
 - (void)drawInRect:(NSRect)r fromRect:(NSRect)f operation:(NSCompositingOperation)o fraction:(CGFloat)a {
     CGContextRef c = mw_cg();
     if (c) { CGContextSaveGState(c); CGContextSetBlendMode(c, mw_blend_mode(o)); }
+    if (c && f.size.width > 0 && f.size.height > 0 && !NSEqualRects(f, NSMakeRect(0, 0, _size.width, _size.height))) {   /* a piece of it: all of it, scaled so that the piece fills r, clipped */
+        CGImageRef all = [[self _mwBitmap] CGImage]; CGFloat kx = all ? CGImageGetWidth(all) / _size.width : 0, ky = all ? CGImageGetHeight(all) / _size.height : 0;
+        CGRect cut = CGRectMake(f.origin.x * kx, (_size.height - NSMaxY(f)) * ky, f.size.width * kx, f.size.height * ky);
+        CGImageRef piece = all && CGRectEqualToRect(cut, CGRectMake(round(cut.origin.x), round(cut.origin.y), round(cut.size.width), round(cut.size.height))) ? CGImageCreateWithImageInRect(all, cut) : NULL;
+        if (piece) {   /* whole pixels: cut out, so that what is next to it does not bleed in */
+            NSImage *p = [[[NSImage alloc] initWithCGImage:piece size:f.size] autorelease]; [p setTemplate:[self isTemplate]]; CGImageRelease(piece);
+            mw_draw_image(p, r, nil, a); CGContextRestoreGState(c); return;
+        }
+        CGFloat sx = r.size.width / f.size.width, sy = r.size.height / f.size.height; BOOL flipped = [[NSGraphicsContext currentContext] isFlipped];
+        CGContextClipToRect(c, r);
+        r = NSMakeRect(r.origin.x - f.origin.x * sx, r.origin.y - (flipped ? _size.height - NSMaxY(f) : f.origin.y) * sy, _size.width * sx, _size.height * sy);
+    }
     mw_draw_image(self, r, nil, a);
     if (c) CGContextRestoreGState(c);
 }
@@ -955,17 +967,13 @@ static NSData *icns_png(NSData *d) {
     CGContextRef c = mw_cg();
     if (!c) return;
     BOOL flipped = [[NSGraphicsContext currentContext] isFlipped];
-    CGContextSaveGState(c);
-    CGContextClipToRect(c, NSMakeRect(p.x, flipped ? p.y - f.size.height : p.y, f.size.width, f.size.height));
-    [self drawInRect:NSMakeRect(p.x - f.origin.x, flipped ? p.y + f.origin.y - _size.height : p.y - f.origin.y, _size.width, _size.height) fromRect:f operation:o fraction:1];
-    CGContextRestoreGState(c);
+    [self drawInRect:NSMakeRect(p.x, flipped ? p.y - f.size.height : p.y, f.size.width, f.size.height) fromRect:f operation:o fraction:1];
 }
 - (void)compositeToPoint:(NSPoint)p operation:(NSCompositingOperation)o { [self compositeToPoint:p fromRect:NSMakeRect(0, 0, _size.width, _size.height) operation:o]; }
 - (void)drawInRect:(NSRect)r fromRect:(NSRect)f operation:(NSCompositingOperation)o fraction:(CGFloat)a respectFlipped:(BOOL)rf hints:(NSDictionary *)h {
     [self drawInRect:r fromRect:f operation:o fraction:a];
 }
 @end
-/* ponytail: the source rect (fromRect:) is ignored: the whole image fills r */
 void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha) {
     CGContextRef c = mw_cg();
     if (!c || !i || r.size.width <= 0 || r.size.height <= 0) return;

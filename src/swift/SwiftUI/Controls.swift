@@ -153,7 +153,8 @@ extension Button: _MWResolvable {
         var nodes: [_MWNode]
         var kind = _MWButtonKind.plain
         switch c.env._mwButtonStyle {
-        case .kind(let k):
+        case .kind(var k):
+            if k == .bordered && c.env._mwDefaultButton { k = .prominent }
             kind = k
             var lc = c.child("l").with(env: c.env)
             if k == .link { var e = c.env; e.foregroundColor = .accentColor; lc = lc.with(env: e) }
@@ -169,6 +170,7 @@ extension Button: _MWResolvable {
         let b = _MWButtonNode(_mwOne(nodes), kind: kind, action: action)
         b.enabled = enabled
         b.pressed = pressed
+        b.role = role
         b.onPress = { [weak host = c.host] p in host?.store[pressedKey] = p; if case .custom = c.env._mwButtonStyle { host?.setNeedsUpdate() } }
         return [b]
     }
@@ -176,6 +178,7 @@ extension Button: _MWResolvable {
 final class _MWButtonNode: _MWTapNode {
     let kind: _MWButtonKind
     let action: () -> Void
+    var role: ButtonRole?
     var shortcut: (KeyEquivalent, EventModifiers)?
     init(_ label: _MWNode, kind: _MWButtonKind, action: @escaping () -> Void) {
         self.kind = kind; self.action = action
@@ -328,6 +331,12 @@ func _mwMenu(_ nodes: [_MWNode]) -> NSMenu {
         if let b = n as? _MWButtonNode {
             let t = _MWMenuTarget(b.action)
             let it = NSMenuItem(title: b.text ?? "", action: #selector(_MWMenuTarget.fire(_:)), keyEquivalent: b.shortcut.map { String($0.0.character) } ?? "")
+            if let m = b.shortcut?.1 {
+                var f: NSEventModifierFlags = []
+                if m.contains(.command) { f.insert(.command) }; if m.contains(.shift) { f.insert(.shift) }
+                if m.contains(.option) { f.insert(.option) }; if m.contains(.control) { f.insert(.control) }
+                it.keyEquivalentModifierMask = f
+            }
             it.target = t; it.representedObject = t; it.isEnabled = b.enabled
             m.addItem(it)
         } else if let t = n as? _MWToggleNode {
@@ -1040,21 +1049,10 @@ extension View {
             return n
         })
     }
-    public func alert<A>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A) -> some View where A: View {
-        alert(isPresented: isPresented) { Alert(title: Text(titleKey)) }
-    }
-    public func alert<A, M>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View where A: View, M: View {
-        alert(isPresented: isPresented) { Alert(title: Text(titleKey)) }
-    }
     public func alert<Item>(item: Binding<Item?>, content: (Item) -> Alert) -> some View where Item: Identifiable {
         let shown = Binding<Bool>(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
         let a = item.wrappedValue.map(content)
         return alert(isPresented: shown) { a ?? Alert(title: Text("")) }
-    }
-    /// ponytail: an alert with the title (the actions' buttons are not shown yet)
-    public func confirmationDialog<A, M>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic,
-                                         @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View where A: View, M: View {
-        alert(isPresented: isPresented) { Alert(title: Text(titleKey)) }
     }
     public func sheet<Content>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View where Content: View {
         modifier(_MWWrap { n, c in c.host.sheet(c.path, isPresented, onDismiss, env: c.env) { AnyView(content()) }; return n })
@@ -1273,12 +1271,27 @@ public struct KeyboardShortcut: Hashable {
 }
 extension View {
     public func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
-        modifier(_MWWrap { n, _ in n.all { ($0 as? _MWButtonNode)?.shortcut = (key, modifiers) }; return n })
+        modifier(_MWShortcut(shortcut: KeyboardShortcut(key, modifiers: modifiers)))
     }
     public func keyboardShortcut(_ shortcut: KeyboardShortcut) -> some View { keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers) }
     public func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> some View {
-        modifier(_MWWrap { n, _ in n.all { ($0 as? _MWButtonNode)?.shortcut = shortcut.map { ($0.key, $0.modifiers) } }; return n })
+        modifier(_MWShortcut(shortcut: shortcut))
     }
+}
+struct _MWShortcut: ViewModifier, _MWModifier {
+    typealias Body = Never
+    let shortcut: KeyboardShortcut?
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
+        var e = c.env; e._mwDefaultButton = shortcut.map { $0.key.character == "\r" && $0.modifiers.isEmpty } ?? false
+        let nodes = content(c.with(env: e))
+        for n in nodes { n.all { ($0 as? _MWButtonNode)?.shortcut = shortcut.map { ($0.key, $0.modifiers) } } }
+        return nodes
+    }
+}
+private struct _MWDefaultButtonKey: EnvironmentKey { static var defaultValue: Bool { false } }
+extension EnvironmentValues {
+    /// the button that Return presses, in the accent color
+    var _mwDefaultButton: Bool { get { self[_MWDefaultButtonKey.self] } set { self[_MWDefaultButtonKey.self] = newValue } }
 }
 /// a key event that matches a button's shortcut presses it
 func _mwPerformShortcut(_ root: _MWNode?, _ e: NSEvent) -> Bool {

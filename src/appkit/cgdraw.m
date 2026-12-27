@@ -3,7 +3,7 @@
  * Device space is y-up in pixels; memory row 0 is the top, as in CG. Paths are stored in device space (transformed by the
  * CTM when they are built, like CG). Filling: scanlines with 4 sub-rows and exact horizontal coverage (antialiased),
  * nonzero or even-odd. Strokes become consistently oriented polygons (segments, joins, caps) filled nonzero.
- * ponytail: no dashes, shadows, gradients or separable blend modes (Porter-Duff ones only, and only under the shape drawn); every edge is visited per sub-row
+ * ponytail: no shadows or separable blend modes (Porter-Duff ones only, and only under the shape drawn); every edge is visited per sub-row
  * (fine for UI paths; an active-edge list if huge paths show up). */
 #import "internal.h"
 #include "../pixelcopy.h"
