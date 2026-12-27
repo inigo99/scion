@@ -755,6 +755,8 @@ static NSMutableDictionary *g_named;
     NSString *path = [n pathExtension].length ? [b pathForResource:[n stringByDeletingPathExtension] ofType:[n pathExtension]] : nil;
     for (NSString *ext in @[@"png", @"jpg", @"jpeg", @"tiff", @"gif", @"bmp"]) if (!path) path = [b pathForResource:n ofType:ext];
     i = path ? [[[NSImage alloc] initWithContentsOfFile:path] autorelease] : mw_catalog_image(n, nil);
+    if (!i && [n isEqualToString:@"NSApplicationIcon"]) return [NSApp applicationIconImage];
+    if (!i && (path = [b pathForResource:n ofType:@"icns"])) i = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];   /* the app's icon, which its catalog keeps too */
     if (i) { if (!g_named) g_named = [[NSMutableDictionary alloc] init]; g_named[n] = i; }
     return i;
 }
@@ -770,8 +772,20 @@ static NSMutableDictionary *g_named;
 }
 - (instancetype)init { return [self initWithSize:NSZeroSize]; }
 - (instancetype)initWithSize:(NSSize)s { if ((self = [super init])) { _size = s; _reps = [[NSMutableArray alloc] init]; } return self; }
+/* the largest PNG of an .icns (ponytail: not the sizes kept as packed bits, which only old icons lack a PNG for) */
+static NSData *icns_png(NSData *d) {
+    const uint8_t *b = d.bytes; NSUInteger n = d.length, at = 0, len = 0;
+    if (n < 8 || memcmp(b, "icns", 4)) return d;
+    for (NSUInteger i = 8; i + 12 <= n; ) {
+        NSUInteger k = (NSUInteger)b[i + 4] << 24 | (NSUInteger)b[i + 5] << 16 | (NSUInteger)b[i + 6] << 8 | b[i + 7];
+        if (k < 8 || k > n - i) break;
+        if (k > len && !memcmp(b + i + 8, "\x89PNG", 4)) { at = i + 8; len = k - 8; }
+        i += k;
+    }
+    return len ? [d subdataWithRange:NSMakeRange(at, len)] : d;
+}
 - (instancetype)initWithData:(NSData *)d {
-    NSBitmapImageRep *r = [NSBitmapImageRep imageRepWithData:d];
+    NSBitmapImageRep *r = [NSBitmapImageRep imageRepWithData:icns_png(d)];
     if (!r) { [self release]; return nil; }
     if ((self = [self initWithSize:r.size])) [_reps addObject:r];
     return self;
@@ -1114,7 +1128,7 @@ extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti
 @end
 
 /* a CGImageDestinationRef is this object (CFRelease releases it); the image is encoded when finalized */
-@interface _MWImageDestination : NSObject { @public NSString *_path; NSMutableData *_data; NSBitmapImageFileType _type; NSBitmapImageRep *_rep; NSDictionary *_props; } @end
+@interface _MWImageDestination : NSObject { @public NSString *_path; NSMutableData *_data; NSBitmapImageFileType _type; NSBitmapImageRep *_rep; NSDictionary *_props; int _images; } @end
 @implementation _MWImageDestination
 - (void)dealloc { [_path release]; [_data release]; [_rep release]; [_props release]; [super dealloc]; }
 @end
@@ -1142,17 +1156,21 @@ CGImageDestinationRef CGImageDestinationCreateWithData(CFMutableDataRef data, CF
 void CGImageDestinationAddImage(CGImageDestinationRef d, CGImageRef image, CFDictionaryRef properties) {
     _MWImageDestination *x = (_MWImageDestination *)d;
     if (!x || !image) return;
+    x->_images++;
     [x->_rep release]; x->_rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
     NSNumber *q = [(NSDictionary *)properties objectForKey:(NSString *)kCGImageDestinationLossyCompressionQuality];
     [x->_props release]; x->_props = [(q ? @{NSImageCompressionFactor: q} : @{}) retain];
 }
 bool CGImageDestinationFinalize(CGImageDestinationRef d) {
     _MWImageDestination *x = (_MWImageDestination *)d;
-    NSData *data = x && x->_rep ? [x->_rep representationUsingType:x->_type properties:x->_props ?: @{}] : nil;
+    /* ponytail: one image a file: an animated GIF is not written, rather than one with its last frame alone */
+    NSData *data = x && x->_images == 1 ? [x->_rep representationUsingType:x->_type properties:x->_props ?: @{}] : nil;
     if (!data) return false;
     if (x->_data) { [x->_data appendData:data]; return true; }
     return [data writeToFile:x->_path atomically:YES];
 }
+
+void CGImageDestinationSetProperties(CGImageDestinationRef d, CFDictionaryRef properties) { }   /* (a loop count, for an animation) */
 
 /* a CGImageSourceRef is this object: the encoded bytes, decoded (by NSBitmapImageRep) when an image is asked for */
 @interface _MWImageSource : NSObject { @public NSData *_data; NSBitmapImageRep *_rep; } @end
@@ -1188,6 +1206,10 @@ CFArrayRef CGImageDestinationCopyTypeIdentifiers(void) { return (CFArrayRef)[@[@
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
     NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;
     return r ? CGImageRetain([r CGImage]) : NULL;
+}
+void CGImageDestinationAddImageFromSource(CGImageDestinationRef d, CGImageSourceRef s, size_t i, CFDictionaryRef properties) {
+    CGImageRef m = CGImageSourceCreateImageAtIndex(s, i, NULL);
+    CGImageDestinationAddImage(d, m, properties); CGImageRelease(m);
 }
 CFDictionaryRef CGImageSourceCopyPropertiesAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
     NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;

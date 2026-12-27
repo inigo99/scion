@@ -87,7 +87,7 @@ FOUNDATION_SOURCES="Foundation.swift Boxing.swift ReferenceConvertible.swift Che
   NSArray.swift NSDictionary.swift NSSet.swift NSNumber.swift NSFastEnumeration.swift PersonNameComponents.swift
   Date.swift NSDate.swift DateInterval.swift Locale.swift TimeZone.swift Calendar.swift DateComponents.swift
   CharacterSet.swift URL.swift NSURL.swift URLComponents.swift Codable.swift JSONEncoder.swift PlistEncoder.swift IndexPath.swift UUID.swift IndexSet.swift NSIndexSet.swift
-  Decimal.swift Notification.swift NSPredicate.swift NSUndoManager.swift
+  Decimal.swift Measurement.swift Notification.swift NSPredicate.swift NSUndoManager.swift
   Publishers+Locking.swift Publishers+NotificationCenter.swift Publishers+Timer.swift
   Schedulers+Date.swift Schedulers+RunLoop.swift Publishers+KeyValueObserving.swift
   $MW/src/swift/AttributedString.swift $MW/src/swift/LocalizedStringResource.swift $MW/src/swift/FoundationModern.swift $MW/src/swift/Predicate.swift"

@@ -211,7 +211,8 @@ NSString *NSTemporaryDirectory(void) { return @"/tmp/"; }
 /* ================================================================ NSError */
 NSString *const NSPOSIXErrorDomain = @"NSPOSIXErrorDomain", *const NSCocoaErrorDomain = @"NSCocoaErrorDomain";
 NSString *const NSLocalizedDescriptionKey = @"NSLocalizedDescription", *const NSFilePathErrorKey = @"NSFilePath";
-@implementation NSError { NSString *_domain; NSInteger _code; NSDictionary *_info; }
+/* (the ivars in the order of Apple's: Swift's own errors, __SwiftNativeNSError, are laid out over them) */
+@implementation NSError { void *_reserved; NSInteger _code; NSString *_domain; NSDictionary *_info; }
 + (instancetype)errorWithDomain:(NSString *)d code:(NSInteger)c userInfo:(NSDictionary *)u { return [[[self alloc] initWithDomain:d code:c userInfo:u] autorelease]; }
 - (instancetype)initWithDomain:(NSString *)d code:(NSInteger)c userInfo:(NSDictionary *)u { _domain = [d copy]; _code = c; _info = [u copy]; return self; }
 - (void)dealloc { [_domain release]; [_info release]; [super dealloc]; }
@@ -219,11 +220,11 @@ NSString *const NSLocalizedDescriptionKey = @"NSLocalizedDescription", *const NS
 - (NSInteger)code { return _code; }
 - (NSDictionary *)userInfo { return _info ? _info : [NSDictionary dictionary]; }
 - (NSString *)localizedDescription {
-    NSString *s = [_info objectForKey:NSLocalizedDescriptionKey];
-    return s ? s : [NSString stringWithFormat:@"The operation couldn't be completed. (%@ error %ld.)", _domain, (long)_code];
+    NSString *s = mw_error_value(self, NSLocalizedDescriptionKey);
+    return s ? s : [NSString stringWithFormat:@"The operation couldn't be completed. (%@ error %ld.)", [self domain], (long)[self code]];
 }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
-- (NSString *)description { return [NSString stringWithFormat:@"Error Domain=%@ Code=%ld \"%@\"", _domain, (long)_code, [self localizedDescription]]; }
+- (NSString *)description { return [NSString stringWithFormat:@"Error Domain=%@ Code=%ld \"%@\"", [self domain], (long)[self code], [self localizedDescription]]; }
 @end
 
 /* ================================================================ NSException (thrown through libobjc -> libc++abi) */

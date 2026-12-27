@@ -335,7 +335,7 @@ final class _Fan<Down: Subscriber>: Subscription {
     var finished: [Bool]
     var done = false
     init(_ down: Down, count: Int) { self.down = down; subs = Array(repeating: nil, count: count); finished = Array(repeating: false, count: count) }
-    func attach<P: Publisher>(_ p: P, _ i: Int, _ value: @escaping (P.Output) -> Void) where P.Failure == Down.Failure {
+    func attach<P: Publisher>(_ p: P, _ i: Int, _ value: @escaping (P.Output) -> Void, then: @escaping () -> Void = {}) where P.Failure == Down.Failure {
         p.receive(subscriber: AnySubscriber<P.Output, P.Failure>(
             receiveSubscription: { [self] s in subs[i] = s; s.request(.unlimited) },
             receiveValue: { [self] v in if !done { value(v) }; return .none },
@@ -343,7 +343,7 @@ final class _Fan<Down: Subscriber>: Subscription {
                 guard !done else { return }
                 if case .failure = c { done = true; cancelAll(); down.receive(completion: c); return }
                 finished[i] = true
-                if !finished.contains(false) { done = true; down.receive(completion: .finished) }
+                if !finished.contains(false) { done = true; down.receive(completion: .finished) } else { then() }
             }))
     }
     func emit(_ v: Down.Input) { if !done { _ = down.receive(v) } }
@@ -672,6 +672,34 @@ extension Publishers {
         }
     }
 
+    public struct Merge3<A: Publisher, B: Publisher, C: Publisher>: Publisher where A.Failure == B.Failure, A.Output == B.Output, B.Failure == C.Failure, B.Output == C.Output {
+        public typealias Output = A.Output
+        public typealias Failure = A.Failure
+        public let a: A
+        public let b: B
+        public let c: C
+        public init(_ a: A, _ b: B, _ c: C) { self.a = a; self.b = b; self.c = c }
+        public func receive<S>(subscriber: S) where S: Subscriber, C.Failure == S.Failure, C.Output == S.Input {
+            let f = _Fan(subscriber, count: 3)
+            subscriber.receive(subscription: f)
+            f.attach(a, 0) { f.emit($0) }; f.attach(b, 1) { f.emit($0) }; f.attach(c, 2) { f.emit($0) }
+        }
+    }
+
+    /// everything of one publisher, then of another
+    public struct Concatenate<Prefix: Publisher, Suffix: Publisher>: Publisher where Prefix.Failure == Suffix.Failure, Prefix.Output == Suffix.Output {
+        public typealias Output = Suffix.Output
+        public typealias Failure = Suffix.Failure
+        public let prefix: Prefix
+        public let suffix: Suffix
+        public init(prefix: Prefix, suffix: Suffix) { self.prefix = prefix; self.suffix = suffix }
+        public func receive<S>(subscriber: S) where S: Subscriber, Suffix.Failure == S.Failure, Suffix.Output == S.Input {
+            let f = _Fan(subscriber, count: 2), suffix = suffix
+            subscriber.receive(subscription: f)
+            f.attach(prefix, 0, { f.emit($0) }) { f.attach(suffix, 1) { f.emit($0) } }
+        }
+    }
+
     public struct MergeMany<Upstream: Publisher>: Publisher {
         public typealias Output = Upstream.Output
         public typealias Failure = Upstream.Failure
@@ -962,3 +990,19 @@ public struct ImmediateScheduler: Scheduler {
 // ponytail: the protocols, for decoders that conform to them (Yams in BBEdit); no decode(type:decoder:) operator
 public protocol TopLevelDecoder { associatedtype Input; func decode<T: Decodable>(_ type: T.Type, from: Input) throws -> T }
 public protocol TopLevelEncoder { associatedtype Output; func encode<T: Encodable>(_ value: T) throws -> Output }
+
+extension Publisher {
+    public func merge<B, C>(with b: B, _ c: C) -> Publishers.Merge3<Self, B, C> where B: Publisher, C: Publisher, Failure == B.Failure, Output == B.Output, B.Failure == C.Failure, B.Output == C.Output {
+        Publishers.Merge3(self, b, c)
+    }
+    public func prepend(_ elements: Output...) -> Publishers.Concatenate<Publishers.Sequence<[Output], Failure>, Self> { prepend(elements) }
+    public func prepend<S>(_ elements: S) -> Publishers.Concatenate<Publishers.Sequence<S, Failure>, Self> where S: Sequence, Output == S.Element {
+        prepend(Publishers.Sequence(sequence: elements))
+    }
+    public func prepend<P>(_ publisher: P) -> Publishers.Concatenate<P, Self> where P: Publisher, Failure == P.Failure, Output == P.Output { .init(prefix: publisher, suffix: self) }
+    public func append(_ elements: Output...) -> Publishers.Concatenate<Self, Publishers.Sequence<[Output], Failure>> { append(elements) }
+    public func append<S>(_ elements: S) -> Publishers.Concatenate<Self, Publishers.Sequence<S, Failure>> where S: Sequence, Output == S.Element {
+        append(Publishers.Sequence(sequence: elements))
+    }
+    public func append<P>(_ publisher: P) -> Publishers.Concatenate<Self, P> where P: Publisher, Failure == P.Failure, Output == P.Output { .init(prefix: self, suffix: publisher) }
+}

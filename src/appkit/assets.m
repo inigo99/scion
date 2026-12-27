@@ -126,6 +126,25 @@ static uint8_t *dmp2_decode(const uint8_t *p, size_t n, uint32_t *ow, uint32_t *
     return out;
 }
 
+/* a large image comes in bands: the first with its header, then (length, data) for each of the others, as tall as it but the last */
+static uint8_t *dmp2_bands(const uint8_t *p, size_t n, uint32_t rows, uint32_t *ow, uint32_t *oh) {
+    uint32_t w = 0, band = 0; uint8_t *out = dmp2_decode(p, n, &w, &band);
+    if (!out || band >= rows) { *ow = w; *oh = band; return out; }
+    out = realloc(out, (size_t)w * rows * 4);
+    size_t at = 16 + (size_t)le32(p + 12);
+    for (uint32_t y = band; y < rows; ) {
+        uint32_t len = at + 4 <= n ? le32(p + at) : 0, bw, bh; uint16_t h = (uint16_t)(rows - y < band ? rows - y : band);
+        if (!len || len > n - at - 4) { free(out); return NULL; }
+        uint8_t *one = malloc(16 + (size_t)len); memcpy(one, p, 16); memcpy(one + 10, &h, 2); memcpy(one + 12, &len, 4); memcpy(one + 16, p + at + 4, len);
+        uint8_t *px = dmp2_decode(one, 16 + (size_t)len, &bw, &bh); free(one);
+        if (!px) { free(out); return NULL; }
+        memcpy(out + (size_t)y * w * 4, px, (size_t)w * h * 4); free(px);
+        y += h; at += 4 + (size_t)len;
+    }
+    *ow = w; *oh = rows;
+    return out;
+}
+
 /* a rendition's own pixels -> RGBA premultiplied (malloc'd), or NULL. The size is the header's, the row's length tag 1007 */
 static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_t *oh) {
     if (n < 184 || (size_t)le32(v + 168) > n - 184) return NULL;
@@ -133,7 +152,7 @@ static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_
     uint32_t w = le32(v + 12), h = le32(v + 16), stride = 0;
     if (end - c < 16 || memcmp(c, "MLEC", 4) || !w || !h || w > 16384 || h > 16384) return NULL;
     uint32_t comp = le32(c + 8);
-    if (comp == 11) return end - c > 48 ? dmp2_decode(c + 32, (size_t)(end - c) - 32, ow, oh) : NULL;
+    if (comp == 11) return end - c > 48 ? dmp2_bands(c + 32, (size_t)(end - c) - 32, h, ow, oh) : NULL;
     if (comp != 0 && comp != 4) return NULL;
     for (; t + 12 <= c; t += 8 + le32(t + 4)) if (le32(t) == 1007) { if (t + 12 <= c) stride = le32(t + 8); break; }
     BOOL gray = !memcmp(v + 24, " 8AG", 4), argb = !memcmp(v + 24, "BGRA", 4); uint32_t bpp = gray ? 2 : 4;

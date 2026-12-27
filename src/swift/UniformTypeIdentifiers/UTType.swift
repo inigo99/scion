@@ -78,6 +78,7 @@ public struct UTType: Hashable, Sendable, Codable, CustomStringConvertible, Cust
     public static var xml: UTType { UTType(id: "public.xml", ext: "xml", mime: "application/xml", parents: ["public.text"]) }
     public static var propertyList: UTType { UTType(id: "com.apple.property-list", ext: "plist", parents: ["public.data"]) }
     public static var image: UTType { UTType(id: "public.image", parents: ["public.data", "public.content"]) }
+    public static var gif: UTType { UTType(id: "com.compuserve.gif", ext: "gif", mime: "image/gif", parents: ["public.image"]) }
     public static var png: UTType { UTType(id: "public.png", ext: "png", mime: "image/png", parents: ["public.image"]) }
     public static var jpeg: UTType { UTType(id: "public.jpeg", ext: "jpeg", mime: "image/jpeg", parents: ["public.image"]) }
     public static var pdf: UTType { UTType(id: "com.adobe.pdf", ext: "pdf", mime: "application/pdf", parents: ["public.data", "public.content"]) }

@@ -202,6 +202,27 @@ extension FloatingPointFormatStyle.Percent: FormatStyle {
 extension FormatStyle where Self == FloatingPointFormatStyle<Double>.Percent {
     public static var percent: FloatingPointFormatStyle<Double>.Percent { .init() }
 }
+public struct IntegerFormatStyle<Value: BinaryInteger>: Codable, Hashable, Sendable {
+    public var locale: Locale
+    public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
+}
+extension IntegerFormatStyle: ParseableFormatStyle {
+    public func format(_ value: Value) -> String { value.formatted() }
+    public func locale(_ locale: Locale) -> IntegerFormatStyle { IntegerFormatStyle(locale: locale) }
+    public var parseStrategy: IntegerParseStrategy<IntegerFormatStyle<Value>> { IntegerParseStrategy(format: self) }
+}
+public struct IntegerParseStrategy<Format>: Codable, Hashable where Format: FormatStyle, Format.FormatInput: BinaryInteger {
+    public var formatStyle: Format
+    public var lenient: Bool
+    public init(format: Format, lenient: Bool = true) { formatStyle = format; self.lenient = lenient }
+}
+extension IntegerParseStrategy: ParseStrategy {
+    public func parse(_ value: String) throws -> Format.FormatInput {
+        guard let i = Int64(value.filter { $0 != "," && !$0.isWhitespace }), let v = Format.FormatInput(exactly: i) else { throw _MWParseError() }
+        return v
+    }
+}
+extension FormatStyle where Self == IntegerFormatStyle<Int> { public static var number: IntegerFormatStyle<Int> { .init() } }
 extension BinaryInteger {
     /// the number with grouping separators, as Apple's default integer format (ponytail: ',' whatever the locale)
     public func formatted() -> String {
@@ -408,6 +429,24 @@ extension Locale {
         public init(identifier: String) { self.identifier = identifier }
         public var minimalIdentifier: String { identifier }
         public var characterDirection: Locale.LanguageDirection { NSLocale.characterDirection(forLanguage: identifier) }
+    }
+    public struct LanguageCode: Hashable, Codable, Sendable, ExpressibleByStringLiteral {
+        public let identifier: String
+        public init(_ identifier: String) { self.identifier = identifier }
+        public init(stringLiteral value: String) { identifier = value }
+    }
+    public struct Script: Hashable, Codable, Sendable, ExpressibleByStringLiteral {
+        public let identifier: String
+        public init(_ identifier: String) { self.identifier = identifier }
+        public init(stringLiteral value: String) { identifier = value }
+    }
+    public struct Region: Hashable, Codable, Sendable, ExpressibleByStringLiteral {
+        public let identifier: String
+        public init(_ identifier: String) { self.identifier = identifier }
+        public init(stringLiteral value: String) { identifier = value }
+    }
+    public init(languageCode: LanguageCode? = nil, script: Script? = nil, languageRegion: Region? = nil) {
+        self.init(identifier: [languageCode?.identifier, script?.identifier, languageRegion?.identifier].compactMap { $0 }.joined(separator: "_"))
     }
 }
 
@@ -677,3 +716,5 @@ extension NSItemProvider {
         return canLoadObject(ofClass: c)
     }
 }
+
+extension CGPoint { public func _bridgeToObjectiveC() -> NSValue { NSValue(point: self) } }

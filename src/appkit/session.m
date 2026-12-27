@@ -24,6 +24,9 @@ int AXUIElementCopyMultipleAttributeValues(CFTypeRef e, CFArrayRef a, unsigned o
 int AXUIElementCopyElementAtPosition(CFTypeRef e, float x, float y, CFTypeRef *v) { if (v) *v = NULL; return AX_DISABLED; }
 int AXUIElementIsAttributeSettable(CFTypeRef e, CFStringRef a, unsigned char *s) { if (s) *s = 0; return AX_DISABLED; }
 int AXUIElementSetAttributeValue(CFTypeRef e, CFStringRef a, CFTypeRef v) { return AX_DISABLED; }
+int AXUIElementCopyActionNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
+int AXUIElementCopyActionDescription(CFTypeRef e, CFStringRef a, CFStringRef *v) { if (v) *v = NULL; return AX_DISABLED; }
+unsigned long AXValueGetTypeID(void) { return 0x4159; }
 int AXUIElementPerformAction(CFTypeRef e, CFStringRef a) { return AX_DISABLED; }
 int AXUIElementSetMessagingTimeout(CFTypeRef e, float t) { return 0; }
 int AXObserverCreate(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return AX_DISABLED; }

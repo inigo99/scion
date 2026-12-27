@@ -244,6 +244,9 @@ BOOL mw_has_status_item(void) { for (NSStatusItem *i in g_items) if (i.isVisible
     if (_menu) { [self popUpStatusItemMenu:_menu]; return; }
     NSEventMask m = _button->_sendMask;
     BOOL send = right ? (m & (NSEventMaskRightMouseDown | NSEventMaskRightMouseUp)) != 0 : YES;
+    if (!(m & (right ? NSEventMaskRightMouseDown : NSEventMaskLeftMouseDown)))   /* it acts on mouse-up: that is the event its action finds (and tells left from right by) */
+        [NSApp performSelector:@selector(_mwSetCurrentEvent:) withObject:[NSEvent mouseEventWithType:right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp location:e.locationInWindow
+            modifierFlags:e.modifierFlags timestamp:e.timestamp windowNumber:_win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0]];
     if (send && _button.enabled && _button.action) [NSApp sendAction:_button.action to:_button.target from:_button];
 }
 @end

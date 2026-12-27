@@ -55,6 +55,7 @@ for car in glob.glob('out/tests/**/Assets.car', recursive=True):
         j = b.find(b'bvx$', i)
         if 0 < j - i < 200000: open(f'{o}/lzfse/seeds/s{n}', 'wb').write(b[i:j + 4]); n += 1
         i = b.find(b'bvx2', i + 4)
+open(f'{o}/lzfse/seeds/lzvn', 'wb').write(b'\xe5hello\x06' + bytes(7))   # a bare LZVN stream
 open(f'{o}/lzfse/seeds/raw', 'wb').write(b'bvx-\x05\x00\x00\x00hellobvx$')   # an uncompressed block
 if glob.glob('out/tests/Hello.dmg'):
     import lzma

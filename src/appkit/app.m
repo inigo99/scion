@@ -417,6 +417,17 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 }
 - (void)dealloc { [_current release]; [super dealloc]; }
 - (NSArray *)windows { return [[g_windows_list() copy] autorelease]; }
+/* the app's own, when it sets none; never nil */
+- (NSImage *)applicationIconImage {
+    if (!_applicationIconImage) {
+        NSBundle *b = [NSBundle mainBundle]; NSString *n = [b objectForInfoDictionaryKey:@"CFBundleIconFile"];
+        NSString *p = n.length ? [b pathForResource:[n stringByDeletingPathExtension] ofType:@"icns"] : nil;
+        NSImage *i = p ? [[NSImage alloc] initWithContentsOfFile:p] : nil;
+        _applicationIconImage = i ?: [[NSImage alloc] initWithSize:NSMakeSize(128, 128)];
+        [_applicationIconImage setSize:NSMakeSize(128, 128)];
+    }
+    return _applicationIconImage;
+}
 - (NSArray *)orderedWindows { return [self windows]; }
 - (NSWindow *)windowWithWindowNumber:(NSInteger)n { for (NSWindow *w in g_windows_list()) if (w.windowNumber == n) return w; return nil; }
 - (NSWindow *)keyWindow { for (NSWindow *w in g_windows_list()) if (w.isKeyWindow) return w; return nil; }
@@ -472,9 +483,9 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     mw_open_launch_documents();
     /* SCION_TEST_GUI=<s>: smoke test for GUI apps; after <s> seconds of running, report the windows and quit */
     const char *t = getenv("SCION_TEST_GUI");
-    /* SCION_TEST_CLICK=<s>: a left click on the first status item after <s> seconds (its popover counts as a window) */
+    /* SCION_TEST_CLICK=<s>: a left click on the first status item after <s> seconds (its popover counts as a window); "5r": a right click */
     const char *k = getenv("SCION_TEST_CLICK");
-    if (k && atof(k) > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(k) * 1e9)), dispatch_get_main_queue(), ^{ mw_status_test_click(0); });
+    if (k && atof(k) > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(k) * 1e9)), dispatch_get_main_queue(), ^{ mw_status_test_click(strchr(k, 'r') != NULL); });
     if (t && atof(t) > 0)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(t) * 1e9)), dispatch_get_main_queue(), ^{
             NSUInteger n = 0; NSMutableString *titles = [NSMutableString string];

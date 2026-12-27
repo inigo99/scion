@@ -64,7 +64,7 @@ import AppKit
     public var eoFill: Bool
     @inlinable public init(shape: ContentShape, eoFill: Bool = false) { self.shape = shape; self.eoFill = eoFill }
     public typealias Body = Never
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { let n = content(c); for x in n { x.solid = true }; return n }
 }
 @frozen public struct _AllowsHitTestingModifier: ViewModifier, _MWModifier {
     public var allowsHitTesting: Bool

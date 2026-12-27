@@ -884,6 +884,11 @@ static NSMutableDictionary *value_providers;
 }
 + (id (^)(NSError *, NSErrorUserInfoKey))userInfoValueProviderForDomain:(NSErrorDomain)d { @synchronized(self) { return value_providers[d]; } }
 @end
+id mw_error_value(NSError *e, NSString *key) {
+    id v = [[e userInfo] objectForKey:key]; if (v) return v;
+    id (^p)(NSError *, NSErrorUserInfoKey) = [NSError userInfoValueProviderForDomain:[e domain]];
+    return p ? p(e, key) : nil;
+}
 @implementation NSObject (NSErrorRecoveryAttempting)
 - (BOOL)attemptRecoveryFromError:(NSError *)e optionIndex:(NSUInteger)i { return NO; }
 - (void)attemptRecoveryFromError:(NSError *)e optionIndex:(NSUInteger)i delegate:(id)d didRecoverSelector:(SEL)s contextInfo:(void *)c {}

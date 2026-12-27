@@ -222,6 +222,7 @@ int copyfile(const char *from, const char *to, void *state, uint32_t fl) {
 /* sections of the program itself, at the address in its file (callers add the slide) */
 extern const struct mach_header_64 *_dyld_get_image_header(uint32_t); extern intptr_t _dyld_get_image_vmaddr_slide(uint32_t);
 extern uint8_t *getsectiondata(const struct mach_header_64 *, const char *, const char *, unsigned long *);
+const struct mach_header_64 *_NSGetMachExecuteHeader(void) { return _dyld_get_image_header(0); }
 char *getsectdata(const char *seg, const char *sect, unsigned long *n) { uint8_t *p = getsectiondata(_dyld_get_image_header(0), seg, sect, n); return p ? (char *)p - _dyld_get_image_vmaddr_slide(0) : 0; }
 const struct segment_command_64 *getsegbyname(const char *name) {
     const struct mach_header_64 *h = _dyld_get_image_header(0); const struct load_command *c = (const void *)(h + 1);

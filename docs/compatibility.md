@@ -25,6 +25,8 @@ architectures unless noted.
 | [Alacritty](https://alacritty.org/) 0.15.1 | winit (Rust), OpenGL 3.3, a pseudo-terminal | on Linux: a shell, typing, colors, a new size, `exit`. On Windows it stops when it opens the shell |
 | [iTerm2](https://iterm2.com/) 3.7.10 | Objective-C and Swift, Metal, a helper program of its own, x86_64 | on Linux, by hand: a shell, typing, colors, Unicode, tabs, split panes. Its web browser, AI, password manager and video do not work. Windows has no pseudo-terminals for Mac programs yet: it cannot open a shell there |
 | [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; no HTML output windows (WebKit) |
+| [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux, by hand: the calendar with its lunar dates, other months, a day, every page of its settings; the Windows version opens it under Wine. Its widget has no desktop to be on |
+| [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux, by hand: the animated icon, its menu, every page of its settings; the Windows version opens its menu under Wine. Screenshots, screen recording and the Wi-Fi part do not work |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts. The Start button shows no text |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
@@ -72,7 +74,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `/usr/bin/caffeinate` keeps the computer awake (`systemd-inhibit` on Linux, the power request API on Windows).
   `exec*` run the new program as a child and end with its status.
 - **Foundation:** most of the everyday API: strings (Unicode), collections, run loops and timers, notifications,
-  operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (Gregorian; time
+  operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (time
   zones with fixed offsets), URLs and file management, user defaults, bundles and localized strings, KVO,
   NSInvocation and forwarding, undo.
 - **SwiftData:** `@Model` classes, relationships and their inverses, `#Predicate`, sorting, saving, autosave. The store is a file of

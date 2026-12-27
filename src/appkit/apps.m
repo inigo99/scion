@@ -323,7 +323,7 @@ KEPT(NSSearchField, BOOL, sendsSearchStringImmediately, setSendsSearchStringImme
 @implementation NSGraphicsContext (ScionApps) + (NSGraphicsContext *)graphicsContextWithGraphicsPort:(void *)p flipped:(BOOL)f { return [self graphicsContextWithCGContext:p flipped:f]; } + (BOOL)currentContextDrawingToScreen { return YES; } @end
 @implementation NSEvent (ScionApps) + (BOOL)isSwipeTrackingFromScrollEventsEnabled { return NO; } @end
 @implementation NSApplication (ScionApps) - (BOOL)isFullKeyboardAccessEnabled { return NO; } - (void)preventWindowOrdering {} - (void)replyToOpenOrPrint:(NSUInteger)r {} - (void)setAutomaticCustomizeTouchBarMenuItemEnabled:(BOOL)f {} - (void)showHelp:(id)s { NSBeep(); } @end
-@implementation NSImage (ScionApps) - (instancetype)initWithIconRef:(void *)i { return [self initWithSize:NSMakeSize(32, 32)]; } @end
+@implementation NSImage (ScionApps) - (NSUInteger)cacheMode { return 0; } - (void)setCacheMode:(NSUInteger)m {} - (instancetype)initWithIconRef:(void *)i { return [self initWithSize:NSMakeSize(32, 32)]; } @end
 @implementation NSSavePanel (ScionApps) - (void)setNameFieldLabel:(NSString *)s {} @end
 @implementation NSMenuItem (ScionApps) - (NSString *)identifier { return objc_getAssociatedObject(self, "scion_ident"); } - (void)setIdentifier:(NSString *)s { objc_setAssociatedObject(self, "scion_ident", s, OBJC_ASSOCIATION_COPY_NONATOMIC); } - (void)setMixedStateImage:(NSImage *)i {} - (void)setOnStateImage:(NSImage *)i {} - (void)setOffStateImage:(NSImage *)i {} @end
 @implementation WebView (ScionApps) + (void)registerURLSchemeAsLocal:(NSString *)s {} - (double)estimatedProgress { return 1; } @end

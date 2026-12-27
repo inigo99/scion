@@ -46,7 +46,12 @@ public struct PrimitiveButtonStyleConfiguration {
     public func trigger() { action() }
 }
 public struct ButtonStyleConfiguration {
-    public typealias Label = PrimitiveButtonStyleConfiguration.Label
+    public struct Label: View, _MWResolvable {
+        let make: (_MWContext) -> [_MWNode]
+        public typealias Body = Never
+        public var body: Never { _primitive("Label") }
+        func _mwNodes(_ c: _MWContext) -> [_MWNode] { make(c) }
+    }
     public let role: ButtonRole?
     public let label: ButtonStyleConfiguration.Label
     public let isPressed: Bool
@@ -206,7 +211,12 @@ public protocol ToggleStyle {
     typealias Configuration = ToggleStyleConfiguration
 }
 public struct ToggleStyleConfiguration {
-    public typealias Label = PrimitiveButtonStyleConfiguration.Label
+    public struct Label: View, _MWResolvable {
+        let make: (_MWContext) -> [_MWNode]
+        public typealias Body = Never
+        public var body: Never { _primitive("Label") }
+        func _mwNodes(_ c: _MWContext) -> [_MWNode] { make(c) }
+    }
     public let label: ToggleStyleConfiguration.Label
     @Binding public var isOn: Bool
 }
@@ -231,14 +241,18 @@ extension ToggleStyle where Self == SwitchToggleStyle { public static var `switc
 extension ToggleStyle where Self == CheckboxToggleStyle { public static var checkbox: CheckboxToggleStyle { CheckboxToggleStyle() } }
 extension ToggleStyle where Self == DefaultToggleStyle { public static var automatic: DefaultToggleStyle { DefaultToggleStyle() } }
 private struct _ToggleSwitchKey: EnvironmentKey { static var defaultValue: Bool { false } }
+private struct _ToggleStyleKey: EnvironmentKey { static var defaultValue: ((ToggleStyleConfiguration, _MWContext) -> [_MWNode])? { nil } }
 private struct _LabelsHiddenKey: EnvironmentKey { static var defaultValue: Bool { false } }
 extension EnvironmentValues {
     var _mwSwitch: Bool { get { self[_ToggleSwitchKey.self] } set { self[_ToggleSwitchKey.self] = newValue } }
+    /// a toggle style written by the app
+    var _mwToggleStyle: ((ToggleStyleConfiguration, _MWContext) -> [_MWNode])? { get { self[_ToggleStyleKey.self] } set { self[_ToggleStyleKey.self] = newValue } }
     var _mwLabelsHidden: Bool { get { self[_LabelsHiddenKey.self] } set { self[_LabelsHiddenKey.self] = newValue } }
 }
 extension View {
     public func toggleStyle<S>(_ style: S) -> some View where S: ToggleStyle {
-        environment(\._mwSwitch, (style as? _MWBuiltinToggle)?.isSwitch ?? false)
+        let b = style as? _MWBuiltinToggle
+        return environment(\._mwSwitch, b?.isSwitch ?? false).environment(\._mwToggleStyle, b != nil ? nil : { _mwResolve(style.makeBody(configuration: $0), $1) })
     }
     public func labelsHidden() -> some View { environment(\._mwLabelsHidden, true) }
 }
@@ -257,6 +271,10 @@ extension Toggle where Label == Text {
 extension Toggle: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let b = $isOn
+        if let f = c.env._mwToggleStyle {
+            let make: (_MWContext) -> [_MWNode] = { _mwResolve(self.label, $0.child("l")) }
+            return f(ToggleStyleConfiguration(label: .init(make: make), isOn: b), c.child("st"))
+        }
         let labelNodes = c.env._mwLabelsHidden ? [] : _mwResolve(label, c.child("l"))
         let mark = _MWToggleMark(on: b.wrappedValue, isSwitch: c.env._mwSwitch, enabled: c.env.isEnabled)
         let row = c.env._mwSwitch ? _MWStackNode(.horizontal, spacing: 8, cross: .center, labelNodes + [mark])
@@ -671,15 +689,42 @@ extension ProgressView {
         fraction = value.map { Double($0 / total) }; self.title = String(title)
     }
 }
-public protocol ProgressViewStyle {}
-public struct CircularProgressViewStyle: ProgressViewStyle { public init() {} }
-public struct LinearProgressViewStyle: ProgressViewStyle { public init() {} }
+public struct ProgressViewStyleConfiguration {
+    public struct Label: View, _MWResolvable {
+        let make: (_MWContext) -> [_MWNode]
+        public typealias Body = Never
+        public var body: Never { _primitive("Label") }
+        func _mwNodes(_ c: _MWContext) -> [_MWNode] { make(c) }
+    }
+    public let fractionCompleted: Double?
+    public var label: ProgressViewStyleConfiguration.Label?
+}
+@MainActor @preconcurrency public protocol ProgressViewStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Self.Configuration) -> Self.Body
+    typealias Configuration = ProgressViewStyleConfiguration
+}
+protocol _MWBuiltinProgress {}
+public struct CircularProgressViewStyle: ProgressViewStyle, _MWBuiltinProgress { public init() {}; public func makeBody(configuration: Configuration) -> some View { ProgressView(value: configuration.fractionCompleted) } }
+public struct LinearProgressViewStyle: ProgressViewStyle, _MWBuiltinProgress { public init() {}; public func makeBody(configuration: Configuration) -> some View { ProgressView(value: configuration.fractionCompleted) } }
+private struct _ProgressStyleKey: EnvironmentKey { static var defaultValue: ((ProgressViewStyleConfiguration, _MWContext) -> [_MWNode])? { nil } }
+extension EnvironmentValues {
+    var _mwProgressStyle: ((ProgressViewStyleConfiguration, _MWContext) -> [_MWNode])? { get { self[_ProgressStyleKey.self] } set { self[_ProgressStyleKey.self] = newValue } }
+}
 extension View {
-    public func progressViewStyle<S>(_ style: S) -> some View where S: ProgressViewStyle { self }
+    public func progressViewStyle<S>(_ style: S) -> some View where S: ProgressViewStyle {
+        environment(\._mwProgressStyle, style is _MWBuiltinProgress ? nil : { cfg, c in MainActor.assumeIsolated { _mwResolve(style.makeBody(configuration: cfg), c) } })
+    }
 }
 extension ProgressView: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let fr = fraction
+        if let f = c.env._mwProgressStyle {
+            let t = title, l = labelView, inner = c.child("st")
+            inner.env._mwProgressStyle = nil   // (a style may be built on a ProgressView)
+            let label = t == nil && l == nil ? nil : ProgressViewStyleConfiguration.Label { c in l.map { _mwResolve($0, c) } ?? [_mwText(t ?? "", c.env)] }
+            return f(ProgressViewStyleConfiguration(fractionCompleted: fr, label: label), inner)
+        }
         let bar: _MWNode
         if let f = fr {
             let d = _MWDrawNode(ideal: nil) { g, r in

@@ -304,6 +304,13 @@ func _mwInstallMenus(_ s: _MWSceneList) {
 
 // MARK: - hosting
 
+public struct NSHostingSizingOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let minSize = NSHostingSizingOptions(rawValue: 1), intrinsicContentSize = NSHostingSizingOptions(rawValue: 2), maxSize = NSHostingSizingOptions(rawValue: 4)
+    public static let preferredContentSize = NSHostingSizingOptions(rawValue: 8)
+    public static let standardBounds: NSHostingSizingOptions = [.minSize, .intrinsicContentSize, .maxSize]
+}
 @MainActor @preconcurrency open class NSHostingView<Content>: NSView where Content: View {
     let host: _MWHostView
     private var _rootView: Content
@@ -337,7 +344,8 @@ func _mwInstallMenus(_ s: _MWSceneList) {
         if ProcessInfo.processInfo.environment["SCION_SWIFTUI_DUMP"] != nil, let r = host.root { print(_mwDump(r), terminator: "") }
     }
     open override var isFlipped: Bool { true }
-    open override var intrinsicContentSize: NSSize { host.idealSize }
+    open override var intrinsicContentSize: NSSize { sizingOptions.contains(.intrinsicContentSize) ? host.idealSize : NSSize(width: -1, height: -1) }
+    open var sizingOptions: NSHostingSizingOptions = .standardBounds { didSet { invalidateIntrinsicContentSize() } }
     open override var fittingSize: NSSize { host.idealSize }
     open override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); host.frame = bounds }
     public func sizeThatFits(in size: CGSize) -> CGSize { host.sizeThatFits(size) }

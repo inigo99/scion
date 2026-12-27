@@ -316,8 +316,8 @@ char *realpath(const char *, char *);
 }
 @end
 @implementation NSError (Reason)
-- (NSString *)localizedFailureReason { return [[self userInfo] objectForKey:NSLocalizedFailureReasonErrorKey]; }
-- (NSString *)localizedRecoverySuggestion { return [[self userInfo] objectForKey:NSLocalizedRecoverySuggestionErrorKey]; }
+- (NSString *)localizedFailureReason { return mw_error_value(self, NSLocalizedFailureReasonErrorKey); }
+- (NSString *)localizedRecoverySuggestion { return mw_error_value(self, NSLocalizedRecoverySuggestionErrorKey); }
 @end
 int access(const char *, int);
 @implementation NSFileManager (Access)

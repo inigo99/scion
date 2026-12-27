@@ -1,7 +1,7 @@
-// Charts (macOS 13): Swift Charts with Apple's names. A Chart draws line and point marks over x and y axes (numbers,
+// Charts (macOS 13): Swift Charts with Apple's names. A Chart draws line, area and point marks over x and y axes (numbers,
 // dates or categories), with series, colors, symbols, line styles, the app's own axis marks (grid lines, ticks,
 // value labels) and scale domains.
-// ponytail: no bar, area, rule, rectangle or sector marks yet, no legends, no chart selection or scrolling, and no
+// ponytail: no bar, rule, rectangle or sector marks yet, no legends, no chart selection or scrolling, and no
 // log or other scale types (the scale type is accepted). Axes take at most 6 automatic values.
 import Foundation
 import SwiftUI
@@ -77,12 +77,13 @@ extension ChartContent {
 
 /// what a mark looks like: its modifiers, from the outermost
 struct _MWMarkStyle {
-    var color: Color? = nil, symbol: BasicChartSymbolShape? = nil, symbolSize: CGFloat? = nil, line: StrokeStyle? = nil
+    var curved = false, color: Color? = nil, symbol: BasicChartSymbolShape? = nil, symbolSize: CGFloat? = nil, line: StrokeStyle? = nil
 }
 /// a mark, as the chart draws it
 struct _MWMark {
-    enum Kind { case line, point }
+    enum Kind { case line, point, area }
     let kind: Kind, x: _MWPlot, y: _MWPlot, series: String?, style: _MWMarkStyle
+    var from = _MWPlot.number(0)
 }
 protocol _MWChartContent { func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) }
 func _mwCollect(_ c: Any, _ into: inout [_MWMark], _ style: _MWMarkStyle) {
@@ -106,6 +107,18 @@ public struct LineMark: ChartContent {
 }
 extension LineMark: _MWChartContent {
     func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(_MWMark(kind: .line, x: x, y: y, series: series, style: style)) }
+}
+public struct AreaMark: ChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    let x: _MWPlot, y: _MWPlot, from: _MWPlot, series: String?
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>) { self.x = _MWPlot(x.value); self.y = _MWPlot(y.value); from = .number(0); series = nil }
+    public init<X: Plottable, Y: Plottable, S: Plottable>(x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>, series: PlottableValue<S>) {
+        self.x = _MWPlot(x.value); y = _MWPlot(yEnd.value); from = _MWPlot(yStart.value); self.series = "\(series.value)"
+    }
+}
+extension AreaMark: _MWChartContent {
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(_MWMark(kind: .area, x: x, y: y, series: series, style: style, from: from)) }
 }
 public struct PointMark: ChartContent {
     public typealias Body = Never
@@ -140,6 +153,28 @@ extension ChartContent {
     }
     public func symbolSize(_ size: CGFloat) -> some ChartContent { _mwModified { if $0.symbolSize == nil { $0.symbolSize = size } } }
     public func lineStyle(_ style: StrokeStyle) -> some ChartContent { _mwModified { if $0.line == nil { $0.line = style } } }
+}
+
+/// the line between two points; apps built with Xcode pass it in two registers, a number and a kind
+/// ponytail: any but `linear` is the same curve, which never goes past its points
+@frozen public struct InterpolationMethod {
+    @usableFromInline var parameter: Double
+    @usableFromInline var kind: UInt8
+    init(kind: UInt8) { parameter = 0; self.kind = kind }
+    public static var linear: InterpolationMethod { .init(kind: 0xff) }
+    public static var monotone: InterpolationMethod { .init(kind: 3) }
+}
+extension ChartContent {
+    public func interpolationMethod(_ method: InterpolationMethod) -> some ChartContent { let c = method.kind != 0xff; return _mwModified { $0.curved = c } }
+}
+extension Path {
+    mutating func _mwLine(_ ps: [CGPoint], curved: Bool) {
+        for (i, p) in ps.enumerated() {
+            if i == 0 { if isEmpty { move(to: p) } else { addLine(to: p) }; continue }
+            let q = ps[i - 1], m = (p.x + q.x) / 2
+            if curved { addCurve(to: p, control1: CGPoint(x: m, y: q.y), control2: CGPoint(x: m, y: p.y)) } else { addLine(to: p) }
+        }
+    }
 }
 
 // MARK: - symbols
@@ -177,6 +212,23 @@ extension ChartSymbolShape where Self == BasicChartSymbolShape {
     @usableFromInline var first: First
     @usableFromInline var second: Second
     @inlinable init(first: First, second: Second) { self.first = first; self.second = second }
+}
+extension BuilderPair where First: ChartContent, Second: ChartContent { public init(_ first: First, _ second: Second) { self.first = first; self.second = second } }
+/// chart content as Xcode 26 builds it: nothing, and three or more pieces
+@frozen public struct BuilderEmpty: ChartContent, _MWChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    @inlinable public init() {}
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) {}
+}
+@frozen public struct BuilderTuple<each Content> {
+    @usableFromInline var content: (repeat each Content)
+    @inlinable public init(_ content: repeat each Content) { self.content = (repeat each content) }
+}
+extension BuilderTuple: ChartContent, _MWChartContent where repeat each Content: ChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { repeat _mwCollect(each content, &into, style) }
 }
 extension BuilderPair: ChartContent, _MWChartContent where First: ChartContent, Second: ChartContent {
     public var body: Never { fatalError() }
@@ -252,6 +304,7 @@ extension Never: AxisMark {}
 extension AxisMark {
     public static var conformanceToAxisMark: UnsafeRawPointer { withUnsafePointer(to: _mwConformanceMarker) { UnsafeRawPointer($0) } }
 }
+extension AxisMark { public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some AxisMark { self } }   // ponytail: axes keep their gray
 /// an axis mark, as the chart draws it
 enum _MWAxisMark {
     case grid(StrokeStyle?), tick(StrokeStyle?), label(AnyView?)
@@ -455,6 +508,7 @@ extension View {
         (content() as? _MWAxisContent)?._mwAxes(&axes)
         return transformEnvironment(\._mwChart) { $0.yAxis = axes }
     }
+    public func chartLegend(_ visibility: Visibility) -> some View { self }   // (no legends are drawn)
     public func chartXAxis(_ visibility: Visibility) -> some View { transformEnvironment(\._mwChart) { if visibility == .hidden { $0.xAxis = [] } } }
     public func chartYAxis(_ visibility: Visibility) -> some View { transformEnvironment(\._mwChart) { if visibility == .hidden { $0.yAxis = [] } } }
     public func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> some View {
@@ -494,7 +548,7 @@ struct _MWChartPlot {
     var view: some View {
         let categories = marks.compactMap { if case .category(let c) = $0.x { return c }; return nil }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         func xNumber(_ p: _MWPlot) -> Double { if case .category(let c) = p { return Double(categories.firstIndex(of: c) ?? 0) }; return p.number ?? 0 }
-        let xs = marks.map { xNumber($0.x) }, ys = marks.compactMap { $0.y.number }
+        let xs = marks.map { xNumber($0.x) }, ys = marks.compactMap { $0.y.number } + marks.compactMap { $0.kind == .area ? $0.from.number : nil }
         let xr = config.xDomain ?? _mwPad(xs.min() ?? 0, xs.max() ?? 1, zero: false)
         let yr = config.yDomain ?? _mwPad(min(0, ys.min() ?? 0), ys.max() ?? 1, zero: true)
         let left: CGFloat = 44, bottom: CGFloat = 22, top: CGFloat = 6, right: CGFloat = 10
@@ -554,8 +608,18 @@ struct _MWChartPlot {
         let lines: [(Path, Color, StrokeStyle)] = seriesOrder.enumerated().map { i, s in
             let ms = marks.filter { $0.kind == .line && ($0.series ?? "") == s }.sorted { xNumber($0.x) < xNumber($1.x) }
             var p = Path()
-            p.addLines(ms.compactMap { m in m.y.number.map { CGPoint(x: px(xNumber(m.x)), y: py($0)) } })
+            p._mwLine(ms.compactMap { m in m.y.number.map { CGPoint(x: px(xNumber(m.x)), y: py($0)) } }, curved: ms.first?.style.curved ?? false)
             return (p, ms.first?.style.color ?? Self.palette[i % Self.palette.count], ms.first?.style.line ?? StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        var areaOrder: [String] = []
+        for m in marks where m.kind == .area { let s = m.series ?? ""; if !areaOrder.contains(s) { areaOrder.append(s) } }
+        let areas: [(Path, Color)] = areaOrder.enumerated().map { i, s in
+            let ms = marks.filter { $0.kind == .area && ($0.series ?? "") == s }.sorted { xNumber($0.x) < xNumber($1.x) }, curved = ms.first?.style.curved ?? false
+            var p = Path()
+            p._mwLine(ms.map { CGPoint(x: px(xNumber($0.x)), y: py($0.y.number ?? 0)) }, curved: curved)
+            p._mwLine(ms.reversed().map { CGPoint(x: px(xNumber($0.x)), y: py($0.from.number ?? 0)) }, curved: curved)
+            if !p.isEmpty { p.closeSubpath() }
+            return (p, ms.first?.style.color ?? Self.palette[i % Self.palette.count])
         }
         let points: [(CGPoint, Color, CGFloat, BasicChartSymbolShape)] = marks.filter { $0.kind == .point || $0.style.symbol != nil }.compactMap { m in
             guard let y = m.y.number else { return nil }
@@ -565,6 +629,7 @@ struct _MWChartPlot {
         return ZStack(alignment: .topLeading) {
             grid.stroke(Color.gray.opacity(0.3), lineWidth: 0.5)
             tickPath.stroke(Color.gray.opacity(0.6), lineWidth: 0.5)
+            ForEach(areas.indices, id: \.self) { i in areas[i].0.fill(areas[i].1) }
             ForEach(lines.indices, id: \.self) { i in lines[i].0.stroke(lines[i].1, style: lines[i].2) }
             ForEach(points.indices, id: \.self) { i in
                 points[i].3.fill(points[i].1).frame(width: points[i].2, height: points[i].2)

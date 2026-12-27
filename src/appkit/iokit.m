@@ -48,6 +48,7 @@ CFTypeRef IOPSCopyPowerSourcesInfo(void) {
 }
 CFArrayRef IOPSCopyPowerSourcesList(CFTypeRef blob) { return blob ? (CFArrayRef)CFRetain(blob) : NULL; }
 CFDictionaryRef IOPSGetPowerSourceDescription(CFTypeRef blob, CFTypeRef ps) { return (CFDictionaryRef)ps; }
+int IOPSGetBatteryWarningLevel(void) { return 1; }   /* kIOPSLowBatteryWarningNone: the host gives its own */
 CFStringRef IOPSGetProvidingPowerSourceType(CFTypeRef blob) {
     struct dstats s; memset(&s, 0, sizeof s);
     _scion_stats(&s);

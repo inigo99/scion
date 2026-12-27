@@ -105,6 +105,12 @@
 - (NSString *)addressString { return nil; }
 @end
 
+@interface IOBluetoothHostController : NSObject @end
+@implementation IOBluetoothHostController
++ (IOBluetoothHostController *)defaultController { return nil; }   /* no Bluetooth */
+@end
+NSString *const CBCentralManagerOptionShowPowerAlertKey = @"kCBInitOptionShowPowerAlert";
+
 /* ======================================================================= SpriteKit: SKKeyframeSequence */
 /* interpolation: linear 1, spline 2 (cubic Hermite, finite-difference slopes), step 3; repeat: clamp 1, loop 2.
  * Values that are not numbers are stepped. */
@@ -179,6 +185,31 @@
 - (id)copyWithZone:(NSZone *)z { return [[[self class] alloc] init]; }
 - (id)userActivity { return nil; }
 @end
+@interface INObject : NSObject <NSCopying> @property (readonly, copy) NSString *identifier, *displayString; @end
+@implementation INObject
+- (instancetype)initWithIdentifier:(NSString *)i displayString:(NSString *)d { if ((self = [super init])) { _identifier = [i copy]; _displayString = [d copy]; } return self; }
+- (void)dealloc { [_identifier release]; [_displayString release]; [super dealloc]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; }
+@end
+@interface INObjectCollection : NSObject @property (readonly, copy) NSArray *allItems; @end
+@implementation INObjectCollection
+- (instancetype)initWithItems:(NSArray *)i { if ((self = [super init])) _allItems = [i copy]; return self; }
+- (void)dealloc { [_allItems release]; [super dealloc]; }
+@end
+@interface INExtension : NSObject @end
+@implementation INExtension
+- (id)handlerForIntent:(id)i { return self; }
+@end
+@interface INIntentResolutionResult : NSObject @end
+@implementation INIntentResolutionResult
++ (instancetype)needsValue { return [[self new] autorelease]; }
++ (instancetype)notRequired { return [[self new] autorelease]; }
++ (instancetype)unsupported { return [[self new] autorelease]; }
+@end
+@interface INEnumResolutionResult : INIntentResolutionResult @end
+@implementation INEnumResolutionResult + (instancetype)successWithResolvedValue:(NSInteger)v { return [[self new] autorelease]; } @end
+@interface INObjectResolutionResult : INIntentResolutionResult @end
+@implementation INObjectResolutionResult + (instancetype)successWithResolvedObject:(id)o { return [[self new] autorelease]; } @end
 
 /* ======================================================================= AVFoundation: AVAudioPlayer, on NSSound (WAV) */
 #import <AppKit/AppKit.h>

@@ -163,6 +163,7 @@ extension AppIntent {
     public func requestConfirmation() async throws { throw _NotAvailable() }
 }
 extension AppIntent where SummaryContent == _EmptyParameterSummary<Self> { public static var parameterSummary: _EmptyParameterSummary<Self> { .init() } }
+extension AppIntent { @_disfavoredOverload public static var parameterSummary: some ParameterSummary { _EmptyParameterSummary<Self>() } }   // (what Xcode 26 binds)
 public protocol CustomIntentMigratedAppIntent: AppIntent { static var intentClassName: String { get } }
 extension CustomIntentMigratedAppIntent { public static var persistentIdentifier: String { intentClassName } }
 
