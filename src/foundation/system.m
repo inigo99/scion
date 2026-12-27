@@ -128,6 +128,15 @@ static Ivar find_ivar(Class c, NSString *k) {
         default: return nil;
         }
     }
+    /* a collection given by its parts. ponytail: a copy of it as it is now, not a proxy that follows it */
+    SEL count = NSSelectorFromString([@"countOf" stringByAppendingString:cap(k)]);
+    if ([self respondsToSelector:count]) {
+        SEL at = NSSelectorFromString([NSString stringWithFormat:@"objectIn%@AtIndex:", cap(k)]), some = NSSelectorFromString([k stringByAppendingString:@"AtIndexes:"]), each = NSSelectorFromString([@"enumeratorOf" stringByAppendingString:cap(k)]);
+        NSUInteger n = ((NSUInteger (*)(id, SEL))objc_msgSend)(self, count);
+        if ([self respondsToSelector:at]) { NSMutableArray *r = [NSMutableArray array]; for (NSUInteger i = 0; i < n; i++) [r addObject:((id (*)(id, SEL, NSUInteger))objc_msgSend)(self, at, i)]; return r; }
+        if ([self respondsToSelector:some]) return ((id (*)(id, SEL, id))objc_msgSend)(self, some, [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, n)]);
+        if ([self respondsToSelector:each]) return [NSSet setWithArray:[((id (*)(id, SEL))objc_msgSend)(self, each) allObjects]];
+    }
     if ([[self class] accessInstanceVariablesDirectly]) {
         Ivar iv = find_ivar(object_getClass(self), k);
         if (iv) return box(ivar_getTypeEncoding(iv), (char *)self + ivar_getOffset(iv));

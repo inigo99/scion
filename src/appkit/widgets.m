@@ -557,8 +557,8 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 }
 - (void)loadView {
     /* the named nib, or one named after the class (and without its "Controller" suffix), with the controller as File's Owner */
-    NSBundle *b = _nibBundle ? _nibBundle : [NSBundle bundleForClass:[self class]];
-    NSString *n = _nibName, *cn = NSStringFromClass([self class]);
+    NSBundle *b = self.nibBundle ?: [NSBundle bundleForClass:[self class]];   /* subclasses override these */
+    NSString *n = self.nibName, *cn = NSStringFromClass([self class]);
     if (!n && [cn rangeOfString:@"."].location != NSNotFound) cn = [cn pathExtension]; /* Swift: Module.Class */
     if (!n && [b pathForResource:cn ofType:@"nib"]) n = cn;
     if (!n && [cn hasSuffix:@"Controller"] && [b pathForResource:[cn substringToIndex:[cn length] - 10] ofType:@"nib"]) n = [cn substringToIndex:[cn length] - 10];
@@ -611,6 +611,17 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 
 /* ======================================================================= Auto Layout objects (solved in layout.m) */
 @implementation NSLayoutConstraint
+- (NSString *)description {
+    static const char *const names[] = {"", "left", "right", "top", "bottom", "leading", "trailing", "width", "height", "centerX", "centerY", "lastBaseline", "firstBaseline"};
+#define AT(o, a) [NSString stringWithFormat:@"%@:%p.%s", [o class], o, (unsigned)(a) < 13 ? names[a] : "?"]
+    NSString *r = _rel < 0 ? @"<=" : _rel > 0 ? @">=" : @"==", *s = [NSString stringWithFormat:@"<NSLayoutConstraint:%p %@ %@", self, AT(_first, _fa), r];
+    if (_second) s = [s stringByAppendingFormat:@" %@", AT(_second, _sa)];
+    if (_second && _mul != 1) s = [s stringByAppendingFormat:@" * %g", _mul];
+    if (!_second || self.constant != 0) s = [s stringByAppendingFormat:_second ? @" + %g" : @" %g", self.constant];
+    if (self.priority < 1000) s = [s stringByAppendingFormat:@" @ %g", (double)self.priority];
+    return [s stringByAppendingString:self.isActive ? @" (active)>" : @">"];
+#undef AT
+}
 @synthesize firstItem = _first, secondItem = _second, firstAttribute = _fa, secondAttribute = _sa, relation = _rel, multiplier = _mul;
 + (instancetype)constraintWithItem:(id)a attribute:(NSLayoutAttribute)aa relatedBy:(NSLayoutRelation)r toItem:(id)b attribute:(NSLayoutAttribute)ba
     multiplier:(CGFloat)m constant:(CGFloat)c {
@@ -916,7 +927,7 @@ SET_VAL(Enabled, _enabled, BOOL)
 SET_VAL(Highlighted, _highlighted, BOOL)
 SET_VAL(Alignment, _alignment, NSTextAlignment)
 SET_VAL(LineBreakMode, _lineBreakMode, NSLineBreakMode)
-- (BOOL)sendAction:(SEL)a to:(id)t { return a ? [NSApp sendAction:a to:t from:self] : NO; }
+- (BOOL)sendAction:(SEL)a to:(id)t { if (a == _action) mw_store_control(self); return a ? [NSApp sendAction:a to:t from:self] : NO; }
 - (void)performClick:(id)s { if (_enabled) [self sendAction:_action to:_target]; }
 - (void)sizeToFit { NSSize s = [self intrinsicContentSize]; if (s.width > 0 && s.height > 0) [self setFrameSize:s]; }
 - (NSSize)sizeThatFits:(NSSize)s { return [self intrinsicContentSize]; }
@@ -1095,7 +1106,10 @@ SET_VAL(Bordered, _bordered, BOOL)
 - (void)selectText:(id)s { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) [_editor selectAll:nil]; }
 - (BOOL)validateUserInterfaceItem:(id)i { return YES; }
 /* the click that starts the editing also puts the caret (or the selection) where it is */
-- (void)mouseDown:(NSEvent *)e { if ([self acceptsFirstResponder] && [self.window makeFirstResponder:self]) [_editor mouseDown:e]; }
+- (void)mouseDown:(NSEvent *)e {
+    if (![self acceptsFirstResponder]) { [self.nextResponder mouseDown:e]; return; }   /* a label: what is under it takes the click (a table's row) */
+    if ([self.window makeFirstResponder:self]) [_editor mouseDown:e];
+}
 - (void)mouseDragged:(NSEvent *)e { [_editor mouseDragged:e]; }
 - (void)mouseUp:(NSEvent *)e { }
 
@@ -1174,12 +1188,13 @@ SET_VAL(Bordered, _bordered, BOOL)
     if (!_began) { _began = YES; [self _mwPost:NSControlTextDidBeginEditingNotification to:@selector(controlTextDidBeginEditing:) movement:nil]; }
     if (!self.formatter) [self _mwCommit];
     [self _mwPost:NSControlTextDidChangeNotification to:@selector(controlTextDidChange:) movement:nil];
+    if (mw_binding_continuous(self)) mw_store_control(self);
     if ([self isKindOfClass:[NSSearchField class]]) [self sendAction:self.action to:self.target];   /* a search field searches while one types */
 }
 - (void)textDidEndEditing:(NSNotification *)n {
     if (!_editor) return;
     if (_editable) {
-        [self _mwCommit];
+        [self _mwCommit]; mw_store_control(self);
         [self _mwPost:NSControlTextDidEndEditingNotification to:@selector(controlTextDidEndEditing:) movement:n.userInfo[@"NSTextMovement"]];
     }
     [self _mwDropEditor];
@@ -1218,6 +1233,7 @@ SET_VAL(Bordered, _bordered, BOOL)
     if (_editor && [s length]) return;   /* the field editor, over it, draws the text */
     NSFont *f = cfont(self);
     NSColor *c = _textColor ? _textColor : field ? [NSColor textColor] : [NSColor labelColor];
+    if (!field && mw_on_selection(self)) c = mw_selected_color(c);
     if (!en) c = [c colorWithAlphaComponent:c.alphaComponent * 0.35];
     if (![s length] && [_placeholderString length]) { s = _placeholderString; c = [NSColor placeholderTextColor]; }
     BOOL wrap = [self _mwWrapping] && !field;
@@ -1505,8 +1521,27 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
     self.highlighted = NO;
     if (i && i.enabled) [self _mwChose:i];
 }
+/* bindings: content (the objects), contentValues (their titles), and the one selected, by object or title */
+- (BOOL)_mwBound:(NSString *)b value:(id)v {
+    if ([b isEqualToString:@"content"] || ([b isEqualToString:@"contentValues"] && ![self infoForBinding:@"content"])) {
+        BOOL titles = [b isEqualToString:@"contentValues"];
+        [_menu removeAllItems];
+        for (id o in [v isKindOfClass:[NSArray class]] ? v : @[]) { NSMenuItem *i = [[[NSMenuItem alloc] initWithTitle:[o description] action:NULL keyEquivalent:@""] autorelease]; if (!titles) i.representedObject = o; [_menu addItem:i]; }
+        for (NSString *k in titles ? @[] : @[@"contentValues"]) { NSDictionary *d = [self infoForBinding:k]; if (d) [self _mwBound:k value:[d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]]]; }
+        for (NSString *k in @[@"selectedObject", @"selectedValue", @"selectedIndex", @"selectedTag"]) {
+            NSDictionary *d = [self infoForBinding:k]; id s = d ? [d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]] : nil;
+            if (!d || [self _mwBound:k value:s]) continue;
+            if ([k isEqualToString:@"selectedIndex"]) [self selectItemAtIndex:[s integerValue]]; else [self selectItemWithTag:[s integerValue]];
+        }
+        return YES;
+    }
+    if ([b isEqualToString:@"contentValues"]) { NSInteger n = 0; for (id o in [v isKindOfClass:[NSArray class]] ? v : @[]) if (n < _menu.numberOfItems) [_menu itemAtIndex:n++].title = o == [NSNull null] ? @"" : [o description]; self.needsDisplay = YES; return YES; }
+    if ([b isEqualToString:@"selectedObject"]) { NSInteger n = -1; for (NSInteger i = 0; i < _menu.numberOfItems && n < 0; i++) { id o = [_menu itemAtIndex:i].representedObject; if (o == v || [o isEqual:v]) n = i; } [self selectItemAtIndex:n]; return YES; }
+    if ([b isEqualToString:@"selectedValue"]) { [self selectItemAtIndex:v ? [_menu indexOfItemWithTitle:[v description]] : -1]; return YES; }
+    return NO;
+}
 - (void)_mwChose:(NSMenuItem *)i {
-    if (!_pullsDown) { [self selectItem:i]; mw_store_binding(self, @"selectedIndex", @([self _sel])); mw_store_binding(self, @"selectedTag", @(i.tag)); }
+    if (!_pullsDown) { [self selectItem:i]; mw_store_binding(self, @"selectedObject", i.representedObject); mw_store_binding(self, @"selectedValue", i.title); mw_store_binding(self, @"selectedIndex", @([self _sel])); mw_store_binding(self, @"selectedTag", @(i.tag)); }
     if (i.action && i.action != @selector(_popUpItemAction:)) [NSApp sendAction:i.action to:i.target from:i];
     [self sendAction:self.action to:self.target];
 }
@@ -1621,7 +1656,7 @@ SET_OBJ(ContentTintColor, _contentTintColor, NSColor *)
 SET_VAL(ImageScaling, _imageScaling, NSImageScaling)
 SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
 - (NSSize)intrinsicContentSize { return _image ? _image.size : NSMakeSize(-1, -1); }
-- (void)mouseDown:(NSEvent *)e { }
+- (void)mouseDown:(NSEvent *)e { if (!self.isEditable && !self.action) [self.nextResponder mouseDown:e]; }
 - (void)mouseUp:(NSEvent *)e { }
 - (void)drawRect:(NSRect)r {
     if (!_image) return;
@@ -1636,7 +1671,7 @@ SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
     if (a == NSImageAlignTopLeft || a == NSImageAlignLeft || a == NSImageAlignBottomLeft) at.origin.x = b.origin.x;
     else if (a == NSImageAlignTopRight || a == NSImageAlignRight || a == NSImageAlignBottomRight) at.origin.x = NSMaxX(b) - s.width;
     if (top || bottom) at.origin.y = top == self.isFlipped ? b.origin.y : NSMaxY(b) - s.height;
-    mw_draw_image(_image, at, _contentTintColor, self.isEnabled ? 1 : 0.5);
+    mw_draw_image(_image, at, !_contentTintColor && mw_on_selection(self) ? [NSColor alternateSelectedControlTextColor] : _contentTintColor, self.isEnabled ? 1 : 0.5);
 }
 @end
 @implementation NSBox
@@ -1672,7 +1707,10 @@ SET_VAL(Transparent, _transparent, BOOL)
 - (BOOL)isFlipped { return YES; }
 - (void)setDocumentView:(NSView *)v { [_documentView removeFromSuperview]; [v retain]; [_documentView release]; _documentView = v; if (v) [self addSubview:v]; }
 @end
-@implementation NSScrollView
+@interface NSScroller (MWOverlay) - (void)_mwOver:(NSScrollView *)s; @end
+/* the scrollers lie over the right and bottom edges, as thin bars that can be dragged, and only while there is something to
+ * scroll to: they take no room (as macOS's overlay scrollers) */
+@implementation NSScrollView { NSScroller *_v, *_h; NSClipView *_head; BOOL _tiling; }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
         NSClipView *c = [[NSClipView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, r.size.height)];
@@ -1681,11 +1719,65 @@ SET_VAL(Transparent, _transparent, BOOL)
     }
     return self;
 }
-- (void)dealloc { [_contentView release]; [_backgroundColor release]; [super dealloc]; }
-- (void)setContentView:(NSClipView *)c { [_contentView removeFromSuperview]; [c retain]; [_contentView release]; _contentView = c; if (c) [self addSubview:c]; }
+- (void)dealloc { [_contentView release]; [_backgroundColor release]; [_v release]; [_h release]; [_head release]; [super dealloc]; }
+- (void)setContentView:(NSClipView *)c {
+    [_contentView removeFromSuperview]; [c retain]; [_contentView release]; _contentView = c;
+    if (c) { NSView *over = _head ?: _v ?: _h; if (over.superview == self) [self addSubview:c positioned:NSWindowBelow relativeTo:over]; else [self addSubview:c]; }
+}
 - (NSView *)documentView { return _contentView.documentView; }
-- (void)setDocumentView:(NSView *)v { _contentView.documentView = v; }
+- (void)setDocumentView:(NSView *)v { _contentView.documentView = v; [self tile]; }
 - (NSSize)contentSize { return _contentView.frame.size; }
+- (void)setHasVerticalScroller:(BOOL)f { _hasVerticalScroller = f; [self _mwShowScrollers]; }
+- (void)setHasHorizontalScroller:(BOOL)f { _hasHorizontalScroller = f; [self _mwShowScrollers]; }
+- (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; [self tile]; }
+/* a table's header stays above its rows */
+- (void)tile {
+    if (_tiling) return;
+    _tiling = YES;
+    NSView *doc = self.documentView, *hv = [doc isKindOfClass:[NSTableView class]] ? [(NSTableView *)doc headerView] : nil;
+    CGFloat h = hv ? hv.frame.size.height ?: 23 : 0; NSRect b = self.bounds;
+    if (hv && !_head) { _head = [[NSClipView alloc] initWithFrame:NSZeroRect]; [self addSubview:_head]; }
+    if (_head && _head.documentView != hv) _head.documentView = hv;
+    _head.hidden = !hv;
+    if (_head) {
+        _head.frame = NSMakeRect(0, self.isFlipped ? 0 : b.size.height - h, b.size.width, h);
+        [_contentView setFrame:NSMakeRect(0, self.isFlipped ? h : 0, b.size.width, fmax(0, b.size.height - h))];
+    }
+    _tiling = NO;
+    [self _mwShowScrollers];
+}
+- (NSScroller *)_mwMake:(NSRect)r { NSScroller *s = [[NSScroller alloc] initWithFrame:r]; [s _mwOver:self]; s.hidden = YES; return s; }
+- (NSScroller *)verticalScroller { if (!_v && _hasVerticalScroller) _v = [self _mwMake:NSMakeRect(0, 0, 11, 100)]; return _v; }
+- (NSScroller *)horizontalScroller { if (!_h && _hasHorizontalScroller) _h = [self _mwMake:NSMakeRect(0, 0, 100, 11)]; return _h; }
+- (void)setVerticalScroller:(NSScroller *)s { [_v removeFromSuperview]; [s retain]; [_v release]; _v = s; [s _mwOver:self]; [self _mwShowScrollers]; }
+- (void)setHorizontalScroller:(NSScroller *)s { [_h removeFromSuperview]; [s retain]; [_h release]; _h = s; [s _mwOver:self]; [self _mwShowScrollers]; }
+- (void)_mwShowScrollers {
+    NSView *doc = self.documentView; NSRect c = _contentView.frame, d = doc.frame, b = _contentView.bounds;
+    BOOL v = _hasVerticalScroller && doc && d.size.height > b.size.height + 1, h = _hasHorizontalScroller && doc && d.size.width > b.size.width + 1;
+    if (v || _v) {
+        NSScroller *s = self.verticalScroller; s.hidden = !v;
+        if (v) {
+            if (s.superview != self) [self addSubview:s];
+            s.frame = NSMakeRect(NSMaxX(c) - 11, c.origin.y + (h && !self.isFlipped ? 11 : 0), 11, fmax(0, c.size.height - (h ? 11 : 0)));
+            double at = (b.origin.y - d.origin.y) / (d.size.height - b.size.height);
+            s.knobProportion = b.size.height / d.size.height; s.doubleValue = _contentView.isFlipped || doc.isFlipped ? at : 1 - at; s.enabled = YES;
+        }
+    }
+    if (h || _h) {
+        NSScroller *s = self.horizontalScroller; s.hidden = !h;
+        if (h) {
+            if (s.superview != self) [self addSubview:s];
+            s.frame = NSMakeRect(c.origin.x, self.isFlipped ? NSMaxY(c) - 11 : c.origin.y, fmax(0, c.size.width - (v ? 11 : 0)), 11);
+            s.knobProportion = b.size.width / d.size.width; s.doubleValue = (b.origin.x - d.origin.x) / (d.size.width - b.size.width); s.enabled = YES;
+        }
+    }
+}
+- (void)_mwScrolled:(NSScroller *)s {   /* a scroller was dragged */
+    NSRect d = self.documentView.frame, b = _contentView.bounds; double t = s.doubleValue;
+    if (s == _v) b.origin.y = d.origin.y + (_contentView.isFlipped || self.documentView.isFlipped ? t : 1 - t) * (d.size.height - b.size.height);
+    else b.origin.x = d.origin.x + t * (d.size.width - b.size.width);
+    [_contentView scrollToPoint:b.origin];
+}
 @end
 static void mw_text_option_set(id self, SEL _cmd, void *v) { }
 @implementation NSText

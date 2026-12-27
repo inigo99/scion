@@ -154,3 +154,10 @@ void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGP
 - (instancetype)initWithData:(NSData *)d; - (NSUInteger)count; - (NSInteger)loop; - (double)delayAt:(NSUInteger)i; - (NSBitmapImageRep *)frameAt:(NSUInteger)i;
 @end
 NSData *mw_gif_write(NSArray<NSBitmapImageRep *> *frames, NSArray<NSNumber *> *delays, NSInteger loop);
+@interface NSScrollView (MWScrollers) - (void)_mwShowScrollers; @end
+/* a view in a table's selected row, and what a black or gray text is painted with there (table.m) */
+BOOL mw_on_selection(NSView *v); NSColor *mw_selected_color(NSColor *c);
+/* bindings (misc.m) */
+void mw_store_binding(id o, NSString *b, id v); void mw_store_control(NSControl *c); BOOL mw_binding_continuous(id c);
+BOOL mw_column_bound(id col); id mw_column_value(id col, id item); void mw_column_store(id col, id item, id v);
+extern id const NSMultipleValuesMarker, NSNoSelectionMarker, NSNotApplicableMarker; BOOL NSIsControllerMarker(id o);

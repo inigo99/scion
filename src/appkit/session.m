@@ -148,8 +148,6 @@ NAME(NSAccessibilityLayoutChangedNotification, @"AXLayoutChanged") NAME(NSAccess
 NAME(NSAccessibilityUIElementsKey, @"AXUIElementsKey")
 void NSAccessibilityPostNotification(id e, NSString *n) { }
 const CGFloat NSViewNoIntrinsicMetric = -1;
-NAME(NSNoSelectionMarker, @"NSNoSelectionMarker")
-BOOL NSIsControllerMarker(id o) { return o && o == (id)NSNoSelectionMarker; }
 NSString *NSFileTypeForHFSTypeCode(uint32_t c) { char s[7] = {'\'', (char)(c >> 24), (char)(c >> 16), (char)(c >> 8), (char)c, '\'', 0}; return [NSString stringWithUTF8String:s]; }
 int GetProcessForPID(int pid, void *psn) { if (psn) memset(psn, 0, 8); return -600; }   /* procNotFound */
 int CopyProcessName(const void *psn, CFStringRef *n) { if (n) *n = NULL; return -600; }

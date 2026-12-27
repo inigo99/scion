@@ -304,13 +304,7 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
 - (void)drawBackgroundForGlyphRange:(NSRange)r atPoint:(NSPoint)p {}
 @end
 
-/* ======================================================================= controllers for bindings */
-@implementation NSController
-- (BOOL)commitEditing { return YES; }
-- (void)discardEditing {}
-- (BOOL)isEditing { return NO; }
-- (instancetype)initWithCoder:(NSCoder *)c { return [self init]; }
-@end
+/* ======================================================================= the user defaults, for bindings (the other controllers: controllers.m) */
 /* values.<key> reads and writes the user defaults */
 @interface _MWDefaultsValues : NSObject @end
 @implementation _MWDefaultsValues
@@ -320,9 +314,7 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
 @implementation NSUserDefaultsController { _MWDefaultsValues *_values; NSDictionary *_initial; }
 static NSUserDefaultsController *g_udc;
 static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<key> */
-    NSString *p = [@"values." stringByAppendingString:k];
-    if (did) { [g_udc->_values didChangeValueForKey:k]; [g_udc didChangeValueForKey:p]; }
-    else { [g_udc->_values willChangeValueForKey:k]; [g_udc willChangeValueForKey:p]; }
+    if (did) [g_udc->_values didChangeValueForKey:k]; else [g_udc->_values willChangeValueForKey:k];
 }
 + (NSUserDefaultsController *)sharedUserDefaultsController {
     if (!g_udc) { g_udc = [[self alloc] initWithDefaults:nil initialValues:nil]; mw_defaults_change_hook = defaults_changed; }
@@ -346,23 +338,6 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 - (void)revertToInitialValues:(id)s { for (NSString *k in _initial) [_values setValue:_initial[k] forKey:k]; }
 - (BOOL)hasUnappliedChanges { return NO; }
 @end
-@implementation NSObjectController
-- (instancetype)initWithContent:(id)c { if ((self = [super init])) _content = [c retain]; return self; }
-- (void)dealloc { [_content release]; [super dealloc]; }
-- (id)selection { return _content; }
-- (NSArray *)selectedObjects { return _content ? @[_content] : @[]; }
-@end
-@implementation NSArrayController
-- (NSArray *)arrangedObjects { return [self.content isKindOfClass:[NSArray class]] ? self.content : @[]; }
-- (void)addObject:(id)o { if (!self.content) self.content = [NSMutableArray array]; if ([self.content respondsToSelector:@selector(addObject:)]) [self.content addObject:o]; }
-- (void)removeObject:(id)o { if ([self.content respondsToSelector:@selector(removeObject:)]) [self.content removeObject:o]; }
-- (NSUInteger)selectionIndex { return NSNotFound; }
-- (BOOL)setSelectionIndex:(NSUInteger)i { return NO; }
-- (NSIndexSet *)selectionIndexes { return [NSIndexSet indexSet]; }
-- (BOOL)setSelectionIndexes:(NSIndexSet *)i { return NO; }
-- (void)rearrangeObjects {}
-@end
-
 /* ======================================================================= WebView (legacy WebKit): an empty view */
 @implementation WebView
 - (id)mainFrame { return nil; }
@@ -478,19 +453,27 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 @implementation NSOpenPanel (MWMore) - (void)setAccessoryViewDisclosed:(BOOL)f {} - (BOOL)isAccessoryViewDisclosed { return YES; } @end
 @implementation WebView (MWPrefs) - (id)preferences { return nil; } - (void)setPreferences:(id)p {} - (void)stopLoading:(id)s {} @end
 
+NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPlaceholder", *const NSNoSelectionPlaceholderBindingOption = @"NSNoSelectionPlaceholder",
+    *const NSNotApplicablePlaceholderBindingOption = @"NSNotApplicablePlaceholder";
 /* ======================================================================= bindings: the bound value follows the model through KVO */
 @interface NSObject (MWBindingStore) - (NSMutableDictionary *)_mwBindings; @end
+@interface NSObject (MWBound) - (BOOL)_mwBound:(NSString *)b value:(id)v; @end
 @interface _MWBinding : NSObject { @public id target; NSString *binding, *keyPath; id observed; NSDictionary *options; } @end
 @implementation _MWBinding
-- (void)dealloc { [observed removeObserver:self forKeyPath:keyPath]; [binding release]; [keyPath release]; [observed release]; [options release]; [super dealloc]; }
-- (void)_mwApply {
-    id v = [observed valueForKeyPath:keyPath];
+/* a value of the model as the view shows it: transformed, or the placeholder that stands for nothing, no selection, several values */
+- (id)_mwShown:(id)v {
+    if (NSIsControllerMarker(v)) return v == NSNoSelectionMarker ? options[NSNoSelectionPlaceholderBindingOption] : v == NSMultipleValuesMarker ? options[NSMultipleValuesPlaceholderBindingOption] : options[NSNotApplicablePlaceholderBindingOption];
     NSValueTransformer *t = options[NSValueTransformerBindingOption];
     if (!t && options[NSValueTransformerNameBindingOption]) t = [NSValueTransformer valueTransformerForName:options[NSValueTransformerNameBindingOption]];
     if (t) v = [t transformedValue:v];
-    if (!v && options[NSNullPlaceholderBindingOption]) v = options[NSNullPlaceholderBindingOption];
+    return v ?: options[NSNullPlaceholderBindingOption];
+}
+- (void)dealloc { [observed removeObserver:self forKeyPath:keyPath]; [binding release]; [keyPath release]; [observed release]; [options release]; [super dealloc]; }
+- (void)_mwApply {
+    id v = [self _mwShown:[observed valueForKeyPath:keyPath]];
     NSString *b = binding;
     @try {
+        if ([target respondsToSelector:@selector(_mwBound:value:)] && [target _mwBound:b value:v]) return;   /* tables, pop-up buttons */
         if ([b hasPrefix:@"displayPatternValue"] || [b hasPrefix:@"displayPatternTitle"]) {   /* "%{value1}@ of %{value2}@" */
             NSString *pattern = nil; NSMutableString *out = nil;
             BOOL title = [b hasPrefix:@"displayPatternTitle"];
@@ -522,12 +505,14 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
     } @catch (NSException *e) {}
 }
 - (void)observeValueForKeyPath:(NSString *)p ofObject:(id)o change:(NSDictionary *)c context:(void *)ctx { [self _mwApply]; }
-/* what the user chose goes to the bound object, before the control sends its action. ponytail: only pop-up buttons call this */
-- (void)_mwStore:(id)v {
+/* what the user chose goes to the bound object, before the control sends its action */
+- (void)_mwStore:(id)v { [self _mwStore:v in:observed at:keyPath]; }
+- (void)_mwStore:(id)v in:(id)o at:(NSString *)p {
     NSValueTransformer *t = options[NSValueTransformerBindingOption];
     if (!t && options[NSValueTransformerNameBindingOption]) t = [NSValueTransformer valueTransformerForName:options[NSValueTransformerNameBindingOption]];
     if (t && ![[t class] allowsReverseTransformation]) return;
-    @try { [observed setValue:t ? [t reverseTransformedValue:v] : v forKeyPath:keyPath]; } @catch (NSException *e) { NSLog(@"binding %@: %@", binding, e); }
+    if (t) v = [t reverseTransformedValue:v];
+    @try { id was = [o valueForKeyPath:p]; if (was != v && ![was isEqual:v]) [o setValue:v forKeyPath:p]; } @catch (NSException *e) { NSLog(@"binding %@: %@", binding, e); }
 }
 @end
 @implementation NSObject (NSKeyValueBindingCreation)
@@ -551,6 +536,27 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 }
 @end
 void mw_store_binding(id o, NSString *b, id v) { NSDictionary *d = objc_getAssociatedObject(o, "mw_bindings"); [(_MWBinding *)d[b] _mwStore:v]; }
+/* a column bound to "arrangedObjects.title": the path in each row's object ("title"), what it shows of one, and an edit stored in one */
+static NSString *row_path(_MWBinding *b) { NSRange r = [b->keyPath rangeOfString:@"arrangedObjects."]; return r.location == 0 ? [b->keyPath substringFromIndex:r.length] : [b->keyPath isEqualToString:@"arrangedObjects"] ? @"self" : nil; }
+static NSDictionary *bindings_of(id o) { return o ? objc_getAssociatedObject(o, "mw_bindings") : nil; }   /* (a group row has no column) */
+BOOL mw_column_bound(id col) { _MWBinding *b = [bindings_of(col) objectForKey:NSValueBinding]; return b && row_path(b); }
+id mw_column_value(id col, id item) { _MWBinding *b = [bindings_of(col) objectForKey:NSValueBinding]; @try { return [b _mwShown:[item valueForKeyPath:row_path(b)]]; } @catch (NSException *e) { return nil; } }
+void mw_column_store(id col, id item, id v) { _MWBinding *b = [bindings_of(col) objectForKey:NSValueBinding]; [b _mwStore:v in:item at:row_path(b)]; }
+/* a control's value, once the user changed it */
+void mw_store_control(NSControl *c) {
+    if (!objc_getAssociatedObject(c, "mw_bindings")) return;
+    id v = nil;
+    if ([c isKindOfClass:[NSPopUpButton class]]) return;   /* it stores its own */
+    if ([c isKindOfClass:[NSButton class]]) v = @([(NSButton *)c state] != NSControlStateValueOff);
+    else if ([c isKindOfClass:[NSSlider class]] || [c isKindOfClass:[NSStepper class]]) v = @(c.doubleValue);
+    else if ([c isKindOfClass:[NSColorWell class]]) v = [(NSColorWell *)c color];
+    else if ([c respondsToSelector:@selector(dateValue)]) v = [(id)c performSelector:@selector(dateValue)];
+    else if ([c isKindOfClass:[NSSegmentedControl class]]) { NSInteger i = [(NSSegmentedControl *)c selectedSegment]; mw_store_binding(c, @"selectedIndex", @(i)); if (i >= 0) mw_store_binding(c, @"selectedTag", @([(NSSegmentedControl *)c tagForSegment:i])); return; }
+    else if ([c isKindOfClass:[NSTextField class]]) { if (![(NSTextField *)c isEditable]) return; v = c.formatter ? c.objectValue : [c.stringValue length] ? c.stringValue : nil; }
+    else return;
+    mw_store_binding(c, NSValueBinding, v);
+}
+BOOL mw_binding_continuous(id c) { _MWBinding *b = [bindings_of(c) objectForKey:NSValueBinding]; return b && [b->options[NSContinuouslyUpdatesValueBindingOption] boolValue]; }
 @implementation NSWindow (MWTabbing)
 - (void)setUserInterfaceItemIdentifier:(NSString *)i { objc_setAssociatedObject(self, "mw_uiid", i, OBJC_ASSOCIATION_COPY); } - (NSString *)userInterfaceItemIdentifier { return objc_getAssociatedObject(self, "mw_uiid"); }
 @end
@@ -559,8 +565,6 @@ void mw_store_binding(id o, NSString *b, id v) { NSDictionary *d = objc_getAssoc
 NSString *const NSLinkAttributeName = @"NSLink", *const NSBaselineOffsetAttributeName = @"NSBaselineOffset";
 NSString *const NSFontFeatureSettingsAttribute = @"NSCTFontFeatureSettingsAttribute", *const NSFontFeatureTypeIdentifierKey = @"CTFeatureTypeIdentifier",
     *const NSFontFeatureSelectorIdentifierKey = @"CTFeatureSelectorIdentifier";
-NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPlaceholder", *const NSNoSelectionPlaceholderBindingOption = @"NSNoSelectionPlaceholder",
-    *const NSNotApplicablePlaceholderBindingOption = @"NSNotApplicablePlaceholder";
 
 /* NSDictionaryOfVariableBindings(a, b) -> @{@"a": a, @"b": b} */
 NSDictionary *_NSDictionaryOfVariableBindings(NSString *names, id first, ...) {

@@ -491,6 +491,8 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     [nc postNotificationName:NSApplicationWillFinishLaunchingNotification object:self];
     _finished = YES;
     [nc postNotificationName:NSApplicationDidFinishLaunchingNotification object:self];
+    extern NSString *const NSApplicationDidFinishRestoringWindowsNotification;
+    [nc postNotificationName:NSApplicationDidFinishRestoringWindowsNotification object:self];   /* (there are none to restore) */
     mw_open_launch_documents();
     /* SCION_TEST_GUI=<s>: smoke test for GUI apps; after <s> seconds of running, report the windows and quit */
     const char *t = getenv("SCION_TEST_GUI");
@@ -829,7 +831,7 @@ N(NSFontTextStyleSubheadline) N(NSFontTextStyleBody) N(NSFontTextStyleCallout) N
 N(NSModalPanelRunLoopMode) N(NSEventTrackingRunLoopMode)
 N(NSDeviceResolution) N(NSDeviceSize) N(NSDeviceIsScreen) N(NSDeviceColorSpaceName)
 N(NSAppearanceNameAqua) N(NSAppearanceNameDarkAqua) N(NSAppearanceNameVibrantLight) N(NSAppearanceNameVibrantDark)
-N(NSImageNameApplicationIcon) N(NSImageNameCaution) N(NSImageNameInfo) N(NSCalibratedRGBColorSpace) N(NSDeviceRGBColorSpace)
+N(NSCalibratedRGBColorSpace) N(NSDeviceRGBColorSpace)
 #undef N
 NSString *const NSPasteboardTypeString = @"public.utf8-plain-text", *const NSPasteboardTypeURL = @"public.url",
     *const NSPasteboardTypeFileURL = @"public.file-url", *const NSPasteboardTypePNG = @"public.png", *const NSStringPboardType = @"NSStringPboardType";

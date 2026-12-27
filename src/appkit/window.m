@@ -738,6 +738,7 @@ void mw_tracking_update(NSWindow *w, NSEvent *e, BOOL exited) {
     if (_layer && _backing) _layer.frame = NSMakeRect(0, 0, s.width, s.height);
     _needsLayout = YES; g_needs_update = YES;
     _needsDisplay = YES;
+    if ([_super isKindOfClass:[NSClipView class]] && [_super.superview isKindOfClass:[NSScrollView class]]) [(NSScrollView *)_super.superview _mwShowScrollers];   /* a document of another size */
     if (_postsFrameChangedNotifications) [[NSNotificationCenter defaultCenter] postNotificationName:NSViewFrameDidChangeNotification object:self];
 }
 - (void)setBounds:(NSRect)b {
