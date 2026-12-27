@@ -37,6 +37,7 @@
 - Screen capture, Wi-Fi and Core Image are not there: apps that ask are told so, with the error macOS gives, instead of stopping. An animated GIF is not written.
 - An app can ask whether another copy of itself is open while it starts (CalendarX, #220), and give a layer a clock of its own (FancyTool, #221).
 - When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
+- bun for Intel runs on Windows too: it reads the thread from a place that is another thing there.
 - **HTTPS from Go programs** (gh, rclone, restic, opentofu...), and from any that asks `SecTrust`: the certificate is checked by Windows, or by OpenSSL on Linux.
 - A `kqueue` can watch a pipe on Windows, which pandoc and other Haskell programs need.
 - Aligned memory (`posix_memalign`) can be freed: many Rust programs stopped, or damaged their memory, when they did.

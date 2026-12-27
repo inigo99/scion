@@ -304,13 +304,13 @@ void release_image_file(Image &im) {
     }
 }
 
-/* Darwin x86_64 code may address TSD slots directly through %gs (Go: gs:0x30 holds g).
+/* Darwin x86_64 code may address TSD slots directly through %gs (Go: gs:0x30 holds g; bun: gs:0, the thread itself, 26,000 times).
  * On Windows %gs is the TEB, so rewrite those displacements into TEB.TlsSlots[idx].
  * Pattern: 65 REX.W (8B|89|C7) modrm(mod=00,rm=100) SIB=25 disp32
  * ponytail: byte-pattern scan of __text; switch to a real decoder (Zydis is already linked) if false hits appear */
-int patch_gs_tsd(Image &im, DWORD tls_idx) {
+int patch_gs_tsd(Image &im, DWORD tls_idx, DWORD self_idx) {
     if (im.arm) return 0;
-    uint32_t newdisp = 0x1480 + 8 * tls_idx;
+    const uint32_t newdisp = 0x1480 + 8 * tls_idx, self = 0x1480 + 8 * self_idx;
     int n = 0;
     for (seg64 *s : im.segs) {
         if (!s->maxprot) continue;   /* not mapped */
@@ -321,8 +321,8 @@ int patch_gs_tsd(Image &im, DWORD tls_idx) {
             uint8_t *p = (uint8_t *)im.vm(sc[i].addr), *e = p + sc[i].size - 9;
             for (; p < e; p++)
                 if (p[0] == 0x65 && (p[1] & 0xF8) == 0x48 && (p[2] == 0x8B || p[2] == 0x89 || p[2] == 0xC7) &&
-                    (p[3] & 0xC7) == 0x04 && p[4] == 0x25 && *(uint32_t *)(p + 5) == 0x30) {
-                    *(uint32_t *)(p + 5) = newdisp; n++; p += 8;
+                    (p[3] & 0xC7) == 0x04 && p[4] == 0x25 && (*(uint32_t *)(p + 5) == 0x30 || (!*(uint32_t *)(p + 5) && p[2] == 0x8B))) {
+                    *(uint32_t *)(p + 5) = *(uint32_t *)(p + 5) ? newdisp : self; n++; p += 8;
                 }
         }
     }
