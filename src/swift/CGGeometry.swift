@@ -426,3 +426,12 @@ extension CGMutablePath {
   public func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat, transform: CGAffineTransform = .identity) { CGPathAddArcToPoint(self, [transform], tangent1End.x, tangent1End.y, tangent2End.x, tangent2End.y, radius) }
   public func addPath(_ path: CGPath, transform: CGAffineTransform = .identity) { CGPathAddPath(self, [transform], path) }
 }
+
+extension CGRect {
+  /// from the dictionary that CGRectCreateDictionaryRepresentation makes
+  public init?(dictionaryRepresentation dict: CFDictionary) {
+    var r = CGRect.zero
+    guard CGRectMakeWithDictionaryRepresentation(dict, &r) else { return nil }
+    self = r
+  }
+}

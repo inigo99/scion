@@ -120,3 +120,5 @@ $s9ValueType10AppIntents07_IntentA0PTl
 $sSS10AppIntents12_IntentValueAAMc
 $sSb10AppIntentsE17IntentDisplayNameVMa
 $sSb10AppIntentsE17IntentDisplayNameVMn
+$s10AppIntents0A6IntentPAAE16parameterSummaryQrvgZ
+$s10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOMQ

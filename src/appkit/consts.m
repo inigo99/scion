@@ -3,6 +3,9 @@
  * the constant's own name where nothing outside the program reads them. */
 #import <Foundation/Foundation.h>
 #define K(name, value) extern NSString *const name; NSString *const name = @value;
+K(kCAFilterNearest, "nearest") K(kCAFilterLinear, "linear") K(kCAFilterTrilinear, "trilinear") K(kCAAnimationDiscrete, "discrete")
+K(kCGImagePropertyGIFDictionary, "{GIF}") K(kCGImagePropertyGIFLoopCount, "LoopCount") K(UNNotificationDefaultActionIdentifier, "com.apple.UNNotificationDefaultActionIdentifier")
+K(kCTFontManagerRegisteredFontsChangedNotification, "CTFontManagerFontChangedNotification")
 K(AVFileTypeQuickTimeMovie, "AVFileTypeQuickTimeMovie") K(AVMediaTypeVideo, "AVMediaTypeVideo")
 K(AVMetadataKeySpaceQuickTimeMetadata, "AVMetadataKeySpaceQuickTimeMetadata") K(AVVideoAverageBitRateKey, "AVVideoAverageBitRateKey")
 K(AVVideoCodecKey, "AVVideoCodecKey") K(AVVideoCodecTypeH264, "AVVideoCodecTypeH264")

@@ -26,7 +26,7 @@ typedef struct { uint64_t accum; int nbits; } BitIn;
 static uint64_t ld64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
 static uint64_t lsb(uint64_t x, int n) { return n >= 64 ? x : n <= 0 ? 0 : x & ((1ull << n) - 1); }
 
-/* the payloads are read backwards, from their end */
+/* the payloads are read backwards, from their end; start is the block's: one shorter than a word is read with what is before it */
 static int in_init(BitIn *in, int nbits, const uint8_t **p, const uint8_t *start) {
     if (nbits) { if (*p - 8 < start) return -1; *p -= 8; in->accum = ld64(*p); in->nbits = nbits + 64; }
     else { if (*p - 7 < start) return -1; *p -= 7; in->accum = 0; memcpy(&in->accum, *p, 7); in->nbits = 56; }   /* 7 bytes: no more */
@@ -132,11 +132,11 @@ static size_t block_v2(const uint8_t *src, const uint8_t *end, uint8_t *dst, uin
         init_lit(LIT_STATES, LIT_SYMS, freq + L_SYMS + M_SYMS + D_SYMS, lit_t)) return 0;
     /* literals */
     if ((size_t)n_lit_bytes + n_lmd_bytes > (size_t)(end - fe)) return 0;
-    const uint8_t *lp = fe, *lend = fe + n_lit_bytes;
+    const uint8_t *lend = fe + n_lit_bytes;
     uint8_t *lits = malloc(n_lit + 64);
     if (!lits) return 0;
     BitIn in; const uint8_t *p = lend;
-    if (in_init(&in, lit_bits, &p, lp)) { free(lits); return 0; }
+    if (in_init(&in, lit_bits, &p, h)) { free(lits); return 0; }
     for (uint32_t i = 0; i < n_lit; i += 4) {
         if (in_flush(&in, &p, h)) { free(lits); return 0; }
         for (int s = 0; s < 4; s++) {
@@ -146,9 +146,9 @@ static size_t block_v2(const uint8_t *src, const uint8_t *end, uint8_t *dst, uin
         }
     }
     /* L, M, D: copy L literals, then M bytes from D back */
-    const uint8_t *mp = lend, *mend = lend + n_lmd_bytes;
+    const uint8_t *mend = lend + n_lmd_bytes;
     p = mend;
-    if (in_init(&in, lmd_bits, &p, mp)) { free(lits); return 0; }
+    if (in_init(&in, lmd_bits, &p, h)) { free(lits); return 0; }
     const uint8_t *lit = lits;
     int32_t D = 0;
     uint8_t *d = dst, *dlim = dst + n_raw;
@@ -212,7 +212,7 @@ size_t mw_lzfse_decode(uint8_t *dst, size_t dst_size, const uint8_t *src, size_t
             memcpy(&raw, p + 4, 4); memcpy(&n, p + 8, 4);
             if ((size_t)(end - p - 12) < n || (size_t)(dend - d) < raw || lzvn(p + 12, n, d, dst, d + raw) != raw) return 0;
             d += raw; p += 12 + n;
-        } else return 0;
+        } else return p == src ? lzvn(src, src_size, dst, dst, dend) : 0;       /* no block at all: a bare LZVN stream (small images) */
     }
     return (size_t)(d - dst);
 }

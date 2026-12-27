@@ -1405,6 +1405,46 @@ NS_SWIFT_NAME(Formatter)
 - (nullable NSString *)stringForObjectValue:(id)obj;
 - (BOOL)getObjectValue:(out id *)obj forString:(NSString *)string errorDescription:(out NSString * _Nullable * _Nullable)error;
 @end
+/* ---- units and measurements */
+NS_SWIFT_NAME(UnitConverter)
+@interface NSUnitConverter : NSObject
+- (double)baseUnitValueFromValue:(double)value; - (double)valueFromBaseUnitValue:(double)baseUnitValue;
+@end
+NS_SWIFT_NAME(UnitConverterLinear)
+@interface NSUnitConverterLinear : NSUnitConverter
+@property (readonly) double coefficient, constant;
+- (instancetype)initWithCoefficient:(double)coefficient; - (instancetype)initWithCoefficient:(double)coefficient constant:(double)constant;
+@end
+NS_SWIFT_NAME(Unit)
+@interface NSUnit : NSObject <NSCopying>
+@property (readonly, copy) NSString *symbol;
+- (instancetype)initWithSymbol:(NSString *)symbol;
+@end
+NS_SWIFT_NAME(Dimension)
+@interface NSDimension : NSUnit
+@property (readonly, copy) NSUnitConverter *converter;
+- (instancetype)initWithSymbol:(NSString *)symbol converter:(NSUnitConverter *)converter;
++ (instancetype)baseUnit;
+@end
+NS_SWIFT_NAME(UnitInformationStorage)
+@interface NSUnitInformationStorage : NSDimension
+@property (class, readonly, copy) NSUnitInformationStorage *bits, *bytes, *nibbles, *kilobits, *kilobytes, *megabits, *megabytes, *gigabits, *gigabytes, *terabits, *terabytes, *petabits, *petabytes, *exabits, *exabytes, *zettabits, *zettabytes, *yottabits, *yottabytes, *kibibits, *kibibytes, *mebibits, *mebibytes, *gibibits, *gibibytes, *tebibits, *tebibytes, *pebibits, *pebibytes, *exbibits, *exbibytes, *zebibits, *zebibytes, *yobibits, *yobibytes;
+@end
+@interface NSMeasurement : NSObject <NSCopying>
+@property (readonly, copy) NSUnit *unit; @property (readonly) double doubleValue;
+- (instancetype)initWithDoubleValue:(double)doubleValue unit:(NSUnit *)unit;
+- (BOOL)canBeConvertedToUnit:(NSUnit *)unit; - (NSMeasurement *)measurementByConvertingToUnit:(NSUnit *)unit;
+@end
+typedef NS_ENUM(NSInteger, NSFormattingUnitStyle) { NSFormattingUnitStyleShort = 1, NSFormattingUnitStyleMedium, NSFormattingUnitStyleLong } NS_SWIFT_NAME(Formatter.UnitStyle);
+typedef NS_OPTIONS(NSUInteger, NSMeasurementFormatterUnitOptions) {
+    NSMeasurementFormatterUnitOptionsProvidedUnit = 1, NSMeasurementFormatterUnitOptionsNaturalScale = 2, NSMeasurementFormatterUnitOptionsTemperatureWithoutUnit = 4,
+} NS_SWIFT_NAME(MeasurementFormatter.UnitOptions);
+NS_SWIFT_NAME(MeasurementFormatter)
+@interface NSMeasurementFormatter : NSFormatter
+@property NSMeasurementFormatterUnitOptions unitOptions; @property NSFormattingUnitStyle unitStyle;
+@property (copy) NSLocale *locale; @property (copy) NSNumberFormatter *numberFormatter;
+- (NSString *)stringFromMeasurement:(NSMeasurement *)measurement; - (NSString *)stringFromUnit:(NSUnit *)unit;
+@end
 typedef NS_ENUM(NSUInteger, NSDateFormatterStyle) {
     NSDateFormatterNoStyle NS_SWIFT_NAME(none) = 0, NSDateFormatterShortStyle NS_SWIFT_NAME(short) = 1,
     NSDateFormatterMediumStyle NS_SWIFT_NAME(medium) = 2, NSDateFormatterLongStyle NS_SWIFT_NAME(long) = 3,

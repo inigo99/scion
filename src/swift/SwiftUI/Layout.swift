@@ -642,7 +642,7 @@ extension View {
     public func foregroundColor(_ color: Color?) -> some View { environment(\.foregroundColor, color) }
     @inlinable public func foregroundStyle<S>(_ style: S) -> some View where S: ShapeStyle { modifier(_ForegroundStyleModifier(style: style)) }
     @inlinable @_disfavoredOverload public func tint(_ tint: Color?) -> some View { environment(\.tintColor, tint) }
-    public func accentColor(_ accentColor: Color?) -> some View { self }
+    @inlinable public func accentColor(_ accentColor: Color?) -> some View { environment(\.tintColor, accentColor) }   // (programs know its type)
     public func font(_ font: Font?) -> some View { environment(\.font, font) }
     public func fontWeight(_ weight: Font.Weight?) -> some View { transformEnvironment(\.font) { f in if let w = weight { f = (f ?? .body).weight(w) } } }
     public func bold(_ isActive: Bool = true) -> some View { fontWeight(isActive ? .bold : nil) }
@@ -655,7 +655,6 @@ extension View {
     @inlinable public func brightness(_ amount: Double) -> some View { modifier(_BrightnessEffect(amount: amount)) }
     public func saturation(_ amount: Double) -> some View { self }
     public func colorMultiply(_ color: Color) -> some View { self }
-    public func compositingGroup() -> some View { self }
     public func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View { self }
     @inlinable public func zIndex(_ value: Double) -> some View { _trait(ZIndexTraitKey.self, value) }
     @inlinable public func position(_ position: CGPoint) -> some View { modifier(_PositionLayout(position: position)) }
@@ -690,6 +689,8 @@ final class _MWAlphaNode: _MWNode, _MWAnimatableNode {
         guard alpha > 0.001 else { return }
         CGContextSaveGState(g); CGContextSetAlpha(g, alpha); super.draw(g); CGContextRestoreGState(g)
     }
+    override var isClear: Bool { !solid && (alpha <= 0.001 || super.isClear) }
+    override func hit(_ p: CGPoint) -> _MWNode? { alpha <= 0.001 && !solid ? nil : super.hit(p) }
     override var isSpacer: Bool { children[0].isSpacer }
 }
 final class _MWClipNode: _MWNode {

@@ -101,3 +101,5 @@ extension IndexPath {   // collection views' index paths: a section and an item 
     public var item: Int { get { self[1] } set { self[1] = newValue } }
     public var section: Int { get { self[0] } set { self[0] = newValue } }
 }
+
+extension CGRect { public func fill(using operation: NSCompositingOperation = NSGraphicsContext.current?.compositingOperation ?? .sourceOver) { NSRectFillUsingOperation(self, operation) } }

@@ -62,6 +62,7 @@ AppKit: editing text fields {arch} | TEXT FIELDS OK       | 0   | - | text_field
 AppKit: tabs, panes, glyphs, undo {arch} | EDITORS OK        | 0   | - | editors_{arch}
 Carbon calls: text, regions, events {arch} | CARBON OK         | 0   | - | carbon_{arch}
 AppKit: matrices, collections, older Foundation {arch} | GRIDS OK      | 0   | - | grids_{arch}
+calendars, units, Accelerate, what is not there {arch} | MEDIA OK | 0   | - | media_{arch}
 file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{arch}
 menu bar, menus (Linux) x86_64     | MENUBAR OK           | 0   | DISPLAY=:89 | menubar_x86_64
 menu bar, menus (Linux) arm64      | MENUBAR OK           | 0   | DISPLAY=:90 | menubar_arm64
@@ -101,6 +102,7 @@ Swift Charts {arch}                | CHARTS OK            | 0   | - | swift_char
 SwiftUI phases, keyframes {arch}   | KEYFRAMES OK         | 0   | - | swift_keyframes_{arch}
 SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_transitions_{arch}
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
+SwiftUI canvas, own styles {arch}  | DRAWING OK           | 0   | - | swift_drawing_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
 Swift: CryptoKit and Network {arch}  | CRYPTO AND NETWORK OK | 0  | - | swift_crypto_{arch}

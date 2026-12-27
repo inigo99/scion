@@ -247,6 +247,10 @@ class _MWNode {
         guard !isHidden else { return }
         for ch in children { ch.render(g) }
     }
+    /// a fill of a fully transparent color; and a contentShape, which makes what it is on solid for the mouse
+    var clear = false, solid = false
+    /// nothing in it to click: gestures on it let the mouse through, as Apple's do
+    var isClear: Bool { !solid && (clear || (!children.isEmpty && children.allSatisfy { $0.isClear })) }
     /// the node under `p` that handles mouse events, deepest first
     func hit(_ p: CGPoint) -> _MWNode? {
         guard !isHidden else { return nil }
@@ -505,7 +509,7 @@ class _MWTapNode: _MWNode {
             return self
         }
         if let h = super.hit(p), h !== self, !(onTap != nil && h is _MWTapNode && (h as! _MWTapNode).onTap == nil) { return h }
-        return enabled && frame.contains(p) ? self : nil
+        return enabled && frame.contains(p) && (self is _MWButtonNode || !isClear) ? self : nil
     }
     override func mouseDown(_ p: CGPoint, _ e: NSEvent) { pressed = true; start = p; onPress?(true) }
     override func mouseDragged(_ p: CGPoint, _ e: NSEvent) {

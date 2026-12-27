@@ -8,3 +8,4 @@ $s22UniformTypeIdentifiers6UTTypeV6folderACvgZ
 $s22UniformTypeIdentifiers6UTTypeV9plainTextACvgZ
 $s22UniformTypeIdentifiers6UTTypeVMa
 $s22UniformTypeIdentifiers6UTTypeVMn
+$s22UniformTypeIdentifiers6UTTypeV3gifACvgZ

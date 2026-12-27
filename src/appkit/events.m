@@ -314,6 +314,7 @@ CFTypeRef CGEventCreate(CFTypeRef s) { return cg_event(0, flipped([NSEvent mouse
 CFTypeRef CGEventCreateKeyboardEvent(CFTypeRef s, uint16_t k, bool down) { CFTypeRef e = cg_event(down ? 10 : 11, flipped([NSEvent mouseLocation])); EV(e)->_f[@(F_KEYCODE)] = @(k); return e; }
 CFTypeRef CGEventCreateMouseEvent(CFTypeRef s, uint32_t t, CGPoint p, uint32_t b) { return cg_event(t, p); }
 CFTypeRef CGEventCreateScrollWheelEvent2(CFTypeRef s, uint32_t unit, uint32_t n, int32_t y, int32_t x, int32_t z) { CFTypeRef e = cg_event(22, flipped([NSEvent mouseLocation])); EV(e)->_f[@(F_DY)] = EV(e)->_f[@(F_PDY)] = @(y); if (n > 1) EV(e)->_f[@(F_DX)] = EV(e)->_f[@(F_PDX)] = @(x); return e; }
+void CGEventPostToPid(int pid, CFTypeRef e) { }
 void CGEventPost(uint32_t tap, CFTypeRef e) { }   /* no events for other programs */
 uint32_t CGEventGetType(CFTypeRef e) { return e ? EV(e)->_type : 0; } void CGEventSetType(CFTypeRef e, uint32_t t) { if (e) EV(e)->_type = t; } uint64_t CGEventGetFlags(CFTypeRef e) { return e ? EV(e)->_flags : 0; } void CGEventSetFlags(CFTypeRef e, uint64_t f) { if (e) EV(e)->_flags = f; }
 uint64_t CGEventGetTimestamp(CFTypeRef e) { return e ? EV(e)->_time : 0; } CGPoint CGEventGetLocation(CFTypeRef e) { return e ? EV(e)->_at : CGPointZero; } void CGEventSetLocation(CFTypeRef e, CGPoint p) { if (e) EV(e)->_at = p; }

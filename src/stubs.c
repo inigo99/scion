@@ -264,6 +264,20 @@ void _os_log_error_impl(void *dso, void *log, uint8_t type, const char *fmt, uin
 void _os_log_debug_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
 void _os_log_fault_impl(void *dso, void *log, uint8_t type, const char *fmt, uint8_t *buf, uint32_t size) { os_log_trace(fmt, buf, size); }
 char *xar_get_safe_path(void *f) { return 0; }
+/* writing archives: refused, as reading them */
+void *xar_add_frombuffer(void *x, void *parent, const char *name, char *b, size_t n) { return 0; }
+void *xar_add_frompath(void *x, void *parent, const char *name, const char *path) { return 0; }
+void xar_iter_free(void *i) { }
+int32_t xar_opt_set(void *x, const char *o, const char *v) { return -1; }
+int32_t xar_prop_set(void *f, const char *k, const char *v) { return -1; }
+void *xar_subdoc_new(void *x, const char *name) { return 0; }
+int32_t xar_subdoc_prop_set(void *s, const char *k, const char *v) { return -1; }
+/* libcompression's streams: COMPRESSION_STATUS_ERROR (the buffer calls are the ones there are) */
+int compression_stream_init(void *s, int op, int algorithm) { return -1; }
+int compression_stream_process(void *s, int flags) { return -1; }
+int compression_stream_destroy(void *s) { return -1; }
+/* an app extension's entry point: the program that would host it is not there */
+int NSExtensionMain(int argc, char **argv) { fprintf(stderr, "scion: an app extension: only the app that hosts it runs it\n"); return 1; }
 
 /* ServiceManagement: the rest (login items, SMCopyAllJobDictionaries) is in Foundation */
 unsigned char SMJobSubmit(const void *domain, const void *job, const void *auth, void **error) { if (error) *error = 0; return 0; }

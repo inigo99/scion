@@ -209,7 +209,7 @@ public struct NWPath: Equatable, Sendable, CustomDebugStringConvertible {
     }
 }
 public final class NWPathMonitor: @unchecked Sendable {
-    public var pathUpdateHandler: (@Sendable (NWPath) -> Void)?
+    @preconcurrency public var pathUpdateHandler: (@Sendable (NWPath) -> Void)?
     public private(set) var currentPath = NWPath.now()
     public private(set) var queue: DispatchQueue?
     private var timer: DispatchSourceTimer?

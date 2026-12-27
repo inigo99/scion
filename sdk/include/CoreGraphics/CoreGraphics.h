@@ -53,7 +53,7 @@ CGFloat CGRectGetMinY(CGRect r); CGFloat CGRectGetMidY(CGRect r); CGFloat CGRect
 CGFloat CGRectGetWidth(CGRect r); CGFloat CGRectGetHeight(CGRect r);
 bool CGRectEqualToRect(CGRect a, CGRect b); bool CGSizeEqualToSize(CGSize a, CGSize b); bool CGPointEqualToPoint(CGPoint a, CGPoint b);
 bool CGRectIsEmpty(CGRect r); bool CGRectIsNull(CGRect r); bool CGRectContainsPoint(CGRect r, CGPoint p); bool CGRectContainsRect(CGRect a, CGRect b);
-bool CGRectIntersectsRect(CGRect a, CGRect b);
+bool CGRectIntersectsRect(CGRect a, CGRect b); bool CGRectMakeWithDictionaryRepresentation(CFDictionaryRef d, CGRect * _Nullable r);
 CGRect CGRectStandardize(CGRect r); CGRect CGRectInset(CGRect r, CGFloat dx, CGFloat dy); CGRect CGRectOffset(CGRect r, CGFloat dx, CGFloat dy);
 CGRect CGRectIntersection(CGRect a, CGRect b); CGRect CGRectUnion(CGRect a, CGRect b); CGRect CGRectIntegral(CGRect r);
 CGAffineTransform CGAffineTransformMake(CGFloat a, CGFloat b, CGFloat c, CGFloat d, CGFloat tx, CGFloat ty);

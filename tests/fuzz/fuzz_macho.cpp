@@ -20,7 +20,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n) {
     for (uint32_t cpu : {0u, CPU_ARM64}) {
         Image *im = map_image("fuzz", cpu);
         if (!im) continue;
-        try { link_image(*im); patch_gs_tsd(*im, 1); } catch (const Refused &) {}
+        try { link_image(*im); patch_gs_tsd(*im, 1, 2); } catch (const Refused &) {}
         g_images.clear(); g_missing.clear();
         free(im->base); delete im;
     }

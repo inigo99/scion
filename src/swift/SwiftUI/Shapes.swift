@@ -264,13 +264,9 @@ extension _ShapeView: _MWResolvable {
         if shape is _MWStroked {
             return [_MWShapeNode(shape) { g, r, s in if let st = s as? _MWStroked { _mwStroke(g, st._mwPath(r), color, st._mwStyle) } }]
         }
-        return [_MWShapeNode(shape) { g, r, s in
-            CGContextSaveGState(g)
-            CGContextAddPath(g, s.path(in: r).cgPath)
-            CGContextSetFillColorWithColor(g, color.cgColor)
-            if eo { CGContextEOFillPath(g) } else { CGContextFillPath(g) }
-            CGContextRestoreGState(g)
-        }]
+        let n = _MWShapeNode(shape) { g, r, s in _mwFill(g, s.path(in: r), color, eo: eo) }
+        n.clear = color.alphaComponent == 0
+        return [n]
     }
 }
 /// a shape's node: drawn with its animatable data where an animation has it (Animation.swift: _MWShapeMixing)

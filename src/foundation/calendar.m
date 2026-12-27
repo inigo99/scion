@@ -243,9 +243,10 @@ static long days_in_month(long y, long m) { static const int dm[] = {31, 28, 31,
 static long floordiv(long a, long b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 #define REF1970 978307200.0
 typedef struct { long era, year, month, day, hour, minute, second, nanosecond, weekday, weekdayOrdinal, quarter, weekOfMonth, weekOfYear, yearForWeekOfYear; } mw_fields;
+NSCalendar *mw_icu_calendar(NSString *kind);   /* icucal.m: the calendars that are not Gregorian */
 @implementation NSCalendar { NSString *_ident; NSTimeZone *_tz; NSLocale *_locale; NSUInteger _firstWeekday, _minDays; }
 - (id)initWithCalendarIdentifier:(NSCalendarIdentifier)ident {
-    if (![ident isEqualToString:NSCalendarIdentifierGregorian] && ![ident isEqualToString:NSCalendarIdentifierISO8601]) { [self release]; return nil; }
+    if (![ident isEqualToString:NSCalendarIdentifierGregorian] && ![ident isEqualToString:NSCalendarIdentifierISO8601]) { [self release]; return (id)mw_icu_calendar(ident); }
     _ident = [ident copy]; _tz = [[NSTimeZone defaultTimeZone] retain]; _locale = [[NSLocale currentLocale] retain];
     BOOL iso = [ident isEqualToString:NSCalendarIdentifierISO8601];
     _firstWeekday = iso ? 2 : 1; _minDays = iso ? 4 : 1;

@@ -346,6 +346,7 @@ struct dqueue *dispatch_queue_create(const char *label, struct dqueue_attr *attr
     return q;
 }
 void dispatch_set_target_queue(void *o, void *q);
+void dispatch_queue_set_width(struct dqueue *q, long width) { }   /* deprecated since 10.6: the queue stays as it was made */
 struct dqueue *dispatch_queue_create_with_target(const char *l, struct dqueue_attr *a, void *t) { struct dqueue *q = dispatch_queue_create(l, a); dispatch_set_target_queue(q, t); return q; }
 struct dqueue_attr *dispatch_queue_attr_make_with_qos_class(struct dqueue_attr *a, int qos, int prio) { return a; }
 struct dqueue_attr *dispatch_queue_attr_make_initially_inactive(struct dqueue_attr *a) {

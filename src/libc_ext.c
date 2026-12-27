@@ -47,6 +47,7 @@ __attribute__((constructor)) static void init_runes(void) {
 /* ---------------- locales ---------------- */
 struct _xlocale { int utf8; char name[16]; struct lconv lc; };
 static struct _xlocale c_loc = {0, "C", {".", "", "", "", "", "", "", "", "", "", 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127}};
+const locale_t _c_locale = (locale_t)&c_loc;
 static struct _xlocale u_loc = {1, "UTF-8", {".", "", "", "", "", "", "", "", "", "", 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127}};
 static struct _xlocale *g_loc = &c_loc;
 static struct _xlocale *L(locale_t l) { return l == LC_GLOBAL_LOCALE ? g_loc : l ? (struct _xlocale *)l : &c_loc; }

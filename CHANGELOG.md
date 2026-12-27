@@ -26,8 +26,18 @@
 - App Shortcuts and enumerations of App Intents, so that apps with them load.
 - What a program stores in its preferences is kept as it was then, though it changes it later. Property lists written by hand, with comments in the middle, are read.
 - More of the Carbon calls that older apps still make: pasteboards, regions, text encodings, Apple events.
+- **CalendarX** (#220) and **FancyTool** (#221) open and do their work on Linux: the calendar, its lunar dates and its settings; the menu, the settings and the animated icon.
+- SwiftUI: `Canvas`, `ImageRenderer`, `ColorPicker`, masks, blend modes, button, toggle and progress styles of the app's own, and what apps built with Xcode 26 ask for. Charts draw areas.
+  A click goes through what is fully transparent, as on a Mac.
+- The Chinese, Hebrew, Islamic, Japanese and other calendars (`NSCalendar`), with ICU. Dates written with `NSDateFormatter` are still Gregorian.
+- `Measurement` and the units of information storage, `NotificationCenter.notifications(named:)`, Combine's `prepend`, `append` and `Merge3`.
+- The window of a menu bar icon keeps the size that its view asks for and stays inside the screen. An action on a right click finds the event it expects.
+- Large images in a compiled asset catalog, and small ones packed in another way, are read. An app finds its own icon.
+- An error of Swift's own gives its text; asking for it read the wrong memory.
+- Screen capture, Wi-Fi and Core Image are not there: apps that ask are told so, with the error macOS gives, instead of stopping. An animated GIF is not written.
 - An app can ask whether another copy of itself is open while it starts (CalendarX, #220), and give a layer a clock of its own (FancyTool, #221).
 - When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
+- bun for Intel runs on Windows too: it reads the thread from a place that is another thing there.
 - **HTTPS from Go programs** (gh, rclone, restic, opentofu...), and from any that asks `SecTrust`: the certificate is checked by Windows, or by OpenSSL on Linux.
 - A `kqueue` can watch a pipe on Windows, which pandoc and other Haskell programs need.
 - Aligned memory (`posix_memalign`) can be freed: many Rust programs stopped, or damaged their memory, when they did.

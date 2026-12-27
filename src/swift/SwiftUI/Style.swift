@@ -1,6 +1,7 @@
 // Text, Font, Color, Image and shape styles.
 import Foundation
 import AppKit
+import CoreText
 
 // MARK: - Font
 
@@ -70,7 +71,7 @@ import AppKit
     }
     public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: Font.TextStyle) -> Font { custom(name, size: size) }
     public static func custom(_ name: String, fixedSize: CGFloat) -> Font { custom(name, size: fixedSize) }
-    public init(_ font: CTFont) { let f = font as NSFont; let b = _MWFontBox(size: f.pointSize, weight: .regular, design: .default, key: f.fontName); b.name = f.fontName; provider = b }
+    public init(_ font: CTFont) { let f = unsafeBitCast(font, to: NSFont.self); let b = _MWFontBox(size: f.pointSize, weight: .regular, design: .default, key: f.fontName); b.name = f.fontName; provider = b }
     func modified(_ f: (_MWFontBox) -> Void) -> Font {
         let b = _MWFontBox(size: provider.size, weight: provider.weight, design: provider.design, key: provider.key)
         b.name = provider.name; b.italic = provider.italic
@@ -88,7 +89,6 @@ import AppKit
     public enum Leading: Hashable, Sendable { case standard, tight, loose }
     var nsFont: NSFont { provider.nsFont }
 }
-public typealias CTFont = NSFont
 
 @usableFromInline internal final class _MWFontBox {
     var size: CGFloat, weight: Font.Weight, design: Font.Design, key: String

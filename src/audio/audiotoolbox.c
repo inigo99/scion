@@ -504,5 +504,12 @@ OSStatus AudioObjectGetPropertyData(AudioObjectID o, const AudioObjectPropertyAd
 OSStatus AudioObjectSetPropertyData(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qn, const void *q, UInt32 size, const void *data) {
     return a && AudioObjectHasProperty(o, a) ? noErr : kAudioHardwareUnknownPropertyError;
 }
+OSStatus AudioObjectIsPropertySettable(AudioObjectID o, const AudioObjectPropertyAddress *a, Boolean *yes) {   /* as setting one: accepted, and nothing changes */
+    if (!AudioObjectHasProperty(o, a)) return kAudioHardwareUnknownPropertyError;
+    if (yes) *yes = false;
+    return noErr;
+}
+OSStatus AudioObjectAddPropertyListenerBlock(AudioObjectID o, const AudioObjectPropertyAddress *a, void *queue, void *block) { return noErr; }
+OSStatus AudioObjectRemovePropertyListenerBlock(AudioObjectID o, const AudioObjectPropertyAddress *a, void *queue, void *block) { return noErr; }
 OSStatus AudioObjectAddPropertyListener(AudioObjectID o, const AudioObjectPropertyAddress *a, AudioObjectPropertyListenerProc p, void *data) { return noErr; }
 OSStatus AudioObjectRemovePropertyListener(AudioObjectID o, const AudioObjectPropertyAddress *a, AudioObjectPropertyListenerProc p, void *data) { return noErr; }

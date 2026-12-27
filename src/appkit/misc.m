@@ -129,6 +129,7 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
                       _contentSize.height > 0 ? _contentSize.height : p.height > 0 ? p.height : f.height > 0 ? f.height : v.height);
 }
 - (void)_mwContentSizeChanged {
+    NSSize p = _contentViewController.preferredContentSize; if (p.width > 0 && p.height > 0) _contentSize = p;   /* the last one to say it wins: the app or its view controller */
     if (!_win.isVisible) return;
     NSSize sz = [self contentSize]; NSRect c = [_win contentRectForFrameRect:_win.frame];
     c.origin.y += c.size.height - sz.height; c.size = sz;   /* the top edge stays under the status item */
@@ -140,7 +141,9 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
     if (_contentViewController) objc_setAssociatedObject(_contentViewController, "mw_popover", self, OBJC_ASSOCIATION_ASSIGN);
     NSSize sz = [self contentSize];
     NSRect inWin = [v convertRect:r toView:nil], onScreen = [v.window convertRectToScreen:inWin];
-    NSRect f = NSMakeRect(NSMidX(onScreen) - sz.width / 2, NSMinY(onScreen) - sz.height - 4, sz.width, sz.height);
+    NSRect f = NSMakeRect(NSMidX(onScreen) - sz.width / 2, NSMinY(onScreen) - sz.height - 4, sz.width, sz.height), s = (v.window.screen ?: [NSScreen mainScreen]).visibleFrame;
+    if (NSMinY(f) < NSMinY(s)) f.origin.y = NSMaxY(onScreen) + 4;   /* no room under it (a taskbar at the bottom): above, and never past an edge */
+    f.origin.x = MAX(NSMinX(s), MIN(f.origin.x, NSMaxX(s) - sz.width)); f.origin.y = MAX(NSMinY(s), MIN(f.origin.y, NSMaxY(s) - sz.height));
     if (!_win) { _win = [[NSPanel alloc] initWithContentRect:f styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO]; _win.releasedWhenClosed = NO; }
     _win.contentViewController = _contentViewController;   /* (this sizes the window to the view: the frame comes after) */
     [_win setFrame:[_win frameRectForContentRect:f] display:NO];
@@ -207,6 +210,7 @@ static NSColorPanel *color_panel;
 + (NSFontManager *)sharedFontManager { static NSFontManager *m; if (!m) m = [[self alloc] init]; return m; }
 + (void)setFontManagerFactory:(Class)c {} + (void)setFontPanelFactory:(Class)c {}
 - (NSArray *)availableFonts { return @[@"Helvetica", @"Helvetica-Bold", @"Menlo-Regular", @"Menlo-Bold", @"Courier", @"Times-Roman", @"Monaco"]; }
+- (NSString *)localizedNameForFamily:(NSString *)f face:(NSString *)face { return face.length ? [NSString stringWithFormat:@"%@ %@", f, face] : f; }
 - (NSArray *)availableFontFamilies { return @[@"Helvetica", @"Menlo", @"Courier", @"Times", @"Monaco"]; }
 - (NSArray *)availableMembersOfFontFamily:(NSString *)f { return @[@[f, @"Regular", @5, @0]]; }
 - (NSArray *)availableFontNamesWithTraits:(NSFontTraitMask)t { return (t & NSFixedPitchFontMask) ? @[@"Menlo-Regular", @"Courier", @"Monaco"] : [self availableFonts]; }
