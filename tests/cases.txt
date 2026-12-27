@@ -25,6 +25,9 @@ C++ {arch}                         | CXX OK               | 0   | - | cxx_{arch}
 thread stress {arch}               | THREADS OK           | 0   | - | threads_{arch} 300
 atomics {arch}                     | ATOMICS OK           | 0   | - | atomics_{arch}
 posix {arch}                       | POSIX OK             | 0   | - | posix_{arch}
+scanf {arch}                       | SCANF OK             | 0   | - | scanf_{arch}
+numbers to and from text {arch}    | NUMBERS OK           | 0   | - | numbers_{arch}
+CommonCrypto {arch}                | CRYPTO OK            | 0   | - | ccrypto_{arch}
 ICU, SQLite, zlib, terminfo, kqueue, ports {arch} | SYSTEM LIBS OK  | 0   | - | system_libs_{arch}
 certificates {arch}                | TRUST OK             | 0   | - | trust_{arch} trust
 Objective-C runtime {arch}         | all OK               | 0   | - | runtime_{arch}
