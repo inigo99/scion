@@ -1350,6 +1350,14 @@ int wmain(int wargc, wchar_t **wargv) {
     s.argv.push_back(raw ? narrow(wargv[2]) : win_to_darwin(mainpath));
     for (int i = raw ? 3 : 2; i < wargc; i++) s.argv.push_back(raw ? narrow(wargv[i]) : conv_arg(narrow(wargv[i])));
     s.argc = (int)s.argv.size();
+    /* the language and region of Windows, as a Mac's Terminal and launchd give them */
+    if (!getenv("LANG") && !getenv("LC_ALL")) {
+        wchar_t lang[LOCALE_NAME_MAX_LENGTH] = L"en", region[16] = L"US";
+        LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), lang, LOCALE_NAME_MAX_LENGTH, 0);
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, region, 16);
+        std::wstring l = lang; l = l.substr(0, l.find(L'-'));
+        s.envp.push_back("LANG=" + narrow((l + L"_" + region + L".UTF-8").c_str()));
+    }
     wchar_t *env = GetEnvironmentStringsW();
     for (wchar_t *e = env; *e; e += wcslen(e) + 1) {
         std::string kv = narrow(e);

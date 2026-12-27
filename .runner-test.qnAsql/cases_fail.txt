@@ -1,0 +1,5 @@
+hang after ok      | PRINTED OK BEFORE HANG              | 0   | - | prog_timeout
+crash after ok     | PRINTED OK BEFORE CRASH             | 0   | - | prog_crash
+wrong exc exit     | uncaught exception 'NSRangeException' | 134 | - | prog_wrong_rc
+wrong 42 exit      | ANSWER 42                           | 0   | - | prog_42
+output mismatch    | EXPECTED STRING                     | 0   | - | prog_mismatch

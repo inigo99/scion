@@ -1456,6 +1456,7 @@ NS_SWIFT_NAME(DateFormatter)
 @property (null_resettable, copy) NSLocale *locale; @property (null_resettable, copy) NSTimeZone *timeZone; @property (null_resettable, copy) NSCalendar *calendar;
 @property BOOL generatesCalendarDates, lenient, doesRelativeDateFormatting;
 @property (nullable, copy) NSDate *twoDigitStartDate, *defaultDate;
+@property (null_unspecified, readonly, copy) NSArray<NSString *> *monthSymbols, *shortMonthSymbols, *weekdaySymbols, *shortWeekdaySymbols;
 - (NSString *)stringFromDate:(NSDate *)date;
 - (nullable NSDate *)dateFromString:(NSString *)string;
 + (NSString *)localizedStringFromDate:(NSDate *)date dateStyle:(NSDateFormatterStyle)dstyle timeStyle:(NSDateFormatterStyle)tstyle;

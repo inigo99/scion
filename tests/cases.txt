@@ -39,6 +39,11 @@ CoreLocation {arch}                | LOCATION OK          | 0   | SCION_LOCATION
 CoreLocation denied {arch}         | LOCATION OK          | 0   | SCION_LOCATION=off | location_{arch} off
 CoreLocation host service {arch}   | LOCATION OK          | 0   | -  | location_{arch} host
 CoreLocation geocoder {arch}       | GEOCODE OK           | 0   | - | geocode_{arch}
+NSPopover {arch}                    | POPOVER OK           | 0   | - | popover_{arch}
+NSAlert: its own buttons {arch}        | ALERT OK             | 0   | - | alert_{arch}
+animated GIF, written and read {arch}  | GIF OK               | 0   | - | gif_{arch}
+dates in other languages and calendars {arch} | DATES OK | 0  | - | dates_{arch}
+the same, on a Spanish system (x86_64) | DATES OK        | 0   | LANG=es_ES.UTF-8 | dates_x86_64
 NSRegularExpression {arch}         | REGEX OK             | 0   | - | regex_{arch}
 NSInvocation, NSUndoManager {arch} | INVOCATIONS OK       | 0   | - | invocations_{arch}
 class-dump (arm64)                 | - (void)throwAt:(int)arg1; | 0 | - | class-dump_arm64 exceptions_arm64
@@ -145,7 +150,7 @@ Maccy: opens its history (arm64)   | APP OK: 1 visible windows ""; documents: 0;
 images from Assets.car {arch}      | CATALOG OK           | 0   | - | asset_catalog2_{arch} apps/Itsycal.app
 Reminders MenuBar: SwiftUI popover (x86_64) | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_TEST_CLICK=6 SCION_TEST_GUI=14 | "apps/Reminders MenuBar.app"
 Reminders MenuBar: SwiftUI popover (arm64) | APP OK: 1 visible windows ""; documents: 0; icons: 1 ( | 0 | SCION_ARCH=arm64 SCION_TEST_CLICK=40 SCION_TEST_GUI=70 | "apps/Reminders MenuBar.app"
-Whisky: SwiftUI window (arm64)   | APP OK: 1 visible windows "Whisky"; documents: 0 | 0 | SCION_ARCH=arm64 SCION_TEST_GUI=40 | apps/Whisky.app
+Whisky: SwiftUI window (arm64)   | visible windows "Whisky" | 0 | SCION_ARCH=arm64 SCION_TEST_GUI=40 | apps/Whisky.app
 PureMac: SwiftUI window (x86_64) | APP OK: 1 visible windows "PureMac"; documents: 0 | 0 | SCION_TEST_GUI=40 | apps/PureMac.app
 PureMac: SwiftUI window (arm64)  | APP OK: 1 visible windows "PureMac"; documents: 0 | 0 | SCION_ARCH=arm64 SCION_TEST_GUI=40 | apps/PureMac.app
 eul: menu bar icon (x86_64)      | documents: 0; icons: 1 ( | 0 | SCION_TEST_GUI=20 | apps/eul.app

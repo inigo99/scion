@@ -1301,7 +1301,8 @@ typedef NS_OPTIONS(NSUInteger, NSGradientDrawingOptions) { NSGradientDrawsBefore
 @end
 typedef NS_ENUM(NSInteger, NSPopoverBehavior) { NSPopoverBehaviorApplicationDefined = 0, NSPopoverBehaviorTransient = 1, NSPopoverBehaviorSemitransient = 2 };
 APPKIT_EXTERN NSNotificationName const NSPopoverWillShowNotification, NSPopoverDidShowNotification, NSPopoverWillCloseNotification, NSPopoverDidCloseNotification;
-@protocol NSPopoverDelegate <NSObject> @optional - (void)popoverDidShow:(NSNotification *)n; - (void)popoverDidClose:(NSNotification *)n; @end
+@class NSPopover;
+@protocol NSPopoverDelegate <NSObject> @optional - (BOOL)popoverShouldClose:(NSPopover *)p; - (void)popoverDidShow:(NSNotification *)n; - (void)popoverDidClose:(NSNotification *)n; @end
 @interface NSPopover : NSResponder
 @property(nullable, retain) NSViewController *contentViewController; @property NSSize contentSize; @property NSPopoverBehavior behavior;
 @property BOOL animates; @property(assign) id<NSPopoverDelegate> delegate; @property(retain) id appearance;

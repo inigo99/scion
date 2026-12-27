@@ -76,7 +76,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     if (r.size.width < 1) r.size.width = 1;
     if (r.size.height < 1) r.size.height = 1;
     MwWindowDesc desc = {(int32_t)lround(r.origin.x * s0), (int32_t)lround((h0 - r.origin.y - r.size.height) * s0),
-                         (int32_t)lround(r.size.width * s0), (int32_t)lround(r.size.height * s0), (uint32_t)(s & 0xF) | ([self isKindOfClass:[NSPanel class]] ? UI_STYLE_NOMENU : 0), 0, ""};
+                         (int32_t)lround(r.size.width * s0), (int32_t)lround(r.size.height * s0), (uint32_t)(s & 0xF) | ([self isKindOfClass:[NSPanel class]] ? UI_STYLE_NOMENU : 0) | ([self isKindOfClass:objc_getClass("MWPopoverWindow")] ? UI_STYLE_POPOVER : 0), 0, ""};
     _wid = (uint32_t)ui(UI_WINDOW_CREATE, U(&desc), 0, 0, 0, 0);
     _hwnd = (uint64_t)ui(UI_WINDOW_HWND, _wid, 0, 0, 0, 0);
     _scale = s0;
@@ -401,6 +401,11 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
     id r = [w firstResponder];
     for (id v = [r isKindOfClass:[NSView class]] ? r : host_in(w.contentView); v; v = [v superview]) if ([v respondsToSelector:@selector(_mwKeyPress:)] && [v _mwKeyPress:e]) return YES;
     return NO;
+}
+/* a key that no view took: Return and Esc press the buttons that have them */
+- (void)keyDown:(NSEvent *)e {
+    if ([self performKeyEquivalent:e]) return;
+    if ([e.charactersIgnoringModifiers isEqualToString:@"\033"] && [self respondsToSelector:@selector(cancelOperation:)]) [(id)self cancelOperation:nil]; else [super keyDown:e];
 }
 - (void)sendEvent:(NSEvent *)e {
     if ((e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && getenv("SCION_TRACE_INPUT"))

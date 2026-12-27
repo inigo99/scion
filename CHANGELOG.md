@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **An alert shows the app's own buttons.** It showed OK, or Yes, No and Cancel, whatever the app had asked for: in "Save, Cancel, Don't Save", Cancel was taken as Don't Save, and
+  the changes were lost. Alerts also show their icon, their check box and what the app puts in them (a field for a password, say).
+- **Windows: apps open in your language** when they are translated to it. They were not told which one it is, and opened in English.
+- Dates are written, read and named in the language and the order of each place (`NSDateFormatter`, `NSCalendar`), and in the other calendars; the week starts on its day.
+- Return presses a window's default button, and Esc the one for it.
+- The window of a menu bar icon has no title bar, and closes with a click outside it.
+- Gradients fill with all their colors in SwiftUI, and some 110 more SF Symbols have a drawing; they were painted with the first color, and as a dot.
+- GIF files are read and written with all their frames; on Linux none was read. FancyTool shows its animated icons.
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for
   it only in its Windows programs: Scion now makes that room in the ones for a Mac.
 - **Command-line programs**: 37 popular ones do their job (gh, ripgrep, fd, bat, fzf, jq, deno, bun, uv, pandoc, restic, caddy...), for Intel and Apple Silicon; 16 did before. `tests/cli.sh` tries them.
@@ -29,12 +37,12 @@
 - **CalendarX** (#220) and **FancyTool** (#221) open and do their work on Linux: the calendar, its lunar dates and its settings; the menu, the settings and the animated icon.
 - SwiftUI: `Canvas`, `ImageRenderer`, `ColorPicker`, masks, blend modes, button, toggle and progress styles of the app's own, and what apps built with Xcode 26 ask for. Charts draw areas.
   A click goes through what is fully transparent, as on a Mac.
-- The Chinese, Hebrew, Islamic, Japanese and other calendars (`NSCalendar`), with ICU. Dates written with `NSDateFormatter` are still Gregorian.
+- The Chinese, Hebrew, Islamic, Japanese and other calendars (`NSCalendar`), with ICU.
 - `Measurement` and the units of information storage, `NotificationCenter.notifications(named:)`, Combine's `prepend`, `append` and `Merge3`.
 - The window of a menu bar icon keeps the size that its view asks for and stays inside the screen. An action on a right click finds the event it expects.
 - Large images in a compiled asset catalog, and small ones packed in another way, are read. An app finds its own icon.
 - An error of Swift's own gives its text; asking for it read the wrong memory.
-- Screen capture, Wi-Fi and Core Image are not there: apps that ask are told so, with the error macOS gives, instead of stopping. An animated GIF is not written.
+- Screen capture, Wi-Fi and Core Image are not there: apps that ask are told so, with the error macOS gives, instead of stopping.
 - An app can ask whether another copy of itself is open while it starts (CalendarX, #220), and give a layer a clock of its own (FancyTool, #221).
 - When a program needs a function that Scion does not have, it says which; it ended with no word, or with a crash at address 0.
 - bun for Intel runs on Windows too: it reads the thread from a place that is another thing there.

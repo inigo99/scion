@@ -1,6 +1,6 @@
 /* icucal.m — the calendars that are not Gregorian (Chinese, Hebrew, Islamic, Japanese…), with ICU. ICU counts in GMT here: the time
  * zone's offset is added before and taken away after, as calendar.m does.
- * ponytail: NSDateFormatter still writes Gregorian dates, and the names of months and eras are the Gregorian ones. */
+ * Below, dates written, read and named in the language of a locale. */
 #include "internal.h"
 void *dlopen(const char *, int); void *dlsym(void *, const char *); double floor(double);
 #define ICU(ret, name, ...) static ret (*name)(__VA_ARGS__); if (!name) name = (ret (*)(__VA_ARGS__))dlsym(dlopen("/usr/lib/libicucore.A.dylib", 1), #name)
@@ -121,3 +121,82 @@ NSCalendar *mw_icu_calendar(NSString *kind) {
     return YES;
 }
 @end
+
+/* ---- dates in the language of a locale (NSDateFormatter, NSCalendar). American English with the Gregorian calendar stays in calendar.m,
+ * which needs no ICU: these answer nil for it, and when there is no ICU. */
+static NSString *icu_locale(NSLocale *l, NSCalendar *c) {
+    NSString *i = [l localeIdentifier] ?: @"", *k = [c calendarIdentifier]; BOOL plain = !k || [k isEqualToString:NSCalendarIdentifierGregorian] || [k isEqualToString:NSCalendarIdentifierISO8601];
+    if (plain && (!i.length || [i isEqualToString:@"en"] || [i isEqualToString:@"en_US"] || [i isEqualToString:@"en-US"] || [i hasPrefix:@"en_US_POSIX"])) return nil;
+    if (plain) return i;
+    return [NSString stringWithFormat:@"%@%@calendar=%@", i.length ? i : @"en", [i rangeOfString:@"@"].location == NSNotFound ? @"@" : @";", k];
+}
+/* a UDateFormat, kept for the next time (within @synchronized([MWICUCalendar class])); a style of -1 is none, and a pattern takes the place of both */
+static void *icu_format(NSString *loc, int ds, int ts, NSString *pattern, NSTimeZone *tz) {
+    ICU(void *, udat_open, int, int, const char *, const unichar *, int, const unichar *, int, int *); ICU(void, udat_close, void *);
+    static NSMutableDictionary *kept; if (!kept) kept = [NSMutableDictionary new];
+    if (!udat_open || !loc) return NULL;
+    NSString *zone = [tz name] ?: @"GMT", *key = [NSString stringWithFormat:@"%@|%d|%d|%@|%@", loc, ds, ts, zone, pattern ?: @""];
+    NSValue *v = kept[key]; if (v) return [v pointerValue];
+    if (kept.count > 40) { for (NSValue *o in [kept allValues]) udat_close([o pointerValue]); [kept removeAllObjects]; }
+    unichar z[128], p[256]; NSUInteger zn = MIN([zone length], 128u), pn = [pattern length]; if (pn > 256) return NULL;
+    [zone getCharacters:z range:NSMakeRange(0, zn)]; if (pattern) [pattern getCharacters:p range:NSMakeRange(0, pn)];
+    int e = 0; void *f = udat_open(pattern ? -2 : ts, pattern ? -2 : ds, [loc UTF8String], z, (int)zn, pattern ? p : NULL, pattern ? (int)pn : 0, &e);
+    if (e > 0 || !f) return NULL;
+    kept[key] = [NSValue valueWithPointer:f];
+    return f;
+}
+static int icu_style(NSDateFormatterStyle s) { return s == NSDateFormatterNoStyle ? -1 : 4 - (int)s; }
+#define LOCKED @synchronized([MWICUCalendar class])
+NSString *mw_icu_date(NSDate *d, NSString *pattern, NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c, NSTimeZone *tz) {
+    ICU(int, udat_format, void *, double, unichar *, int, void *, int *);
+    LOCKED {
+        void *f = icu_format(icu_locale(l, c), icu_style(ds), icu_style(ts), pattern, tz); if (!f) return nil;
+        unichar out[512]; int e = 0, n = udat_format(f, ([d timeIntervalSinceReferenceDate] + REF1970) * 1000, out, 512, NULL, &e);
+        return e > 0 || n > 512 ? nil : [NSString stringWithCharacters:out length:(NSUInteger)n];
+    }
+}
+/* NO: not for ICU; else *out is the date, or nil for a text that is not one */
+BOOL mw_icu_parse(NSString *s, NSString *pattern, NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c, NSTimeZone *tz, BOOL lenient, NSDate **out) {
+    ICU(double, udat_parse, void *, const unichar *, int, int *, int *); ICU(void, udat_setLenient, void *, signed char);
+    LOCKED {
+        void *f = icu_format(icu_locale(l, c), icu_style(ds), icu_style(ts), pattern, tz); if (!f) return NO;
+        NSUInteger n = [s length]; unichar *u = malloc((n + 1) * 2); [s getCharacters:u range:NSMakeRange(0, n)];
+        int e = 0, at = 0; udat_setLenient(f, lenient); double ms = udat_parse(f, u, (int)n, &at, &e); free(u);
+        *out = e > 0 || (NSUInteger)at != n ? nil : [NSDate dateWithTimeIntervalSinceReferenceDate:ms / 1000 - REF1970];
+        return YES;
+    }
+}
+NSString *mw_icu_pattern(NSDateFormatterStyle ds, NSDateFormatterStyle ts, NSLocale *l, NSCalendar *c) {
+    ICU(int, udat_toPattern, void *, signed char, unichar *, int, int *);
+    LOCKED {
+        void *f = icu_format(icu_locale(l, c), icu_style(ds), icu_style(ts), nil, nil); if (!f) return nil;
+        unichar out[256]; int e = 0, n = udat_toPattern(f, 0, out, 256, &e);
+        return e > 0 ? nil : [NSString stringWithCharacters:out length:(NSUInteger)n];
+    }
+}
+NSString *mw_icu_template(NSString *t, NSLocale *l) {
+    ICU(void *, udatpg_open, const char *, int *); ICU(void, udatpg_close, void *); ICU(int, udatpg_getBestPattern, void *, const unichar *, int, unichar *, int, int *);
+    NSString *loc = icu_locale(l, nil); NSUInteger n = [t length]; if (!loc || !udatpg_open || n > 128) return nil;
+    int e = 0; void *g = udatpg_open([loc UTF8String], &e); if (e > 0 || !g) return nil;
+    unichar in[128], out[256]; [t getCharacters:in range:NSMakeRange(0, n)];
+    int k = udatpg_getBestPattern(g, in, (int)n, out, 256, &e); udatpg_close(g);
+    return e > 0 || k <= 0 ? nil : [NSString stringWithCharacters:out length:(NSUInteger)k];
+}
+/* the names of months, weekdays…: a UDateFormatSymbolType; those of weekdays start at 1 */
+NSArray *mw_icu_names(int type, NSLocale *l, NSCalendar *c) {
+    ICU(int, udat_countSymbols, void *, int); ICU(int, udat_getSymbols, void *, int, int, unichar *, int, int *);
+    LOCKED {
+        void *f = icu_format(icu_locale(l, c), 2, -1, nil, nil); if (!f) return nil;
+        int n = udat_countSymbols(f, type); BOOL week = type == 3 || type == 4 || type == 9 || (type >= 13 && type <= 15);
+        NSMutableArray *a = [NSMutableArray array];
+        for (int i = week; i < n; i++) { unichar u[128]; int e = 0, k = udat_getSymbols(f, type, i, u, 128, &e); if (e > 0) return nil; [a addObject:[NSString stringWithCharacters:u length:(NSUInteger)k]]; }
+        return a.count ? a : nil;
+    }
+}
+/* the first day of the week and the days its first week needs, by the region of a locale */
+void mw_icu_week(NSLocale *l, NSUInteger *first, NSUInteger *days) {
+    ICU(void *, ucal_open, const unichar *, int, const char *, int, int *); ICU(int, ucal_getAttribute, void *, int); ICU(void, ucal_close, void *);
+    NSString *loc = icu_locale(l, nil); if (!loc) { *first = *days = 1; return; } if (!ucal_open) return;
+    static const unichar gmt[] = {'G', 'M', 'T'}; int e = 0; void *c = ucal_open(gmt, 3, [loc UTF8String], 0, &e); if (e > 0 || !c) return;
+    *first = (NSUInteger)ucal_getAttribute(c, 1); *days = (NSUInteger)ucal_getAttribute(c, 2); ucal_close(c);
+}

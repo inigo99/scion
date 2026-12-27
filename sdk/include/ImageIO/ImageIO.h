@@ -9,10 +9,12 @@ CGImageDestinationRef CGImageDestinationCreateWithURL(CFURLRef url, CFStringRef 
 void CGImageDestinationAddImage(CGImageDestinationRef d, CGImageRef image, CFDictionaryRef properties);
 bool CGImageDestinationFinalize(CGImageDestinationRef d);
 CGImageDestinationRef CGImageDestinationCreateWithData(CFMutableDataRef data, CFStringRef type, size_t count, CFDictionaryRef options);
-extern const CFStringRef kCGImageDestinationLossyCompressionQuality;
+void CGImageDestinationSetProperties(CGImageDestinationRef d, CFDictionaryRef properties);
+extern const CFStringRef kCGImageDestinationLossyCompressionQuality, kCGImagePropertyGIFDictionary, kCGImagePropertyGIFLoopCount, kCGImagePropertyGIFDelayTime, kCGImagePropertyGIFUnclampedDelayTime;
 typedef struct CGImageSource *CGImageSourceRef;
 CGImageSourceRef CGImageSourceCreateWithURL(CFURLRef url, CFDictionaryRef options);
 CGImageSourceRef CGImageSourceCreateWithData(CFDataRef data, CFDictionaryRef options);
+CFDictionaryRef CGImageSourceCopyProperties(CGImageSourceRef s, CFDictionaryRef options);
 size_t CGImageSourceGetCount(CGImageSourceRef s);
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef s, size_t index, CFDictionaryRef options);
 CGImageRef CGImageSourceCreateThumbnailAtIndex(CGImageSourceRef s, size_t index, CFDictionaryRef options);

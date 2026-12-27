@@ -85,7 +85,7 @@ enum {
 };
 
 /* window style (NSWindowStyleMask values) */
-enum { UI_STYLE_TITLED = 1, UI_STYLE_CLOSABLE = 2, UI_STYLE_MINIATURIZABLE = 4, UI_STYLE_RESIZABLE = 8, UI_STYLE_NOMENU = 16 /* panels and modal windows: no menu bar */ };
+enum { UI_STYLE_TITLED = 1, UI_STYLE_CLOSABLE = 2, UI_STYLE_MINIATURIZABLE = 4, UI_STYLE_RESIZABLE = 8, UI_STYLE_NOMENU = 16 /* panels and modal windows: no menu bar */, UI_STYLE_POPOVER = 32 /* no title, a thin edge, not in the taskbar */ };
 
 typedef struct {
     int32_t x, y, w, h;      /* content rect, screen pixels (x/y < -30000: center) */

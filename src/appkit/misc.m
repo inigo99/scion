@@ -118,9 +118,20 @@ void NSSetFocusRingStyle(NSFocusRingPlacement p) { }
 /* ======================================================================= NSPopover: its content in a small borderless window */
 NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNotification", NSPopoverDidShowNotification = @"NSPopoverDidShowNotification",
     NSPopoverWillCloseNotification = @"NSPopoverWillCloseNotification", NSPopoverDidCloseNotification = @"NSPopoverDidCloseNotification";
-@implementation NSPopover { NSWindow *_win; }
-- (void)dealloc { if (_contentViewController) objc_setAssociatedObject(_contentViewController, "mw_popover", nil, OBJC_ASSOCIATION_ASSIGN); [_contentViewController release]; [_win close]; [_win release]; [super dealloc]; }
-- (BOOL)isShown { return _win.isVisible; }
+@interface MWPopoverWindow : NSPanel @end   /* (window.m gives it a popover's edge) */
+@implementation MWPopoverWindow
+- (void)cancelOperation:(id)s { [(NSPopover *)objc_getAssociatedObject(self.contentViewController, "mw_popover") performClose:s]; }
+@end
+@implementation NSPopover { NSWindow *_win; NSTimeInterval _left; }
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_contentViewController) objc_setAssociatedObject(_contentViewController, "mw_popover", nil, OBJC_ASSOCIATION_ASSIGN); [_contentViewController release]; [_win close]; [_win release]; [super dealloc]; }
+/* a click on its status item takes the focus from it first: it still says it is shown for a moment, as on a Mac while it fades, so that the
+   item's action closes it and does not open it again */
+- (BOOL)isShown { return _win.isVisible || [NSDate timeIntervalSinceReferenceDate] - _left < 0.4; }
+- (void)_mwLostKey:(NSNotification *)n {
+    if (_behavior == NSPopoverBehaviorApplicationDefined || !_win.isVisible || getenv("SCION_TEST_GUI") /* other tests share its screen */) return;
+    [self performClose:nil];
+    if (!_win.isVisible) _left = [NSDate timeIntervalSinceReferenceDate];
+}
 /* each dimension: the one set on the popover, else the controller's preferred size, else the view's fitting size */
 - (NSSize)contentSize {
     NSViewController *c = _contentViewController;
@@ -139,20 +150,27 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc postNotificationName:NSPopoverWillShowNotification object:self];
     if (_contentViewController) objc_setAssociatedObject(_contentViewController, "mw_popover", self, OBJC_ASSOCIATION_ASSIGN);
+    _left = 0;
     NSSize sz = [self contentSize];
     NSRect inWin = [v convertRect:r toView:nil], onScreen = [v.window convertRectToScreen:inWin];
     NSRect f = NSMakeRect(NSMidX(onScreen) - sz.width / 2, NSMinY(onScreen) - sz.height - 4, sz.width, sz.height), s = (v.window.screen ?: [NSScreen mainScreen]).visibleFrame;
     if (NSMinY(f) < NSMinY(s)) f.origin.y = NSMaxY(onScreen) + 4;   /* no room under it (a taskbar at the bottom): above, and never past an edge */
     f.origin.x = MAX(NSMinX(s), MIN(f.origin.x, NSMaxX(s) - sz.width)); f.origin.y = MAX(NSMinY(s), MIN(f.origin.y, NSMaxY(s) - sz.height));
-    if (!_win) { _win = [[NSPanel alloc] initWithContentRect:f styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO]; _win.releasedWhenClosed = NO; }
+    if (!_win) { _win = [[MWPopoverWindow alloc] initWithContentRect:f styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO]; _win.releasedWhenClosed = NO;
+        [nc addObserver:self selector:@selector(_mwLostKey:) name:NSWindowDidResignKeyNotification object:_win];
+    }
     _win.contentViewController = _contentViewController;   /* (this sizes the window to the view: the frame comes after) */
     [_win setFrame:[_win frameRectForContentRect:f] display:NO];
     [_win makeKeyAndOrderFront:nil];
     if ([(id)_delegate respondsToSelector:@selector(popoverDidShow:)]) [_delegate popoverDidShow:[NSNotification notificationWithName:NSPopoverDidShowNotification object:self]];
     [nc postNotificationName:NSPopoverDidShowNotification object:self];
 }
-- (void)close { if (!_win.isVisible) return; [[NSNotificationCenter defaultCenter] postNotificationName:NSPopoverWillCloseNotification object:self]; [_win orderOut:nil]; [[NSNotificationCenter defaultCenter] postNotificationName:NSPopoverDidCloseNotification object:self]; }
-- (void)performClose:(id)s { [self close]; }
+- (void)close { if (!_win.isVisible) return; [[NSNotificationCenter defaultCenter] postNotificationName:NSPopoverWillCloseNotification object:self]; [_win orderOut:nil];
+    NSNotification *n = [NSNotification notificationWithName:NSPopoverDidCloseNotification object:self];
+    if ([(id)_delegate respondsToSelector:@selector(popoverDidClose:)]) [_delegate popoverDidClose:n];
+    [[NSNotificationCenter defaultCenter] postNotification:n];
+}
+- (void)performClose:(id)s { if (![(id)_delegate respondsToSelector:@selector(popoverShouldClose:)] || [_delegate popoverShouldClose:self]) [self close]; }
 @end
 
 /* ======================================================================= color and font panels, font manager */

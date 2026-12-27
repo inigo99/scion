@@ -149,3 +149,8 @@ void mw_metal_modes(NSView *root);   /* draw.m: which Metal views get the window
 typedef struct CGGradient *CGGradientRef; typedef uint32_t CGGradientDrawingOptions;
 CGGradientRef CGGradientCreateWithColors(CGColorSpaceRef s, CFArrayRef colors, const CGFloat *at); void CGGradientRelease(CGGradientRef g);
 void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGPoint b, CGGradientDrawingOptions o); void CGContextDrawRadialGradient(CGContextRef c, CGGradientRef g, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, CGGradientDrawingOptions o);
+/* GIF files with all their frames (gif.m); draws the frames in order, so asking for them forwards is cheap */
+@interface MWGif : NSObject
+- (instancetype)initWithData:(NSData *)d; - (NSUInteger)count; - (NSInteger)loop; - (double)delayAt:(NSUInteger)i; - (NSBitmapImageRep *)frameAt:(NSUInteger)i;
+@end
+NSData *mw_gif_write(NSArray<NSBitmapImageRep *> *frames, NSArray<NSNumber *> *delays, NSInteger loop);

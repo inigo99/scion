@@ -1,0 +1,3 @@
+ok zero      | ALL GOOD                            | 0   | - | prog_ok
+ok exit 42   | ANSWER 42                           | 42  | - | prog_42
+ok exit 134  | uncaught exception 'NSRangeException' | 134 | - | prog_134

@@ -178,6 +178,18 @@ extension ShapeStyle {
 /// what a style paints with, in an environment
 protocol _MWPaint {
     func _mwColor(_ env: EnvironmentValues) -> NSColor
+    /// a gradient: its colors, and its ends in a unit square. What cannot paint one (text, lines) uses the color
+    func _mwGradient(_ env: EnvironmentValues) -> _MWGradient?
+}
+extension _MWPaint { func _mwGradient(_ env: EnvironmentValues) -> _MWGradient? { nil } }
+struct _MWGradient {
+    var stops: [(color: NSColor, at: CGFloat)], start: UnitPoint, end: UnitPoint
+    /// fills the clipped area of a rectangle
+    func paint(_ r: CGRect) {
+        guard let g = NSGradient(colors: stops.map(\.color), atLocations: stops.map(\.at), colorSpace: .sRGB) else { return }
+        func at(_ p: UnitPoint) -> CGPoint { CGPoint(x: r.minX + p.x * r.width, y: r.minY + p.y * r.height) }
+        g.draw(from: at(start), to: at(end), options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
+    }
 }
 extension Color: ShapeStyle, _MWPaint {
     func _mwColor(_ env: EnvironmentValues) -> NSColor { nsColor }
@@ -232,12 +244,13 @@ public struct Material: ShapeStyle, _MWPaint {
         @usableFromInline internal var box: AnyShapeStyleBox
     }
     @usableFromInline internal var storage: Storage
-    public init<S>(_ style: S) where S: ShapeStyle { storage = Storage(box: AnyShapeStyleBox { (style as? _MWPaint)?._mwColor($0) ?? .labelColor }) }
-    func _mwColor(_ env: EnvironmentValues) -> NSColor { storage.box.paint(env) }
+    public init<S>(_ style: S) where S: ShapeStyle { storage = Storage(box: AnyShapeStyleBox(style as? _MWPaint)) }
+    func _mwColor(_ env: EnvironmentValues) -> NSColor { storage.box.style?._mwColor(env) ?? .labelColor }
+    func _mwGradient(_ env: EnvironmentValues) -> _MWGradient? { storage.box.style?._mwGradient(env) }
 }
 @usableFromInline internal class AnyShapeStyleBox {
-    let paint: (EnvironmentValues) -> NSColor
-    init(_ p: @escaping (EnvironmentValues) -> NSColor) { paint = p }
+    let style: _MWPaint?
+    init(_ s: _MWPaint?) { style = s }
 }
 extension ShapeStyle where Self == ForegroundStyle {
     public static var foreground: ForegroundStyle { ForegroundStyle() }

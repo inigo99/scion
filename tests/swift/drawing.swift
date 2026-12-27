@@ -66,6 +66,13 @@ struct Root: View {
 
         guard let w = NSApplication.shared.windows.first, let v = w.contentView else { print("FAIL: no window"); exit(1) }
         let m = Model.shared
+        let ramp = LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .leading, endPoint: .trailing)
+        for (what, v) in [("a gradient", AnyView(Rectangle().fill(ramp))), ("a gradient as any style", AnyView(Rectangle().fill(AnyShapeStyle(ramp)))), ("a gradient view", AnyView(ramp))] {
+            let v = v.frame(width: 100, height: 40), l = pixel(v, 3, 20), m = pixel(v, 50, 20), r = pixel(v, 96, 20)
+            ok(l[0] > 230 && l[2] < 25 && abs(m[0] - 128) < 12 && abs(m[2] - 128) < 12 && r[2] > 230 && r[0] < 25, "\(what): \(l) \(m) \(r)")
+        }
+        let blue = Rectangle().fill(Color(red: 0, green: 0, blue: 1).gradient).frame(width: 40, height: 100), high = pixel(blue, 20, 3), low = pixel(blue, 20, 96)
+        ok(high[0] > 40 && low[0] < 8 && low[2] > 250, "a color's gradient is lighter at the top: \(high) \(low)")
         func pause() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
         let t = _mwTestDump(v)
         ok(t.contains("\"mark\"") && t.contains("\"25 done\"") && t.contains("\"no\""), "styles of the program's own")

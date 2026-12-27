@@ -29,6 +29,7 @@ static NSMutableArray *g_queue;          /* NSEvents waiting for -nextEventMatch
 static int g_collect;                    /* > 0: inside -nextEventMatchingMask:, queue input instead of sending it */
 static NSEventModifierFlags g_mods;
 static int32_t g_delta[2];               /* CGGetLastMouseDelta */
+static NSMutableArray *g_global;         /* global ones, the same */
 static NSMutableArray *g_monitors;       /* local monitors: [mask, handler] */
 
 /* ======================================================================= screens */
@@ -160,8 +161,18 @@ void *mw_cgevent(NSEvent *e);   /* events.m */
     [g_monitors addObject:m];
     return m;
 }
-+ (id)addGlobalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(void (^)(NSEvent *))h { return [[[NSObject alloc] init] autorelease]; } /* events of other apps: none */
-+ (void)removeMonitor:(id)m { [g_monitors removeObjectIdenticalTo:m]; }
++ (id)addGlobalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(void (^)(NSEvent *))h {
+    if (!g_global) g_global = [[NSMutableArray alloc] init];
+    NSArray *m = @[@(mask), [[h copy] autorelease]]; [g_global addObject:m]; return m;
+}
++ (void)removeMonitor:(id)m { [g_monitors removeObjectIdenticalTo:m]; [g_global removeObjectIdenticalTo:m]; }
+/* ponytail: of the events of other apps, only the click that takes the focus away from this one (what closes a popover) */
+static void clicked_outside(void) {
+    NSUInteger b = [NSEvent pressedMouseButtons]; if (!b) return;
+    NSEventType t = b & 1 ? NSEventTypeLeftMouseDown : b & 2 ? NSEventTypeRightMouseDown : NSEventTypeOtherMouseDown;
+    NSEvent *e = [[[NSEvent alloc] init] autorelease]; e->_type = t; e->_loc = [NSEvent mouseLocation]; e->_mods = g_mods; e->_ts = [NSProcessInfo processInfo].systemUptime;
+    for (NSArray *m in [[g_global copy] autorelease]) if ([m[0] unsignedLongLongValue] >> t & 1) ((void (^)(NSEvent *))m[1])(e);
+}
 static NSEvent *make(NSEventType t, NSPoint p, NSEventModifierFlags f, NSTimeInterval ts, NSInteger wn) {
     NSEvent *e = [[[NSEvent alloc] init] autorelease];
     e->_type = t; e->_loc = p; e->_mods = f; e->_ts = ts; e->_win = [[NSApp windowWithWindowNumber:wn] retain];
@@ -298,7 +309,7 @@ static int pump(void) {
     while (ui(UI_NEXT_EVENT, U(&h), 0, 0, 0, 0) == 1) { handle(&h); n++; }
     if (g_check_active) { /* focus may just be moving between two of our windows */
         g_check_active = NO;
-        if (![NSApp keyWindow] && [NSApp isActive]) [NSApp performSelector:@selector(_mwSetActive:) withObject:nil];
+        if (![NSApp keyWindow] && [NSApp isActive]) { [NSApp performSelector:@selector(_mwSetActive:) withObject:nil]; clicked_outside(); }
     }
     mw_menu_sync();
     /* input that waits is handled before the windows are drawn again, for 30 ms at most: a wheel sends steps faster than a large window draws */
@@ -530,7 +541,7 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     NSTimeInterval deadline = until ? [until timeIntervalSinceReferenceDate] : 0;
     NSRunLoop *rl = [NSRunLoop currentRunLoop];
     g_collect++;
-    NSEvent *found = nil;
+    NSEvent *found = nil; NSInteger level = _modal;
     for (;;) {
         /* a pool per pass: with no input the loop can run timers and redraw windows for hours before returning
          * (each redraw autoreleases its bitmap context: 2 MB for a 960x540 window) */
@@ -539,7 +550,7 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
         for (NSEvent *e in g_queue)
             if (mask & NSEventMaskFromType([e type])) { found = [e retain]; if (dq) [g_queue removeObjectIdenticalTo:e]; break; }
         NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
-        if (found || t >= deadline || _stop) { objc_autoreleasePoolPop(pool); break; }
+        if (found || t >= deadline || _stop || _modal < level /* a timer or a block ended the modal loop */) { objc_autoreleasePoolPop(pool); break; }
         NSTimeInterval wait = fmin(deadline, [rl _nextTimerInMode:mode]) - t;
         if (wait > 0.05) wait = 0.05;  /* ponytail: wake at least every 50 ms (sources the wake hook does not cover) */
         MwEvent h;
@@ -637,14 +648,14 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 - (void)cancelUserAttentionRequest:(NSInteger)r { }
 - (void)orderFrontStandardAboutPanel:(id)s { [self orderFrontStandardAboutPanelWithOptions:nil]; }
 - (void)orderFrontStandardAboutPanelWithOptions:(NSDictionary *)o {
-    /* the name, the version, the credits and the copyright: what the caller gives, else the app's Info.plist (ponytail: a plain box) */
+    /* the name, the version, the credits and the copyright: what the caller gives, else the app's Info.plist */
     NSBundle *b = [NSBundle mainBundle]; id (^info)(NSString *) = ^id(NSString *k) { return [b objectForInfoDictionaryKey:k]; };
     NSString *name = o[@"ApplicationName"] ?: info(@"CFBundleDisplayName") ?: info(@"CFBundleName") ?: [NSProcessInfo processInfo].processName;
     NSString *version = o[@"ApplicationVersion"] ?: info(@"CFBundleShortVersionString"), *build = o[@"Version"] ?: info(@"CFBundleVersion"), *copy = o[@"Copyright"] ?: info(@"NSHumanReadableCopyright");
     NSMutableString *t = [NSMutableString string];
     if (version.length) [t appendFormat:build.length && ![build isEqual:version] ? @"Version %@ (%@)" : @"Version %@", version, build];
     for (NSString *more in @[[(NSAttributedString *)o[@"Credits"] string] ?: @"", copy ?: @""]) if (more.length) [t appendFormat:t.length ? @"\n\n%@" : @"%@", more];
-    ui(UI_ALERT, U([name UTF8String]), U([t UTF8String]), 0, 1, 0);
+    NSAlert *a = [[[NSAlert alloc] init] autorelease]; a.messageText = name; a.informativeText = t; [a runModal];
 }
 - (void)orderFrontCharacterPalette:(id)s { }
 - (void)registerForRemoteNotifications { }

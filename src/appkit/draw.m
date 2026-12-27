@@ -544,7 +544,9 @@ static NSRect attr_bounding(NSAttributedString *s, NSSize size, NSStringDrawingO
 }
 - (instancetype)initWithData:(NSData *)d {
     MwImage img = {0};
-    if (!d || ui(UI_IMAGE_DECODE, U([d bytes]), [d length], U(&img), 0, 0) != 1) { [self release]; return nil; }
+    if (!d || ui(UI_IMAGE_DECODE, U([d bytes]), [d length], U(&img), 0, 0) != 1) {   /* (on Linux the host reads no GIF) */
+        [self release]; MWGif *g = [[[MWGif alloc] initWithData:d] autorelease]; return [[g frameAt:0] retain];
+    }
     self = [self _mwInitBGRA:img.pixels width:img.w height:img.h];
     ui(UI_FREE, U(img.pixels), 0, 0, 0, 0);
     return self;
@@ -642,6 +644,68 @@ static void sym_fill(CGContextRef c, const CGFloat *p, int n) {
     for (int i = 1; i < n; i++) CGContextAddLineToPoint(c, p[2 * i], p[2 * i + 1]);
     CGContextClosePath(c); CGContextFillPath(c);
 }
+/* More of them, by name (the longest one that the symbol's name begins with, up to a dot), as strokes in hundredths:
+ * L polyline, F filled polygon, G polygon, E circle in a box, O ellipse, D disc, S rounded box (x y w h radius), R the same, B the same, A arc
+ * (center, radius, degrees), W line width. G, O and R are filled in the ".fill" variant and outlined else; F, D and B always filled. */
+static const struct { const char *name, *d; } SYMS[] = {
+    {"alert", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"}, {"exclamationmark.triangle", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"},
+    {"app", "W8 R14 14 72 72 18"}, {"archivebox", "W8 S16 14 68 50 4 R10 64 80 20 4 L42 48 58 48"},
+    {"arrow.clockwise", "W9 A50 48 32 60 -230 F62 92 62 60 90 74"}, {"arrow.counterclockwise", "W9 A50 48 32 120 410 F38 92 38 60 10 74"},
+    {"arrow.triangle.2.circlepath", "W9 A50 50 32 20 160 A50 50 32 200 340 F70 60 96 60 84 40 F4 40 30 40 16 60"},
+    {"arrow.up.arrow.down", "W9 L30 16 30 84 L14 66 30 84 46 66 L70 84 70 16 L54 34 70 16 86 34"}, {"arrow.left.arrow.right", "W9 L16 70 84 70 L66 86 84 70 66 54 L84 30 16 30 L34 46 16 30 34 14"},
+    {"arrow.up.and.down", "W9 L50 10 50 90 L32 72 50 90 68 72 L32 28 50 10 68 28"}, {"arrow.left.and.right", "W9 L10 50 90 50 L28 68 10 50 28 32 L72 68 90 50 72 32"},
+    {"arrow.uturn.backward", "W9 L34 88 14 68 34 48 L14 68 60 68 A60 44 24 90 -90 L60 20 36 20"}, {"arrow.uturn.left", "W9 L34 88 14 68 34 48 L14 68 60 68 A60 44 24 90 -90 L60 20 36 20"},
+    {"arrow.uturn.forward", "W9 L66 88 86 68 66 48 L86 68 40 68 A40 44 24 90 270 L40 20 64 20"}, {"arrow.uturn.right", "W9 L66 88 86 68 66 48 L86 68 40 68 A40 44 24 90 270 L40 20 64 20"},
+    {"arrow.up.right", "W10 L22 22 78 78 L38 78 78 78 78 38"}, {"arrow.up.left", "W10 L78 22 22 78 L62 78 22 78 22 38"},
+    {"bell", "W8 G18 26 28 38 28 60 38 78 62 78 72 60 72 38 82 26 L42 14 58 14 L50 78 50 88"},
+    {"bolt", "W7 G58 92 22 44 46 44 40 8 78 58 54 58"}, {"book", "W8 G50 76 12 84 12 22 50 14 88 22 88 84 L50 76 50 14"}, {"bookmark", "W8 G26 88 74 88 74 12 50 32 26 12"},
+    {"bubble", "W8 R10 28 80 58 18 F26 32 24 8 48 30"}, {"message", "W8 R10 28 80 58 18 F26 32 24 8 48 30"}, {"text.bubble", "W8 S10 28 80 58 18 F26 32 24 8 48 30 L28 66 72 66 L28 48 58 48"},
+    {"camera", "W8 R8 18 84 56 10 E34 28 32 32 B36 72 28 12 4"}, {"chart.bar", "B14 14 18 34 3 B41 14 18 54 3 B68 14 18 72 3"}, {"chart.line", "W8 L12 88 12 12 90 12 L22 30 42 52 56 40 86 76 L66 76 86 76 86 56"}, {"chart.pie", "W8 O12 12 76 76 L50 50 50 88 L50 50 82 30"},
+    {"circle.lefthalf.filled", "W8 E12 12 76 76 F50 12 34 15 20 27 12 50 20 73 34 85 50 88"}, {"cloud", "W8 G24 24 12 34 12 48 26 58 34 72 50 78 66 72 74 58 88 50 88 34 76 24"},
+    {"command", "W8 S34 34 32 32 0 E12 66 22 22 E66 66 22 22 E12 12 22 22 E66 12 22 22"}, {"cpu", "W8 S24 24 52 52 6 R38 38 24 24 2 L38 88 38 76 L62 88 62 76 L38 12 38 24 L62 12 62 24 L12 38 24 38 L12 62 24 62 L88 38 76 38 L88 62 76 62"},
+    {"cursorarrow", "W8 G26 90 26 20 42 36 54 10 64 14 54 40 76 42"}, {"desktopcomputer", "W8 R8 32 84 54 6 L50 32 50 14 L30 14 70 14"}, {"display", "W8 R8 32 84 54 6 L50 32 50 14 L30 14 70 14"}, {"laptopcomputer", "W8 R18 34 64 46 5 L6 20 94 20"},
+    {"doc", "W8 G22 92 58 92 80 70 80 8 22 8 L58 92 58 70 80 70"}, {"doc.on.doc", "W8 G34 94 64 94 86 74 86 28 34 28 L34 72 14 72 14 6 64 6 64 28"}, {"doc.on.clipboard", "W8 L72 58 72 84 14 84 14 14 42 14 B30 78 26 14 4 G42 58 74 58 88 44 88 6 42 6"}, {"clipboard", "W8 R20 8 60 76 6 B36 76 28 16 4"},
+    {"doc.text", "W8 G22 92 58 92 80 70 80 8 22 8 L36 54 66 54 L36 38 66 38 L36 22 56 22"}, {"envelope", "W8 R8 20 84 60 8 L12 74 50 44 88 74"}, {"externaldrive", "W8 R10 24 80 52 10 D70 34 8 8"}, {"internaldrive", "W8 R10 24 80 52 10 D70 34 8 8"},
+    {"eye", "W8 L6 50 28 72 50 78 72 72 94 50 72 28 50 22 28 28 6 50 D38 38 24 24"}, {"eye.slash", "W8 L6 50 28 72 50 78 72 72 94 50 72 28 50 22 28 28 6 50 D38 38 24 24 L16 88 84 12"},
+    {"globe", "W7 E10 10 80 80 L10 50 90 50 E32 10 36 80"}, {"network", "W7 E10 10 80 80 L10 50 90 50 E32 10 36 80"}, {"headphones", "W9 A50 48 36 0 180 B10 14 18 34 6 B72 14 18 34 6"}, {"heart", "W8 G50 12 12 48 12 68 26 82 40 80 50 68 60 80 74 82 88 68 88 48"},
+    {"hifispeaker", "W8 R22 8 56 84 8 E36 20 28 28 E43 62 14 14"}, {"homekit", "W8 G50 88 10 50 22 50 22 12 78 12 78 50 90 50"}, {"house", "W8 G50 88 10 50 22 50 22 12 78 12 78 50 90 50"}, {"info", "L50 60 50 18 L38 60 50 60 L36 18 64 18 D43 74 14 14"},
+    {"key", "W9 E10 34 34 34 L44 51 90 51 90 34 L74 51 74 38"}, {"lightbulb", "W8 O24 34 52 54 B38 18 24 12 3 L42 10 58 10"}, {"lock", "W8 R20 10 60 46 8 L32 56 32 72 40 86 60 86 68 72 68 56"}, {"lock.open", "W8 R20 10 60 46 8 L32 56 32 76 40 90 60 90 68 76"},
+    {"menubar.rectangle", "W8 S8 16 84 68 8 B8 66 84 18 6"}, {"macwindow", "W8 S8 16 84 68 8 B8 66 84 18 6"}, {"mic", "W8 R36 40 28 50 14 L22 54 26 36 40 26 60 26 74 36 78 54 L50 26 50 10"}, {"moon", "W8 G56 90 40 78 36 58 44 40 60 30 82 32 70 16 50 10 28 16 14 32 12 54 20 74 36 86"},
+    {"moon.stars", "W8 G46 84 34 74 30 56 36 40 50 32 72 32 60 16 44 12 24 18 12 34 12 54 20 72 32 82 F70 92 74 80 86 76 74 72 70 60 66 72 54 76 66 80 F88 60 90 53 97 51 90 49 88 42 86 49 79 51 86 53"},
+    {"music.note", "W8 L42 24 42 84 76 90 76 74 42 68 D20 10 24 20"}, {"paintbrush", "W14 L84 86 46 44 F48 46 34 40 28 20 12 12 36 10 54 26 58 38"}, {"paintpalette", "W8 O8 14 84 72 D26 56 12 12 D44 66 12 12 D64 58 12 12"}, {"paperclip", "W8 L70 62 42 28 28 28 24 42 60 82 76 80 78 64 40 18"}, {"paperplane", "W8 G8 48 92 90 66 10 46 36 L46 36 92 90"},
+    {"pencil.and.outline", "W14 L40 36 84 80 W7 F24 20 44 32 36 40 L62 14 14 14 14 74 48 74"}, {"square.and.pencil", "W12 L44 40 84 82 W8 L52 78 14 78 14 12 78 12 78 46"}, {"person", "W8 O33 50 34 38 G14 10 22 34 38 42 62 42 78 34 86 10"}, {"person.2", "W8 O20 50 28 32 G6 14 12 34 26 42 42 42 56 34 62 14 O58 54 24 28 L70 42 86 36 94 14"}, {"photo", "W8 S8 16 84 68 8 F14 22 36 54 52 34 64 46 86 22 D60 58 14 14"},
+    {"pin", "W8 G34 90 66 90 60 72 62 56 78 42 22 42 38 56 40 72 L50 42 50 8"}, {"power", "W9 A50 46 34 125 415 L50 90 50 50"}, {"questionmark", "L30 66 36 82 50 88 66 82 70 66 60 54 50 46 50 32 D43 8 14 14"},
+    {"rectangle", "W8 R8 20 84 60 8"}, {"rectangle.inset.filled", "W8 S8 18 84 64 8 B20 30 60 40 3"}, {"rectangle.roundedtop", "W8 G8 18 8 66 20 80 80 80 92 66 92 18"}, {"rectangle.split.2x1", "W8 S8 20 84 60 8 L50 20 50 80"}, {"rectangle.split.3x1", "W8 S8 20 84 60 8 L36 20 36 80 L64 20 64 80"}, {"rectangle.on.rectangle", "W8 R26 12 66 48 6 L16 34 8 34 8 86 74 86 74 72"}, {"sidebar.left", "W8 S8 18 84 64 8 B8 18 28 64 6"}, {"sidebar.right", "W8 S8 18 84 64 8 B64 18 28 64 6"},
+    {"scissors", "W8 E12 10 24 24 E64 10 24 24 L32 32 68 88 L68 32 32 88"}, {"shield", "W8 G50 92 14 78 16 40 50 8 84 40 86 78"}, {"checkmark.shield", "W8 S50 50 0 0 0 L50 92 14 78 16 40 50 8 84 40 86 78 50 92 L34 50 46 38 68 64"}, {"exclamationmark.shield", "W8 L50 92 14 78 16 40 50 8 84 40 86 78 50 92 L50 70 50 46 D46 26 8 8"},
+    {"sparkles", "F40 86 48 58 76 50 48 42 40 14 32 42 4 50 32 58 F80 94 84 82 96 78 84 74 80 62 76 74 64 78 76 82"}, {"square.and.arrow.down", "W8 L32 62 16 62 16 10 84 10 84 62 68 62 L50 92 50 32 L34 48 50 32 66 48"}, {"square.and.arrow.up", "W8 L32 62 16 62 16 10 84 10 84 62 68 62 L50 34 50 92 L34 76 50 92 66 76"},
+    {"square.grid.2x2", "W8 R12 54 32 32 5 R56 54 32 32 5 R12 12 32 32 5 R56 12 32 32 5"}, {"square.grid.3x3", "B12 66 20 20 3 B40 66 20 20 3 B68 66 20 20 3 B12 40 20 20 3 B40 40 20 20 3 B68 40 20 20 3 B12 14 20 20 3 B40 14 20 20 3 B68 14 20 20 3"}, {"square.on.square", "W8 R32 10 56 56 8 L20 32 12 32 12 88 68 88 68 80"}, {"square.stack", "W8 R14 10 72 54 8 L22 76 78 76 L30 88 70 88"},
+    {"star", "W7 G50 94 61 62 95 62 67 42 78 9 50 30 22 9 33 42 5 62 39 62"}, {"sun.max", "W8 O32 32 36 36 L50 80 50 94 L50 20 50 6 L80 50 94 50 L20 50 6 50 L71 71 81 81 L29 29 19 19 L71 29 81 19 L29 71 19 81"}, {"sun.min", "W8 O32 32 36 36 L50 80 50 86 L50 20 50 14 L80 50 86 50 L20 50 14 50"},
+    {"terminal", "W8 S8 16 84 68 8 L24 64 40 50 24 36 L48 34 68 34"}, {"text.cursor", "W8 L50 14 50 86 L36 92 50 86 64 92 L36 8 50 14 64 8"}, {"textformat", "W9 L6 20 28 80 50 20 L14 40 42 40 E58 20 30 30 L88 52 88 18"}, {"textformat.abc", "W7 L4 32 16 70 28 32 L8 46 24 46 L38 70 38 32 E38 32 22 22 A82 44 12 50 310"},
+    {"timer", "W8 E12 8 76 76 L50 46 50 66 L42 94 58 94"}, {"stopwatch", "W8 E12 8 76 76 L50 46 50 66 L42 94 58 94"}, {"alarm", "W8 E16 10 68 68 L50 64 50 44 62 36 L10 76 26 90 L90 76 74 90"}, {"video", "W8 R6 24 60 52 8 F70 50 94 72 94 28"}, {"wand", "W12 L14 14 62 62 F76 92 80 80 92 76 80 72 76 60 72 72 60 76 72 80"},
+    {"wave.3", "W9 A20 50 20 -40 40 A20 50 42 -40 40 A20 50 64 -40 40"}, {"wifi", "W9 D44 14 12 12 A50 20 26 45 135 A50 20 46 45 135 A50 20 66 45 135"}, {"wifi.slash", "W9 D44 14 12 12 A50 20 26 45 135 A50 20 46 45 135 A50 20 66 45 135 L14 90 86 10"}, {"wrench", "W14 L20 20 58 58 W9 A70 70 18 80 370"}, {"hammer", "W12 L20 14 60 60 F44 78 62 92 90 64 76 50"},
+};
+static const char *sym_find(const char *n) {
+    const char *d = NULL; size_t best = 0;
+    for (size_t i = 0; i < sizeof SYMS / sizeof *SYMS; i++) { size_t k = strlen(SYMS[i].name); if (k > best && !strncmp(n, SYMS[i].name, k) && (!n[k] || n[k] == '.')) { best = k; d = SYMS[i].d; } }
+    return d;
+}
+static void sym_strokes(CGContextRef c, const char *d, BOOL fill) {
+    while (*d) {
+        char op = *d++; CGFloat v[40]; int n = 0; char *e;
+        for (;;) { double x = strtod(d, &e); if (e == d || n == 40) break; v[n++] = x / 100; d = e; }
+        while (*d == ' ') d++;
+        BOOL f = op == 'F' || op == 'D' || op == 'B' || (fill && (op == 'G' || op == 'O' || op == 'R'));
+        CGContextBeginPath(c);
+        switch (op) {
+        case 'W': CGContextSetLineWidth(c, v[0]); continue;
+        case 'E': case 'O': case 'D': CGContextAddEllipseInRect(c, CGRectMake(v[0], v[1], v[2], v[3])); break;
+        case 'S': case 'R': case 'B': { CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(v[0], v[1], v[2], v[3]), v[4], v[4], NULL); CGContextAddPath(c, p); CGPathRelease(p); break; }
+        case 'A': CGContextAddArc(c, v[0], v[1], v[2], v[3] * 100 * M_PI / 180, v[4] * 100 * M_PI / 180, v[4] < v[3]); break;
+        default: CGContextMoveToPoint(c, v[0], v[1]); for (int i = 2; i + 1 < n; i += 2) CGContextAddLineToPoint(c, v[i], v[i + 1]); if (op != 'L') CGContextClosePath(c);
+        }
+        if (f) CGContextFillPath(c); else CGContextStrokePath(c);
+    }
+}
 static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) {
     CGFloat side = fmin(r.size.width, r.size.height);
     CGContextSaveGState(c);
@@ -651,7 +715,23 @@ static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) 
     CGContextSetLineWidth(c, 0.1); CGContextSetLineCap(c, kCGLineCapRound); CGContextSetLineJoin(c, kCGLineJoinRound);
     BOOL fill = [name hasSuffix:@".fill"];
     NSString *base = fill ? [name substringToIndex:[name length] - 5] : name;
-    if ([base hasPrefix:@"slider.horizontal"]) {
+    BOOL round = [base hasSuffix:@".circle"]; const char *d;
+    if ((round || [base hasSuffix:@".square"]) && ![base hasPrefix:@"checkmark"] && ![base hasPrefix:@"square.on"] && ![base hasPrefix:@"largecircle"] && ![base hasPrefix:@"record"]) {   /* a symbol inside a circle or a square */
+        CGRect box = round ? CGRectMake(0.08, 0.08, 0.84, 0.84) : CGRectMake(0.1, 0.1, 0.8, 0.8); NSColor *in = col;
+        CGPathRef p = CGPathCreateWithRoundedRect(box, round ? 0.42 : 0.18, round ? 0.42 : 0.18, NULL); CGContextAddPath(c, p); CGPathRelease(p); CGContextSetLineWidth(c, 0.07);
+        if (fill) { NSColor *k = [col colorUsingColorSpace:[NSColorSpace sRGBColorSpace]]; CGContextFillPath(c); in = k.redComponent + k.greenComponent + k.blueComponent > 2.5 ? [NSColor blackColor] : [NSColor whiteColor]; }
+        else CGContextStrokePath(c);
+        draw_symbol(c, [[base substringToIndex:[base length] - 7] stringByAppendingString:fill ? @".fill" : @""], CGRectMake(0.24, 0.24, 0.52, 0.52), in);
+    } else if ([base length] == 1) {   /* a letter or a digit, in one of those */
+        NSString *t = [base uppercaseString]; NSDictionary *a = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:20], NSForegroundColorAttributeName: col}; NSSize z = [t sizeWithAttributes:a];
+        CGContextScaleCTM(c, 1 / 16.0, 1 / 16.0); [t drawAtPoint:NSMakePoint(8 - z.width / 2, 8 - z.height / 2) withAttributes:a];
+    } else if ([base hasPrefix:@"battery"]) {   /* its level is in its name */
+        NSScanner *q = [NSScanner scannerWithString:base]; NSInteger pc = 100; [q scanUpToCharactersFromSet:[NSCharacterSet decimalDigitCharacterSet] intoString:NULL]; [q scanInteger:&pc];
+        sym_strokes(c, "W7 S4 28 82 44 10 B90 42 6 16 2", NO);
+        if (pc > 0) CGContextFillRect(c, CGRectMake(0.12, 0.36, 0.66 * MIN(pc, 100) / 100.0, 0.28));
+        if ([base hasSuffix:@"bolt"]) { CGContextSetFillColorWithColor(c, [NSColor systemYellowColor].CGColor); sym_strokes(c, "F50 90 28 46 42 46 38 10 62 56 48 56", NO); }
+    } else if ((d = sym_find([base UTF8String]))) sym_strokes(c, d, fill);
+    else if ([base hasPrefix:@"slider.horizontal"]) {
         CGFloat ys[3] = {0.78, 0.5, 0.22}, ks[3] = {0.62, 0.32, 0.55};
         for (int i = 0; i < 3; i++) {
             CGFloat l[4] = {0.1, ys[i], 0.9, ys[i]}; sym_line(c, l, 2);
@@ -682,7 +762,8 @@ static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) 
     } else if ([base hasPrefix:@"speaker"]) {
         CGFloat a[12] = {0.12, 0.38, 0.3, 0.38, 0.52, 0.18, 0.52, 0.82, 0.3, 0.62, 0.12, 0.62}; sym_fill(c, a, 6);
         if ([base rangeOfString:@"slash"].location != NSNotFound) { CGFloat l[4] = {0.62, 0.36, 0.88, 0.64}; sym_line(c, l, 2); }
-        else { CGContextBeginPath(c); CGContextAddArc(c, 0.52, 0.5, 0.24, -0.8, 0.8, 0); CGContextStrokePath(c); }
+        else { NSRange w = [base rangeOfString:@"wave."]; int k = w.location == NSNotFound ? 1 : [[base substringFromIndex:NSMaxRange(w)] intValue]; CGContextSetLineWidth(c, 0.08);
+            for (int i = 0; i < k; i++) { CGContextBeginPath(c); CGContextAddArc(c, 0.46, 0.5, 0.2 + i * 0.14, -0.8, 0.8, 0); CGContextStrokePath(c); } }
     } else if ([base hasPrefix:@"gamecontroller"]) {
         CGContextSetLineWidth(c, 0.09);
         CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(0.1, 0.28, 0.8, 0.44), 0.2, 0.2, NULL);
@@ -1128,15 +1209,15 @@ extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti
 @end
 
 /* a CGImageDestinationRef is this object (CFRelease releases it); the image is encoded when finalized */
-@interface _MWImageDestination : NSObject { @public NSString *_path; NSMutableData *_data; NSBitmapImageFileType _type; NSBitmapImageRep *_rep; NSDictionary *_props; int _images; } @end
+@interface _MWImageDestination : NSObject { @public NSString *_path; NSMutableData *_data; NSBitmapImageFileType _type; NSBitmapImageRep *_rep; NSDictionary *_props; int _images; NSMutableArray *_frames, *_delays; NSInteger _loop; } @end
 @implementation _MWImageDestination
-- (void)dealloc { [_path release]; [_data release]; [_rep release]; [_props release]; [super dealloc]; }
+- (void)dealloc { [_path release]; [_data release]; [_rep release]; [_props release]; [_frames release]; [_delays release]; [super dealloc]; }
 @end
 CFStringRef const kCGImageDestinationLossyCompressionQuality = CFSTR("kCGImageDestinationLossyCompressionQuality");
 static _MWImageDestination *mw_dest(CFStringRef type) {
     NSString *t = (NSString *)type;
     if (!t) return nil;
-    _MWImageDestination *d = [_MWImageDestination new];
+    _MWImageDestination *d = [_MWImageDestination new]; d->_loop = -1;
     d->_type = [t isEqual:@"public.jpeg"] ? NSBitmapImageFileTypeJPEG : [t isEqual:@"public.tiff"] ? NSBitmapImageFileTypeTIFF
              : [t isEqual:@"com.compuserve.gif"] ? NSBitmapImageFileTypeGIF : [t isEqual:@"com.microsoft.bmp"] ? NSBitmapImageFileTypeBMP : NSBitmapImageFileTypePNG;
     return d;
@@ -1158,24 +1239,34 @@ void CGImageDestinationAddImage(CGImageDestinationRef d, CGImageRef image, CFDic
     if (!x || !image) return;
     x->_images++;
     [x->_rep release]; x->_rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+    if (x->_type == NSBitmapImageFileTypeGIF) {   /* (its frames wait here) */
+        if (!x->_frames) { x->_frames = [NSMutableArray new]; x->_delays = [NSMutableArray new]; }
+        NSDictionary *g = [(NSDictionary *)properties objectForKey:(NSString *)kCGImagePropertyGIFDictionary];
+        [x->_frames addObject:x->_rep]; [x->_delays addObject:g[(NSString *)kCGImagePropertyGIFUnclampedDelayTime] ?: g[(NSString *)kCGImagePropertyGIFDelayTime] ?: @0];
+    }
     NSNumber *q = [(NSDictionary *)properties objectForKey:(NSString *)kCGImageDestinationLossyCompressionQuality];
     [x->_props release]; x->_props = [(q ? @{NSImageCompressionFactor: q} : @{}) retain];
 }
 bool CGImageDestinationFinalize(CGImageDestinationRef d) {
     _MWImageDestination *x = (_MWImageDestination *)d;
-    /* ponytail: one image a file: an animated GIF is not written, rather than one with its last frame alone */
-    NSData *data = x && x->_images == 1 ? [x->_rep representationUsingType:x->_type properties:x->_props ?: @{}] : nil;
+    /* ponytail: one image a file, but for GIF: a TIFF of several is not written, rather than one with its last image alone */
+    NSData *data = x && x->_frames ? mw_gif_write(x->_frames, x->_delays, x->_loop) : x && x->_images == 1 ? [x->_rep representationUsingType:x->_type properties:x->_props ?: @{}] : nil;
     if (!data) return false;
     if (x->_data) { [x->_data appendData:data]; return true; }
     return [data writeToFile:x->_path atomically:YES];
 }
 
-void CGImageDestinationSetProperties(CGImageDestinationRef d, CFDictionaryRef properties) { }   /* (a loop count, for an animation) */
+void CGImageDestinationSetProperties(CGImageDestinationRef d, CFDictionaryRef properties) {
+    NSNumber *n = [(NSDictionary *)properties objectForKey:(NSString *)kCGImagePropertyGIFDictionary][(NSString *)kCGImagePropertyGIFLoopCount];
+    if (d && n) ((_MWImageDestination *)d)->_loop = n.integerValue;
+}
 
 /* a CGImageSourceRef is this object: the encoded bytes, decoded (by NSBitmapImageRep) when an image is asked for */
-@interface _MWImageSource : NSObject { @public NSData *_data; NSBitmapImageRep *_rep; } @end
+@interface _MWImageSource : NSObject { @public NSData *_data; NSBitmapImageRep *_rep; MWGif *_gif; BOOL _asked; } @end
 @implementation _MWImageSource
-- (void)dealloc { [_data release]; [_rep release]; [super dealloc]; }
+- (void)dealloc { [_data release]; [_rep release]; [_gif release]; [super dealloc]; }
+- (MWGif *)gif { @synchronized(self) { if (!_asked) { _asked = YES; _gif = [[MWGif alloc] initWithData:_data]; } } return _gif; }   /* nil: not a GIF */
+- (NSBitmapImageRep *)repAt:(size_t)i { MWGif *g = [self gif]; if (g) @synchronized(g) { return [g frameAt:i]; } return i ? nil : [self rep]; }
 - (NSBitmapImageRep *)rep { if (!_rep) _rep = [[NSBitmapImageRep alloc] initWithData:_data]; return _rep; }
 @end
 CFStringRef const kCGImagePropertyPixelWidth = CFSTR("PixelWidth"), kCGImagePropertyPixelHeight = CFSTR("PixelHeight");
@@ -1195,7 +1286,7 @@ CGImageSourceRef CGImageSourceCreateWithURL(CFURLRef url, CFDictionaryRef option
     NSData *d = url ? [NSData dataWithContentsOfURL:(NSURL *)url] : nil;
     return d ? CGImageSourceCreateWithData((CFDataRef)d, options) : NULL;
 }
-size_t CGImageSourceGetCount(CGImageSourceRef s) { return s && [(_MWImageSource *)s rep] ? 1 : 0; }   /* ponytail: one frame */
+size_t CGImageSourceGetCount(CGImageSourceRef s) { _MWImageSource *x = (_MWImageSource *)s; return [x gif] ? [x gif].count : [x rep] ? 1 : 0; }   /* ponytail: one image, but for GIF */
 CFStringRef CGImageSourceGetType(CGImageSourceRef s) {   /* by its first bytes; NULL when no format that is read here */
     const uint8_t *b = s ? ((_MWImageSource *)s)->_data.bytes : NULL; NSUInteger n = b ? ((_MWImageSource *)s)->_data.length : 0; if (n < 12) return NULL;
     static const struct { const char *magic; int n; CFStringRef type; } k[] = {{"\x89PNG", 4, CFSTR("public.png")}, {"\xff\xd8\xff", 3, CFSTR("public.jpeg")}, {"GIF8", 4, CFSTR("com.compuserve.gif")}, {"II*\0", 4, CFSTR("public.tiff")}, {"MM\0*", 4, CFSTR("public.tiff")}, {"BM", 2, CFSTR("com.microsoft.bmp")}, {"icns", 4, CFSTR("com.apple.icns")}, {"\0\0\1\0", 4, CFSTR("com.microsoft.ico")}};
@@ -1204,17 +1295,25 @@ CFStringRef CGImageSourceGetType(CGImageSourceRef s) {   /* by its first bytes; 
 }
 CFArrayRef CGImageDestinationCopyTypeIdentifiers(void) { return (CFArrayRef)[@[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp"] retain]; }
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
-    NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;
+    NSBitmapImageRep *r = [(_MWImageSource *)s repAt:i];
     return r ? CGImageRetain([r CGImage]) : NULL;
 }
 void CGImageDestinationAddImageFromSource(CGImageDestinationRef d, CGImageSourceRef s, size_t i, CFDictionaryRef properties) {
     CGImageRef m = CGImageSourceCreateImageAtIndex(s, i, NULL);
     CGImageDestinationAddImage(d, m, properties); CGImageRelease(m);
 }
+CFDictionaryRef CGImageSourceCopyProperties(CGImageSourceRef s, CFDictionaryRef options) {
+    _MWImageSource *x = (_MWImageSource *)s; if (![x rep]) return NULL;
+    NSMutableDictionary *p = [@{@"FileSize": @(x->_data.length)} mutableCopy]; if ([x gif]) p[(NSString *)kCGImagePropertyGIFDictionary] = @{(NSString *)kCGImagePropertyGIFLoopCount: @([x gif].loop)};
+    return (CFDictionaryRef)p;
+}
 CFDictionaryRef CGImageSourceCopyPropertiesAtIndex(CGImageSourceRef s, size_t i, CFDictionaryRef options) {
-    NSBitmapImageRep *r = s && i == 0 ? [(_MWImageSource *)s rep] : nil;
+    _MWImageSource *x = (_MWImageSource *)s; MWGif *g = [x gif]; if (g && i >= g.count) return NULL;
+    NSBitmapImageRep *r = i && !g ? nil : [x rep];
     if (!r) return NULL;
-    return (CFDictionaryRef)[@{(NSString *)kCGImagePropertyPixelWidth: @(r.pixelsWide), (NSString *)kCGImagePropertyPixelHeight: @(r.pixelsHigh)} retain];
+    NSMutableDictionary *p = [@{(NSString *)kCGImagePropertyPixelWidth: @(r.pixelsWide), (NSString *)kCGImagePropertyPixelHeight: @(r.pixelsHigh)} mutableCopy];
+    if (g) { double t = [g delayAt:i]; p[(NSString *)kCGImagePropertyGIFDictionary] = @{(NSString *)kCGImagePropertyGIFUnclampedDelayTime: @(t), (NSString *)kCGImagePropertyGIFDelayTime: @(t < 0.02 ? 0.1 : t)}; }
+    return (CFDictionaryRef)p;
 }
 /* the image scaled down so its longer side is at most kCGImageSourceThumbnailMaxPixelSize (never up); ponytail: no EXIF
    thumbnails or orientation, so every option to make one from the image is taken as yes */
