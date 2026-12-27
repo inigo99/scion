@@ -1,9 +1,0 @@
-=== TEST FAILURE ===
-name:          output mismatch
-reason:        expected output substring not found: EXPECTED STRING
-exit_code:     0
-expected_exit: 0
-elapsed_s:     0
-command:        /home/claude/scion/.runner-test.qnAsql/mock_scion prog_mismatch
-=== FULL OUTPUT ===
-SOMETHING ELSE
