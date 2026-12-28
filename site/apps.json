@@ -56,6 +56,7 @@
   {"name": "MacDown", "state": "problems", "note": "It edits with its colors. There is no preview, which needs WebKit.", "id": "com.uranusjr.macdown"},
   {"name": "Boop", "state": "works", "note": "Text scratchpad with scripts, 72 of them.", "id": "com.okatbest.boop"},
   {"name": "Keka", "state": "works", "note": "Compresses and extracts. It asks once for each folder it writes to, as on a Mac.", "id": "com.aone.keka"},
+  {"name": "Sequel Ace", "state": "works", "note": "MySQL and MariaDB: connects, tables, their contents, queries.", "id": "com.sequel-ace.sequel-ace"},
   {"name": "NetNewsWire", "state": "problems", "note": "Feeds and lists work, but articles are web pages, which Scion does not show yet.", "id": "com.ranchero.NetNewsWire-Evergreen"},
   {"name": "MacPass", "state": "works", "note": "KeePass password manager. It does not type into other apps.", "id": "com.hicknhacksoftware.MacPass"},
   {"name": "TomatoBar", "state": "works", "note": "Pomodoro timer.", "id": "com.github.ivoronin.TomatoBar"},

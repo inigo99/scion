@@ -707,7 +707,8 @@ static const struct { const char *name, *d; } SYMS[] = {
     {"menubar.rectangle", "W8 S8 16 84 68 8 B8 66 84 18 6"}, {"macwindow", "W8 S8 16 84 68 8 B8 66 84 18 6"}, {"mic", "W8 R36 40 28 50 14 L22 54 26 36 40 26 60 26 74 36 78 54 L50 26 50 10"}, {"moon", "W8 G56 90 40 78 36 58 44 40 60 30 82 32 70 16 50 10 28 16 14 32 12 54 20 74 36 86"},
     {"moon.stars", "W8 G46 84 34 74 30 56 36 40 50 32 72 32 60 16 44 12 24 18 12 34 12 54 20 72 32 82 F70 92 74 80 86 76 74 72 70 60 66 72 54 76 66 80 F88 60 90 53 97 51 90 49 88 42 86 49 79 51 86 53"},
     {"music.note", "W8 L42 24 42 84 76 90 76 74 42 68 D20 10 24 20"}, {"paintbrush", "W14 L84 86 46 44 F48 46 34 40 28 20 12 12 36 10 54 26 58 38"}, {"paintpalette", "W8 O8 14 84 72 D26 56 12 12 D44 66 12 12 D64 58 12 12"}, {"paperclip", "W8 L70 62 42 28 28 28 24 42 60 82 76 80 78 64 40 18"}, {"paperplane", "W8 G8 48 92 90 66 10 46 36 L46 36 92 90"},
-    {"pencil.and.outline", "W14 L40 36 84 80 W7 F24 20 44 32 36 40 L62 14 14 14 14 74 48 74"}, {"square.and.pencil", "W12 L44 40 84 82 W8 L52 78 14 78 14 12 78 12 78 46"}, {"person", "W8 O33 50 34 38 G14 10 22 34 38 42 62 42 78 34 86 10"}, {"person.2", "W8 O20 50 28 32 G6 14 12 34 26 42 42 42 56 34 62 14 O58 54 24 28 L70 42 86 36 94 14"}, {"photo", "W8 S8 16 84 68 8 F14 22 36 54 52 34 64 46 86 22 D60 58 14 14"},
+    {"pencil.and.outline", "W14 L40 36 84 80 W7 F24 20 44 32 36 40 L62 14 14 14 14 74 48 74"}, {"square.and.pencil", "W12 L44 40 84 82 W8 L52 78 14 78 14 12 78 12 78 46"}, {"person", "W8 O33 50 34 38 G14 10 22 34 38 42 62 42 78 34 86 10"}, {"person.3", "W7 O38 56 24 27 G26 20 31 36 42 44 58 44 69 36 74 20 O9 54 19 22 L8 26 14 38 24 42 O72 54 19 22 L92 26 86 38 76 42"}, {"tablecells", "W7 S8 16 84 68 6 L8 61 92 61 L8 38 92 38 L36 16 36 84 L64 16 64 84"}, {"text.and.command.macwindow", "W8 S8 14 84 72 8 L8 66 92 66 L24 50 62 50 L24 34 46 34"}, {"point.3.connected.trianglepath.dotted", "W7 E40 68 20 20 E10 14 20 20 E70 14 20 20 L44 68 26 34 L56 68 74 34 L32 24 68 24"},
+    {"text.justify", "W8 L12 78 88 78 L12 59 88 59 L12 40 88 40 L12 21 88 21"}, {"scale.3d", "W7 L22 84 22 24 84 24 L22 24 62 62 S46 46 34 34 4 L14 76 22 86 30 76 L76 32 86 24 76 16"}, {"rectangle.and.hand.point.up.left", "W7 S6 34 78 50 7 L44 66 44 30 L44 44 64 36 84 32 80 10 50 10 34 30 42 34"}, {"person.2", "W8 O20 50 28 32 G6 14 12 34 26 42 42 42 56 34 62 14 O58 54 24 28 L70 42 86 36 94 14"}, {"photo", "W8 S8 16 84 68 8 F14 22 36 54 52 34 64 46 86 22 D60 58 14 14"},
     {"pin", "W8 G34 90 66 90 60 72 62 56 78 42 22 42 38 56 40 72 L50 42 50 8"}, {"power", "W9 A50 46 34 125 415 L50 90 50 50"}, {"questionmark", "L30 66 36 82 50 88 66 82 70 66 60 54 50 46 50 32 D43 8 14 14"},
     {"rectangle", "W8 R8 20 84 60 8"}, {"rectangle.inset.filled", "W8 S8 18 84 64 8 B20 30 60 40 3"}, {"rectangle.roundedtop", "W8 G8 18 8 66 20 80 80 80 92 66 92 18"}, {"rectangle.split.2x1", "W8 S8 20 84 60 8 L50 20 50 80"}, {"rectangle.split.3x1", "W8 S8 20 84 60 8 L36 20 36 80 L64 20 64 80"}, {"rectangle.on.rectangle", "W8 R26 12 66 48 6 L16 34 8 34 8 86 74 86 74 72"}, {"sidebar.left", "W8 S8 18 84 64 8 B8 18 28 64 6"}, {"sidebar.right", "W8 S8 18 84 64 8 B64 18 28 64 6"},
     {"scissors", "W8 E12 10 24 24 E64 10 24 24 L32 32 68 88 L68 32 32 88"}, {"shield", "W8 G50 92 14 78 16 40 50 8 84 40 86 78"}, {"checkmark.shield", "W8 S50 50 0 0 0 L50 92 14 78 16 40 50 8 84 40 86 78 50 92 L34 50 46 38 68 64"}, {"exclamationmark.shield", "W8 L50 92 14 78 16 40 50 8 84 40 86 78 50 92 L50 70 50 46 D46 26 8 8"},
@@ -887,7 +888,7 @@ static NSImage *system_image(NSString *n) {
     if (i) return i;
     NSBundle *b = [NSBundle mainBundle];
     NSString *path = [n pathExtension].length ? [b pathForResource:[n stringByDeletingPathExtension] ofType:[n pathExtension]] : nil;
-    for (NSString *ext in @[@"png", @"jpg", @"jpeg", @"tiff", @"gif", @"bmp"]) if (!path) path = [b pathForResource:n ofType:ext];
+    for (NSString *ext in @[@"png", @"jpg", @"jpeg", @"tiff", @"pdf", @"gif", @"bmp", @"svg"]) if (!path) path = [b pathForResource:n ofType:ext];
     i = path ? [[[NSImage alloc] initWithContentsOfFile:path] autorelease] : mw_catalog_image(n, nil);
     if (!i && [n isEqualToString:@"NSApplicationIcon"]) return [NSApp applicationIconImage];
     if (!i && (path = [b pathForResource:n ofType:@"icns"])) i = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];   /* the app's icon, which its catalog keeps too */
@@ -920,7 +921,7 @@ static NSData *icns_png(NSData *d) {
     return len ? [d subdataWithRange:NSMakeRange(at, len)] : d;
 }
 - (instancetype)initWithData:(NSData *)d {
-    NSBitmapImageRep *r = [NSBitmapImageRep imageRepWithData:icns_png(d)];
+    NSImageRep *r = mw_vector_rep(d, NO, 0) ?: [NSBitmapImageRep imageRepWithData:icns_png(d)];
     if (!r) { [self release]; return nil; }
     if ((self = [self initWithSize:r.size])) [_reps addObject:r];
     return self;
@@ -938,7 +939,7 @@ static NSData *icns_png(NSData *d) {
 }
 - (void)dealloc { [_reps release]; [_accessibilityDescription release]; [_handler release]; [_symbol release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
-- (NSString *)_mwSymbol { return _symbol; }
+- (NSString *)_mwSymbol { return _symbol; } - (BOOL)_mwDrawsItself { return _handler != nil; }
 - (NSArray *)representations { return [[_reps copy] autorelease]; }
 - (BOOL)isValid { return [_reps count] || _handler || _symbol; }
 - (void)addRepresentation:(NSImageRep *)r { if (r) [_reps addObject:r]; if (_size.width <= 0 && r) _size = r.size; }
@@ -1028,6 +1029,19 @@ static NSData *icns_png(NSData *d) {
     [self drawInRect:r fromRect:f operation:o fraction:a];
 }
 @end
+static void draw_mask(CGContextRef c, NSRect r, NSBitmapImageRep *b, NSColor *t) {   /* what it covers, painted with the tint */
+    CGImageRef img = [b CGImage];
+    size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+    uint8_t *m = malloc(w * h);
+    const uint8_t *px = [b bitmapData];
+    NSInteger bpr = [b bytesPerRow], bpp = [b bitsPerPixel] / 8;
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) m[y * w + x] = bpp == 4 ? px[y * bpr + x * 4 + 3] : 255;
+    CGDataProviderRef dp = CGDataProviderCreateWithData(NULL, m, w * h, free_data);
+    CGImageRef mask = CGImageCreate(w, h, 8, 8, w, NULL, kCGImageAlphaOnly, dp, NULL, true, 0);
+    CGContextSetFillColorWithColor(c, t.CGColor);
+    CGContextDrawImage(c, r, mask);
+    CGImageRelease(mask); CGDataProviderRelease(dp);
+}
 void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha) {
     CGContextRef c = mw_cg();
     if (!c || !i || r.size.width <= 0 || r.size.height <= 0) return;
@@ -1041,18 +1055,17 @@ void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha) {
         CGImageRef img = [[i _mwBitmap] CGImage];
         if (flipped) { CGContextTranslateCTM(c, r.origin.x, NSMaxY(r)); CGContextScaleCTM(c, 1, -1); r.origin = NSZeroPoint; } /* upright */
         if (i.isTemplate) { /* the image's alpha, painted with the tint */
-            size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
-            uint8_t *m = malloc(w * h);
-            const uint8_t *px = [[i _mwBitmap] bitmapData];
-            NSInteger bpr = [[i _mwBitmap] bytesPerRow], bpp = [[i _mwBitmap] bitsPerPixel] / 8;
-            for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) m[y * w + x] = bpp == 4 ? px[y * bpr + x * 4 + 3] : 255;
-            CGDataProviderRef dp = CGDataProviderCreateWithData(NULL, m, w * h, free_data);
-            CGImageRef mask = CGImageCreate(w, h, 8, 8, w, NULL, kCGImageAlphaOnly, dp, NULL, true, 0);
-            CGContextSetFillColorWithColor(c, t.CGColor);
-            CGContextDrawImage(c, r, mask);
-            CGImageRelease(mask); CGDataProviderRelease(dp);
+            draw_mask(c, r, [i _mwBitmap], t);
         } else CGContextDrawImage(c, r, img);
-    } else if ([i respondsToSelector:@selector(_mwDrawHandlerIn:)] && i.isValid) [i _mwDrawHandlerIn:r];
+    } else if (i.isTemplate && i.isValid) {   /* drawn at the size it has on the screen, then as the mask of a bitmap */
+        CGAffineTransform m = CGContextGetCTM(c); CGFloat s = sqrt(fabs(m.a * m.d - m.b * m.c)); size_t w = (size_t)MAX(1, MIN(4096, ceil(r.size.width * s))), h = (size_t)MAX(1, MIN(4096, ceil(r.size.height * s))); NSBitmapImageRep *b = objc_getAssociatedObject(i, "mw_mask");
+        if (!b || b.pixelsWide != (NSInteger)w || b.pixelsHigh != (NSInteger)h) {
+            b = [[[NSBitmapImageRep alloc] _mwInitWidth:w height:h] autorelease]; [NSGraphicsContext saveGraphicsState]; [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:b]];
+            [i _mwDrawHandlerIn:NSMakeRect(0, 0, w, h)]; [NSGraphicsContext restoreGraphicsState];
+            objc_setAssociatedObject(i, "mw_mask", [i _mwDrawsItself] ? nil : b, OBJC_ASSOCIATION_RETAIN);   /* (a handler may paint something else the next time) */
+        }
+        if (flipped) { CGContextTranslateCTM(c, r.origin.x, NSMaxY(r)); CGContextScaleCTM(c, 1, -1); r.origin = NSZeroPoint; } draw_mask(c, r, b, t);
+    } else if (i.isValid) [i _mwDrawHandlerIn:r];
     CGContextRestoreGState(c);
 }
 

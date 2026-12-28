@@ -2074,6 +2074,20 @@ NS_SWIFT_NAME(NSFileCoordinator)
 - (void)coordinateWritingItemAtURL:(NSURL *)u1 options:(NSUInteger)o1 writingItemAtURL:(NSURL *)u2 options:(NSUInteger)o2 error:(NSError **)e byAccessor:(void (NS_NOESCAPE ^)(NSURL *, NSURL *))a;
 - (void)itemAtURL:(NSURL *)o didMoveToURL:(NSURL *)n; - (void)itemAtURL:(NSURL *)o willMoveToURL:(NSURL *)n; - (void)cancel;
 @end
+@class NSXMLParser;
+@protocol NSXMLParserDelegate <NSObject>
+@optional
+- (void)parserDidStartDocument:(NSXMLParser *)p; - (void)parserDidEndDocument:(NSXMLParser *)p;
+- (void)parser:(NSXMLParser *)p didStartElement:(NSString *)e namespaceURI:(nullable NSString *)n qualifiedName:(nullable NSString *)q attributes:(NSDictionary<NSString *, NSString *> *)a;
+- (void)parser:(NSXMLParser *)p didEndElement:(NSString *)e namespaceURI:(nullable NSString *)n qualifiedName:(nullable NSString *)q;
+- (void)parser:(NSXMLParser *)p foundCharacters:(NSString *)s; - (void)parser:(NSXMLParser *)p foundCDATA:(NSData *)d; - (void)parser:(NSXMLParser *)p foundComment:(NSString *)s;
+- (void)parser:(NSXMLParser *)p foundProcessingInstructionWithTarget:(NSString *)t data:(nullable NSString *)d; - (void)parser:(NSXMLParser *)p parseErrorOccurred:(NSError *)e;
+@end
+@interface NSXMLParser : NSObject
+- (instancetype)initWithData:(NSData *)d; - (nullable instancetype)initWithContentsOfURL:(NSURL *)u; - (BOOL)parse; - (void)abortParsing;
+@property (nullable, assign) id<NSXMLParserDelegate> delegate; @property (nullable, readonly, copy) NSError *parserError; @property (readonly) NSInteger lineNumber, columnNumber;
+@property BOOL shouldProcessNamespaces, shouldReportNamespacePrefixes, shouldResolveExternalEntities; @property NSUInteger externalEntityResolvingPolicy;
+@end
 @interface NSArchiver : NSCoder
 + (NSData *)archivedDataWithRootObject:(id)o; + (BOOL)archiveRootObject:(id)o toFile:(NSString *)p;
 @end

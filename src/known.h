@@ -26,6 +26,7 @@ inline const App *find(const std::string &id) {
         {"io.github.keycastr", PROBLEMS, "It opens, but it does not see the keys pressed in other apps."},
         {"com.okatbest.boop", WORKS, ""},
         {"com.aone.keka", WORKS, "It asks once for each folder it writes to, as on a Mac."},
+        {"com.sequel-ace.sequel-ace", WORKS, ""},
         {"com.ranchero.NetNewsWire-Evergreen", PROBLEMS, "Feeds and lists work, but articles are web pages, which Scion does not show yet."},
         {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings open. There is no preview, which needs WebKit."},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},

@@ -69,6 +69,8 @@ NSUInteger mw_text_vertical(_MWTextLayout *t, NSUInteger index, int dir, NSFont 
 NSArray<NSValue *> *mw_text_rects(_MWTextLayout *t, NSRange r);
 /* text in a rect of the current context: wraps unless lb truncates or clips; vcenter centers the block vertically */
 void mw_draw_text_in(NSString *s, NSRect r, NSFont *f, NSColor *c, NSTextAlignment a, NSLineBreakMode lb, BOOL wrap, BOOL vcenter);
+enum { kCGGradientDrawsBeforeStartLocation = 1, kCGGradientDrawsAfterEndLocation = 2 };
+NSImageRep *mw_vector_rep(NSData *d, BOOL symbol, CGFloat pt);   /* svg.m: of a PDF or an SVG (nil: neither); symbol: an app's own SF Symbol, at pt points (0: 13) */
 NSImage *mw_catalog_image(NSString *name, NSBundle *bundle);   /* assets.m: an image of a bundle's Assets.car (nil: main) */
 void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha); /* upright; tint: template images (nil: labelColor) */
 BOOL mw_gl_render_window(NSWindow *w, NSView *root, CGFloat scale);
@@ -96,7 +98,7 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 - (CGContextRef)_mwNewCGContext;                          /* draws into the pixels; CTM in points */
 @end
 @interface NSImage (MWInternal)
-- (NSString *)_mwSymbol;
+- (NSString *)_mwSymbol; - (BOOL)_mwDrawsItself;
 @end
 @interface NSWindow (MWInternal)
 - (uint32_t)_mwId;

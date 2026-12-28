@@ -201,8 +201,7 @@ NSString *const NSUserNotificationDefaultSoundName = @"DefaultSoundName";
 /* ---------------- XML, a piece at a time ---------------- */
 @protocol ScionXMLDelegate - (void)parserDidStartDocument:(id)p; - (void)parserDidEndDocument:(id)p; - (void)parser:(id)p didStartElement:(NSString *)e namespaceURI:(NSString *)n qualifiedName:(NSString *)q attributes:(NSDictionary *)a; - (void)parser:(id)p didEndElement:(NSString *)e namespaceURI:(NSString *)n qualifiedName:(NSString *)q;
 - (void)parser:(id)p foundCharacters:(NSString *)s; - (void)parser:(id)p foundCDATA:(NSData *)d; - (void)parser:(id)p foundComment:(NSString *)s; - (void)parser:(id)p foundProcessingInstructionWithTarget:(NSString *)t data:(NSString *)d; - (void)parser:(id)p parseErrorOccurred:(NSError *)e; @end
-@interface NSXMLParser : NSObject { NSData *_d; id _del; BOOL _stop; NSError *_err; NSUInteger _line; } @property BOOL shouldProcessNamespaces, shouldReportNamespacePrefixes, shouldResolveExternalEntities; @property NSUInteger externalEntityResolvingPolicy; @end
-@implementation NSXMLParser   /* ponytail: UTF-8 documents, the five entities and numbers; no DTD, and names keep their prefix as they are */
+@implementation NSXMLParser { NSData *_d; id _del; BOOL _stop; NSError *_err; NSUInteger _line; }   /* ponytail: UTF-8 documents, the five entities and numbers; no DTD, and names keep their prefix as they are */
 - (instancetype)initWithData:(NSData *)d { _d = [d copy]; return self; } - (instancetype)initWithContentsOfURL:(NSURL *)u { NSData *d = [NSData dataWithContentsOfURL:u]; if (!d) { [self release]; return nil; } return [self initWithData:d]; }
 - (void)dealloc { [_d release]; [_err release]; [super dealloc]; }
 - (void)setDelegate:(id)d { _del = d; } - (id)delegate { return _del; } - (void)abortParsing { _stop = YES; } - (NSError *)parserError { return _err; } - (NSInteger)lineNumber { return (NSInteger)_line; } - (NSInteger)columnNumber { return 0; }
