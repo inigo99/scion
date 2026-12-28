@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <cstddef>
+#include "web.h"
 #include "scion.h"
 #include "uibridge.h"
 #include "pixelcopy.h"
@@ -2171,6 +2172,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_INJECT: case UI_FILE_DIALOG: case UI_POPUP_MENU: case UI_STATUS_ITEM: case UI_CLIPBOARD:
         return on_ui((int)op, a, b, c, d, e);
     case UI_APPEARANCE: return system_dark();
+    case UI_WEB: return web_op((int)a, b, c);
     case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
