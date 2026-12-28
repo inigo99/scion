@@ -23,10 +23,10 @@ static NSString *cap(NSString *k) { return [k length] ? [[[k substringToIndex:1]
     [self _note:NSKeyValueChangeRemoval at:i done:NO]; ((void (*)(id, SEL, NSUInteger))objc_msgSend)(_owner, _outOf, i); [self _note:NSKeyValueChangeRemoval at:i done:YES];
 }
 - (void)replaceObjectAtIndex:(NSUInteger)i withObject:(id)o { if (_in && _outOf) { [[o retain] autorelease]; [self removeObjectAtIndex:i]; [self insertObject:o atIndex:i]; } else { [super replaceObjectAtIndex:i withObject:o]; [self _push]; } }
-- (void)exchangeObjectAtIndex:(NSUInteger)a withObjectAtIndex:(NSUInteger)b { [super exchangeObjectAtIndex:a withObjectAtIndex:b]; [self _push]; }
-- (void)sortUsingComparator:(NSComparator)c { [super sortUsingComparator:c]; [self _push]; }
-- (void)setArray:(NSArray *)a { NSString *k = _key; _key = nil; [super setArray:[[a copy] autorelease]]; _key = k; [self _push]; }   /* one change, not one for each object */
-- (void)removeAllObjects { [self setArray:@[]]; }
+- (void)exchangeObjectAtIndex:(NSUInteger)a withObjectAtIndex:(NSUInteger)b { if (_in) { NSMutableArray *m = [NSMutableArray arrayWithArray:self]; [m exchangeObjectAtIndex:a withObjectAtIndex:b]; [self setArray:m]; return; } [super exchangeObjectAtIndex:a withObjectAtIndex:b]; [self _push]; }
+- (void)sortUsingComparator:(NSComparator)c { if (_in) { [self setArray:[self sortedArrayUsingComparator:c]]; return; } [super sortUsingComparator:c]; [self _push]; }
+- (void)setArray:(NSArray *)a { if (_in) { [super setArray:[[a copy] autorelease]]; return; } NSString *k = _key; _key = nil; [super setArray:[[a copy] autorelease]]; _key = k; [self _push]; }   /* one change, not one for each object */
+- (void)removeAllObjects { if (!_key || _in) [super removeAllObjects]; else [self setArray:@[]]; }
 @end
 @implementation ScionSetProxy
 - (void)dealloc { [_owner release]; [_key release]; [super dealloc]; }

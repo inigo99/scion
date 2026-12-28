@@ -73,8 +73,8 @@ QUIET="-Wno-objc-protocol-method-implementation -Wno-nonnull -Wno-missing-noesca
   -Wno-atomic-property-with-user-defined-accessor -Wno-gnu-folding-constant -Wno-mismatched-parameter-types"
 OBJC="-fobjc-runtime=macosx-11 -fno-objc-arc -fobjc-exceptions -funwind-tables -fconstant-cfstrings"
 KIT="-isysroot ../sdk/darwin -isystem ../sdk/include $W $QUIET -Wno-objc-property-no-attribute -Wno-objc-protocol-property-synthesis -Wno-protocol"
-FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security cfmore apps constlit older uti cfcoll units icucal pieces"
-APPKIT="consts access session app window menu widgets cg cgdraw draw layers coretext layout nib nibmore segues ruleeditor coreimage pieces webkit document table misc controllers toolbar statusbar lzfse assets notify iokit kits location opengl apps events more tabview carbon matrix older media gif"
+FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security cfmore apps constlit older uti cfcoll units icucal pieces typedstream"
+APPKIT="consts access session app window menu widgets cg cgdraw draw layers coretext layout nib nibmore segues ruleeditor coreimage pieces webkit document table misc controllers toolbar statusbar lzfse assets notify iokit kits location opengl apps events more tabview carbon matrix older media gif pdf svg"
 
 # ---- 1. objects
 for a in x86_64 arm64; do
@@ -142,7 +142,7 @@ done
 ./build_libs.sh   # ICU, SQLite, zlib and bzip2: libraries of macOS that are open source, built from it; and QuickJS
 # JavaScriptCore over QuickJS
 for a in x86_64 arm64; do
-  clang -target $a-apple-macos11 -O2 -fno-stack-protector $KIT $OBJC -I$DEPS/libs/quickjs -c jsc/jsc.m -o $T/jsc_$a.o
+  clang -target $a-apple-macos11 -O2 -fno-stack-protector $KIT $OBJC -I../out/libs -c jsc/jsc.m -o $T/jsc_$a.o
   dylib $a $F/JavaScriptCore.framework/Versions/A/JavaScriptCore $T/jsc_$a.dylib $T/jsc_$a.o $OUT/lib/libquickjs.dylib $T/fnd_$a.dylib $T/objc_$a.dylib $T/ls_$a.dylib
 done
 llvm-lipo-18 -create $T/jsc_x86_64.dylib $T/jsc_arm64.dylib -output $OUT/lib/JavaScriptCore.dylib

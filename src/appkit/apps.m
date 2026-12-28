@@ -324,6 +324,8 @@ static void no_printing(void) { NSAlert *a = [[[NSAlert alloc] init] autorelease
 /* ---------------- the calls around them ---------------- */
 #define KEPT(cls, type, get, set, dflt) @implementation cls (Scion_##get) - (type)get { id v = objc_getAssociatedObject(self, @selector(get)); type r = dflt; if (v) [v getValue:&r]; return r; } - (void)set:(type)v { objc_setAssociatedObject(self, @selector(get), [NSValue value:&v withObjCType:@encode(type)], OBJC_ASSOCIATION_RETAIN_NONATOMIC); } @end
 KEPT(NSScrollView, NSEdgeInsets, contentInsets, setContentInsets, NSEdgeInsetsMake(0, 0, 0, 0)) KEPT(NSScrollView, BOOL, automaticallyAdjustsContentInsets, setAutomaticallyAdjustsContentInsets, NO) KEPT(NSScrollView, NSInteger, scrollerKnobStyle, setScrollerKnobStyle, 0) KEPT(NSScrollView, NSInteger, verticalScrollElasticity, setVerticalScrollElasticity, 0)
+KEPT(NSSearchFieldCell, BOOL, sendsWholeSearchString, setSendsWholeSearchString, NO) KEPT(NSSearchFieldCell, BOOL, sendsSearchStringImmediately, setSendsSearchStringImmediately, NO) KEPT(NSSearchFieldCell, NSInteger, maximumRecents, setMaximumRecents, 10)
+KEPT(NSTextField, NSInteger, bezelStyle, setBezelStyle, 0) KEPT(NSTextFieldCell, NSInteger, bezelStyle, setBezelStyle, 0)   /* ponytail: kept; one look for all fields */
 KEPT(NSSearchField, BOOL, sendsSearchStringImmediately, setSendsSearchStringImmediately, NO) KEPT(NSTableView, NSUInteger, columnAutoresizingStyle, setColumnAutoresizingStyle, 1)
 @implementation NSWindow (ScionApps)
 - (NSArray *)titlebarAccessoryViewControllers { return objc_getAssociatedObject(self, "scion_tbavc") ?: @[]; } - (void)setTitlebarAccessoryViewControllers:(NSArray *)a { objc_setAssociatedObject(self, "scion_tbavc", a, OBJC_ASSOCIATION_COPY_NONATOMIC); }
@@ -371,7 +373,7 @@ id NSAccessibilityUnignoredAncestor(id e) { return e; }
 #define KEPT_ID(cls, type, get, set) - (type)get { return objc_getAssociatedObject(self, @selector(get)); } - (void)set:(type)v { objc_setAssociatedObject(self, @selector(get), v, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
 @implementation NSMenuItem (ScionIdentifier) KEPT_ID(NSMenuItem, NSString *, accessibilityIdentifier, setAccessibilityIdentifier) @end
 @implementation NSResponder (ScionAccessibility)   /* what a program says about its views, kept for whoever asks */
-KEPT_ID(NSResponder, NSString *, accessibilityRole, setAccessibilityRole) KEPT_ID(NSResponder, NSString *, accessibilitySubrole, setAccessibilitySubrole) KEPT_ID(NSResponder, NSString *, accessibilityRoleDescription, setAccessibilityRoleDescription) KEPT_ID(NSResponder, id, accessibilityTitleUIElement, setAccessibilityTitleUIElement)
+KEPT_ID(NSResponder, id, userActivity, setUserActivity) KEPT_ID(NSResponder, NSString *, accessibilityRole, setAccessibilityRole) KEPT_ID(NSResponder, NSString *, accessibilitySubrole, setAccessibilitySubrole) KEPT_ID(NSResponder, NSString *, accessibilityRoleDescription, setAccessibilityRoleDescription) KEPT_ID(NSResponder, id, accessibilityTitleUIElement, setAccessibilityTitleUIElement)
 KEPT_ID(NSResponder, NSArray *, accessibilitySharedFocusElements, setAccessibilitySharedFocusElements) KEPT_ID(NSResponder, NSArray *, accessibilityChildren, setAccessibilityChildren) KEPT_ID(NSResponder, NSArray *, accessibilityCustomActions, setAccessibilityCustomActions) KEPT_ID(NSResponder, NSArray *, accessibilityCustomRotors, setAccessibilityCustomRotors)
 - (id)accessibilityParent { return [self respondsToSelector:@selector(superview)] ? [(NSView *)self superview] : nil; } - (BOOL)isAccessibilityFocused { return [self respondsToSelector:@selector(window)] && [[(NSView *)self window] firstResponder] == self; }
 @end
@@ -399,6 +401,7 @@ KEPT(CALayer, BOOL, allowsGroupOpacity, setAllowsGroupOpacity, YES) KEPT(CALayer
 - (void)replaceSublayer:(CALayer *)o with:(CALayer *)n { [self insertSublayer:n above:o]; [o removeFromSuperlayer]; } - (void)setNeedsDisplayInRect:(CGRect)r { [self setNeedsDisplay]; } - (BOOL)containsPoint:(CGPoint)p { return CGRectContainsPoint(self.bounds, p); }
 @end
 KEPT(NSScrollView, NSEdgeInsets, scrollerInsets, setScrollerInsets, NSEdgeInsetsMake(0, 0, 0, 0)) KEPT(NSView, BOOL, canDrawSubviewsIntoLayer, setCanDrawSubviewsIntoLayer, NO) KEPT(NSView, BOOL, isAccessibilityEnabled, setAccessibilityEnabled, YES)
+@implementation NSSearchFieldCell (ScionRecents) KEPT_ID(NSSearchFieldCell, NSString *, recentsAutosaveName, setRecentsAutosaveName) KEPT_ID(NSSearchFieldCell, NSArray *, recentSearches, setRecentSearches) KEPT_ID(NSSearchFieldCell, NSMenu *, searchMenuTemplate, setSearchMenuTemplate) @end
 @implementation NSSearchField (ScionRecents) KEPT_ID(NSSearchField, NSString *, recentsAutosaveName, setRecentsAutosaveName) @end   /* ponytail: kept; no menu of recent searches */
 @implementation NSWindow (ScionAXIdentifier) KEPT_ID(NSWindow, NSString *, accessibilityIdentifier, setAccessibilityIdentifier) @end
 /* what a text view may do by itself to the text: kept (there is no spelling checker, and nothing is replaced) */

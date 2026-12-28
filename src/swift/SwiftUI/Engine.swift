@@ -215,6 +215,8 @@ class _MWNode {
     var focus: _MWFocus?            // .focused
     var ax: _MWAX?                  // .accessibilityLabel and the like
     var isHidden = false
+    var menu: (() -> [_MWNode])?    // .contextMenu
+    var rowMenu: (([AnyHashable]) -> [_MWNode])?, rowAction: (([AnyHashable]) -> Void)?   // .contextMenu(forSelectionType:)
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
     var alignment = Alignment.center
     /// the path of the view that made the node: an animation matches the nodes of two trees by it
@@ -792,11 +794,14 @@ final class _MWHostView: NSView {
     override func mouseDown(with e: NSEvent) {
         _MWHostView.current = self
         let p = point(e)
+        if e.modifierFlags.contains(.control), _mwPopContextMenu(e) { return }
+        if e.clickCount == 2, root?.hit(p) is _MWListNode, rowAction(at: p) { needsDisplay = true; return }
         tracking = root?.hit(p)
         if _mwDumpUpdates { print("-- click \(p) -> \(tracking.map { "\(type(of: $0)) \($0.frame) tap: \(($0 as? _MWTapNode)?.onTap != nil)" } ?? "nothing")") }
         tracking?.mouseDown(p, e)
         needsDisplay = true
     }
+    override func rightMouseDown(with e: NSEvent) { if !_mwPopContextMenu(e) { super.rightMouseDown(with: e) } }
     override func mouseDragged(with e: NSEvent) { tracking?.mouseDragged(point(e), e); needsDisplay = true }
     override func mouseUp(with e: NSEvent) {
         let t = tracking

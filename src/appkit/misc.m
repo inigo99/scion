@@ -400,11 +400,20 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 + (NSColor *)colorWithCalibratedHue:(CGFloat)h saturation:(CGFloat)s brightness:(CGFloat)b alpha:(CGFloat)a { return [NSColor colorWithHue:h saturation:s brightness:b alpha:a]; }
 - (NSColor *)colorUsingType:(NSInteger)t { return self; }
 @end
+@implementation NSWindowTab { NSString *_title, *_toolTip; NSAttributedString *_attributedTitle; NSView *_accessoryView; }
+@synthesize title = _title, toolTip = _toolTip, attributedTitle = _attributedTitle, accessoryView = _accessoryView;
+- (void)dealloc { [_title release]; [_toolTip release]; [_attributedTitle release]; [_accessoryView release]; [super dealloc]; }
+- (NSString *)title { return _title ?: @""; }
+@end
 @implementation NSWindow (MWMore)
 - (void)disableFlushWindow {} - (void)enableFlushWindow {}
 - (void)setContentBorderThickness:(CGFloat)t forEdge:(NSRectEdge)e {} - (CGFloat)contentBorderThicknessForEdge:(NSRectEdge)e { return 0; }
 - (void)setAutorecalculatesContentBorderThickness:(BOOL)f forEdge:(NSRectEdge)e {}
-- (NSArray *)tabbedWindows { return nil; }
+/* ponytail: no tab bars, each tab is a window of its own; what a program says of its tab is kept, and its title names the window */
+- (NSArray *)tabbedWindows { return nil; } - (id)tabGroup { return nil; }
+- (NSWindowTab *)tab { NSWindowTab *t = objc_getAssociatedObject(self, "mw_tab"); if (!t) { t = [[[NSWindowTab alloc] init] autorelease]; objc_setAssociatedObject(self, "mw_tab", t, OBJC_ASSOCIATION_RETAIN); } return t; }
+- (void)addTabbedWindow:(NSWindow *)w ordered:(NSWindowOrderingMode)o { if (w && w != self) [w orderFront:nil]; }
+- (void)selectNextTab:(id)s {} - (void)selectPreviousTab:(id)s {} - (void)toggleTabBar:(id)s {} - (void)toggleTabOverview:(id)s {} - (void)mergeAllWindows:(id)s {} - (void)moveTabToNewWindow:(id)s {}
 - (void)layoutIfNeeded { [[self _mwRootView] layoutSubtreeIfNeeded]; }
 @end
 @implementation NSView (MWMenuItem) - (NSMenuItem *)enclosingMenuItem { return nil; } @end

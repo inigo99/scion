@@ -103,7 +103,7 @@ typedef struct { CFIndex version; void *info; const void *(*retain)(const void *
 - (instancetype)_initMain:(BOOL)m { _timers = [[NSMutableArray alloc] init]; _blocks = [[NSMutableArray alloc] init]; _isMain = m; return self; }
 + (NSRunLoop *)currentRunLoop {
     NSRunLoop *r = pthread_getspecific(rl_key);
-    if (!r) { r = [[NSRunLoop alloc] _initMain:NO]; pthread_setspecific(rl_key, r); } /* ponytail: per-thread run loops are never freed */
+    if (!r) { r = [[NSRunLoop alloc] _initMain:NO]; pthread_setspecific(rl_key, r); [[NSThread currentThread] _mwSetLoop:r]; } /* ponytail: per-thread run loops are never freed */
     return r;
 }
 + (NSRunLoop *)mainRunLoop { return main_rl; }
@@ -321,6 +321,16 @@ static NSMutableArray *delayed(void);
     if (w) dispatch_sync(MAIN_Q, b); else dispatch_async(MAIN_Q, b);
 }
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)o waitUntilDone:(BOOL)w modes:(NSArray *)m { [self performSelectorOnMainThread:s withObject:o waitUntilDone:w]; }
+- (void)performSelector:(SEL)s onThread:(NSThread *)t withObject:(id)o waitUntilDone:(BOOL)w {
+    if (t == [NSThread mainThread]) { [self performSelectorOnMainThread:s withObject:o waitUntilDone:w]; return; }
+    if (w && t == [NSThread currentThread]) { ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); return; }
+    for (int i = 0; i < 1000 && ![t _mwLoop] && ![t isFinished]; i++) usleep(1000);   /* (a thread that has just begun has no run loop yet) */
+    NSRunLoop *l = [t _mwLoop]; if (!l || [t isFinished]) return;
+    NSCondition *c = w ? [[NSCondition alloc] init] : nil; __block BOOL done = NO; [self retain]; [o retain];
+    [l performBlock:^{ ((id (*)(id, SEL, id))objc_msgSend)(self, s, o); [o release]; [self release]; if (w) { [c lock]; done = YES; [c signal]; [c unlock]; } }];
+    if (w) { [c lock]; while (!done) [c wait]; [c unlock]; [c release]; }
+}
+- (void)performSelector:(SEL)s onThread:(NSThread *)t withObject:(id)o waitUntilDone:(BOOL)w modes:(NSArray *)m { [self performSelector:s onThread:t withObject:o waitUntilDone:w]; }
 - (void)performSelectorInBackground:(SEL)s withObject:(id)o { [NSThread detachNewThreadSelector:s toTarget:self withObject:o]; }
 - (void)performSelector:(SEL)s withObject:(id)o afterDelay:(NSTimeInterval)d { [self performSelector:s withObject:o afterDelay:d inModes:nil]; }
 /* each one waiting is a timer that says for whom it is, so that it can be canceled */
@@ -703,7 +713,7 @@ TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) 
 - (NSString *)currencyDecimalSeparator { return _dsep; } - (NSString *)currencyGroupingSeparator { return _gsep; } - (NSUInteger)groupingSize { return 3; } - (BOOL)isLenient { return NO; } - (void)setLenient:(BOOL)f {} - (BOOL)allowsFloats { return YES; } - (void)setAllowsFloats:(BOOL)f {} - (BOOL)generatesDecimalNumbers { return NO; } - (void)setGeneratesDecimalNumbers:(BOOL)f {} - (void)setLocalizesFormat:(BOOL)f {}
 - (NSString *)stringFromNumber:(NSNumber *)num {
     if (!num) return _say[@"nilSymbol"];
-    double v = [num doubleValue]; if (_style == 3) v *= 100;
+    double v = [num doubleValue]; if (!v && _say[@"zeroSymbol"]) return _say[@"zeroSymbol"]; if (_style == 3) v *= 100;
     if (_style == 2 && !_say[@"currencySymbol"] && !isnan(v) && !isinf(v)) {   /* where the sign goes and how it is depend on the place */
         char d[400]; snprintf(d, sizeof d, "%.*f", (int)_maxFrac, v); NSMutableString *k = [NSMutableString stringWithFormat:@"currency/%@ .", self.currencyCode];
         for (NSUInteger i = 0; i < _maxFrac; i++) [k appendString:i < _minFrac ? @"0" : @"#"]; if (!_grouping) [k appendString:@" group-off"]; if (!_maxFrac) [k appendString:@"/w"]; return _scion_number([NSString stringWithUTF8String:d], k, self.locale);
@@ -729,6 +739,23 @@ TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) 
     [s appendString:minus ? [self negativeSuffix] : [self positiveSuffix]];
     return s;
 }
+/* "#,##0.00 kg": the texts around the digits, how many there are at least and at most, and groups of them. The digits of a
+ * negative format are those of the positive one. ponytail: no quotes, exponents or padding in a pattern */
+- (NSRange)_digits:(NSString *)p {
+    NSCharacterSet *d = [NSCharacterSet characterSetWithCharactersInString:@"#0,."]; NSRange a = [p rangeOfCharacterFromSet:d], b = [p rangeOfCharacterFromSet:d options:NSBackwardsSearch]; return a.length ? NSUnionRange(a, b) : NSMakeRange([p length], 0);
+}
+- (void)setPositiveFormat:(NSString *)p {
+    [self _set:p say:@"positiveFormat"]; if (![p length]) return; NSRange r = [self _digits:p]; NSString *d = [p substringWithRange:r]; NSUInteger dot = [d rangeOfString:@"."].location; NSString *i = dot == NSNotFound ? d : [d substringToIndex:dot], *f = dot == NSNotFound ? @"" : [d substringFromIndex:dot + 1];
+    self.positivePrefix = [p substringToIndex:r.location]; self.positiveSuffix = [p substringFromIndex:NSMaxRange(r)]; self.usesGroupingSeparator = [i rangeOfString:@","].length > 0; _minInt = [[i componentsSeparatedByString:@"0"] count] - 1; _maxFrac = [f length]; _minFrac = [[f componentsSeparatedByString:@"0"] count] - 1;
+    if (!_say[@"negativeFormat"]) { self.negativePrefix = [self.minusSign stringByAppendingString:self.positivePrefix]; self.negativeSuffix = self.positiveSuffix; }
+}
+- (NSString *)positiveFormat { return [self _say:@"positiveFormat"] ?: @"#"; }
+- (void)setNegativeFormat:(NSString *)p { [self _set:p say:@"negativeFormat"]; if (!p) return; NSRange r = [self _digits:p]; self.negativePrefix = [p substringToIndex:r.location]; self.negativeSuffix = [p substringFromIndex:NSMaxRange(r)]; }
+- (NSString *)negativeFormat { return [self _say:@"negativeFormat"] ?: [@"-" stringByAppendingString:self.positiveFormat]; }
+- (void)setFormat:(NSString *)f {   /* positive; negative, or positive; zero; negative */
+    NSArray *a = [f componentsSeparatedByString:@";"]; if ([a count] > 1) self.negativeFormat = [a lastObject]; self.positiveFormat = a[0]; if ([a count] > 2) [self _set:a[1] say:@"zeroSymbol"];
+}
+- (NSString *)format { return [NSString stringWithFormat:@"%@;%@", self.positiveFormat, self.negativeFormat]; }
 - (NSNumber *)numberFromString:(NSString *)str {
     NSString *t = [[str stringByReplacingOccurrencesOfString:_gsep withString:@""] stringByReplacingOccurrencesOfString:_dsep withString:@"."];
     t = [t stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];

@@ -228,7 +228,7 @@ SYSTEM_FONT(titleBarFontOfSize, 13) SYSTEM_FONT(paletteFontOfSize, 12) SYSTEM_FO
 + (instancetype)configurationWithHierarchicalColor:(NSColor *)c { return [[[self alloc] init] autorelease]; } + (instancetype)configurationWithPaletteColors:(NSArray *)c { return [[[self alloc] init] autorelease]; }
 + (instancetype)configurationPreferringMulticolor { return [[[self alloc] init] autorelease]; } - (instancetype)configurationByApplyingConfiguration:(id)c { return self; } - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 @end
-@implementation NSImage (ScionSymbols) - (NSImage *)imageWithSymbolConfiguration:(id)c { return self; } + (NSArray *)imageTypes { return @[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp", @"com.apple.icns"]; }
+@implementation NSImage (ScionSymbols) - (NSImage *)imageWithSymbolConfiguration:(id)c { return self; } + (NSArray *)imageTypes { return @[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp", @"com.apple.icns", @"com.adobe.pdf", @"public.svg-image"]; }
 - (CGFloat)recommendedLayerContentsScale:(CGFloat)s { return s > 0 ? s : NSScreen.mainScreen.backingScaleFactor; } - (id)layerContentsForContentsScale:(CGFloat)s { return self; } @end
 
 /* ---------------- views, windows, menus ---------------- */

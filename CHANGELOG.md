@@ -7,6 +7,13 @@
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
   `OSSignposter`. Apps built with today's Xcode ask for them as they start.
 - **Keka** compresses and extracts, and **NetNewsWire** reads its feeds and lists their articles (an article itself is a web page, which Scion does not show yet).
+- **Sequel Ace** works: it connects to MySQL and MariaDB, shows the tables and what is in them, and runs queries.
+- **Images kept as drawings are drawn**: PDF and SVG, loose or in an asset catalog, an app's own symbols too. Many apps have all their icons so (IINA, MacPass, Boop, CotEditor), and showed dots.
+  `CGPDFDocument` and `NSPDFImageRep` are there; text in a PDF is not drawn yet.
+- SwiftUI: context menus, for a view and for the chosen rows of a list or a table; several rows chosen with Ctrl or Shift; a double click's action; sections that fold, trees (`OutlineGroup`), fields with a prompt and a label.
+  Combine: `flatMap`, `setFailureType`, `map` of a key path, a `Result`'s publisher.
+- Old archives of `NSArchiver` are read, in which apps from before keep colors and fonts. Threads made by hand (`NSThread`) can be started, cancelled and given work.
+- A window that an app keeps for a larger screen opens inside the one there is. A pop-up button's shortcuts work without opening it, and a list without the focus has its chosen row in dark letters, not white on gray.
 - **Apps know that there is a network.** `getifaddrs` gave the loopback alone, so those that ask first (`NWPathMonitor`) took the computer for one without a connection, and did not try.
 - CryptoKit: `AES.GCM`, SHA-384, and MD5 and SHA-1 as `Insecure`.
 - Search fields have their magnifying glass and the button that clears them, a button given an image shows only it, and every text field has its cell (apps measure text with it).

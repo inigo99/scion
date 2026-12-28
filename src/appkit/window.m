@@ -312,7 +312,7 @@ static NSString *frame_key(NSString *n) { return [@"NSWindow Frame " stringByApp
 - (BOOL)setFrameUsingName:(NSString *)n force:(BOOL)f { return [self setFrameUsingName:n]; }
 - (BOOL)setFrameUsingName:(NSString *)n {
     NSString *s = [n length] ? [[NSUserDefaults standardUserDefaults] stringForKey:frame_key(n)] : nil; if (![s length]) return NO;
-    [self setFrameFromString:s]; return YES;
+    [self setFrameFromString:s]; [self _mwBringOnScreen]; return YES;
 }
 - (void)saveFrameUsingName:(NSString *)n { if ([n length] && !_isFS && !_isMini) [[NSUserDefaults standardUserDefaults] setObject:[self stringWithSavedFrame] forKey:frame_key(n)]; }
 + (void)removeFrameUsingName:(NSString *)n { if ([n length]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:frame_key(n)]; }
@@ -595,6 +595,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
     }
     return (NSText *)t;
 }
+- (void)endEditingFor:(id)o { if (!o || [self firstResponder] == o || ([o respondsToSelector:@selector(currentEditor)] && (id)[o currentEditor] == (id)[self firstResponder])) [self makeFirstResponder:nil]; }
 - (NSButton *)standardWindowButton:(NSWindowButton)b { return nil; }
 - (void)addChildWindow:(NSWindow *)w ordered:(NSWindowOrderingMode)o { [w orderFront:nil]; }
 - (void)removeChildWindow:(NSWindow *)w { }

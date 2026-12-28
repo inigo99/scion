@@ -397,6 +397,7 @@ public struct NSHostingSizingOptions: OptionSet, Sendable {
 
 @MainActor @preconcurrency open class NSHostingController<Content>: NSViewController where Content: View {
     let hosting: NSHostingView<Content>
+    open var sizingOptions: NSHostingSizingOptions { get { hosting.sizingOptions } set { hosting.sizingOptions = newValue } }
     public var rootView: Content {
         get { hosting.rootView }
         set { hosting.rootView = newValue; preferredContentSize = hosting.fittingSize }

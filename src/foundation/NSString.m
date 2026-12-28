@@ -41,6 +41,11 @@ NSString *mw_str_utf8(const char *s) { return [NSString stringWithUTF8String:s];
 static int fold(int c) { return c < 128 ? tolower(c) : c; }
 
 /* ================================================================ NSString (abstract: primitives only) */
+static BOOL has_own(id s, SEL m, Class base) { Class c = object_getClass(s); return c != base && class_getMethodImplementation(c, m) != class_getMethodImplementation(base, m); }
+/* the characters go to the initializer that a program's own subclass has for them, where it has one (Sequel Ace's SQL parser is a string) */
+static id take(NSString *s, unichar *u, NSUInteger n) {
+    return has_own(s, @selector(initWithCharactersNoCopy:length:freeWhenDone:), [NSString class]) ? [s initWithCharactersNoCopy:u length:n freeWhenDone:YES] : [s _initTakingUTF16:u length:n];
+}
 @implementation NSString
 + (id)allocWithZone:(NSZone *)z { return self == [NSString class] ? (id)class_createInstance([__NSStringImpl class], 0) : (id)class_createInstance(self, 0); }
 + (id)alloc { return [self allocWithZone:0]; }
@@ -65,9 +70,9 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
 - (instancetype)_initTakingUTF16:(unichar *)u length:(NSUInteger)n { [self doesNotRecognizeSelector:_cmd]; return nil; }
 - (instancetype)init { return [self _initTakingUTF16:malloc(2) length:0]; }
 - (instancetype)initWithUTF8String:(const char *)s { NSUInteger n; unichar *u = mw_utf8_to_utf16(s, strlen(s), &n); return [self _initTakingUTF16:u length:n]; }
-- (instancetype)initWithString:(NSString *)s { NSUInteger n; unichar *u = mw_chars(s, &n); return [self _initTakingUTF16:u length:n]; }
-- (instancetype)initWithCharacters:(const unichar *)c length:(NSUInteger)n { unichar *u = malloc((n + 1) * 2); memcpy(u, c, n * 2); return [self _initTakingUTF16:u length:n]; }
-- (instancetype)initWithCharactersNoCopy:(unichar *)c length:(NSUInteger)n freeWhenDone:(BOOL)f { id r = [self initWithCharacters:c length:n]; if (f) free(c); return r; }
+- (instancetype)initWithString:(NSString *)s { NSUInteger n; unichar *u = mw_chars(s, &n); return take(self, u, n); }
+- (instancetype)initWithCharacters:(const unichar *)c length:(NSUInteger)n { unichar *u = malloc((n + 1) * 2); memcpy(u, c, n * 2); return take(self, u, n); }
+- (instancetype)initWithCharactersNoCopy:(unichar *)c length:(NSUInteger)n freeWhenDone:(BOOL)f { unichar *u = c; if (!f) { u = malloc((n + 1) * 2); memcpy(u, c, n * 2); } return [self _initTakingUTF16:u length:n]; }
 - (instancetype)initWithBytes:(const void *)b length:(NSUInteger)n encoding:(NSStringEncoding)e {
     const unsigned char *p = b; NSUInteger k = 0; unichar *u;
     if (e == NSUTF16StringEncoding || e == NSUTF16LittleEndianStringEncoding || e == 0x90000100 /* UTF16BE */) {
@@ -384,12 +389,13 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
 + (instancetype)stringWithCapacity:(NSUInteger)n { return [[[self alloc] initWithCapacity:n] autorelease]; }
 - (instancetype)initWithCapacity:(NSUInteger)n { return [self _initTakingUTF16:malloc((n + 1) * 2) length:0]; }
 - (instancetype)_initTakingUTF16:(unichar *)u length:(NSUInteger)n { _u = u; _n = n; _cap = n; return self; }
+#define OTHER has_own(self, @selector(length), [NSMutableString class])   /* a program's subclass that keeps its characters itself */
 - (void)dealloc { free(_u); free(_utf8); [super dealloc]; }
 - (NSUInteger)length { return _n; }
 - (unichar)characterAtIndex:(NSUInteger)i { if (i >= _n) mw_raise("NSRangeException", "characterAtIndex: index out of bounds"); return _u[i]; }
-- (void)getCharacters:(unichar *)b range:(NSRange)r { memcpy(b, _u + r.location, r.length * 2); }
-- (const char *)UTF8String { free(_utf8); _utf8 = mw_utf16_to_utf8(_u, _n, 0); return _utf8; }
-- (id)copyWithZone:(NSZone *)z { return [[NSString alloc] initWithCharacters:_u length:_n]; }
+- (void)getCharacters:(unichar *)b range:(NSRange)r { if (OTHER) { [super getCharacters:b range:r]; return; } memcpy(b, _u + r.location, r.length * 2); }
+- (const char *)UTF8String { if (OTHER) return [super UTF8String]; free(_utf8); _utf8 = mw_utf16_to_utf8(_u, _n, 0); return _utf8; }
+- (id)copyWithZone:(NSZone *)z { return OTHER ? [super copyWithZone:z] : [[NSString alloc] initWithCharacters:_u length:_n]; }
 - (void)replaceCharactersInRange:(NSRange)r withString:(NSString *)s {
     if (NSMaxRange(r) > _n) mw_raise("NSRangeException", "replaceCharactersInRange: range out of bounds");
     NSUInteger m = [s length], nn = _n - r.length + m;
@@ -399,11 +405,11 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
     memcpy(_u + r.location, tmp, m * 2); free(tmp);
     _n = nn;
 }
-- (void)appendString:(NSString *)s { [self replaceCharactersInRange:NSMakeRange(_n, 0) withString:s]; }
+- (void)appendString:(NSString *)s { [self replaceCharactersInRange:NSMakeRange([self length], 0) withString:s]; }
 - (void)appendFormat:(NSString *)f, ... { va_list ap; va_start(ap, f); NSString *t = [[NSString alloc] initWithFormat:f arguments:ap]; va_end(ap); [self appendString:t]; [t release]; }
 - (void)insertString:(NSString *)s atIndex:(NSUInteger)i { [self replaceCharactersInRange:NSMakeRange(i, 0) withString:s]; }
 - (void)deleteCharactersInRange:(NSRange)r { [self replaceCharactersInRange:r withString:@""]; }
-- (void)setString:(NSString *)s { [self replaceCharactersInRange:NSMakeRange(0, _n) withString:s]; }
+- (void)setString:(NSString *)s { [self replaceCharactersInRange:NSMakeRange(0, [self length]) withString:s]; }
 - (NSUInteger)replaceOccurrencesOfString:(NSString *)a withString:(NSString *)b options:(NSStringCompareOptions)o range:(NSRange)r {
     if (o & NSRegularExpressionSearch) { extern NSUInteger mw_regex_replace(NSMutableString *, NSString *, NSString *, NSUInteger, NSRange); return mw_regex_replace(self, a, b, o, r); }
     NSUInteger count = 0, pos = r.location, end = NSMaxRange(r), la = [a length], lb = [b length];

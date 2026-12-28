@@ -7,7 +7,8 @@
  * An image, layout 1003, is usually a link (TLV 1010 'INLK': a rectangle, y up, and the key of a packed atlas, layout 1004);
  * the payload is 'MLEC': compression 11 is a 'dmp2' header and an LZFSE stream, decoded as deepmap2; 4 is LZFSE pixels, whole
  * or in 'KCBC' bands of rows; 0 is plain pixels. An image too large for an atlas (layout 12, or 1003 with a payload) carries
- * its own. ponytail: no zip (2), palette (8), deepmap 1 (10) or vector (PDF, SVG) renditions: of a PNG and SVG pair the PNG is used */
+ * its own. ponytail: no zip (2), palette (8), deepmap 1 (10) renditions.
+ * A drawing kept as such (PDF or SVG, layout 9, or 1017 an app's own symbol) is in a 'RAWD' payload, whole or in LZFSE; where there are pixels too, those are used */
 #import "internal.h"
 
 enum { ATTR_APPEARANCE = 7, ATTR_IDENTIFIER = 17, ATTR_SCALE = 12, LAYOUT_ONE = 12, LAYOUT_IMAGE = 1003, LAYOUT_ATLAS = 1004, LAYOUT_COLOR = 1009 };
@@ -178,7 +179,7 @@ static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_
 }
 
 /* one catalog: colors by name, image renditions by name and scale, atlases by key */
-typedef struct { NSData *data; NSMutableDictionary *colors, *images, *atlases, *pixels, *files; uint32_t kf[32], nk; } Catalog;
+typedef struct { NSData *data; NSMutableDictionary *colors, *images, *drawings, *atlases, *pixels, *files; uint32_t kf[32], nk; } Catalog;
 
 static NSString *keystr(const uint16_t *k, uint32_t n) {
     NSMutableString *s = [NSMutableString string];
@@ -188,7 +189,7 @@ static NSString *keystr(const uint16_t *k, uint32_t n) {
 
 static Catalog *load_catalog(NSString *path) {
     Catalog *cat = calloc(1, sizeof *cat);
-    cat->colors = [[NSMutableDictionary alloc] init]; cat->images = [[NSMutableDictionary alloc] init]; cat->files = [[NSMutableDictionary alloc] init];
+    cat->colors = [[NSMutableDictionary alloc] init]; cat->images = [[NSMutableDictionary alloc] init]; cat->drawings = [[NSMutableDictionary alloc] init]; cat->files = [[NSMutableDictionary alloc] init];
     cat->atlases = [[NSMutableDictionary alloc] init]; cat->pixels = [[NSMutableDictionary alloc] init];
     NSData *data = cat->data = [[NSData alloc] initWithContentsOfFile:path];
     NSMutableDictionary *out = cat->colors;
@@ -237,6 +238,11 @@ static Catalog *load_catalog(NSString *path) {
         uint16_t app = appSlot >= 0 && (uint32_t)appSlot * 2 + 2 <= kl ? le16(kk + 2 * appSlot) : 0;
         if (!name || (app && app != dark)) return;
         const uint32_t at = 184 + le32(v + 168);   /* a data set: the file as it is */
+        if (at + 12 <= vl && !memcmp(v + at, "DWAR", 4) && (!memcmp(v + 24, " FDP", 4) || !memcmp(v + 24, " GVS", 4))) {
+            uint32_t n = le32(v + at + 8); if (n > vl - at - 12) return; NSData *d = [NSData dataWithBytes:v + at + 12 length:n];
+            if (n > 12 && !memcmp(d.bytes, "bvx", 3)) for (size_t cap = MAX(65536u, n * 8u); cap <= 1u << 26; cap *= 4) { NSMutableData *o = [NSMutableData dataWithLength:cap]; size_t got = mw_lzfse_decode(o.mutableBytes, cap, d.bytes, n); if (got && got < cap) { o.length = got; d = o; break; } }
+            cat->drawings[app ? [name stringByAppendingString:@"\n"] : name] = @[d, @(layout == 1017)]; return;   /* with a line's end: dark */
+        }
         if (at + 12 <= vl && !memcmp(v + at, "DWAR", 4) && layout != LAYOUT_IMAGE && layout != LAYOUT_ONE) { uint32_t n = le32(v + at + 8); if (n <= vl - at - 12) cat->files[name] = [NSData dataWithBytes:v + at + 12 length:n]; return; }
         if (layout == LAYOUT_IMAGE || (layout == LAYOUT_ONE && memcmp(v + 24, "ATAD", 4))) {   /* name -> scale -> rendition */
             uint16_t sc = scaleSlot >= 0 && (uint32_t)scaleSlot * 2 + 2 <= kl ? le16(kk + 2 * scaleSlot) : 1;
@@ -324,7 +330,7 @@ static NSBitmapImageRep *image_rep(Catalog *cat, NSData *rend) {
 }
 
 NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
-    Catalog *cat = catalog(bundle);
+    if (!name) return nil; Catalog *cat = catalog(bundle);
     NSDictionary *byScale = cat ? cat->images[name] : nil;
     NSImage *img = nil;
     for (NSNumber *s in @[@2, @1, @3]) {   /* the 2x first: it is the one drawn */
@@ -334,6 +340,8 @@ NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
         if (!img) img = [[[NSImage alloc] initWithSize:r.size] autorelease];
         [img addRepresentation:r];
     }
+    NSArray *v = img || !cat ? nil : (mw_dark() ? cat->drawings[[name stringByAppendingString:@"\n"]] : nil) ?: cat->drawings[name]; NSImageRep *r = v ? mw_vector_rep(v[0], [v[1] boolValue], 0) : nil;
+    if (r) { img = [[[NSImage alloc] initWithSize:r.size] autorelease]; [img addRepresentation:r]; if ([v[1] boolValue]) img.template = YES; }
     return img;
 }
 
@@ -358,7 +366,7 @@ NSImage *mw_catalog_image(NSString *name, NSBundle *bundle) {
 }
 - (NSString *)pathForImageResource:(NSString *)name {
     NSString *ext = [name pathExtension], *path = ext.length ? [self pathForResource:[name stringByDeletingPathExtension] ofType:ext] : nil;
-    for (NSString *e in @[@"png", @"tiff", @"jpg", @"jpeg", @"gif", @"bmp", @"icns"]) if (!path) path = [self pathForResource:name ofType:e];
+    for (NSString *e in @[@"png", @"tiff", @"pdf", @"jpg", @"jpeg", @"gif", @"bmp", @"icns", @"svg"]) if (!path) path = [self pathForResource:name ofType:e];
     return path;
 }
 @end

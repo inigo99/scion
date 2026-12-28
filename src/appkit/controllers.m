@@ -210,9 +210,7 @@ static NSString *const SELECTION[] = {@"selectionIndexes", @"selectionIndex", @"
 @end
 
 /* ======================================================================= trees */
-@interface NSTreeNode : NSObject { @public id _object; NSMutableArray *_children; NSTreeNode *_parent; }
-- (instancetype)initWithRepresentedObject:(id)o; - (NSArray *)childNodes; - (NSTreeNode *)parentNode; - (BOOL)isLeaf; - (NSIndexPath *)indexPath; - (NSTreeNode *)descendantNodeAtIndexPath:(NSIndexPath *)p; @end
-@implementation NSTreeNode
+@implementation NSTreeNode { @public id _object; NSMutableArray *_children; NSTreeNode *_parent; }
 + (instancetype)treeNodeWithRepresentedObject:(id)o { return [[[self alloc] initWithRepresentedObject:o] autorelease]; }
 - (instancetype)initWithRepresentedObject:(id)o { if ((self = [super init])) _object = [o retain]; return self; }
 - (void)dealloc { for (NSTreeNode *n in _children) n->_parent = nil; [_children release]; [_object release]; [super dealloc]; }
@@ -220,7 +218,7 @@ static NSString *const SELECTION[] = {@"selectionIndexes", @"selectionIndex", @"
 - (NSMutableArray *)_mwNodes { if (!_children) _children = [[NSMutableArray alloc] init]; return _children; }
 - (NSArray *)childNodes { return [[[self _mwNodes] copy] autorelease]; }
 - (NSMutableArray *)mutableChildNodes { return [self mutableArrayValueForKey:@"childNodes"]; }
-- (void)insertObject:(NSTreeNode *)n inChildNodesAtIndex:(NSUInteger)i { [[n retain] autorelease]; [n->_parent->_children removeObjectIdenticalTo:n]; n->_parent = self; [[self _mwNodes] insertObject:n atIndex:MIN(i, [_children count])]; }
+- (void)insertObject:(NSTreeNode *)n inChildNodesAtIndex:(NSUInteger)i { [[n retain] autorelease]; [[n->_parent _mwNodes] removeObjectIdenticalTo:n]; n->_parent = self; [[self _mwNodes] insertObject:n atIndex:MIN(i, [_children count])]; }
 - (void)removeObjectFromChildNodesAtIndex:(NSUInteger)i { NSTreeNode *n = [self _mwNodes][i]; n->_parent = nil; [_children removeObjectAtIndex:i]; }
 - (NSTreeNode *)parentNode { return _parent; }
 - (BOOL)isLeaf { return ![[self _mwNodes] count]; }

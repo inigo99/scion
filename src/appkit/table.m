@@ -324,7 +324,7 @@ NSColor *mw_selected_color(NSColor *c) {
     [_rowViews release]; [_reuse release]; [_nibs release]; [_cols release]; [_sel release]; [_headerView release]; [_cornerView release]; [_backgroundColor release]; [_gridColor release]; [_autosaveName release]; [_sortDescriptors release]; [_bound release]; [super dealloc]; }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
-- (NSArray *)tableColumns { return [[_cols copy] autorelease]; }
+- (NSArray *)tableColumns { return _cols; }   /* the live array, as on a Mac: programs remove columns until it is empty */
 - (NSInteger)numberOfColumns { return (NSInteger)[_cols count]; }
 - (void)addTableColumn:(NSTableColumn *)c { if (!c || [_cols containsObject:c]) return; [_cols addObject:c]; c.tableView = self; [self tile]; }
 - (void)removeTableColumn:(NSTableColumn *)c { [_cols removeObjectIdenticalTo:c]; [self tile]; }
@@ -561,7 +561,7 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 - (CGFloat)_mwIndentForRow:(NSInteger)r column:(NSInteger)c { return 0; }
 - (void)drawRow:(NSInteger)r clipRect:(NSRect)clip {
-    BOOL sel = [self isRowSelected:r] && self.window.isKeyWindow;
+    BOOL sel = [self isRowSelected:r] && self.window.isKeyWindow && self.window.firstResponder == self;   /* (on the accent color, not on the gray of a list without the focus) */
     /* a nib can fix a background that is not of the appearance: text that can be read on it */
     NSColor *bg = [_backgroundColor colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
     BOOL plain = ![self isRowSelected:r] && bg.alphaComponent > 0.5, light = bg.redComponent + bg.greenComponent + bg.blueComponent > 1.8, odd = plain && light == mw_dark();
@@ -792,7 +792,6 @@ static char kColumn;
 @end
 
 /* ======================================================================= NSOutlineView */
-@interface NSTreeNode : NSObject - (id)representedObject; - (NSArray *)childNodes; - (BOOL)isLeaf; - (NSIndexPath *)indexPath; - (NSTreeNode *)descendantNodeAtIndexPath:(NSIndexPath *)p; @end
 @protocol _MWRowHeights - (CGFloat)outlineView:(NSOutlineView *)o heightOfRowByItem:(id)i; @end
 /* the triangle of a row made of views: drawn only, the outline takes the click (_mwClickExtra) */
 @interface _MWDisclosure : NSView { @public BOOL open; } @end

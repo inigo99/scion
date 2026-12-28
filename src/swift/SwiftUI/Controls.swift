@@ -866,10 +866,9 @@ extension List where SelectionValue == Never {
 }
 extension List {
     public init(selection: Binding<SelectionValue?>?, @ViewBuilder content: () -> Content) { self.content = content(); self.selection = selection }
-    public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {   // one is always selected
+    @_disfavoredOverload public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {   // one is always selected (disfavored: a Set is several rows, not one)
         self.init(selection: Binding<SelectionValue?>(get: { selection.wrappedValue }, set: { if let v = $0 { selection.wrappedValue = v } }), content: content)
     }
-    /// ponytail: a click selects one row (no shift or command-click ranges)
     public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) { self.content = content(); self.selection = nil; multi = selection }
 }
 extension List: _MWResolvable {
@@ -895,26 +894,34 @@ extension List: _MWResolvable {
         }
         if let m = multi { for r in rows { if let t = r.tag?.base as? SelectionValue, m.wrappedValue.contains(t) { r.traits["selected"] = true } } }
         let scroll = _MWScrollNode(stack, axes: .vertical, key: c.path, host: c.host)
-        let list = _MWListNode([scroll], selection: { tag in if let t = tag?.base as? SelectionValue { sel?.wrappedValue = t; multi?.wrappedValue = [t] } }, rows: rows)
+        let anchor = c.path + "#anchor", host = c.host
+        let list = _MWListNode([scroll], selection: { row, keys in
+            guard let t = row.tag?.base as? SelectionValue else { return }
+            sel?.wrappedValue = t; guard let m = multi else { return }
+            if keys.contains(.command) || keys.contains(.control) { if m.wrappedValue.contains(t) { m.wrappedValue.remove(t) } else { m.wrappedValue.insert(t) } }
+            else if keys.contains(.shift), let from = rows.firstIndex(where: { $0.tag != nil && $0.tag == host.store[anchor] as? AnyHashable }), let to = rows.firstIndex(where: { $0 === row }) {
+                m.wrappedValue = Set(rows[min(from, to)...max(from, to)].compactMap { $0.tag?.base as? SelectionValue }); return
+            } else { m.wrappedValue = [t] }
+            host.store[anchor] = AnyHashable(t)
+        }, rows: rows)
         return [list]
     }
 }
 final class _MWListNode: _MWTapNode {
     let rows: [_MWNode]
-    init(_ ch: [_MWNode], selection: @escaping (AnyHashable?) -> Void, rows: [_MWNode]) {
-        self.rows = rows
+    let select: (_MWNode, NSEventModifierFlags) -> Void
+    private var last = CGPoint.zero, keys: NSEventModifierFlags = []
+    init(_ ch: [_MWNode], selection: @escaping (_MWNode, NSEventModifierFlags) -> Void, rows: [_MWNode]) {
+        self.rows = rows; select = selection
         super.init(ch)
-        var last = CGPoint.zero
         onPress = { _ in }
-        onTap = { [unowned self] _ in if let r = self.rows.first(where: { $0.frame.contains(last) }) { selection(r.tag) } }
-        clickAt = { last = $0 }
+        onTap = { [unowned self] _ in if let r = self.rows.first(where: { $0.frame.contains(self.last) }) { selection(r, self.keys) } }
     }
-    var clickAt: (CGPoint) -> Void = { _ in }
     override func hit(_ p: CGPoint) -> _MWNode? {
         if let h = children[0].hit(p) { return h }
         return frame.contains(p) ? self : nil
     }
-    override func mouseUp(_ p: CGPoint, _ e: NSEvent) { clickAt(p); super.mouseUp(p, e) }
+    override func mouseUp(_ p: CGPoint, _ e: NSEvent) { last = p; keys = e.modifierFlags; super.mouseUp(p, e); keys = [] }
     override func size(_ p: _MWProposal) -> CGSize { children[0].size(p) }
     override func place(_ r: CGRect) { frame = r; children[0].place(r) }
     override func draw(_ g: CGContext) {
@@ -941,7 +948,7 @@ extension View { public func formStyle<S>(_ style: S) -> some View where S: Form
 
 public struct Section<Parent, Content, Footer> {
     let header: Parent, content: Content, footer: Footer
-    var isExpanded: Binding<Bool>? = nil   // a collapsible section (ponytail: no disclosure triangle to click)
+    var isExpanded: Binding<Bool>? = nil   // a section that folds: a click on its header
 }
 extension Section: View where Parent: View, Content: View, Footer: View {
     public typealias Body = Never
@@ -975,7 +982,10 @@ extension Section where Parent == Text, Content: View, Footer == EmptyView {
 extension Section: _MWResolvable where Parent: View, Content: View, Footer: View {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         var e = c.env; e.foregroundColor = .secondary; e.font = .system(size: 11, weight: .bold)
-        let h = _mwResolve(header, c.child("h").with(env: e))
+        var h = _mwResolve(header, c.child("h").with(env: e))
+        if let b = isExpanded, !h.isEmpty {
+            h = _mwResolve(Button { b.wrappedValue.toggle() } label: { HStack(spacing: 4) { Text(verbatim: b.wrappedValue ? "▾" : "▸"); header } }.buttonStyle(.plain), c.child("h").with(env: e))
+        }
         if isExpanded?.wrappedValue == false { return h }
         return h + _mwResolve(content, c.child("c")) + _mwResolve(footer, c.child("f").with(env: e))
     }

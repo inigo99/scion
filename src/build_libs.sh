@@ -18,6 +18,7 @@ cc1() {  # arch source object flags...: a source is compiled only when it is new
   [ -f "$o" ] && [ "$o" -nt "$s" ] || $c -target $a-apple-macos11 -isysroot ../sdk/darwin -O2 -fno-stack-protector -w "$@" -c "$s" -o "$o"
 }
 [ "$1" != cc1 ] || { shift; cc1 "$@"; exit; }
+# out/libs is kept between runs of CI without deps/libs: what the rest of the build needs is all there (quickjs.h too)
 O=../out/libs; L=../bin/lib; mkdir -p $O; ALL="libicucore.A libsqlite3 libz.1 libbz2.1.0 libxml2.2 libmonocypher libquickjs"
 ID=$(cat build_libs.sh icu_init.c | sha256sum | cut -c1-16)
 done_() { for l in $ALL; do cp $O/$l.dylib $L/; done; cp $O/icudt78l.dat $L/; }
@@ -89,7 +90,7 @@ for a in x86_64 arm64; do
   link libbz2.1.0 $O/$a/bz2/*.o
   link libxml2.2 $O/$a/xml/*.o $O/$a/libz.1.dylib
   link libmonocypher $O/$a/mono/*.o
-  link libquickjs $O/$a/qjs/*.o
+  link libquickjs $O/$a/qjs/*.o; cp $D/quickjs/quickjs.h $O/
 done
 for l in $ALL; do llvm-lipo-18 -create $O/x86_64/$l.dylib $O/arm64/$l.dylib -output $O/$l.dylib; done
 cp $I/data/in/icudt78l.dat $O/; echo "$ID" > $O/stamp; done_

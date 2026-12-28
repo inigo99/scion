@@ -1561,14 +1561,10 @@ static NSUInteger g_task_ids;
 - (void)itemAtURL:(NSURL *)o didMoveToURL:(NSURL *)n {} - (void)itemAtURL:(NSURL *)o willMoveToURL:(NSURL *)n {}
 - (void)cancel {}
 @end
-/* the old typed archives: keyed archives here (they only need to read back what this process wrote) */
+/* the old typed archives: written as keyed ones; typedstream.m reads both */
 @implementation NSArchiver
 + (NSData *)archivedDataWithRootObject:(id)o { return [NSKeyedArchiver archivedDataWithRootObject:o]; }
 + (BOOL)archiveRootObject:(id)o toFile:(NSString *)p { return [[self archivedDataWithRootObject:o] writeToFile:p atomically:YES]; }
-@end
-@implementation NSUnarchiver
-+ (id)unarchiveObjectWithData:(NSData *)d { return [NSKeyedUnarchiver unarchiveObjectWithData:d]; }
-+ (id)unarchiveObjectWithFile:(NSString *)p { return [self unarchiveObjectWithData:[NSData dataWithContentsOfFile:p]]; }
 @end
 @implementation NSDistributedNotificationCenter
 + (instancetype)defaultCenter { static NSDistributedNotificationCenter *c; if (!c) c = [[self alloc] init]; return c; }

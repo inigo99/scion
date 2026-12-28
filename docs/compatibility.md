@@ -33,6 +33,7 @@ architectures unless noted.
 | [KeyCastr](https://github.com/keycastr/keycastr) 0.11.1 | AppKit, menu bar | its icon and its menu. It does not see the keys pressed in other apps |
 | [Boop](https://github.com/IvanMathy/Boop) 1.4.0 | AppKit in Swift, storyboard | edits and colors text, and its 72 scripts run (on JavaScriptCore) |
 | [Keka](https://www.keka.io/) | AppKit, Objective-C | compresses and extracts with its own tools; asks once for each folder it writes to, as a sandboxed app does on a Mac |
+| [Sequel Ace](https://sequel-ace.com/) 6.1.0 | AppKit, Objective-C and Swift, SwiftUI, the MySQL client | on Linux, by hand, with a MariaDB server: connects, lists tables, shows their structure and contents, runs queries with the SQL in colors. No SSH tunnel tried; each tab is a window |
 | [NetNewsWire](https://github.com/Ranchero-Software/NetNewsWire) | AppKit in Swift, frameworks, SQLite | refreshes its feeds; smart feeds, the list of articles and what is read. The article itself stays empty (WebKit) |
 | [Syntax Highlight](https://github.com/sbarex/SourceCodeSyntaxHighlight) 2.1.24 | AppKit in Swift, storyboard | its settings window. No preview (WebKit) |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
