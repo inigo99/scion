@@ -341,7 +341,7 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 /* ======================================================================= WebView (legacy WebKit): an empty view */
 @implementation WebView
 - (id)mainFrame { return nil; }
-- (void)setFrameLoadDelegate:(id)d {} - (void)setPolicyDelegate:(id)d {} - (void)setUIDelegate:(id)d {} - (void)setResourceLoadDelegate:(id)d {}
+- (void)setFrameLoadDelegate:(id)d {} - (void)setPolicyDelegate:(id)d {} - (void)setEditingDelegate:(id)d {} - (void)setUIDelegate:(id)d {} - (void)setResourceLoadDelegate:(id)d {}
 - (void)setDrawsBackground:(BOOL)d {} - (void)setMainFrameURL:(NSString *)u {}
 - (void)drawRect:(NSRect)r { mw_draw_text_in(@"Web content is not available in scion.", self.bounds, [NSFont systemFontOfSize:12], [NSColor secondaryLabelColor], NSTextAlignmentCenter, NSLineBreakByWordWrapping, YES, YES); }
 @end

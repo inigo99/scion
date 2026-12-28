@@ -92,7 +92,7 @@ cp $T/plugins/bundle-profile.conf $O/plugins/cfg2/profiles/com.example.scion-pro
 # Objective-C: the runtime without Foundation, Foundation, exceptions, regex, AppKit pieces
 prog runtime objc/runtime.m "$OBJC -fobjc-arc" "$L/libobjc.A.dylib"
 prog runloop_cf appkit/runloop_cf.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"
-for t in foundation foundation2 defaults_kept exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
+for t in foundation foundation2 defaults_kept stret_missing exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"
@@ -102,7 +102,7 @@ prog gif objc/gif.m "$OBJC -fobjc-arc" "$FW"
 prog dates objc/dates.m "$OBJC -fobjc-arc" "$FW"
 for t in status_item table_views; do prog $t objc/$t.m "$OBJC -fno-objc-arc" "$FW"; done
 # AppKit, GameController (ARC, like real apps)
-for t in appkit text_fields editors carbon grids media typed session drop appearance links reopen access hotkey opengl gl_core dialogs menubar drawing layers bindings autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
+for t in appkit text_fields editors carbon grids media typed session drop appearance links reopen access hotkey opengl gl_core dialogs menubar drawing layers controllers bindings autolayout coretext window_teardown screen_scale; do prog $t appkit/$t.m "$OBJC -fobjc-arc" "$FW"; done
 # a font file for the CoreText test to register (any TrueType/OpenType font fontconfig knows; skipped without one)
 f=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null) && case $f in *.ttf|*.otf) cp "$f" $O/font.ttf;; esac
 prog older_calls appkit/older_calls.m "$OBJC -fobjc-arc" "$FW"

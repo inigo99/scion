@@ -1759,7 +1759,8 @@ enum { NSNoCellMask = 0, NSContentsCellMask = 1, NSPushInCellMask = 2, NSChangeG
 + (instancetype)sliderWithTarget:(nullable id)t action:(nullable SEL)a;
 + (instancetype)sliderWithValue:(double)v minValue:(double)mn maxValue:(double)mx target:(nullable id)t action:(nullable SEL)a;
 @property double minValue, maxValue, altIncrementValue;
-@property NSInteger numberOfTickMarks;
+@property NSInteger numberOfTickMarks, tickMarkPosition;   /* 0: below or at the right, 1: above or at the left */
+- (NSRect)rectOfTickMarkAtIndex:(NSInteger)i; - (double)tickMarkValueAtIndex:(NSInteger)i; - (double)closestTickMarkValueToValue:(double)v;
 @property BOOL allowsTickMarkValuesOnly;
 @property(getter=isVertical) BOOL vertical;
 @property(retain) NSColor *trackFillColor;

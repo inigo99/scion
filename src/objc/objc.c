@@ -462,7 +462,7 @@ id _scion_objc_forward_target(id self, SEL sel, void *frame) {
         }
         uint64_t *r = (uint64_t *)frame;
         r[0] = r[1] = 0;   /* the returned registers: rax/rdx (x86_64) or x0/x1 (arm64) */
-        memset((char *)frame + 48, 0, 64);   /* xmm0-3 (x86_64, from 48) or q0/q1 (arm64, from 80) */
+        memset((char *)frame + 48, 0, 96);   /* xmm0-5 (x86_64, from 48) or q0-q3 (arm64, from 80: a rectangle comes back in them) */
         return 0;
     }
     IMP d = find_method(self->isa, S("doesNotRecognizeSelector:"));
@@ -470,6 +470,16 @@ id _scion_objc_forward_target(id self, SEL sel, void *frame) {
     say("objc[scion]: unrecognized selector -"); say(sel); say(" sent to instance of "); say(RO(self->isa)->name); say("\n");
     abort();
     return 0;
+}
+
+/* x86_64 only: a message that returns a structure in memory (more than 16 bytes). ponytail: not to -forwardInvocation: */
+id _scion_objc_forward_stret(void *result, id self, SEL sel) {
+    uint64_t frame[64] = {0};
+    int (*hook)(id, SEL, void *) = _scion_forward_invocation_hook; _scion_forward_invocation_hook = 0;
+    id t = _scion_objc_forward_target(self, sel, frame);
+    _scion_forward_invocation_hook = hook;
+    if (!t) memset(result, 0, 24);   /* the least that such a structure has */
+    return t;
 }
 
 /* ===================================================================== image registration */
@@ -513,6 +523,8 @@ void _scion_objc_image(struct mh *h, intptr_t slide) {
     struct protocol_t **pr = section(h, slide, "__objc_protorefs", &n, 8);
     for (size_t i = 0; i < n; i++) canon_protocol(&pr[i]);
     Class *cl = section(h, slide, "__objc_classlist", &n, 8);
+    /* programs built for old systems fill what is our field with a table that no longer means anything */
+    for (size_t i = 0; i < n; i++) for (Class c = cl[i], end = cl[i]->isa; ; c = end) { if ((void *)c->rw == _objc_empty_vtable) c->rw = 0; if (c == end || !end) break; }
     for (size_t i = 0; i < n; i++) if (RO(cl[i])->name && !sm_get(&classes, RO(cl[i])->name)) sm_put(&classes, RO(cl[i])->name, cl[i]);
     /* Swift classes carry an "is Swift" bit in their data pointer: bit 0 (legacy, what Apple's compilers emit) or bit 1 (stable ABI).
      * Apple's objc upgrades the legacy bit; scion's Swift runtime (built for Apple targets) only checks bit 1. */

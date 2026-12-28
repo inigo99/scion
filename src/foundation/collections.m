@@ -407,6 +407,8 @@ const char *NSGetSizeAndAlignment(const char *t, NSUInteger *size, NSUInteger *a
 + (NSValue *)valueWithNonretainedObject:(id)o { return mkval('^', &o, sizeof o); }
 + (NSValue *)valueWithPoint:(NSPoint)p { NSRect r = {p, {0, 0}}; return mkval('P', &r, sizeof r); }
 + (NSValue *)valueWithSize:(NSSize)s { NSRect r = {{0, 0}, s}; return mkval('S', &r, sizeof r); }
++ (NSValue *)valueWithEdgeInsets:(NSEdgeInsets)e { return [self valueWithBytes:&e objCType:@encode(NSEdgeInsets)]; }
+- (NSEdgeInsets)edgeInsetsValue { NSEdgeInsets e = {0, 0, 0, 0}; if (!strcmp([self objCType], @encode(NSEdgeInsets))) [self getValue:&e]; return e; }
 + (NSValue *)valueWithRect:(NSRect)r { return mkval('Q', &r, sizeof r); }
 - (NSRange)rangeValue { return _v.r; }
 - (void *)pointerValue { return _v.p; }

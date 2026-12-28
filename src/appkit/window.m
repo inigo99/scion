@@ -40,6 +40,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     {"windowDidUpdate:", &NSWindowDidUpdateNotification},
 };
 
+static NSArray *appear_begin(NSView *v, BOOL on);   /* below, with NSView */
+static void appear_end(NSArray *a, BOOL on);
 @implementation NSWindow
 + (BOOL)allowsAutomaticWindowTabbing { return NO; }
 + (void)setAllowsAutomaticWindowTabbing:(BOOL)f { }
@@ -135,8 +137,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     if ([self _mwRefresh]) {
         [self _mwPlace];
         [_contentView layoutSubtreeIfNeeded];
-        [self _mwPost:NSWindowDidResizeNotification];
-    } else if (!NSEqualPoints(oldFrame.origin, _frameRect.origin)) [self _mwPost:NSWindowDidMoveNotification];
+        [self _mwPost:NSWindowDidResizeNotification]; [self _mwSaveFrame];
+    } else if (!NSEqualPoints(oldFrame.origin, _frameRect.origin)) { [self _mwPost:NSWindowDidMoveNotification]; [self _mwSaveFrame]; }
     /* WM_DPICHANGED may be preceded by resize/move at the new DPI. */
     if (oldScale != _scale) {
         [self _mwSetNeedsRender];
@@ -196,12 +198,14 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     if (v == _contentView) return;
     [v retain];
     [v removeFromSuperview];
+    NSArray *gone = _isVisible && !_around ? appear_begin(_contentView, NO) : nil;
     if (_around) [_contentView removeFromSuperview]; else [_contentView _mwSetWindow:nil];
+    appear_end(gone, NO);
     [_contentView setNextResponder:nil];
     [_contentView release];
     _contentView = v;
     [v setFrame:NSMakeRect(0, 0, _contentRect.size.width, _contentRect.size.height)];
-    if (_around) [_around addSubview:v]; else [v _mwSetWindow:self];
+    if (_around) [_around addSubview:v]; else { NSArray *shown = _isVisible ? appear_begin(v, YES) : nil; [v _mwSetWindow:self]; appear_end(shown, YES); }
     [v setNextResponder:self];
 }
 /* the toolbar: the content view and the strip above it go in one view that fills the window. Without one the content is that view */
@@ -250,6 +254,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
         NSSize s = vc.view.frame.size;
         if (s.width >= 1 && s.height >= 1) [self setContentSize:s];
         [self setContentView:vc.view];
+        if ([vc.view respondsToSelector:@selector(_mwGrowWindow)]) [(id)vc.view _mwGrowWindow];   /* a split view */
     }
 }
 - (void)_mwSetNoMenu:(BOOL)f { objc_setAssociatedObject(self, "mw_nomenu", f ? @YES : nil, OBJC_ASSOCIATION_RETAIN); self.styleMask = _styleMask; }   /* modal windows */
@@ -302,10 +307,21 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     NSRect c = _contentRect;
     [self _mwSetContentRect:NSMakeRect(c.origin.x, NSMaxY(c) - s.height, s.width, s.height)];
 }
-- (BOOL)setFrameUsingName:(NSString *)n { return NO; }
-- (void)saveFrameUsingName:(NSString *)n { }
-- (NSString *)frameAutosaveName { return _frameAutosaveName; }
-- (BOOL)setFrameAutosaveName:(NSString *)n { [_frameAutosaveName release]; _frameAutosaveName = [n copy]; return YES; }
+/* the frame a window had, in the program's preferences ("NSWindow Frame Name"): read when it gets the name, written as it moves */
+static NSString *frame_key(NSString *n) { return [@"NSWindow Frame " stringByAppendingString:n]; }
+- (BOOL)setFrameUsingName:(NSString *)n force:(BOOL)f { return [self setFrameUsingName:n]; }
+- (BOOL)setFrameUsingName:(NSString *)n {
+    NSString *s = [n length] ? [[NSUserDefaults standardUserDefaults] stringForKey:frame_key(n)] : nil; if (![s length]) return NO;
+    [self setFrameFromString:s]; return YES;
+}
+- (void)saveFrameUsingName:(NSString *)n { if ([n length] && !_isFS && !_isMini) [[NSUserDefaults standardUserDefaults] setObject:[self stringWithSavedFrame] forKey:frame_key(n)]; }
++ (void)removeFrameUsingName:(NSString *)n { if ([n length]) [[NSUserDefaults standardUserDefaults] removeObjectForKey:frame_key(n)]; }
+- (void)_mwSaveFrame { if (_isVisible && [_frameAutosaveName length]) [self saveFrameUsingName:_frameAutosaveName]; }
+- (NSString *)frameAutosaveName { return _frameAutosaveName ?: @""; }
+- (BOOL)setFrameAutosaveName:(NSString *)n {
+    if ([n length]) for (NSWindow *w in g_windows) if (w != self && w.isVisible && [w->_frameAutosaveName isEqual:n]) return NO;   /* (one window for each name) */
+    [_frameAutosaveName release]; _frameAutosaveName = [n copy]; [self setFrameUsingName:n]; return YES;
+}
 - (void)center {
     MwScreen s;
     if (ui(UI_SCREEN, 0, U(&s), 0, 0, 0) <= 0) return;
@@ -367,6 +383,8 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     if (_closed) return;
     if (how && [g_windows indexOfObjectIdenticalTo:self] == NSNotFound) [g_windows addObject:self];   /* shown again after -close */
     BOOL was = _isVisible;
+    NSArray *moved = was == (how != 0) ? nil : appear_begin([self _mwRootView], how != 0);
+    if (how && !was) [_contentView layoutSubtreeIfNeeded];
     ui(UI_WINDOW_SET, _wid, UI_W_SHOW, (uint64_t)how, 0, 0);
     _isVisible = how != 0;
     if (_isVisible && !was) { g_needs_update = YES; [_contentView setNeedsLayout:YES]; [self _mwSetNeedsRender]; }
@@ -376,6 +394,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
         if (!was && [self firstResponder] == self && initial.window == self)
             [self makeFirstResponder:initial];
     }
+    appear_end(moved, how != 0);
 }
 - (void)makeKeyAndOrderFront:(id)s { [self _mwShow:2]; }
 - (void)orderFront:(id)s { [self _mwShow:1]; }
@@ -395,7 +414,9 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [self retain];
     [self _mwPost:NSWindowWillCloseNotification];
     if (_releasedWhenClosed) {
+        NSArray *gone = _isVisible ? appear_begin([self _mwRootView], NO) : nil;
         _closed = YES; _isVisible = NO;
+        appear_end(gone, NO);
         [_contentView _mwDetachLayers]; /* Metal stops presenting before the host window goes */
         ui(UI_WINDOW_SET, _wid, UI_W_CLOSE, 0, 0, 0);
     } else { /* only hidden: its owner can show it again (a Preferences window). -dealloc destroys the host window */
@@ -705,9 +726,29 @@ void mw_tracking_update(NSWindow *w, NSEvent *e, BOOL exited) {
     NSView *_super; NSWindow *_win;
     BOOL _backing; /* the layer is ours (makeBackingLayer) */
     NSMutableDictionary *_prio;
+    NSViewController *_controller;   /* whose view this is: it comes next in the responder chain (not retained) */
 }
 @end
+/* view controllers hear when their views come to a window that is seen, and when they go. Two calls, as the change is in between */
+static NSArray *appear_begin(NSView *v, BOOL on) {
+    if (!v) return nil;
+    NSMutableArray *a = [NSMutableArray array]; [v _mwControllers:a shown:!on];
+    for (NSViewController *c in a) { [c _mwSetShown:on]; if (on) [c viewWillAppear]; else [c viewWillDisappear]; }
+    return a;
+}
+static void appear_end(NSArray *a, BOOL on) { for (NSViewController *c in a) if ([c _mwShown] == on) { if (on) [c viewDidAppear]; else [c viewDidDisappear]; } }
 @implementation NSView
+- (void)_mwSetController:(NSViewController *)c {
+    if (c == _controller) return;
+    NSResponder *next = _controller ? _controller.nextResponder : self.nextResponder;
+    [_controller setNextResponder:nil]; _controller = c;
+    [self setNextResponder:next];
+}
+- (void)_mwControllers:(NSMutableArray *)out shown:(BOOL)f { if (_controller && [_controller _mwShown] == f) [out addObject:_controller]; for (NSView *v in _subs) [v _mwControllers:out shown:f]; }
+- (void)setNextResponder:(NSResponder *)r {
+    if (_controller && r != _controller) { [_controller setNextResponder:r]; r = _controller; }
+    [super setNextResponder:r];
+}
 + (void)initialize { }
 - (instancetype)init { return [self initWithFrame:NSZeroRect]; }
 - (instancetype)initWithFrame:(NSRect)r {
@@ -833,12 +874,14 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
     [v viewWillMoveToSuperview:self];
     v->_super = self;
     [v setNextResponder:self];
+    NSArray *shown = _win.isVisible ? appear_begin(v, YES) : nil;
     [v _mwSetWindow:_win];
     [v viewDidMoveToSuperview];
     [self didAddSubview:v];
     [v release];
     _needsLayout = YES; g_needs_update = YES;
     [_win _mwSetNeedsRender];
+    appear_end(shown, YES);
 }
 - (void)removeFromSuperview {
     NSView *s = _super;
@@ -859,12 +902,14 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
         if (fr == self || ([fr isKindOfClass:[NSView class]] && [(NSView *)fr isDescendantOf:self])) [_win makeFirstResponder:nil];
     }
     [_win _mwSetNeedsRender];
+    NSArray *gone = _win.isVisible ? appear_begin(self, NO) : nil;
     [self viewWillMoveToSuperview:nil];
     _super = nil;
     [self setNextResponder:nil];
     [self _mwSetWindow:nil];
     [s->_subs removeObjectIdenticalTo:self];
     [self viewDidMoveToSuperview];
+    appear_end(gone, NO);
     [self release];
 }
 - (void)replaceSubview:(NSView *)old with:(NSView *)v {
@@ -973,7 +1018,7 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
 - (void)layoutSubtreeIfNeeded {
     static int depth;
     if (!depth++) { [self updateConstraintsForSubtreeIfNeeded]; mw_solve_layout(self); } /* constraints first (whole subtree), then each view's -layout */
-    if (_needsLayout) { _needsLayout = NO; [self layout]; }
+    if (_needsLayout) { _needsLayout = NO; [_controller viewWillLayout]; [self layout]; [_controller viewDidLayout]; }
     for (NSView *v in [[_subs copy] autorelease]) [v layoutSubtreeIfNeeded];
     depth--;
 }
@@ -981,7 +1026,7 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
 - (void)updateConstraintsForSubtreeIfNeeded {   /* the subviews' first; a view that was never asked yet needs it */
     for (NSView *v in [[_subs copy] autorelease]) [v updateConstraintsForSubtreeIfNeeded];
     if (_consUpdated) return;
-    _consUpdated = YES; id c = self.nextResponder; if ([c isKindOfClass:[NSViewController class]] && [c isViewLoaded] && [c view] == self) [c updateViewConstraints]; else [self updateConstraints];
+    _consUpdated = YES; if (_controller) [_controller updateViewConstraints]; else [self updateConstraints];
 }
 - (BOOL)needsUpdateConstraints { return !_consUpdated; }
 - (void)setNeedsUpdateConstraints:(BOOL)f { if (!f) { _consUpdated = YES; return; } _consUpdated = NO; self.needsLayout = YES; }

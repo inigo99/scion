@@ -75,10 +75,15 @@ BOOL mw_gl_render_window(NSWindow *w, NSView *root, CGFloat scale);
 void mw_render_window(NSWindow *w);                      /* composites the views, presents (or overlays a CAMetalLayer) */
 void mw_fill_round(NSRect r, CGFloat radius, NSColor *c);
 void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
+@interface NSGridCell (MWLayout) - (NSGridCell *)_mwMergeHead; - (void)_mwMergeInto:(NSGridCell *)h; @end
+@interface NSGridView (MWLayout) - (NSArray *)_mwCells; - (void)_mwLinesHidden; - (NSLayoutGuide *)_mwGuide:(id)line; @end
+@interface NSSplitView (MWLayout) - (NSSize)_mwLeast; - (void)_mwGrowWindow; @end
+@interface NSBox (MWLayout) - (NSEdgeInsets)_mwInsets; @end
 @interface NSStackView (MWLayout) - (NSArray *)_shown; - (NSStackViewGravity)_mwGravityOf:(NSView *)v; @end
 void mw_clip_to_layer(CALayer *l, CGContextRef c);              /* layers.m: its mask */
 void mw_draw_sublayers(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped);
 void mw_solve_layout(NSView *root);                     /* layout.m: Auto Layout for the subtree */
+NSSize mw_least_size(NSView *root);
 NSSize mw_fitting_size(NSView *root);                   /* ... the smallest size its constraints allow; its frame without any */
 void mw_cache_display(NSView *v, NSRect r, NSBitmapImageRep *rep);
 void mw_store_binding(id o, NSString *binding, id v); /* misc.m: a value the user chose, to the bound object (if any) */
@@ -112,6 +117,8 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 - (void)_mwDetachLayers;
 - (void)_mwClearNeedsDisplay;
 @end
+@interface NSView (MWController) - (void)_mwSetController:(NSViewController *)c; - (void)_mwControllers:(NSMutableArray *)out shown:(BOOL)f; @end
+@interface NSViewController (MWShown) - (instancetype)initWithCoder:(NSCoder *)c; - (BOOL)_mwShown; - (void)_mwSetShown:(BOOL)f; @end
 @interface NSMenu (MWInternal)
 - (void)_mwChanged;
 @end
