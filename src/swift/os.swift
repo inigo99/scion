@@ -38,3 +38,20 @@ public struct Logger: @unchecked Sendable {
         try __lock.withUnsafeMutablePointers { s, l in os_unfair_lock_lock(l); defer { os_unfair_lock_unlock(l) }; return try body(&s.pointee) }
     }
 }
+
+/// signposts mark intervals for Instruments; scion records none
+public struct OSSignpostID: Sendable, Comparable {
+    public let rawValue: UInt64
+    public init(_ value: UInt64) { rawValue = value }
+    public init(log: OSLog) { rawValue = __os_signpost_id_generate(log) }
+    public init(log: OSLog, object: AnyObject) { rawValue = UInt64(UInt(bitPattern: ObjectIdentifier(object).hashValue)) }
+    public static let exclusive = OSSignpostID(0xEEEE_B0B5_B2B2_EEEE), null = OSSignpostID(0), invalid = OSSignpostID(~0)
+    public static func < (a: OSSignpostID, b: OSSignpostID) -> Bool { a.rawValue < b.rawValue }
+}
+extension OSSignpostType {
+    public static var event: OSSignpostType { OSSignpostType(rawValue: 0) }
+    public static var begin: OSSignpostType { OSSignpostType(rawValue: 1) }
+    public static var end: OSSignpostType { OSSignpostType(rawValue: 2) }
+}
+public func os_signpost(_ type: OSSignpostType, dso: UnsafeRawPointer = #dsohandle, log: OSLog, name: StaticString, signpostID: OSSignpostID = .exclusive) {}
+public func os_signpost(_ type: OSSignpostType, dso: UnsafeRawPointer = #dsohandle, log: OSLog, name: StaticString, signpostID: OSSignpostID = .exclusive, _ format: StaticString, _ arguments: CVarArg...) {}

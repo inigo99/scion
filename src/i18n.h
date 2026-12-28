@@ -96,6 +96,8 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Works", L"Funciona"}, {L"With problems", L"Con problemas"}, {L"Does not start yet", L"Aún no arranca"},
         {L"It opens a shell on Linux. On Windows it does not.", L"Abre una consola en Linux. En Windows no."},
         {L"It keeps text, not images or files.", L"Guarda texto, no imágenes ni archivos."},
+        {L"It does not type passwords into other apps.", L"No escribe contraseñas en otras apps."},
+        {L"Its setup works, but its panel is badly laid out.", L"Su configuración inicial funciona, pero su panel sale descolocado."},
         {L"It opens, but there is no Reminders app to read from.", L"Se abre, pero no hay una app Recordatorios de la que leer."},
         {L"It shows no temperatures or fans.", L"No muestra temperaturas ni ventiladores."},
         {L"It opens, but what it manages only runs on a Mac.", L"Se abre, pero lo que gestiona solo funciona en un Mac."},

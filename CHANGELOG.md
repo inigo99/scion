@@ -18,6 +18,17 @@
   - Grids with adaptive columns have as many as fit; they had one. Popovers close with a click outside and take keys.
   - Commands that an app adds to File, Edit, View or Help are in the menus, and follow its state. Files are chosen with `fileImporter`.
   - The button that Return presses is in the accent color, and steppers have a Mac's size. TomatoBar looks as it should.
+- **Apps with their interface in compiled nibs look as designed.** Every yes or no in the format that Xcode has written for years was read the other way round: Auto Layout was off in them,
+  among other things. The standard space between two views, centered text and the cells designed inside a table are read too.
+- **Cocoa bindings work**: array, tree and dictionary controllers, tables, outlines, pop-up buttons, tabs and fields that show the model and change it. Changes anywhere along a key path are seen.
+- **AppKit toolbars are shown**, under the menus: they were kept, not drawn. Tables have their headers, which sort by a click, and scroll views their scroll bars.
+- Sidebars and lists made of views (`outlineView:viewForTableColumn:item:`) show their rows, and a click on a row's text selects it.
+- **Preferences are on disk at once.** They were written when the app ended, and lost if it ended badly.
+- AppKit's own images (`NSActionTemplate`, `NSAddTemplate`, the lock, the folder...) have a drawing.
+- **MacPass** opens KeePass databases. **Clocker** starts; its panel is not well laid out yet.
+- Numbers are read and written exactly (`strtod`, `printf`): 0.3 was read a hair above, and very large ones were written wrong. `scanf` keeps to widths, sizes and sets, and `strtol` to its limits.
+- CommonCrypto encrypts and decrypts with AES and RC4, and has HMAC and PBKDF2: it answered that it could not.
+- `sysctl` names the machine (`hw.model`, `hw.machine`, `kern.osversion`...). SQLite takes `file:` addresses, as macOS's does.
 - A sheet opens over its window, which takes no clicks until it ends. A piece of an image (`drawInRect:fromRect:`) is that piece, not all of it.
 - GIF files are read and written with all their frames; on Linux none was read. FancyTool shows its animated icons.
 - Windows: a Go program that recovered from a nil pointer could stop later, with its memory damaged. Windows writes on the stack that faults, and Go leaves room for

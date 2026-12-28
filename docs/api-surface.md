@@ -9,8 +9,8 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 
 | Library (source folder) | Classes | Categories | Methods | Files |
 |---|---:|---:|---:|---:|
-| Foundation (`src/foundation`) | 204 | 86 | 2764 | 26 |
-| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 298 | 148 | 3136 | 33 |
+| Foundation (`src/foundation`) | 206 | 87 | 2774 | 26 |
+| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 311 | 147 | 3375 | 35 |
 | Metal, Metal 4, MetalFX (`src/metal`) | 74 | 7 | 629 | 3 |
 | GameController (`src/gamecontroller`) | 23 | 0 | 131 | 1 |
 | Objective-C runtime (`src/objc`) | 8 | 0 | 88 | 1 |
@@ -30,7 +30,7 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | UniformTypeIdentifiers (`src/swift/UniformTypeIdentifiers`) | 1 | 55 | 1 |
 | WidgetKit (`src/swift/WidgetKit`) | 12 | 22 | 1 |
 | _AppIntents_SwiftUI (`src/swift/_AppIntents_SwiftUI`) | 0 | 1 | 1 |
-| **All Swift sources** | 654 | 2954 | 48 |
+| **All Swift sources** | 656 | 2977 | 48 |
 
 Methods are counted by declaration (`- (` and `+ (` at the start of a line). A category adds methods to a class
 defined elsewhere. A Swift "member" is a public `func`, `var`, `let`, `init` or `subscript`; "All Swift sources"

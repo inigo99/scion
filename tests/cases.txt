@@ -27,6 +27,7 @@ atomics {arch}                     | ATOMICS OK           | 0   | - | atomics_{a
 posix {arch}                       | POSIX OK             | 0   | - | posix_{arch}
 scanf {arch}                       | SCANF OK             | 0   | - | scanf_{arch}
 numbers to and from text {arch}    | NUMBERS OK           | 0   | - | numbers_{arch}
+the machine, by sysctl {arch}      | SYSCTL OK            | 0   | - | sysctl_{arch}
 CommonCrypto {arch}                | CRYPTO OK            | 0   | - | ccrypto_{arch}
 ICU, SQLite, zlib, terminfo, kqueue, ports {arch} | SYSTEM LIBS OK  | 0   | - | system_libs_{arch}
 certificates {arch}                | TRUST OK             | 0   | - | trust_{arch} trust
@@ -75,6 +76,7 @@ file dialogs, context menus {arch} | DIALOGS OK           | 0   | - | dialogs_{a
 menu bar, menus (Linux) x86_64     | MENUBAR OK           | 0   | DISPLAY=:89 | menubar_x86_64
 menu bar, menus (Linux) arm64      | MENUBAR OK           | 0   | DISPLAY=:90 | menubar_arm64
 2D drawing and controls {arch}     | DRAWING OK           | 0   | - | drawing_{arch}
+preferences kept at once {arch}    | KEPT                 | 0   | - | defaults_kept_{arch}
 Bindings, tables, toolbars {arch} | BINDINGS OK          | 0   | - | bindings_{arch}
 2D drawing at 2x (Linux) {arch}    | DRAWING OK           | 0   | SCION_SCALE=2 | drawing_{arch}
 AppKit: calls of older apps {arch} | OLDER CALLS OK       | 0   | - | older_calls_{arch}

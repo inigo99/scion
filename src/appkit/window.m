@@ -158,6 +158,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
             [NSApp performSelector:@selector(_mwSetActive:) withObject:self];
             [self becomeKeyWindow]; [self becomeMainWindow];
         } else if (!e->a && _isKey) {
+            MwWindowInfo now;   /* hidden and shown again at once: the news of the first is old by now */
+            if (ui(UI_WINDOW_INFO, _wid, U(&now), 0, 0, 0) >= 0 && now.key && now.visible) break;
             _isKey = NO;
             [self resignKeyWindow]; [self resignMainWindow];
             mw_tracking_update(self, nil, YES);

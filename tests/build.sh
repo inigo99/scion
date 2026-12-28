@@ -38,6 +38,7 @@ prog atomics c/atomics.c
 prog posix c/posix.c
 prog scanf c/scanf.c
 prog numbers c/numbers.c
+prog sysctl c/sysctl.c
 prog ccrypto c/ccrypto.c
 prog system_libs c/system_libs.c "-fblocks" "$L/libicucore.A.dylib $L/libsqlite3.dylib $L/libz.1.dylib $L/libbz2.1.0.dylib $L/libxml2.2.dylib"
 prog trust c/trust.c "" "$L/Foundation.dylib"
@@ -91,7 +92,7 @@ cp $T/plugins/bundle-profile.conf $O/plugins/cfg2/profiles/com.example.scion-pro
 # Objective-C: the runtime without Foundation, Foundation, exceptions, regex, AppKit pieces
 prog runtime objc/runtime.m "$OBJC -fobjc-arc" "$L/libobjc.A.dylib"
 prog runloop_cf appkit/runloop_cf.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"
-for t in foundation foundation2 exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
+for t in foundation foundation2 defaults_kept exceptions regex invocations urlsession task; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"

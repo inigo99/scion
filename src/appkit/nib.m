@@ -355,7 +355,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     [super _mwDecodeNib:c];
     NSCell *cell = [c decodeObjectForKey:@"NSCell"]; NSDictionary *a = cell_attrs(cell);
     if ([cell isKindOfClass:[NSCell class]]) { self.cell = cell; cell.controlView = self; }
-    if ([c containsValueForKey:@"NSControlTextAlignment"]) self.alignment = mw_alignment([c decodeIntegerForKey:@"NSControlTextAlignment"]);
+    /* the cell's flags have one meaning; the control's own key has the numbers of the Mac that compiled the nib (center and right trade places) */
+    if (a[@"NSCellFlags2"]) self.alignment = mw_alignment(([a[@"NSCellFlags2"] unsignedIntValue] >> 26) & 7);
+    else if ([c containsValueForKey:@"NSControlTextAlignment"]) self.alignment = mw_alignment([c decodeIntegerForKey:@"NSControlTextAlignment"]);
     if ([c containsValueForKey:@"NSControlLineBreakMode"]) self.lineBreakMode = (NSLineBreakMode)[c decodeIntegerForKey:@"NSControlLineBreakMode"];
     if ([c containsValueForKey:@"NSControlSize"]) self.controlSize = (NSControlSize)[c decodeIntegerForKey:@"NSControlSize"];
     if (!a) return;
