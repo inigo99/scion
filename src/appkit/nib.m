@@ -136,6 +136,7 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
     if ([c containsValueForKey:@"NS.sizeval"]) return [[NSValue valueWithSize:[c decodeSizeForKey:@"NS.sizeval"]] retain];
     if ([c containsValueForKey:@"NS.rectval"]) return [[NSValue valueWithRect:[c decodeRectForKey:@"NS.rectval"]] retain];
     if ([c containsValueForKey:@"NS.pointval"]) return [[NSValue valueWithPoint:[c decodePointForKey:@"NS.pointval"]] retain];
+    if ([c containsValueForKey:@"NS.edgeval.top"]) return [[NSValue valueWithEdgeInsets:NSEdgeInsetsMake([c decodeDoubleForKey:@"NS.edgeval.top"], [c decodeDoubleForKey:@"NS.edgeval.left"], [c decodeDoubleForKey:@"NS.edgeval.bottom"], [c decodeDoubleForKey:@"NS.edgeval.right"])] retain];
     if ([c containsValueForKey:@"NS.rangeval.location"]) return [[NSValue valueWithRange:NSMakeRange((NSUInteger)[c decodeIntegerForKey:@"NS.rangeval.location"], (NSUInteger)[c decodeIntegerForKey:@"NS.rangeval.length"])] retain];
     return [[NSValue valueWithSize:NSZeroSize] retain];
 }
@@ -212,6 +213,8 @@ static NSColor *named_color(NSString *name) { /* catalog colors: the NSColor cla
     self.state = [c decodeIntegerForKey:@"NSState"];
     if ([c decodeBoolForKey:@"NSIsDisabled"]) self.enabled = NO;
     if ([c decodeBoolForKey:@"NSIsHidden"]) self.hidden = YES;
+    if ([c decodeBoolForKey:@"NSIsAlternate"]) self.alternate = YES;
+    if ([c containsValueForKey:@"NSIndent"]) self.indentationLevel = [c decodeIntegerForKey:@"NSIndent"];
     NSMenu *sub = [c decodeObjectForKey:@"NSSubmenu"];
     if ([sub isKindOfClass:[NSMenu class]]) self.submenu = sub;
     NSImage *img = [c decodeObjectForKey:@"NSImage"]; if ([img isKindOfClass:[NSImage class]]) self.image = img;
@@ -309,6 +312,11 @@ static NSDictionary *cell_attrs(NSCell *c);
         if ([c containsValueForKey:k]) d[k] = [NSNumber numberWithLongLong:[c decodeInt64ForKey:k]];
     for (NSString *k in @[@"NSDrawsBackground", @"NSPullDown", @"NSAltersState", @"NSUsesItemFromMenu"])
         if ([c containsValueForKey:k]) d[k] = [NSNumber numberWithBool:[c decodeBoolForKey:k]];
+    for (NSString *k in @[@"NSMinValue", @"NSMaxValue", @"NSValue", @"NSIncrement", @"NSAltIncValue", @"NSNumberOfTickMarks", @"NSTickMarkPosition", @"NSSegmentStyle", @"NSSelectedSegment", @"NSTrackingMode", @"NSScale", @"NSAlign", @"NSStyle",
+                          @"NSWarningValue", @"NSCriticalValue", @"NSIndicatorStyle", @"NSDatePickerElements", @"NSDatePickerType", @"NSDatePickerMode", @"NSMaximumRecents", @"NSTextBezelStyle"])
+        if ([c containsValueForKey:k]) d[k] = [NSNumber numberWithDouble:[c decodeDoubleForKey:k]];
+    for (NSString *k in @[@"NSAllowsTickMarkValuesOnly", @"NSVertical", @"NSAutorepeat", @"NSValueWraps", @"NSSendsWholeSearchString"]) if ([c containsValueForKey:k]) d[k] = [NSNumber numberWithBool:[c decodeBoolForKey:k]];
+    for (NSString *k in @[@"NSContentTintColor", @"NSBezelTintColor"]) { id v = [c decodeObjectForKey:k]; if ([v isKindOfClass:[NSColor class]]) d[k] = v; }
     ((NSActionCell *)self)->_nib = [d retain];
     id contents = d[@"NSContents"];
     if ([contents isKindOfClass:[NSString class]]) self.stringValue = contents;
@@ -324,6 +332,7 @@ static NSDictionary *cell_attrs(NSCell *c);
     return self;
 }
 @end
+NSDictionary *mw_cell_nib(id c) { return [c isKindOfClass:[NSActionCell class]] ? ((NSActionCell *)c)->_nib : nil; }   /* nibmore.m */
 static NSDictionary *cell_attrs(NSCell *c) { return [c isKindOfClass:[NSActionCell class]] ? ((NSActionCell *)c)->_nib : nil; }
 static NSImage *image_of(id v) {
     if ([v isKindOfClass:[NSImage class]]) return v;
@@ -334,7 +343,10 @@ static NSImage *image_of(id v) {
 /* ======================================================================= views */
 NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     NSRect f = [c containsValueForKey:@"NSFrame"] ? [c decodeRectForKey:@"NSFrame"] : (NSRect){NSZeroPoint, [c decodeSizeForKey:@"NSFrameSize"]};
-    self = [self initWithFrame:f];
+    /* a class of the app's that implements initWithCoder: is not asked for initWithFrame: too (in Swift it may not have one) */
+    Class k = object_getClass(self);
+    for (const char *im; class_getSuperclass(k) != [NSResponder class] && (im = class_getImageName(k)) && strncmp(im, "/System/", 8); ) k = class_getSuperclass(k);
+    self = ((NSView *(*)(id, SEL, NSRect))class_getMethodImplementation(k, @selector(initWithFrame:)))(self, @selector(initWithFrame:), f);
     [self _mwDecodeNib:c];
     return self;
 }
@@ -346,6 +358,7 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     if ([c decodeBoolForKey:@"NSDoNotTranslateAutoresizingMask"]) self.translatesAutoresizingMaskIntoConstraints = NO;
     NSString *ident = [c decodeObjectForKey:@"NSReuseIdentifierKey"]; if (ident) self.identifier = ident;
     for (NSView *v in [c decodeObjectForKey:@"NSSubviews"]) if ([v isKindOfClass:[NSView class]] && v.superview != self) [self addSubview:v];
+    if ([c containsValueForKey:@"NSViewAlphaValue"]) self.alphaValue = [c decodeDoubleForKey:@"NSViewAlphaValue"];
     NSArray *cons = [c decodeObjectForKey:@"NSViewConstraints"];
     for (id k in cons) if ([k isKindOfClass:[NSLayoutConstraint class]]) [self addConstraint:k];
     NSString *hug = [c decodeObjectForKey:@"NSHuggingPriority"];
@@ -391,6 +404,8 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     else if (img && ![self isKindOfClass:[NSPopUpButton class]]) self.image = img;
     if (a[@"NSBezelStyle"]) self.bezelStyle = (NSBezelStyle)[a[@"NSBezelStyle"] integerValue];
     if ([a[@"NSKeyEquivalent"] isKindOfClass:[NSString class]]) self.keyEquivalent = a[@"NSKeyEquivalent"];
+    if (a[@"NSContentTintColor"]) self.contentTintColor = a[@"NSContentTintColor"];
+    if (a[@"NSBezelTintColor"]) self.bezelColor = a[@"NSBezelTintColor"];
     uint32_t cf = [a[@"NSCellFlags"] unsignedIntValue], bf = [a[@"NSButtonFlags"] unsignedIntValue];
     if (cf & 0x80000000u) self.state = NSControlStateValueOn;
     self.bordered = (bf & 0x00800000u) != 0;
@@ -437,13 +452,14 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
 - (void)_mwDecodeNib:(NSCoder *)c {
     NSClipView *clip = [c decodeObjectForKey:@"NSContentView"];
     [super _mwDecodeNib:c];   /* subviews include the clip view and the scrollers */
-    for (NSView *v in [[self.subviews copy] autorelease]) if (v != self.contentView) [v removeFromSuperview];   /* ours stays: the document goes there */
+    if ([clip isKindOfClass:[NSClipView class]]) { clip.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; self.contentView = clip; }   /* with its document, and the constraints between them */
+    for (NSView *v in [[self.subviews copy] autorelease]) if (v != self.contentView) [v removeFromSuperview];   /* the scrollers and the header's place are made here */
     uint32_t sf = (uint32_t)[c decodeInt64ForKey:@"NSsFlags"];
     self.hasVerticalScroller = (sf & 0x10) != 0;
     self.hasHorizontalScroller = (sf & 0x20) != 0;
     self.autohidesScrollers = (sf & 0x200) != 0;
     self.borderType = (NSBorderType)(sf & 3);
-    if ([clip isKindOfClass:[NSClipView class]] && clip.documentView) { NSView *doc = [[clip.documentView retain] autorelease]; [doc removeFromSuperview]; self.documentView = doc; }
+    [self tile];
 }
 @end
 @interface NSStackViewContainer : NSObject { NSArray *_views; NSMapTable *_gaps; } - (NSArray *)_mwViews; - (NSMapTable *)_mwGaps; @end
@@ -493,6 +509,13 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     [super _mwDecodeNib:c];
     NSString *t = [[c decodeObjectForKey:@"NSTitleCell"] stringValue]; if (t) self.title = t;
     NSView *content = [c decodeObjectForKey:@"NSContentView"]; if ([content isKindOfClass:[NSView class]] && content != self) self.contentView = content;
+    self.boxType = (NSBoxType)[c decodeIntegerForKey:@"NSBoxType"]; self.titlePosition = (NSTitlePosition)[c decodeIntegerForKey:@"NSTitlePosition"]; self.transparent = [c decodeBoolForKey:@"NSTransparent"];
+    self.contentViewMargins = [c decodeSizeForKey:@"NSOffsets"];
+    if ([c containsValueForKey:@"NSBorderWidth2"]) self.borderWidth = [c decodeDoubleForKey:@"NSBorderWidth2"];
+    if ([c containsValueForKey:@"NSBorderType"] && ![c decodeIntegerForKey:@"NSBorderType"]) self.borderWidth = 0;
+    if ([c containsValueForKey:@"NSCornerRadius2"]) self.cornerRadius = [c decodeDoubleForKey:@"NSCornerRadius2"];
+    NSColor *k = [c decodeObjectForKey:@"NSFillColor2"]; if ([k isKindOfClass:[NSColor class]]) self.fillColor = k;
+    k = [c decodeObjectForKey:@"NSBorderColor2"]; if ([k isKindOfClass:[NSColor class]]) self.borderColor = k;
 }
 @end
 @implementation NSImageView (MWNib)
@@ -500,6 +523,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     [super _mwDecodeNib:c];
     NSDictionary *a = cell_attrs([c decodeObjectForKey:@"NSCell"]);
     NSImage *i = image_of(a[@"NSContents"]); if (i) self.image = i;
+    if (a[@"NSScale"]) self.imageScaling = (NSImageScaling)[a[@"NSScale"] integerValue];
+    if (a[@"NSAlign"]) self.imageAlignment = (NSImageAlignment)[a[@"NSAlign"] integerValue];
+    if (a[@"NSContentTintColor"]) self.contentTintColor = a[@"NSContentTintColor"];
 }
 @end
 @implementation NSProgressIndicator (MWNib)
@@ -552,6 +578,8 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     if ([c containsValueForKey:@"NSWindowContentMinSize"]) w.contentMinSize = [c decodeSizeForKey:@"NSWindowContentMinSize"];
     if ([c containsValueForKey:@"NSMinSize"]) w.minSize = [c decodeSizeForKey:@"NSMinSize"];
     if ([c containsValueForKey:@"NSMaxSize"]) { NSSize m = [c decodeSizeForKey:@"NSMaxSize"]; if (m.width > 0 && m.height > 0) w.maxSize = m; }
+    if ([c containsValueForKey:@"NSWindowContentMaxSize"]) { NSSize m = [c decodeSizeForKey:@"NSWindowContentMaxSize"]; if (m.width > 0 && m.height > 0) w.contentMaxSize = m; }
+    w.titlebarAppearsTransparent = [c decodeBoolForKey:@"NSTitlebarAppearsTransparent"]; w.titleVisibility = (NSWindowTitleVisibility)[c decodeIntegerForKey:@"NSWindowTitleVisibility"];
     NSString *autosave = [c decodeObjectForKey:@"NSFrameAutosaveName"]; if ([autosave length]) [w setFrameAutosaveName:autosave];
     uint32_t flags = (uint32_t)[c decodeInt64ForKey:@"NSWTFlags"];
     w.releasedWhenClosed = (flags & 0x20000000u) == 0; /* "release when closed" unless the template says otherwise */
@@ -632,11 +660,14 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
 @end
 
 /* ======================================================================= storyboards: a folder with a nib for each scene, whose owner
- * is told its controller. ponytail: segues between scenes are not made (a window's or a tab's own contents are) */
+ * is told its controller. The segues between them are in segues.m */
 @interface NSStoryboard : NSObject { @public NSString *_dir; NSBundle *_bundle; } @end
+static NSMutableArray *g_made;   /* the controllers of the scene being read: finished once its outlets are set */
 static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboard whose scene is being read; what a scene's view refers to outside itself */
 @interface _MWSceneOwner : NSObject { @public id controller; } @end
 @implementation _MWSceneOwner - (void)setValue:(id)v forKey:(NSString *)k { if ([k isEqualToString:@"sceneController"]) controller = v; } @end
+@interface NSObject (MWScene) - (void)_mwSceneMade; @end
+void mw_take_segues(id controller, NSCoder *c);   /* segues.m */
 @interface NSNibExternalObjectPlaceholder : NSObject @end
 @implementation NSNibExternalObjectPlaceholder - (instancetype)initWithCoder:(NSCoder *)c { [self release]; NSString *i = [c decodeObjectForKey:@"NSExternalObjectPlaceholderIdentifier"]; id o = [i isEqual:@"NSStoryboardPlaceholder"] ? g_scene : i ? g_outside[i] : nil; return [o ?: (id)[_MWFirstResponder shared] retain]; } @end   /* (nothing: as an unset outlet) */
 @interface NSIBUserDefinedRuntimeAttributesConnector : NSNibConnector { id _object; NSArray *_paths, *_values; } @end
@@ -649,6 +680,7 @@ static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboar
     NSString *n = [c decodeObjectForKey:@"NSNibName"], *b = [c decodeObjectForKey:@"NSNibBundleIdentifier"]; if (g_scene && [n length]) n = [g_scene->_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]];
     self = [self initWithNibName:n bundle:g_scene ? g_scene->_bundle : [b length] ? [NSBundle bundleWithIdentifier:b] : nil]; NSString *t = [c decodeObjectForKey:@"NSTitle"]; if ([t isKindOfClass:[NSString class]]) self.title = t; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
     id out = [c decodeObjectForKey:@"NSExternalObjectsTableForViewLoading"]; if ([out isKindOfClass:[NSDictionary class]] && [out count]) objc_setAssociatedObject(self, "mw_outside", out, OBJC_ASSOCIATION_RETAIN);
+    mw_take_segues(self, c); [g_made addObject:self];
     return self;
 }
 - (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b { NSDictionary *was = g_outside; g_outside = objc_getAssociatedObject(self, "mw_outside"); BOOL ok = [b loadNibNamed:n owner:self topLevelObjects:NULL]; g_outside = was; return ok; }
@@ -657,7 +689,14 @@ static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboar
 @implementation NSWindowController (MWNib)
 - (instancetype)initWithCoder:(NSCoder *)c {
     id w = [c decodeObjectForKey:@"IBWindowTemplate"], v = [c decodeObjectForKey:@"IBWindowTemplateContentViewController"]; self = [self initWithWindow:[w isKindOfClass:[NSWindow class]] ? w : nil]; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
-    if ([v isKindOfClass:[NSViewController class]]) self.contentViewController = v; return self;
+    mw_take_segues(self, c); [g_made addObject:self];
+    if ([v isKindOfClass:[NSViewController class]]) { if (g_made) objc_setAssociatedObject(self, "mw_content", v, OBJC_ASSOCIATION_RETAIN); else self.contentViewController = v; }
+    return self;
+}
+- (void)_mwSceneMade {   /* its content is loaded after the outlets of its scene are set, as they are what viewDidLoad looks at */
+    id v = objc_getAssociatedObject(self, "mw_content");
+    if (v) { self.contentViewController = v; objc_setAssociatedObject(self, "mw_content", nil, OBJC_ASSOCIATION_RETAIN); }
+    if (self.isWindowLoaded) [self windowDidLoad];
 }
 - (NSStoryboard *)storyboard { return objc_getAssociatedObject(self, "mw_storyboard"); } - (void)setStoryboard:(NSStoryboard *)s { objc_setAssociatedObject(self, "mw_storyboard", s, OBJC_ASSOCIATION_RETAIN); }
 @end
@@ -671,7 +710,10 @@ static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboar
 - (id)instantiateInitialControllerWithCreator:(id)b { return [self instantiateInitialController]; } - (id)instantiateControllerWithIdentifier:(NSString *)i creator:(id)b { return [self instantiateControllerWithIdentifier:i]; }
 - (id)instantiateControllerWithIdentifier:(NSString *)i {
     NSString *n = [self _info][@"NSViewControllerIdentifiersToNibNames"][i], *p = n ? mw_nib_path([_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]], nil) : nil; if (!p) [NSException raise:NSInvalidArgumentException format:@"Storyboard (%@) doesn't contain a controller with identifier '%@'", self, i];
-    _MWSceneOwner *o = [[[_MWSceneOwner alloc] init] autorelease]; NSNib *nib = [[[NSNib alloc] initWithNibData:[NSData dataWithContentsOfFile:p] bundle:_bundle] autorelease]; NSStoryboard *was = g_scene; g_scene = self; NSArray *top = nil; [nib instantiateWithOwner:o topLevelObjects:&top]; g_scene = was;
+    _MWSceneOwner *o = [[[_MWSceneOwner alloc] init] autorelease]; NSNib *nib = [[[NSNib alloc] initWithNibData:[NSData dataWithContentsOfFile:p] bundle:_bundle] autorelease]; NSStoryboard *was = g_scene; NSMutableArray *made = g_made; g_scene = self; g_made = [NSMutableArray array]; NSArray *top = nil;
+    [nib instantiateWithOwner:o topLevelObjects:&top];
+    NSArray *mine = g_made; g_scene = was; g_made = made;
+    for (int windows = 0; windows < 2; windows++) for (id x in mine) if ([x isKindOfClass:[NSWindowController class]] == windows && [x respondsToSelector:@selector(_mwSceneMade)]) [x _mwSceneMade];
     return [[o->controller retain] autorelease];
 }
 @end
@@ -687,7 +729,9 @@ void mw_load_main_nib(void) {
         if ([menu isKindOfClass:[NSString class]]) main = [d stringByAppendingPathComponent:[menu stringByAppendingPathExtension:@"nib"]];
     }
     if (![main length]) return;
+    g_scene = [sb length] && ![[[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"] length] ? [[NSStoryboard mainStoryboard] retain] : nil;   /* its menu's segues ask for it */
     if (![[NSBundle mainBundle] loadNibNamed:main owner:NSApp topLevelObjects:NULL]) NSLog(@"Unable to load nib file: %@, exiting", main);
+    g_scene = nil;
     if (![[[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"] length] && [sb length]) {   /* and its first window, if it has one */
         id c = [[NSStoryboard mainStoryboard] instantiateInitialController]; if (!c) return;
         NSWindowController *w = [c isKindOfClass:[NSWindowController class]] ? [c retain] : [[NSWindowController alloc] initWithWindow:[NSWindow windowWithContentViewController:c]]; [w showWindow:nil];

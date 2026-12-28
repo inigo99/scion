@@ -213,6 +213,12 @@ INERT(NSTouchBarItem)
 @implementation NSTabViewController { NSMutableArray *_items; NSInteger _sel; NSSegmentedControl *_bar; }
 - (NSMutableArray *)_list { return _items ?: (_items = [[NSMutableArray alloc] init]); }
 - (void)dealloc { [_items release]; [_bar release]; [super dealloc]; }
+- (instancetype)initWithCoder:(NSCoder *)c {
+    if (!(self = [super initWithCoder:c])) return nil;
+    [[self _list] setArray:[c decodeObjectForKey:@"privateRelationshipSegueTrackingItems"] ?: @[]]; _sel = [c decodeIntegerForKey:@"NSSelectedTabViewItemIndex"];
+    return self;
+}
+- (void)_mwSceneMade { for (id i in _items) if ([i respondsToSelector:@selector(viewController)] && [i viewController]) [self insertChildViewController:[i viewController] atIndex:(NSInteger)self.childViewControllers.count]; }
 - (void)loadView { self.view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 300)] autorelease]; }
 - (void)viewDidLoad { [super viewDidLoad]; [self _show]; }
 - (NSArray *)tabViewItems { return [[[self _list] copy] autorelease]; }

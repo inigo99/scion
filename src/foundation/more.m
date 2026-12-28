@@ -583,7 +583,8 @@ static NSMutableDictionary *transformers;
     int k = [n isEqualToString:NSNegateBooleanTransformerName] ? 1 : [n isEqualToString:NSIsNilTransformerName] ? 2 : [n isEqualToString:NSIsNotNilTransformerName] ? 3 : 0;
     if (k) { _MWBuiltinTransformer *b = [[[_MWBuiltinTransformer alloc] init] autorelease]; b->kind = k; [self setValueTransformer:b forName:n]; return b; }
     Class c = NSClassFromString(n);   /* a transformer class named directly */
-    if (c && [c isSubclassOfClass:[NSValueTransformer class]]) { t = [[[c alloc] init] autorelease]; [self setValueTransformer:t forName:n]; return t; }
+    BOOL mine = NO; for (Class k = c; k && !mine; k = class_getSuperclass(k)) mine = k == [NSValueTransformer class];   /* (KeyCastr's has no superclass but NSObject) */
+    if (mine) { t = [[[c alloc] init] autorelease]; [self setValueTransformer:t forName:n]; return t; }
     return nil;
 }
 + (NSArray *)valueTransformerNames { @synchronized ([NSValueTransformer class]) { return [transformers allKeys] ?: @[]; } }

@@ -263,6 +263,7 @@ static NSString *truncated(NSString *s, NSFont *f, CGFloat maxw) {
 static NSArray *text_lines(NSString *s, NSFont *f, CGFloat maxw, BOOL wrap, NSLineBreakMode lb) {
     NSMutableArray *out = [NSMutableArray array];
     BOOL trunc = lb == NSLineBreakByTruncatingTail || lb == NSLineBreakByTruncatingHead || lb == NSLineBreakByTruncatingMiddle;
+    if ([s rangeOfString:@"\r"].length) s = [[s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];   /* (old Macs' line ends) */
     for (NSString *para in [s componentsSeparatedByString:@"\n"]) {
         if (!wrap || maxw <= 0 || trunc || lb == NSLineBreakByClipping) {
             [out addObject:trunc && maxw > 0 ? truncated(para, f, maxw) : para];

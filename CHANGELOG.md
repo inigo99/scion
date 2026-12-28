@@ -23,6 +23,13 @@
 - **Auto Layout gives the sizes a Mac gives.** Constraints are solved with the simplex method, as AppKit does: a priority of 251 beats one of 250, where the space was shared out between them.
   Stack views (`NSStackView`) take part in it, nested ones too, with their gravity areas and distributions; so do layout guides. Text lines up by its baseline.
   A window shrinks to what is left in it: the question about updates that many apps ask (Sparkle's) looks as on a Mac.
+- **View controllers do their part**: they hear when their view appears, goes and is laid out, answer the menus and keys of what is in it, and open as a sheet, a window or a popover.
+  The arrows between scenes of a storyboard (segues) work.
+- **More of what is designed in Interface Builder is read**: sliders, steppers, switches, date pickers, grids, formatters, styled text, text views, box titles, the colors and margins of controls.
+  Panes of a split view keep their least size, and make the window larger when they do not fit.
+- **Windows open where they were left**, with the size they had, when the app asks for it.
+- **MacDown**, **Boop**, **KeyCastr** and **Syntax Highlight** open; what works in each is in the list of apps.
+- Apps built for old versions of macOS start (their classes named a table that is no longer there), and a message with no answer that returns a structure gives zeros.
 - **Check boxes and radio buttons of today's Interface Builder are drawn as such**: they looked like plain buttons. Images go where the app puts them (over the text, after it, alone), and disclosure triangles are triangles.
 - **Layers that an app adds to its views are drawn** (`CALayer`, `CAShapeLayer`, `CAGradientLayer`, `CATextLayer`, with masks and transforms): panels with a drawn background were see-through.
 - With a toolbar, a window that changed its content kept drawing the old one behind.

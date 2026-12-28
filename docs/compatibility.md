@@ -29,6 +29,10 @@ architectures unless noted.
 | [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the animated icon, its menu, its settings. Screenshots, screen recording and the Wi-Fi part do not work |
 | [MacPass](https://github.com/MacPass/MacPass) 0.8.2 | AppKit, bindings, KeePassKit | opens a KDBX 4 database (Argon2, AES) with its password; groups, entries, the inspector, toolbar. No autotype into other apps |
 | [Clocker](https://github.com/n0shake/Clocker) 26.13 | AppKit in Swift, menu bar | its setup, the status icon and its panel: the calendar, the places and their times, the slider. Some details of a row are out of place |
+| [MacDown](https://github.com/MacDownApp/macdown) 0.7.3 | AppKit, documents, x86_64 | on Linux, by hand: opens a file, edits it with its colors, saves it, its preferences. No preview (WebKit) |
+| [KeyCastr](https://github.com/keycastr/keycastr) 0.11.1 | AppKit, menu bar | its icon and its menu. It does not see the keys pressed in other apps |
+| [Boop](https://github.com/IvanMathy/Boop) 1.4.0 | AppKit in Swift, storyboard | its editor and its list of scripts. The scripts do not run (JavaScriptCore) |
+| [Syntax Highlight](https://github.com/sbarex/SourceCodeSyntaxHighlight) 2.1.24 | AppKit in Swift, storyboard | its settings window. No preview (WebKit) |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
@@ -61,7 +65,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   battery, `IOPSCopyPowerSourcesInfo`).
 - **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2, libxml2 and libncurses' terminfo calls.
 - **AppKit for document apps:** Cocoa bindings (`NSArrayController`, `NSTreeController`, `NSObjectController`; KVO along a whole key path; no Core Data), tables and outlines of cells or views with
-  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views and layout guides (grid views are placed apart from it), layers added to a view (no shadows).
+  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views, grid views and layout guides, layers added to a view (no shadows).
 - **When something is missing:** a C function that Scion lacks stops the program when it is called, with its name. A class or an Objective-C message of the system that it lacks
   is said once, `[scion] this program uses ..., which Scion does not have yet: it goes on without`, and answers nil, 0 or NO.
 - **Networking:** BSD sockets (TCP and UDP, IPv4 and IPv6, Unix-domain on Linux), name resolution (`getaddrinfo`),

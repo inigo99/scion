@@ -40,6 +40,14 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
     n = [NSNotification notificationWithName:NSSplitViewDidResizeSubviewsNotification object:self]; if (FIRST(_splitDelegate, splitViewDidResizeSubviews:)) [_splitDelegate splitViewDidResizeSubviews:n];
     [[NSNotificationCenter defaultCenter] postNotification:n]; [self _save];
 }
+/* what the constraints inside the panes need */
+- (NSSize)_mwLeast {
+    CGFloat a = 0, x = 0; NSArray *p = [self _shown];
+    for (NSView *v in p) { NSSize m = [v isKindOfClass:[NSSplitView class]] ? [(NSSplitView *)v _mwLeast] : mw_least_size(v); BOOL h = self.isVertical; a += h ? m.width : m.height; x = MAX(x, h ? m.height : m.width); }
+    if ([p count]) a += self.dividerThickness * (CGFloat)([p count] - 1);
+    return self.isVertical ? NSMakeSize(ceil(a), ceil(x)) : NSMakeSize(ceil(x), ceil(a));
+}
+- (void)_mwGrowWindow { NSWindow *w = self.window; if (!w || w.contentView != self) return; NSSize m = [self _mwLeast], s = self.frame.size; if (m.width > s.width || m.height > s.height) [w setContentSize:NSMakeSize(MAX(m.width, s.width), MAX(m.height, s.height))]; }
 /* the panes fill the view: those of the lowest holding priority that the delegate lets change take the difference, in proportion */
 - (void)adjustSubviews {
     NSArray *p = [self _shown], *all = self.subviews; NSUInteger n = [p count]; if (!n) return;
@@ -50,6 +58,10 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
     if (!k || flex + total - sum < 0) { flex = sum; k = n; for (NSUInteger i = 0; i < n; i++) can[i] = YES; }   /* nothing left to give: all of them */
     CGFloat left = total - (sum - flex), used = 0; NSUInteger last = n; for (NSUInteger i = 0; i < n; i++) if (can[i]) { s[i] = flex > 0 ? __builtin_floor(s[i] * left / flex) : __builtin_floor(left / (CGFloat)k); used += s[i]; last = i; }
     if (last < n) s[last] += left - used;
+    CGFloat *least = calloc(n, sizeof *least); for (NSUInteger i = 0; i < n; i++) { NSSize m = mw_least_size(p[i]); least[i] = ceil(self.isVertical ? m.width : m.height); }
+    for (NSUInteger i = 0; i < n; i++)   /* one that is too small for its contents takes from those that have room, the last first */
+        for (NSUInteger j = n; s[i] < least[i] && j-- > 0; ) { CGFloat spare = MIN(least[i] - s[i], s[j] - MAX(least[j], 20)); if (j != i && spare > 0) { s[j] -= spare; s[i] += spare; } }
+    free(least);
     [self _place:s of:p]; free(s); free(can);
 }
 - (void)resizeSubviewsWithOldSize:(NSSize)o { if (FIRST(_splitDelegate, splitView:resizeSubviewsWithOldSize:)) { [_splitDelegate splitView:self resizeSubviewsWithOldSize:o]; [self setNeedsDisplay:YES]; } else [self adjustSubviews]; }
@@ -106,8 +118,19 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
 + (instancetype)contentListWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self splitViewItemWithViewController:c]; i.behavior = 2; return i; }
 + (instancetype)inspectorWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self sidebarWithViewController:c]; i.behavior = 3; return i; }
 - (instancetype)init { if ((self = [super init])) { _holdingPriority = 250; _minimumThickness = _maximumThickness = _preferredThicknessFraction = _automaticMaximumThickness = -1; } return self; }
+- (instancetype)initWithCoder:(NSCoder *)c {   /* from a storyboard */
+    if (!(self = [self init])) return nil;
+    self.viewController = [c decodeObjectForKey:@"NSSplitViewItemViewController"]; self.behavior = [c decodeIntegerForKey:@"NSSplitViewItemBehavior"];
+    if (_behavior == 1) { self.canCollapse = YES; self.minimumThickness = 100; self.holdingPriority = 260; }
+    #define THICK(key, set) if ([c containsValueForKey:@"NSSplitViewItem" key]) self.set = [c decodeDoubleForKey:@"NSSplitViewItem" key]
+    THICK("HoldingPriority", holdingPriority); THICK("MinimumThickness", minimumThickness); THICK("MaximumThickness", maximumThickness); THICK("PreferredThicknessFraction", preferredThicknessFraction);
+    #undef THICK
+    if ([c containsValueForKey:@"NSSplitViewItemCanCollapse"]) self.canCollapse = [c decodeBoolForKey:@"NSSplitViewItemCanCollapse"];
+    _collapsed = [c decodeBoolForKey:@"NSSplitViewItemCollapsed"];
+    return self;
+}
 - (void)dealloc { [_viewController release]; [super dealloc]; }
-- (void)setCollapsed:(BOOL)c { if (c == _collapsed) return; _collapsed = c; NSView *v = _viewController.view; v.hidden = c; if ([v.superview isKindOfClass:[NSSplitView class]]) [(NSSplitView *)v.superview adjustSubviews]; }
+- (void)setCollapsed:(BOOL)c { if (c == _collapsed) return; _collapsed = c; NSView *v = _viewController.view; v.hidden = c; if ([v.superview isKindOfClass:[NSSplitView class]]) { [(NSSplitView *)v.superview adjustSubviews]; [(NSSplitView *)v.superview _mwGrowWindow]; } }
 - (id)animator { return self; }
 @end
 @interface NSSplitViewController : NSViewController { NSMutableArray *_items; NSSplitView *_split; } @property CGFloat minimumThicknessForInlineSidebars; @end
@@ -115,16 +138,27 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
 - (void)dealloc { if ([_split delegate] == self) [_split setDelegate:nil]; [_items release]; [_split release]; [super dealloc]; }
 - (NSSplitView *)splitView { if (!_split) { _split = [[NSSplitView alloc] initWithFrame:NSMakeRect(0, 0, 500, 300)]; _split.vertical = YES; [_split setDividerStyle:2]; [_split setDelegate:self]; } return _split; }
 - (void)setSplitView:(NSSplitView *)s { [_split autorelease]; _split = [s retain]; [s setDelegate:self]; }
-- (void)loadView { self.view = [self splitView]; }
+- (instancetype)initWithCoder:(NSCoder *)c {
+    if (!(self = [super initWithCoder:c])) return nil;
+    NSSplitView *s = [c decodeObjectForKey:@"NSSplitView"]; if ([s isKindOfClass:[NSSplitView class]]) self.splitView = s;
+    _items = [[NSMutableArray alloc] initWithArray:[c decodeObjectForKey:@"privateRelationshipSegueTrackingItems"] ?: @[]];
+    return self;
+}
+- (void)_mwSceneMade { for (NSSplitViewItem *i in _items) if (i.viewController) [super insertChildViewController:i.viewController atIndex:(NSInteger)self.childViewControllers.count]; }   /* the items have been told theirs by now */
+- (void)_place:(NSSplitViewItem *)i at:(NSInteger)n {
+    [[self splitView] insertArrangedSubview:i.viewController.view atIndex:n]; if (i.collapsed) i.viewController.view.hidden = YES;
+    [_items enumerateObjectsUsingBlock:^(NSSplitViewItem *x, NSUInteger k, BOOL *stop) { if (k < _split.arrangedSubviews.count) [_split setHoldingPriority:x.holdingPriority forSubviewAtIndex:(NSInteger)k]; }];
+}
+- (void)loadView { self.view = [self splitView]; NSInteger n = 0; for (NSSplitViewItem *i in [self splitViewItems]) [self _place:i at:n++]; }
 - (NSArray *)splitViewItems { return _items ? [[_items copy] autorelease] : @[]; }
 - (void)setSplitViewItems:(NSArray *)a { while ([_items count]) [self removeSplitViewItem:[_items lastObject]]; for (id i in a) [self addSplitViewItem:i]; }
 - (void)insertSplitViewItem:(NSSplitViewItem *)i atIndex:(NSInteger)n {
     if (!_items) _items = [[NSMutableArray alloc] init];
-    [_items insertObject:i atIndex:(NSUInteger)n]; [super insertChildViewController:i.viewController atIndex:n]; [[self splitView] insertArrangedSubview:i.viewController.view atIndex:n]; if (i.collapsed) i.viewController.view.hidden = YES;
-    [_items enumerateObjectsUsingBlock:^(NSSplitViewItem *x, NSUInteger k, BOOL *stop) { [_split setHoldingPriority:x.holdingPriority forSubviewAtIndex:(NSInteger)k]; }];
+    [_items insertObject:i atIndex:(NSUInteger)n]; [super insertChildViewController:i.viewController atIndex:n];
+    if (self.isViewLoaded) [self _place:i at:n];
 }
 - (void)addSplitViewItem:(NSSplitViewItem *)i { [self insertSplitViewItem:i atIndex:(NSInteger)[_items count]]; }
-- (void)removeSplitViewItem:(NSSplitViewItem *)i { NSUInteger n = [_items indexOfObjectIdenticalTo:i]; if (n == NSNotFound) return; [i.viewController.view removeFromSuperview]; [super removeChildViewControllerAtIndex:(NSInteger)n]; [_items removeObjectAtIndex:n]; }
+- (void)removeSplitViewItem:(NSSplitViewItem *)i { NSUInteger n = [_items indexOfObjectIdenticalTo:i]; if (n == NSNotFound) return; if (self.isViewLoaded) [i.viewController.view removeFromSuperview]; [super removeChildViewControllerAtIndex:(NSInteger)n]; [_items removeObjectAtIndex:n]; }
 - (void)addChildViewController:(NSViewController *)c { [self addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:c]]; }
 - (NSSplitViewItem *)splitViewItemForViewController:(NSViewController *)c { for (NSSplitViewItem *i in _items) if (i.viewController == c) return i; return nil; }
 - (NSArray *)_items_shown { NSMutableArray *a = [NSMutableArray array]; for (NSSplitViewItem *i in _items) if (!i.collapsed) [a addObject:i]; return a; }
@@ -296,8 +330,18 @@ KEPT(NSSearchField, BOOL, sendsSearchStringImmediately, setSendsSearchStringImme
 - (void)insertTitlebarAccessoryViewController:(NSViewController *)c atIndex:(NSInteger)i { NSMutableArray *a = [[[self titlebarAccessoryViewControllers] mutableCopy] autorelease]; [a insertObject:c atIndex:(NSUInteger)i]; [self setTitlebarAccessoryViewControllers:a]; } - (void)addTitlebarAccessoryViewController:(NSViewController *)c { [self insertTitlebarAccessoryViewController:c atIndex:(NSInteger)[[self titlebarAccessoryViewControllers] count]]; }
 - (void)removeTitlebarAccessoryViewControllerAtIndex:(NSInteger)i { NSMutableArray *a = [[[self titlebarAccessoryViewControllers] mutableCopy] autorelease]; [a removeObjectAtIndex:(NSUInteger)i]; [self setTitlebarAccessoryViewControllers:a]; }
 - (id)defaultButtonCell { return objc_getAssociatedObject(self, "scion_defbutton"); } - (void)setDefaultButtonCell:(id)c { objc_setAssociatedObject(self, "scion_defbutton", c, OBJC_ASSOCIATION_RETAIN_NONATOMIC); if (FIRST([c controlView], setKeyEquivalent:)) [(NSButton *)[c controlView] setKeyEquivalent:@"\r"]; }
-- (NSString *)stringWithSavedFrame { NSRect f = self.frame, s = self.screen.frame; return [NSString stringWithFormat:@"%.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f ", f.origin.x, f.origin.y, f.size.width, f.size.height, s.origin.x, s.origin.y, s.size.width, s.size.height]; }
-- (void)setFrameFromString:(NSString *)s { NSArray *n = [s componentsSeparatedByString:@" "]; if ([n count] > 3 && [n[2] doubleValue] > 0) [self setFrame:NSMakeRect([n[0] doubleValue], [n[1] doubleValue], [n[2] doubleValue], [n[3] doubleValue]) display:YES]; }
+/* where it is and how big, as text: the frame and the screen as on a Mac, and then the height of the content alone, as the menus,
+ * which are in the window here, come to it later than this is read back */
+- (NSString *)stringWithSavedFrame { NSRect f = self.frame, s = self.screen.frame; return [NSString stringWithFormat:@"%.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f ", f.origin.x, f.origin.y, f.size.width, f.size.height, s.origin.x, s.origin.y, s.size.width, s.size.height, [self contentRectForFrameRect:f].size.height]; }
+- (void)setFrameFromString:(NSString *)s {
+    NSArray *n = [s componentsSeparatedByString:@" "]; if ([n count] < 4 || [n[2] doubleValue] <= 0 || [n[3] doubleValue] <= 0) return;
+    NSRect f = NSMakeRect([n[0] doubleValue], [n[1] doubleValue], [n[2] doubleValue], [n[3] doubleValue]);
+    if ([n count] > 8 && [n[8] doubleValue] > 0) f.size.height = [n[8] doubleValue] + self.frame.size.height - [self contentRectForFrameRect:self.frame].size.height;
+    BOOL seen = NO; for (NSScreen *k in [NSScreen screens]) { NSRect both = NSIntersectionRect(NSInsetRect(f, 20, 20), k.visibleFrame); if (both.size.width >= 60 && both.size.height >= 40 && NSMaxY(f) <= NSMaxY(k.frame) + 1) seen = YES; }
+    if (!seen) { NSRect v = [NSScreen mainScreen].visibleFrame; f.size.width = MIN(f.size.width, v.size.width); f.size.height = MIN(f.size.height, v.size.height); f.origin = NSMakePoint(NSMidX(v) - f.size.width / 2, NSMidY(v) - f.size.height / 2); }   /* that screen is gone */
+    if (!(self.styleMask & NSWindowStyleMaskResizable)) f.size = self.frame.size;
+    [self setFrame:f display:YES];
+}
 @end
 @implementation NSView (ScionApps)
 - (BOOL)autoscroll:(NSEvent *)e { NSClipView *c = (NSClipView *)self; while (c && ![c isKindOfClass:[NSClipView class]]) c = (NSClipView *)c.superview; if (!c) return NO; NSView *d = c.documentView; NSPoint p = [d convertPoint:e.locationInWindow fromView:nil]; if (NSPointInRect(p, d.visibleRect)) return NO; return [d scrollRectToVisible:NSMakeRect(p.x, p.y, 1, 1)]; }
@@ -357,6 +401,20 @@ KEPT(CALayer, BOOL, allowsGroupOpacity, setAllowsGroupOpacity, YES) KEPT(CALayer
 KEPT(NSScrollView, NSEdgeInsets, scrollerInsets, setScrollerInsets, NSEdgeInsetsMake(0, 0, 0, 0)) KEPT(NSView, BOOL, canDrawSubviewsIntoLayer, setCanDrawSubviewsIntoLayer, NO) KEPT(NSView, BOOL, isAccessibilityEnabled, setAccessibilityEnabled, YES)
 @implementation NSSearchField (ScionRecents) KEPT_ID(NSSearchField, NSString *, recentsAutosaveName, setRecentsAutosaveName) @end   /* ponytail: kept; no menu of recent searches */
 @implementation NSWindow (ScionAXIdentifier) KEPT_ID(NSWindow, NSString *, accessibilityIdentifier, setAccessibilityIdentifier) @end
+/* what a text view may do by itself to the text: kept (there is no spelling checker, and nothing is replaced) */
+KEPT(NSTextView, BOOL, isAutomaticQuoteSubstitutionEnabled, setAutomaticQuoteSubstitutionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticDashSubstitutionEnabled, setAutomaticDashSubstitutionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticTextReplacementEnabled, setAutomaticTextReplacementEnabled, NO)
+KEPT(NSTextView, BOOL, isAutomaticSpellingCorrectionEnabled, setAutomaticSpellingCorrectionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticDataDetectionEnabled, setAutomaticDataDetectionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticLinkDetectionEnabled, setAutomaticLinkDetectionEnabled, NO)
+KEPT(NSTextView, unsigned long long, enabledTextCheckingTypes, setEnabledTextCheckingTypes, 0) KEPT(NSTextView, BOOL, isGrammarCheckingEnabled, setGrammarCheckingEnabled, NO) KEPT(NSTextView, BOOL, smartInsertDeleteEnabled, setSmartInsertDeleteEnabled, NO) KEPT(NSTextView, BOOL, isIncrementalSearchingEnabled, setIncrementalSearchingEnabled, NO) KEPT(NSTextView, BOOL, usesFindBar, setUsesFindBar, NO) KEPT(NSTextView, BOOL, usesInspectorBar, setUsesInspectorBar, NO)
+@implementation NSTextView (ScionDefaults) KEPT_ID(NSTextView, NSParagraphStyle *, defaultParagraphStyle, setDefaultParagraphStyle)
+- (NSDictionary *)selectedTextAttributes { return objc_getAssociatedObject(self, @selector(selectedTextAttributes)) ?: @{NSBackgroundColorAttributeName: [NSColor selectedTextBackgroundColor], NSForegroundColorAttributeName: [NSColor selectedTextColor]}; }
+- (void)setSelectedTextAttributes:(NSDictionary *)a { objc_setAssociatedObject(self, @selector(selectedTextAttributes), a, OBJC_ASSOCIATION_COPY_NONATOMIC); }
+@end
+KEPT(NSScrollView, BOOL, rulersVisible, setRulersVisible, NO) KEPT(NSScrollView, BOOL, hasHorizontalRuler, setHasHorizontalRuler, NO) KEPT(NSScrollView, BOOL, hasVerticalRuler, setHasVerticalRuler, NO)
+@implementation NSScrollView (ScionRulers) KEPT_ID(NSScrollView, NSView *, verticalRulerView, setVerticalRulerView) KEPT_ID(NSScrollView, NSView *, horizontalRulerView, setHorizontalRulerView) @end   /* ponytail: kept, not laid out: line numbers in a ruler are not seen */
+@implementation NSColor (ScionCatalogs)
+/* "System" and "controlTextColor": the color of that name; else one of the app's assets */
++ (NSColor *)colorWithCatalogName:(NSString *)c colorName:(NSString *)n { SEL s = NSSelectorFromString(n ?: @""); return [c isEqualToString:@"System"] && [NSColor respondsToSelector:s] ? [NSColor performSelector:s] : [NSColor colorNamed:n]; }
+@end
 @implementation NSResponder (ScionTextKeys)
 - (void)insertParagraphSeparator:(id)s { [self doCommandBySelector:@selector(insertNewline:)]; } - (void)insertContainerBreak:(id)s {} - (void)insertDoubleQuoteIgnoringSubstitution:(id)s { [(id)self insertText:@"\""]; } - (void)insertSingleQuoteIgnoringSubstitution:(id)s { [(id)self insertText:@"'"]; } - (void)showGuessPanel:(id)s { NSBeep(); }
 @end

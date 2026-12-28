@@ -84,6 +84,7 @@ D(controlTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
 D(disabledControlTextColor, {0, 0, 0, 0.25}, {1, 1, 1, 0.25})
 D(controlAccentColor, {0, 0.478, 1, 1}, {0.039, 0.518, 1, 1})
 D(selectedControlColor, {0.702, 0.843, 1, 1}, {0, 0.345, 0.816, 1})
+D(selectedTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
 D(selectedTextBackgroundColor, {0.702, 0.843, 1, 1}, {0.247, 0.388, 0.545, 1})
 D(separatorColor, {0, 0, 0, 0.1}, {1, 1, 1, 0.1})
 D(gridColor, {0.902, 0.902, 0.902, 1}, {0.102, 0.102, 0.102, 1})
@@ -539,14 +540,17 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 @end
 
 /* ======================================================================= controllers */
-@interface NSViewController (MWNib) - (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b; @end
-@implementation NSViewController
+void mw_embed_segues(id controller);   /* segues.m */
+@interface NSViewController (MWNib) - (instancetype)initWithCoder:(NSCoder *)c; - (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b; @end
+@implementation NSViewController { BOOL _shown; }
 @synthesize view = _view, preferredContentSize = _preferredContentSize;
 - (instancetype)initWithNibName:(NSString *)n bundle:(NSBundle *)b { if ((self = [super init])) { _nibName = [n copy]; _nibBundle = [b retain]; } return self; }
 - (instancetype)init { return [self initWithNibName:nil bundle:nil]; }
-- (void)dealloc { [_view release]; [_title release]; [_representedObject release]; [_nibName release]; [_nibBundle release]; [super dealloc]; }
-- (NSView *)view { if (!_view) { [self loadView]; [self viewDidLoad]; } return _view; }
-- (void)setView:(NSView *)v { [v retain]; [_view release]; _view = v; }
+- (void)dealloc { [_view _mwSetController:nil]; [_view release]; [_title release]; [_representedObject release]; [_nibName release]; [_nibBundle release]; [super dealloc]; }
+- (NSView *)view { if (!_view) { [self loadView]; mw_embed_segues(self); [self viewDidLoad]; } return _view; }
+/* the controller comes after its view in the responder chain, and hears through it when it is shown, hidden and laid out */
+- (void)setView:(NSView *)v { if (v == _view) return; [v retain]; [_view _mwSetController:nil]; [_view release]; _view = v; [v _mwSetController:self]; }
+- (BOOL)_mwShown { return _shown; } - (void)_mwSetShown:(BOOL)f { _shown = f; }
 - (BOOL)isViewLoaded { return _view != nil; }
 /* a popover follows its content controller's preferred size (NSHostingController keeps it up to date) */
 - (NSSize)preferredContentSize { return _preferredContentSize; }
@@ -563,17 +567,42 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     if (!n && [b pathForResource:cn ofType:@"nib"]) n = cn;
     if (!n && [cn hasSuffix:@"Controller"] && [b pathForResource:[cn substringToIndex:[cn length] - 10] ofType:@"nib"]) n = [cn substringToIndex:[cn length] - 10];
     if (n) [self _mwLoad:n from:b];
-    if (!_view) _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 270)];
+    if (!_view) self.view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 270)] autorelease];
 }
 - (void)viewDidLoad { } - (void)viewWillAppear { } - (void)viewDidAppear { } - (void)viewWillDisappear { } - (void)viewDidDisappear { }
 - (void)viewWillLayout { } - (void)viewDidLayout { } - (void)updateViewConstraints { [self.view updateConstraints]; }
-- (void)presentViewControllerAsSheet:(NSViewController *)vc { [[NSWindow windowWithContentViewController:vc] makeKeyAndOrderFront:nil]; }
-- (void)presentViewControllerAsModalWindow:(NSViewController *)vc { [self presentViewControllerAsSheet:vc]; }
-- (void)dismissViewController:(NSViewController *)vc { [vc.view.window close]; }
-- (void)dismissController:(id)s { [self.view.window close]; }
+/* a controller shown by another: as a sheet, in a modal window, in a popover; -dismissController: undoes it, whichever it was */
+- (NSMutableArray *)_mwPresented { NSMutableArray *a = objc_getAssociatedObject(self, "mw_presented"); if (!a) { a = [NSMutableArray array]; objc_setAssociatedObject(self, "mw_presented", a, OBJC_ASSOCIATION_RETAIN); } return a; }
+- (NSArray *)presentedViewControllers { return [[[self _mwPresented] copy] autorelease]; }
+- (NSViewController *)presentingViewController { return objc_getAssociatedObject(self, "mw_presenter"); }
+- (void)_mwPresent:(NSViewController *)vc with:(id)how { [[self _mwPresented] addObject:vc]; objc_setAssociatedObject(vc, "mw_presenter", self, OBJC_ASSOCIATION_ASSIGN); objc_setAssociatedObject(vc, "mw_how", how, OBJC_ASSOCIATION_RETAIN); }
+- (void)presentViewControllerAsSheet:(NSViewController *)vc {
+    NSWindow *w = [NSWindow windowWithContentViewController:vc], *over = self.view.window;
+    [self _mwPresent:vc with:w]; if (over) [over beginSheet:w completionHandler:nil]; else [w makeKeyAndOrderFront:nil];
+}
+- (void)presentViewControllerAsModalWindow:(NSViewController *)vc {
+    NSWindow *w = [NSWindow windowWithContentViewController:vc]; [w center]; [self _mwPresent:vc with:w];
+    [NSApp runModalForWindow:w]; [w orderOut:nil]; [self dismissViewController:vc];
+}
+- (void)presentViewController:(NSViewController *)vc asPopoverRelativeToRect:(NSRect)r ofView:(NSView *)v preferredEdge:(NSRectEdge)e behavior:(NSPopoverBehavior)b {
+    NSPopover *p = [[[NSPopover alloc] init] autorelease]; p.behavior = b; p.contentViewController = vc;
+    [self _mwPresent:vc with:p]; [p showRelativeToRect:r ofView:v preferredEdge:e];
+}
+- (void)dismissViewController:(NSViewController *)vc {
+    id how = [[objc_getAssociatedObject(vc, "mw_how") retain] autorelease]; [[vc retain] autorelease];
+    objc_setAssociatedObject(vc, "mw_how", nil, OBJC_ASSOCIATION_RETAIN); objc_setAssociatedObject(vc, "mw_presenter", nil, OBJC_ASSOCIATION_ASSIGN); [[self _mwPresented] removeObjectIdenticalTo:vc];
+    if ([how isKindOfClass:[NSPopover class]]) { [how close]; return; }
+    NSWindow *w = how ?: vc.view.window;
+    if (w && w == NSApp.modalWindow) [NSApp stopModal];
+    if (w.sheetParent) [w.sheetParent endSheet:w]; else [w close];
+}
+- (void)dismissController:(id)s {
+    NSViewController *by = [self presentingViewController]; NSPopover *p = objc_getAssociatedObject(self, "mw_popover");
+    if (by) [by dismissViewController:self]; else if (p) [p close]; else { NSWindow *w = self.view.window; if (w && w == NSApp.modalWindow) [NSApp stopModal]; [w close]; }
+}
 @end
 @implementation NSWindowController
-@synthesize window = _window;
+@synthesize window = _window, windowFrameAutosaveName = _windowFrameAutosaveName;
 - (instancetype)initWithWindow:(NSWindow *)w { if ((self = [super init])) { self.window = w; _shouldCascadeWindows = YES; } return self; }
 - (instancetype)initWithWindowNibName:(NSString *)n { return [self initWithWindowNibName:n owner:self]; }
 - (instancetype)initWithWindowNibName:(NSString *)n owner:(id)o { if ((self = [self initWithWindow:nil])) { _windowNibName = [n copy]; _owner = o; } return self; }
@@ -588,7 +617,9 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     [w retain]; [_window release]; _window = w; w.windowController = self; w.releasedWhenClosed = NO;
     if (w && [self respondsToSelector:@selector(_mwWindowWillClose:)]) [nc addObserver:self selector:@selector(_mwWindowWillClose:) name:NSWindowWillCloseNotification object:w];
 }
-- (NSWindow *)window { if (!_window) { [self windowWillLoad]; [self loadWindow]; [self windowDidLoad]; } return _window; }
+- (NSWindow *)window { if (!_window) { [self windowWillLoad]; [self loadWindow]; if ([_windowFrameAutosaveName length]) [_window setFrameAutosaveName:_windowFrameAutosaveName]; [self windowDidLoad]; } return _window; }
+- (NSString *)windowFrameAutosaveName { return _windowFrameAutosaveName ?: @""; }
+- (void)setWindowFrameAutosaveName:(NSString *)n { NSString *c = [n copy]; [_windowFrameAutosaveName release]; _windowFrameAutosaveName = c; if (_window) [_window setFrameAutosaveName:n]; }
 - (BOOL)isWindowLoaded { return _window != nil; }
 - (void)setContentViewController:(NSViewController *)vc { [vc retain]; [_contentViewController release]; _contentViewController = vc; self.window.contentViewController = vc; }
 - (void)showWindow:(id)s { [self.window makeKeyAndOrderFront:s]; }
@@ -1443,7 +1474,7 @@ SET_OBJ(SelectedSegmentBezelColor, _selectedSegmentBezelColor, NSColor *)
 }
 @end
 
-@implementation NSSlider
+@implementation NSSlider { NSUInteger _sliderType; }
 + (instancetype)sliderWithTarget:(id)t action:(SEL)a { return [self sliderWithValue:0 minValue:0 maxValue:1 target:t action:a]; }
 + (instancetype)sliderWithValue:(double)v minValue:(double)mn maxValue:(double)mx target:(id)t action:(SEL)a {
     NSSlider *s = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 96, 21)] autorelease];
@@ -1456,6 +1487,18 @@ SET_VAL(MinValue, _minValue, double)
 SET_VAL(MaxValue, _maxValue, double)
 SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 - (NSSize)intrinsicContentSize { return _vertical ? NSMakeSize(21, 96) : NSMakeSize(96, 21); }
+/* where the marks go: from one end of the knob's way to the other */
+- (NSRect)rectOfTickMarkAtIndex:(NSInteger)i {
+    NSRect b = self.bounds; CGFloat k = [self _mwKnob], t = _numberOfTickMarks > 1 ? (CGFloat)i / (_numberOfTickMarks - 1) : 0.5;
+    if ([self _mwVertical]) { CGFloat y = b.origin.y + k + (self.isFlipped ? 1 - t : t) * (b.size.height - 2 * k); return NSMakeRect(_tickMarkPosition == 1 ? b.origin.x : NSMaxX(b) - 4, y - 0.5, 4, 1); }
+    CGFloat x = b.origin.x + k + t * (b.size.width - 2 * k); BOOL below = _tickMarkPosition == 0;
+    return NSMakeRect(x - 0.5, below == self.isFlipped ? NSMaxY(b) - 4 : b.origin.y, 1, 4);
+}
+- (double)tickMarkValueAtIndex:(NSInteger)i { return _numberOfTickMarks > 1 ? _minValue + (_maxValue - _minValue) * i / (_numberOfTickMarks - 1) : _minValue; }
+- (NSInteger)indexOfTickMarkAtPoint:(NSPoint)p { for (NSInteger i = 0; i < _numberOfTickMarks; i++) if (NSPointInRect(p, NSInsetRect([self rectOfTickMarkAtIndex:i], -2, -2))) return i; return NSNotFound; }
+- (double)closestTickMarkValueToValue:(double)v { if (_numberOfTickMarks < 2 || _maxValue <= _minValue) return v; double s = (_maxValue - _minValue) / (_numberOfTickMarks - 1); return fmax(_minValue, fmin(_maxValue, _minValue + round((v - _minValue) / s) * s)); }
+- (NSUInteger)sliderType { return _sliderType; } - (void)setSliderType:(NSUInteger)t { _sliderType = t; self.needsDisplay = YES; }   /* ponytail: a circular one is drawn straight */
+- (CGFloat)knobThickness { return 2 * [self _mwKnob]; }
 - (BOOL)_mwVertical { return _vertical || self.bounds.size.height > self.bounds.size.width; }
 - (CGFloat)_mwKnob { NSRect b = self.bounds; return fmin(fmin(b.size.width, b.size.height) / 2 - 1, 8); }
 - (void)_mwTrack:(NSEvent *)e {
@@ -1477,6 +1520,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
     BOOL vert = [self _mwVertical];
     CGFloat k = [self _mwKnob], range = _maxValue - _minValue, t = range > 0 ? fmax(0, fmin(1, (self.doubleValue - _minValue) / range)) : 0;
     NSColor *fill = self.isEnabled ? (_trackFillColor ? _trackFillColor : [NSColor controlAccentColor]) : W(0.3);
+    for (NSInteger i = 0; i < _numberOfTickMarks; i++) mw_fill_round([self rectOfTickMarkAtIndex:i], 0, W(0.35));
     NSPoint c;
     if (vert) {
         NSRect track = NSMakeRect(NSMidX(b) - 2, b.origin.y + k, 4, b.size.height - 2 * k);
@@ -1726,13 +1770,16 @@ SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
 @implementation NSBox
 - (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _borderWidth = 1; NSView *c = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, r.size.height)]; c.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; self.contentView = c; [c release]; } return self; }
 - (void)dealloc { [_title release]; [_fillColor release]; [_borderColor release]; [_contentView release]; [super dealloc]; }
-- (void)setContentView:(NSView *)v { [_contentView removeFromSuperview]; [v retain]; [_contentView release]; _contentView = v; if (v) [self addSubview:v]; }
+/* one that is in it already (a nib's) stays: taken out, it would lose the constraints that name it */
+- (void)setContentView:(NSView *)v { if (v == _contentView) return; [_contentView removeFromSuperview]; [v retain]; [_contentView release]; _contentView = v; if (v && v.superview != self) [self addSubview:v]; }
 SET_OBJ(FillColor, _fillColor, NSColor *)
 SET_OBJ(BorderColor, _borderColor, NSColor *)
 SET_VAL(BoxType, _boxType, NSBoxType)
 SET_VAL(BorderWidth, _borderWidth, CGFloat)
 SET_VAL(CornerRadius, _cornerRadius, CGFloat)
 SET_VAL(Transparent, _transparent, BOOL)
+- (CGFloat)_mwTitleHeight { return _title.length && _titlePosition != NSNoTitle && _boxType != NSBoxSeparator && _boxType != NSBoxCustom ? ceil(text_size(@"X", [NSFont systemFontOfSize:11]).height) + 3 : 0; }
+- (NSEdgeInsets)_mwInsets { CGFloat b = _boxType == NSBoxCustom ? _borderWidth : _boxType == NSBoxSeparator ? 0 : 3; return NSEdgeInsetsMake(b + _contentViewMargins.height + [self _mwTitleHeight], b + _contentViewMargins.width, b + _contentViewMargins.height, b + _contentViewMargins.width); }
 - (NSSize)intrinsicContentSize { return _boxType == NSBoxSeparator ? NSMakeSize(-1, 1) : NSMakeSize(-1, -1); }
 - (void)drawRect:(NSRect)r {
     if (_transparent) return;
@@ -1742,8 +1789,16 @@ SET_VAL(Transparent, _transparent, BOOL)
         mw_fill_round(line, 0, [NSColor separatorColor]);
     } else if (_boxType == NSBoxCustom) {
         if (_fillColor) mw_fill_round(b, _cornerRadius, _fillColor);
-        mw_stroke_round(b, _cornerRadius, _borderWidth, _borderColor ? _borderColor : W(0.1));
-    } else { mw_fill_round(b, 5, W(0.04)); mw_stroke_round(b, 5, 1, W(0.1)); }
+        if (_borderWidth > 0) mw_stroke_round(b, _cornerRadius, _borderWidth, _borderColor ? _borderColor : W(0.1));
+    } else {
+        CGFloat h = [self _mwTitleHeight];
+        if (h > 0) {   /* over the box, at the left */
+            NSFont *f = [NSFont systemFontOfSize:11]; BOOL fl = self.isFlipped;
+            mw_draw_text_in(_title, NSMakeRect(b.origin.x + 6, fl ? b.origin.y : NSMaxY(b) - h, b.size.width - 12, h - 2), f, [NSColor labelColor], NSTextAlignmentLeft, NSLineBreakByTruncatingTail, NO, YES);
+            b.size.height -= h; if (fl) b.origin.y += h;
+        }
+        mw_fill_round(b, 5, W(0.04)); mw_stroke_round(b, 5, 1, W(0.1));
+    }
 }
 @end
 @implementation NSVisualEffectView
@@ -1754,7 +1809,7 @@ SET_VAL(Transparent, _transparent, BOOL)
 @implementation NSClipView
 - (void)dealloc { [_documentView release]; [_backgroundColor release]; [super dealloc]; }
 - (BOOL)isFlipped { return YES; }
-- (void)setDocumentView:(NSView *)v { [_documentView removeFromSuperview]; [v retain]; [_documentView release]; _documentView = v; if (v) [self addSubview:v]; }
+- (void)setDocumentView:(NSView *)v { if (v == _documentView && v.superview == self) return; if (v != _documentView) [_documentView removeFromSuperview]; [v retain]; [_documentView release]; _documentView = v; if (v && v.superview != self) [self addSubview:v]; }
 @end
 @interface NSScroller (MWOverlay) - (void)_mwOver:(NSScrollView *)s; @end
 /* the scrollers lie over the right and bottom edges, as thin bars that can be dragged, and only while there is something to
@@ -1770,8 +1825,9 @@ SET_VAL(Transparent, _transparent, BOOL)
 }
 - (void)dealloc { [_contentView release]; [_backgroundColor release]; [_v release]; [_h release]; [_head release]; [super dealloc]; }
 - (void)setContentView:(NSClipView *)c {
+    if (c == _contentView) return;
     [_contentView removeFromSuperview]; [c retain]; [_contentView release]; _contentView = c;
-    if (c) { NSView *over = _head ?: _v ?: _h; if (over.superview == self) [self addSubview:c positioned:NSWindowBelow relativeTo:over]; else [self addSubview:c]; }
+    if (c && c.superview != self) { NSView *over = _head ?: _v ?: _h; if (over.superview == self) [self addSubview:c positioned:NSWindowBelow relativeTo:over]; else [self addSubview:c]; }
 }
 - (NSView *)documentView { return _contentView.documentView; }
 - (void)setDocumentView:(NSView *)v { _contentView.documentView = v; [self tile]; }
@@ -2240,19 +2296,13 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
 - (NSArray *)_shown { NSMutableArray *a = [NSMutableArray array]; for (NSView *v in _arranged) if (!(v.isHidden && _detachesHiddenViews)) [a addObject:v]; return a; }
 @end
 
-static NSSize fit(NSView *v) {
-    NSSize s = [v fittingSize];
-    NSSize f = v.frame.size;
-    if (s.width < 0 || (f.width > 0 && v.constraints.count)) s.width = f.width;
-    if (s.height < 0 || (f.height > 0 && v.constraints.count)) s.height = f.height;
-    return s;
-}
 /* ---------------------------------------------------------------- NSGridView: rows x columns, sized to the cells' contents */
 @implementation NSGridCell
 @synthesize column = _column, row = _row;
 + (NSView *)emptyContentView { static NSView *v; if (!v) v = [[NSView alloc] initWithFrame:NSZeroRect]; return v; }
 - (void)dealloc { [_contentView release]; [_customPlacementConstraints release]; [super dealloc]; }
 - (void)_mwSetColumn:(NSGridColumn *)c row:(NSGridRow *)r { _column = c; _row = r; }
+- (void)_mwMergeInto:(NSGridCell *)h { objc_setAssociatedObject(self, "mw_head", h, OBJC_ASSOCIATION_ASSIGN); } - (NSGridCell *)_mwMergeHead { return objc_getAssociatedObject(self, "mw_head"); }
 @end
 @interface NSGridColumn () { @public NSGridView *_grid; } @end
 @interface NSGridRow () { @public NSGridView *_grid; } @end
@@ -2260,16 +2310,16 @@ static NSSize fit(NSView *v) {
 @implementation NSGridColumn
 - (NSInteger)numberOfCells { return (NSInteger)[_grid->_rows count]; }
 - (NSGridCell *)cellAtIndex:(NSInteger)i { return [_grid cellAtColumnIndex:[_grid indexOfColumn:self] rowIndex:i]; }
-- (void)mergeCellsInRange:(NSRange)r { }
+- (void)mergeCellsInRange:(NSRange)r { NSGridCell *h = r.length ? [self cellAtIndex:(NSInteger)r.location] : nil; for (NSUInteger i = 1; i < r.length; i++) [[self cellAtIndex:(NSInteger)(r.location + i)] _mwMergeInto:h]; _grid.needsLayout = YES; }
 - (void)setWidth:(CGFloat)w { _width = w; _grid.needsLayout = YES; }
-- (void)setHidden:(BOOL)h { _hidden = h; _grid.needsLayout = YES; }
+- (void)setHidden:(BOOL)h { _hidden = h; [_grid _mwLinesHidden]; }
 @end
 @implementation NSGridRow
 - (NSInteger)numberOfCells { return (NSInteger)[_grid->_cols count]; }
 - (NSGridCell *)cellAtIndex:(NSInteger)i { return [_grid cellAtColumnIndex:i rowIndex:[_grid indexOfRow:self]]; }
-- (void)mergeCellsInRange:(NSRange)r { }
+- (void)mergeCellsInRange:(NSRange)r { NSGridCell *h = r.length ? [self cellAtIndex:(NSInteger)r.location] : nil; for (NSUInteger i = 1; i < r.length; i++) [[self cellAtIndex:(NSInteger)(r.location + i)] _mwMergeInto:h]; _grid.needsLayout = YES; }
 - (void)setHeight:(CGFloat)h { _height = h; _grid.needsLayout = YES; }
-- (void)setHidden:(BOOL)h { _hidden = h; _grid.needsLayout = YES; }
+- (void)setHidden:(BOOL)h { _hidden = h; [_grid _mwLinesHidden]; }
 @end
 @implementation NSGridView
 + (instancetype)gridViewWithNumberOfColumns:(NSInteger)c rows:(NSInteger)r {
@@ -2287,7 +2337,6 @@ static NSSize fit(NSView *v) {
     return self;
 }
 - (void)dealloc { [_rows release]; [_cols release]; [_cells release]; [super dealloc]; }
-- (BOOL)isFlipped { return YES; }
 - (NSInteger)numberOfRows { return (NSInteger)[_rows count]; }
 - (NSInteger)numberOfColumns { return (NSInteger)[_cols count]; }
 - (NSGridRow *)rowAtIndex:(NSInteger)i { return [_rows objectAtIndex:(NSUInteger)i]; }
@@ -2299,7 +2348,7 @@ static NSSize fit(NSView *v) {
 - (NSGridCell *)_newCell:(NSView *)v col:(NSGridColumn *)c row:(NSGridRow *)r {
     NSGridCell *cell = [[[NSGridCell alloc] init] autorelease];
     [cell _mwSetColumn:c row:r];
-    if (v && v != [NSGridCell emptyContentView]) { cell.contentView = v; [self addSubview:v]; }
+    if (v && v != [NSGridCell emptyContentView]) { cell.contentView = v; v.translatesAutoresizingMaskIntoConstraints = NO; [self addSubview:v]; }
     return cell;
 }
 - (NSGridColumn *)_addColumn { NSGridColumn *c = [[[NSGridColumn alloc] init] autorelease]; c->_grid = self; [_cols addObject:c]; for (NSUInteger i = 0; i < [_rows count]; i++) [_cells[i] addObject:[self _newCell:nil col:c row:_rows[i]]]; return c; }
@@ -2318,60 +2367,33 @@ static NSSize fit(NSView *v) {
 - (NSGridRow *)addRowWithViews:(NSArray *)v { return [self insertRowAtIndex:(NSInteger)[_rows count] withViews:v]; }
 - (NSGridColumn *)addColumnWithViews:(NSArray *)v {
     NSGridColumn *c = [self _addColumn];
-    for (NSUInteger i = 0; i < [v count] && i < [_rows count]; i++) { NSGridCell *cell = _cells[i][[_cols count] - 1]; cell.contentView = v[i]; [self addSubview:v[i]]; }
+    for (NSUInteger i = 0; i < [v count] && i < [_rows count]; i++) { NSGridCell *cell = _cells[i][[_cols count] - 1]; cell.contentView = v[i]; [v[i] setTranslatesAutoresizingMaskIntoConstraints:NO]; [self addSubview:v[i]]; }
     self.needsLayout = YES;
     return c;
 }
 - (void)removeRowAtIndex:(NSInteger)i { for (NSGridCell *c in _cells[(NSUInteger)i]) [c.contentView removeFromSuperview]; [_cells removeObjectAtIndex:(NSUInteger)i]; [_rows removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
 - (void)removeColumnAtIndex:(NSInteger)i { for (NSMutableArray *r in _cells) { [[r[(NSUInteger)i] contentView] removeFromSuperview]; [r removeObjectAtIndex:(NSUInteger)i]; } [_cols removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
-- (void)mergeCellsInHorizontalRange:(NSRange)h verticalRange:(NSRange)v { }
-- (void)_mwSizes:(CGFloat *)cw rows:(CGFloat *)rh {
-    for (NSUInteger c = 0; c < [_cols count]; c++) cw[c] = 0;
-    for (NSUInteger r = 0; r < [_rows count]; r++) {
-        rh[r] = 0;
-        for (NSUInteger c = 0; c < [_cols count]; c++) {
-            NSView *v = [_cells[r][c] contentView];
-            if (!v || v.isHidden) continue;
-            NSSize s = fit(v);
-            cw[c] = fmax(cw[c], s.width); rh[r] = fmax(rh[r], s.height);
-        }
+- (void)mergeCellsInHorizontalRange:(NSRange)h verticalRange:(NSRange)v {
+    if (!h.length || !v.length) return;
+    NSGridCell *head = [self cellAtColumnIndex:(NSInteger)h.location rowIndex:(NSInteger)v.location];
+    for (NSUInteger r = v.location; r < NSMaxRange(v); r++) for (NSUInteger c = h.location; c < NSMaxRange(h); c++) { NSGridCell *k = [self cellAtColumnIndex:(NSInteger)c rowIndex:(NSInteger)r]; if (k != head) [k _mwMergeInto:head]; }
+    self.needsLayout = YES;
+}
+- (void)_mwTakeRows:(NSArray *)rows columns:(NSArray *)cols cells:(NSArray *)cells {   /* from a nib */
+    [_rows setArray:rows]; [_cols setArray:cols]; [_cells removeAllObjects];
+    for (NSArray *a in cells) { [_cells addObject:[[a mutableCopy] autorelease]]; for (NSGridCell *k in a) if (k.contentView && k.contentView.superview != self) [self addSubview:k.contentView]; }
+    for (NSGridRow *r in _rows) r->_grid = self; for (NSGridColumn *c in _cols) c->_grid = self;
+    [self _mwLinesHidden];
+}
+/* its lines take part in Auto Layout as guides of their own (layout.m, grid_terms) */
+- (NSArray *)_mwCells { return _cells; }
+/* what is in a hidden row or column is not seen, and comes back with it */
+- (void)_mwLinesHidden {
+    for (NSArray *r in _cells) for (NSGridCell *k in r) {
+        BOOL off = k.row.isHidden || k.column.isHidden, was = objc_getAssociatedObject(k, "mw_off") != nil; NSView *v = k.contentView;
+        if (off != was && !(off && v.isHidden)) { v.hidden = off; objc_setAssociatedObject(k, "mw_off", off ? @YES : nil, OBJC_ASSOCIATION_RETAIN); }
     }
-    for (NSUInteger c = 0; c < [_cols count]; c++) { NSGridColumn *k = _cols[c]; if (k.isHidden) cw[c] = 0; else if (k.width > 0 && k.width != NSGridViewSizeForContent) cw[c] = k.width; }
-    for (NSUInteger r = 0; r < [_rows count]; r++) { NSGridRow *k = _rows[r]; if (k.isHidden) rh[r] = 0; else if (k.height > 0 && k.height != NSGridViewSizeForContent) rh[r] = k.height; }
+    self.needsLayout = YES;
 }
-- (NSSize)intrinsicContentSize { return [self fittingSize]; }
-- (NSSize)fittingSize {
-    NSUInteger nc = [_cols count], nr = [_rows count];
-    CGFloat cw[nc ? nc : 1], rh[nr ? nr : 1], w = 0, h = 0;
-    [self _mwSizes:cw rows:rh];
-    for (NSUInteger c = 0; c < nc; c++) w += cw[c] + (c ? _columnSpacing : 0);
-    for (NSUInteger r = 0; r < nr; r++) h += rh[r] + (r ? _rowSpacing : 0);
-    return NSMakeSize(w, h);
-}
-static NSGridCellPlacement place(NSGridCellPlacement cell, NSGridCellPlacement line, NSGridCellPlacement grid) {
-    return cell != NSGridCellPlacementInherited ? cell : line != NSGridCellPlacementInherited ? line : grid;
-}
-- (void)layout {
-    NSUInteger nc = [_cols count], nr = [_rows count];
-    CGFloat cw[nc ? nc : 1], rh[nr ? nr : 1];
-    [self _mwSizes:cw rows:rh];
-    CGFloat y = 0;
-    for (NSUInteger r = 0; r < nr; r++) {
-        CGFloat x = 0;
-        for (NSUInteger c = 0; c < nc; c++) {
-            NSGridCell *cell = _cells[r][c];
-            NSView *v = cell.contentView;
-            if (v && !v.isHidden) {
-                NSSize s = fit(v);
-                NSGridCellPlacement xp = place(cell.xPlacement, [_cols[c] xPlacement], _xPlacement), yp = place(cell.yPlacement, [_rows[r] yPlacement], _yPlacement);
-                CGFloat w = xp == NSGridCellPlacementFill ? cw[c] : fmin(s.width, cw[c]), h = yp == NSGridCellPlacementFill ? rh[r] : fmin(s.height, rh[r]);
-                CGFloat ox = xp == NSGridCellPlacementTrailing ? cw[c] - w : xp == NSGridCellPlacementCenter ? (cw[c] - w) / 2 : 0;
-                CGFloat oy = yp == NSGridCellPlacementBottom ? rh[r] - h : yp == NSGridCellPlacementCenter ? (rh[r] - h) / 2 : 0;
-                [v setFrame:NSMakeRect(x + ox, y + oy, w, h)];
-            }
-            x += cw[c] + (cw[c] > 0 ? _columnSpacing : 0);
-        }
-        y += rh[r] + (rh[r] > 0 ? _rowSpacing : 0);
-    }
-}
+- (NSLayoutGuide *)_mwGuide:(id)line { NSLayoutGuide *g = objc_getAssociatedObject(line, "mw_guide"); if (!g) { g = [[[NSLayoutGuide alloc] init] autorelease]; g->_mwOwn = YES; objc_setAssociatedObject(line, "mw_guide", g, OBJC_ASSOCIATION_RETAIN); } g.owningView = self; return g; }
 @end

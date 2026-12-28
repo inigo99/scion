@@ -2,7 +2,7 @@
 # entries of 32 bytes at table+32: {isa, sel, imp, pad}. Only r10/r11 are free, rax (AL = vector count
 # for variadic calls) is saved around the probe.
     .text
-.macro LOOKUP selfreg, selreg
+.macro LOOKUP selfreg, selreg, stret=0
     pushq %rax
     movq \selreg, %rax
     shrq $3, %rax
@@ -60,6 +60,13 @@
     movdqa 160(%rsp), %xmm7
     addq $192, %rsp
     popq %rax
+    .if \stret                      # nobody answers it: the arguments are one register further on
+    leaq __objc_msgForward(%rip), %r10
+    cmpq %r10, %r11
+    jne 4f
+    leaq __objc_msgForward_stret(%rip), %r11
+4:
+    .endif
     jmpq *%r11
 .endm
 
@@ -98,7 +105,7 @@ _objc_msgSend_stret:           # rdi = result, rsi = self, rdx = sel
     testq %rsi, %rsi
     jz Lnil_stret
     movq (%rsi), %r10
-    LOOKUP %rsi, %rdx
+    LOOKUP %rsi, %rdx, 1
 Lnil_stret:
     movq %rdi, %rax
     ret
@@ -109,14 +116,14 @@ _objc_msgSendSuper2_stret:
     movq 8(%rsi), %r10
     movq 8(%r10), %r10
     movq (%rsi), %rsi
-    LOOKUP %rsi, %rdx
+    LOOKUP %rsi, %rdx, 1
 
     .globl _objc_msgSendSuper_stret
     .p2align 4
 _objc_msgSendSuper_stret:
     movq 8(%rsi), %r10
     movq (%rsi), %rsi
-    LOOKUP %rsi, %rdx
+    LOOKUP %rsi, %rdx, 1
 
     .globl _objc_msgSend_fpret
     .p2align 4
@@ -251,5 +258,29 @@ __scion_objc_invoke:
     .cfi_endproc
 
     .globl __objc_msgForward_stret
-__objc_msgForward_stret:
-    ud2
+__objc_msgForward_stret:       # rdi = result, rsi = self, rdx = sel: to a forwarding target, or said to be missing and answered with zeros
+    pushq %rax
+    subq $192, %rsp
+    movq %rdi, 0(%rsp)
+    movq %rdx, 16(%rsp)
+    movq %rcx, 24(%rsp)
+    movq %r8, 32(%rsp)
+    movq %r9, 40(%rsp)
+    movdqa %xmm0, 48(%rsp)
+    movdqa %xmm1, 64(%rsp)
+    movdqa %xmm2, 80(%rsp)
+    movdqa %xmm3, 96(%rsp)
+    call __scion_objc_forward_stret
+    movq %rax, %rsi
+    movq 0(%rsp), %rdi
+    movq 16(%rsp), %rdx
+    movq 24(%rsp), %rcx
+    movq 32(%rsp), %r8
+    movq 40(%rsp), %r9
+    movdqa 48(%rsp), %xmm0
+    movdqa 64(%rsp), %xmm1
+    movdqa 80(%rsp), %xmm2
+    movdqa 96(%rsp), %xmm3
+    addq $192, %rsp
+    popq %rax
+    jmp _objc_msgSend_stret         # (nil: the result as it is)

@@ -22,11 +22,15 @@ inline const App *find(const std::string &id) {
         {"com.abhishek.Clocker", PROBLEMS, "Its setup and its panel work; some details of the list are out of place."},
         {"org.alacritty", PROBLEMS, "It opens a shell on Linux. On Windows it does not."},
         {"com.knollsoft.Rectangle", PROBLEMS, mac}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
+        {"com.uranusjr.macdown", PROBLEMS, "It edits with its colors. There is no preview, which needs WebKit."},
+        {"io.github.keycastr", PROBLEMS, "It opens, but it does not see the keys pressed in other apps."},
+        {"com.okatbest.boop", PROBLEMS, "It edits, but its scripts need JavaScriptCore, which Scion does not have."},
+        {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings open. There is no preview, which needs WebKit."},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
         {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},
         {"com.coteditor.CotEditor", NO, not_yet}, {"com.jordanbaird.Ice", NO, not_yet}, {"com.objective-see.lulu.app", NO, not_yet},
-        {"com.uranusjr.macdown", NO, not_yet}, {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
-        {"app.monitorcontrol.MonitorControl", NO, not_yet}, {"eu.exelban.Stats", NO, not_yet}, {"io.github.keycastr", NO, not_yet},
+        {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
+        {"app.monitorcontrol.MonitorControl", NO, not_yet}, {"eu.exelban.Stats", NO, not_yet},
     };
     for (auto &a : apps) if (id == a.id) return &a;
     return nullptr;

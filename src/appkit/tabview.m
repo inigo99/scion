@@ -36,6 +36,10 @@
 }
 - (BOOL)_hasTabs { return _tabViewType <= 3; }   /* (ponytail: tabs at the left, right or bottom are drawn at the top) */
 - (NSRect)contentRect { NSRect b = self.bounds; if ([self _hasTabs]) { if (!self.isFlipped) b.size.height -= 30; else { b.origin.y += 30; b.size.height -= 30; } } return b; }
+- (NSSize)_mwLeast {   /* what the constraints in its pages need */
+    NSSize m = {0, 0}; for (NSTabViewItem *i in _items) { NSSize s = mw_least_size(i.view); m.width = fmax(m.width, s.width); m.height = fmax(m.height, s.height); }
+    if (m.width > 0 && [self _hasTabs]) m.height += 30; return m;
+}
 - (NSSize)minimumSize { return NSMakeSize(0, [self _hasTabs] ? 30 : 0); }
 - (void)_tabs {   /* the buttons, after a change */
     [_bar removeFromSuperview]; [_bar release]; _bar = nil;

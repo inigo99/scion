@@ -78,6 +78,8 @@ menu bar, menus (Linux) arm64      | MENUBAR OK           | 0   | DISPLAY=:90 | 
 2D drawing and controls {arch}     | DRAWING OK           | 0   | - | drawing_{arch}
 preferences kept at once {arch}    | KEPT                 | 0   | - | defaults_kept_{arch}
 Layers, buttons with images {arch} | LAYERS OK         | 0   | - | layers_{arch}
+View controllers, grids {arch} | CONTROLLERS OK    | 0   | - | controllers_{arch}
+Messages missing, structures {arch} | STRET OK     | 0   | - | stret_missing_{arch}
 Bindings, tables, toolbars {arch} | BINDINGS OK          | 0   | - | bindings_{arch}
 2D drawing at 2x (Linux) {arch}    | DRAWING OK           | 0   | SCION_SCALE=2 | drawing_{arch}
 AppKit: calls of older apps {arch} | OLDER CALLS OK       | 0   | - | older_calls_{arch}
