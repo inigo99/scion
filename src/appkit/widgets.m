@@ -1443,6 +1443,7 @@ SET_OBJ(SelectedSegmentBezelColor, _selectedSegmentBezelColor, NSColor *)
 }
 - (BOOL)isSelectedForSegment:(NSInteger)s { return [_sel containsObject:@(s)]; }
 - (void)setImage:(NSImage *)i forSegment:(NSInteger)s { if (s >= 0 && s < _segmentCount) { _images[(NSUInteger)s] = i ? (id)i : [NSNull null]; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; } }
+- (void)setImageScaling:(NSImageScaling)m forSegment:(NSInteger)s {} - (NSImageScaling)imageScalingForSegment:(NSInteger)s { return NSImageScaleProportionallyDown; }
 - (NSImage *)imageForSegment:(NSInteger)s { id i = s >= 0 && s < _segmentCount ? _images[(NSUInteger)s] : nil; return i == [NSNull null] ? nil : i; }
 - (void)setToolTip:(NSString *)t forSegment:(NSInteger)s { }
 - (void)setTag:(NSInteger)t forSegment:(NSInteger)s { if (s >= 0 && s < _segmentCount) _tags[(NSUInteger)s] = @(t); }
@@ -2046,7 +2047,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 }
 - (NSArray *)selectedRanges { return @[[NSValue valueWithRange:_sel]]; }
 - (void)setSelectedRanges:(NSArray *)a { if ([a count]) self.selectedRange = [a[0] rangeValue]; }
-- (BOOL)hasMarkedText { return NO; }
+- (BOOL)hasMarkedText { return NO; } - (NSRange)markedRange { return NSMakeRange(NSNotFound, 0); } - (NSAttributedString *)attributedString { return _storage; }
 - (NSUndoManager *)undoManager { return nil; }
 /* geometry: the text wrapped at the view's width less the insets and the container's line padding */
 - (void)_mwEditorForSingleLine:(BOOL)single secure:(BOOL)secure alignment:(NSTextAlignment)a {

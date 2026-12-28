@@ -108,7 +108,7 @@ Vulkan and LLVM 20, plus a Vulkan driver for Metal apps:
 
 ```sh
 sudo apt install libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16 libjpeg-turbo8 libcurl4 libvulkan1 libllvm20 \
-                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils   # Debian/Ubuntu
+                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils libwebkit2gtk-4.1-0   # Debian/Ubuntu
 tar xf scion-<version>-linux-x86_64.tar.xz && cd scion-<version>-linux-x86_64
 ./scion path/to/tool --help                # a command-line program
 ./scion "path/to/Some App.app"             # an app bundle
@@ -122,7 +122,7 @@ SCION_ARCH=arm64 ./scion "path/to/Some App.app"   # the Apple Silicon half of a 
 
 Open and save dialogs are the desktop's own (xdg-desktop-portal), or zenity's where it has no portal; notifications
 go to the desktop (libnotify-bin's notify-send without a notification service), and xdg-utils opens the links and
-documents apps hand to the desktop. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
+documents apps hand to the desktop. WebKitGTK paints the web pages that some apps show. `scion library` (or Scion from the application menu, or a double click on the AppImage) opens a window
 with your installed macOS apps: double click one to run it, **Add an app** to install another (an App.app, or a `.dmg`, `.zip` or `.pkg` that holds one), or drop it
 there. Those files open from the command line too. Command-line programs, AppKit and SwiftUI
 apps and Metal run, Intel and Apple Silicon, and the whole test suite passes on the Linux host; real apps such as

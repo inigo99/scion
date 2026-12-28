@@ -141,6 +141,10 @@ inline int run(const std::string &dir) {
         if (exists(dir + sep + f)) line("[ok]", std::string("Metal: ") + f);
         else line("[--]", std::string("Metal: ") + f + " is missing, so Metal apps will not run", "It is part of the release archive: unzip the whole thing.");
     }
+#ifndef _WIN32
+    if (dlopen("libwebkit2gtk-4.1.so.0", RTLD_LAZY | RTLD_LOCAL) || dlopen("libwebkit2gtk-4.0.so.37", RTLD_LAZY | RTLD_LOCAL)) line("[ok]", "Web pages: WebKitGTK");
+    else line("[--]", "WebKitGTK is not installed. Only apps that show web pages (previews, articles) need it", "Install libwebkit2gtk-4.1-0 (Debian, Ubuntu), webkit2gtk4.1 (Fedora) or webkit2gtk-4.1 (Arch).");
+#endif
     printf("\n%s\n", bad ? "Something Scion needs is missing (the lines marked [!!])." : "Scion is ready. [--] lines only matter for what they say.");
     return bad;
 }

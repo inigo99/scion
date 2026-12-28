@@ -134,6 +134,8 @@ program first uses Metal or compiles MSL.
 - An app runs once. Its host has a hidden window named after the bundle identifier; a scion started from a menu, a file or a link (`SCION_OPEN`, set by `scionw.exe`) finds
   it, hands over what is to be opened and ends (`mw_open_running` in `src/ui.cpp`). If the app's main thread does not take it in 5 seconds, it offers to close the app.
   On Linux a socket does the same (`src/ui_linux.cpp`), and `scion open`.
+- A web page (`src/appkit/webkit.m`) is WebKitGTK's on Linux: the host starts itself again (`--web-view`, `src/web_linux.cpp`), and that process paints the page out of sight and sends its pixels through a socket;
+  the mouse, the keys and the scripts go the other way (`src/web.h`). Nothing links with it: it is loaded with `dlopen` when an app shows a page.
 - Global shortcuts are `RegisterHotKey`'s, with the Windows key for Command, or Ctrl+Alt when another program has that one.
 
 - New versions of the apps (`src/appupdate.h`, for both hosts): the appcast that `SUFeedURL` names, or a GitHub repository of `homes()`; a signature checked

@@ -1401,7 +1401,7 @@ APPKIT_EXTERN NSNotificationName const NSTextStorageWillProcessEditingNotificati
 @end
 @interface WebView : NSView
 @property(readonly, retain) id mainFrame; - (void)setFrameLoadDelegate:(nullable id)d; - (void)setPolicyDelegate:(nullable id)d; - (void)setUIDelegate:(nullable id)d;
-- (void)setResourceLoadDelegate:(nullable id)d; - (void)setDrawsBackground:(BOOL)d; - (void)setMainFrameURL:(NSString *)u;
+- (void)setResourceLoadDelegate:(nullable id)d; - (void)setDrawsBackground:(BOOL)d; - (void)setMainFrameURL:(NSString *)u; - (nullable NSString *)stringByEvaluatingJavaScriptFromString:(NSString *)s;
 @end
 @interface NSObject (NSKeyValueBindingCreation)
 + (void)exposeBinding:(NSString *)b; @property(readonly, copy) NSArray<NSString *> *exposedBindings; - (nullable Class)valueClassForBinding:(NSString *)b;
