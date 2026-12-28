@@ -281,7 +281,11 @@ static NSDictionary *cell_attrs(NSCell *c);
 @implementation NSSearchFieldCell @end
 @implementation NSSecureTextFieldCell @end
 @implementation NSTableHeaderCell @end
-@implementation NSSegmentedCell @end
+@interface NSSegmentedCell (MWControl) - (void)setTrackingMode:(NSInteger)m; - (void)setWidth:(CGFloat)w forSegment:(NSInteger)i; @end
+@implementation NSSegmentedCell   /* the control does the work */
+- (void)setTrackingMode:(NSInteger)m { [(NSSegmentedControl *)self.controlView setTrackingMode:(NSSegmentSwitchTracking)m]; }
+- (void)setWidth:(CGFloat)w forSegment:(NSInteger)i { [(NSSegmentedControl *)self.controlView setWidth:w forSegment:i]; }
+@end
 @implementation NSImageCell @end
 @implementation NSSliderCell @end
 @implementation NSComboBoxCell @end
@@ -379,7 +383,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     else if ([contents isKindOfClass:[NSImage class]]) { self.title = @""; self.image = contents; }
     if ([a[@"NSAlternateContents"] isKindOfClass:[NSString class]]) self.alternateTitle = a[@"NSAlternateContents"];
     NSImage *img = image_of(a[@"NSNormalImage"]);
-    NSString *src = [a[@"NSNormalImage"] isKindOfClass:[NSButtonImageSource class]] ? ((NSButtonImageSource *)a[@"NSNormalImage"])->_name : nil;
+    /* a check box or radio button is known by its image; today's Interface Builder writes only the alternate one */
+    NSString *src = nil;
+    for (NSString *k in @[@"NSAlternateImage", @"NSNormalImage"]) if ([a[k] isKindOfClass:[NSButtonImageSource class]]) src = ((NSButtonImageSource *)a[k])->_name;
     if ([src isEqualToString:@"NSSwitch"]) [self setButtonType:NSButtonTypeSwitch];
     else if ([src isEqualToString:@"NSRadioButton"]) [self setButtonType:NSButtonTypeRadio];
     else if (img && ![self isKindOfClass:[NSPopUpButton class]]) self.image = img;
@@ -387,7 +393,10 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     if ([a[@"NSKeyEquivalent"] isKindOfClass:[NSString class]]) self.keyEquivalent = a[@"NSKeyEquivalent"];
     uint32_t cf = [a[@"NSCellFlags"] unsignedIntValue], bf = [a[@"NSButtonFlags"] unsignedIntValue];
     if (cf & 0x80000000u) self.state = NSControlStateValueOn;
-    if (!(bf & 0x00800000u) && !a[@"NSBezelStyle"]) self.bordered = NO;
+    self.bordered = (bf & 0x00800000u) != 0;
+    /* where the image goes: over the text or alone, or beside it */
+    BOOL both = (bf & 0x00080000u) != 0, horizontal = (bf & 0x00200000u) != 0, low = (bf & 0x00100000u) != 0;
+    self.imagePosition = bf & 0x00400000u ? (both ? NSImageOverlaps : NSImageOnly) : !both ? NSNoImage : horizontal ? (low ? NSImageLeft : NSImageRight) : low ? NSImageBelow : NSImageAbove;
 }
 @end
 @implementation NSPopUpButton (MWNib)
@@ -437,6 +446,7 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     if ([clip isKindOfClass:[NSClipView class]] && clip.documentView) { NSView *doc = [[clip.documentView retain] autorelease]; [doc removeFromSuperview]; self.documentView = doc; }
 }
 @end
+@interface NSStackViewContainer : NSObject { NSArray *_views; NSMapTable *_gaps; } - (NSArray *)_mwViews; - (NSMapTable *)_mwGaps; @end
 @implementation NSStackView (MWNib)
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
@@ -446,17 +456,28 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     self.edgeInsets = NSEdgeInsetsMake([c decodeDoubleForKey:@"NSStackViewEdgeInsets.top"], [c decodeDoubleForKey:@"NSStackViewEdgeInsets.left"],
                                        [c decodeDoubleForKey:@"NSStackViewEdgeInsets.bottom"], [c decodeDoubleForKey:@"NSStackViewEdgeInsets.right"]);
     if ([c containsValueForKey:@"NSStackViewdistribution"]) self.distribution = (NSStackViewDistribution)[c decodeIntegerForKey:@"NSStackViewdistribution"];
-    /* the views live in NSStackViewContainer objects (one per gravity) */
-    for (NSString *k in @[@"NSStackViewBeginningContainer", @"NSStackViewMiddleContainer", @"NSStackViewEndContainer"]) {
-        id cont = [c decodeObjectForKey:k];
-        if ([cont respondsToSelector:@selector(_mwViews)]) for (NSView *v in [cont performSelector:@selector(_mwViews)]) [self addArrangedSubview:v];
+    if ([c containsValueForKey:@"NSStackViewDetachesHiddenViews"]) self.detachesHiddenViews = [c decodeBoolForKey:@"NSStackViewDetachesHiddenViews"];
+    NSArray *axes = @[@"Horizontal", @"Vertical"];
+    for (NSUInteger o = 0; o < 2; o++) {
+        NSString *hug = [NSString stringWithFormat:@"NSStackView%@Hugging", axes[o]], *clip = [NSString stringWithFormat:@"NSStackView%@ClippingResistance", axes[o]];
+        if ([c containsValueForKey:hug]) [self setHuggingPriority:[c decodeFloatForKey:hug] forOrientation:(NSLayoutConstraintOrientation)o];
+        if ([c containsValueForKey:clip]) [self setClippingResistancePriority:[c decodeFloatForKey:clip] forOrientation:(NSLayoutConstraintOrientation)o];
+    }
+    /* the views live in NSStackViewContainer objects, one per gravity */
+    NSArray *areas = @[@"NSStackViewBeginningContainer", @"NSStackViewMiddleContainer", @"NSStackViewEndContainer"];
+    for (NSUInteger g = 0; g < 3; g++) {
+        id cont = [c decodeObjectForKey:areas[g]];
+        if (![cont isKindOfClass:[NSStackViewContainer class]]) continue;
+        for (NSView *v in [cont _mwViews]) [self addView:v inGravity:(NSStackViewGravity)(g + 1)];
+        NSMapTable *gaps = [cont _mwGaps];
+        if ([gaps isKindOfClass:[NSMapTable class]]) for (NSView *v in gaps) [self setCustomSpacing:[[gaps objectForKey:v] doubleValue] afterView:v];
     }
 }
 @end
-@interface NSStackViewContainer : NSObject { NSArray *_views; } - (NSArray *)_mwViews; @end
 @implementation NSStackViewContainer
-- (instancetype)initWithCoder:(NSCoder *)c { _views = [[c decodeObjectForKey:@"NSStackViewContainerNonDroppedViews"] ?: [c decodeObjectForKey:@"NSStackViewContainerViews"] retain]; return self; }
-- (void)dealloc { [_views release]; [super dealloc]; }
+- (instancetype)initWithCoder:(NSCoder *)c { _views = [[c decodeObjectForKey:@"NSStackViewContainerNonDroppedViews"] ?: [c decodeObjectForKey:@"NSStackViewContainerViews"] retain]; _gaps = [[c decodeObjectForKey:@"NSStackViewContainerViewToCustomAfterSpaceMap"] retain]; return self; }
+- (NSMapTable *)_mwGaps { return _gaps; }
+- (void)dealloc { [_views release]; [_gaps release]; [super dealloc]; }
 - (NSArray *)_mwViews { return _views ?: @[]; }
 @end
 @implementation NSSplitView (MWNib)

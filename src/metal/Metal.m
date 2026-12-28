@@ -1032,8 +1032,8 @@ NSString *const MTLDeviceWasRemovedNotification = @"MTLDeviceWasRemovedNotificat
  * the first -nextDrawable with drawableSize (or bounds * contentsScale). */
 #import <QuartzCore/CAMetalLayer.h>
 
-/* CALayer keeps the geometry and properties apps set; it composites nothing: a CAMetalLayer presents on its own, other
- * layers are only state (backgrounds, sublayers of overlays). */
+/* CALayer keeps the geometry and properties apps set; it composites nothing: a CAMetalLayer presents on its own, AppKit's
+ * compositor draws the others (layers.m). */
 @implementation CALayer { NSMutableArray *_subs; }
 + (instancetype)layer { return [[[self alloc] init] autorelease]; }
 - (instancetype)init { if ((self = [super init])) { _contentsScale = 1; _opacity = 1; _anchorPoint = CGPointMake(0.5, 0.5); } return self; }
@@ -1045,7 +1045,7 @@ NSString *const MTLDeviceWasRemovedNotification = @"MTLDeviceWasRemovedNotificat
     [super dealloc];
 }
 /* AppKit draws a view's layer (background, corners, border, contents): it hears about changes through the view */
-- (void)_mwChanged { if ([_delegate respondsToSelector:@selector(_mwLayerChanged)]) [_delegate performSelector:@selector(_mwLayerChanged)]; }
+- (void)_mwChanged { CALayer *l = self; while (l->_superlayer) l = l->_superlayer; if ([l->_delegate respondsToSelector:@selector(_mwLayerChanged)]) [l->_delegate performSelector:@selector(_mwLayerChanged)]; }
 - (void)setBackgroundColor:(CGColorRef)c { if (c) CFRetain(c); if (_backgroundColor) CFRelease(_backgroundColor); _backgroundColor = c; [self _mwChanged]; }
 - (void)setBorderColor:(CGColorRef)c { if (c) CFRetain(c); if (_borderColor) CFRelease(_borderColor); _borderColor = c; [self _mwChanged]; }
 - (void)setCornerRadius:(CGFloat)r { _cornerRadius = r; [self _mwChanged]; }
@@ -1057,12 +1057,14 @@ NSString *const MTLDeviceWasRemovedNotification = @"MTLDeviceWasRemovedNotificat
 - (void)setFrame:(CGRect)f {
     _frame = f; _bounds.size = f.size;
     _position = CGPointMake(f.origin.x + f.size.width * _anchorPoint.x, f.origin.y + f.size.height * _anchorPoint.y);
+    if (_superlayer) [self _mwChanged];   /* (a view's own layer follows the view) */
 }
 - (void)setBounds:(CGRect)b {
     _bounds = b;
     _frame = CGRectMake(_position.x - b.size.width * _anchorPoint.x, _position.y - b.size.height * _anchorPoint.y, b.size.width, b.size.height);
+    if (_superlayer) [self _mwChanged];
 }
-- (void)setPosition:(CGPoint)p { _position = p; _frame.origin = CGPointMake(p.x - _bounds.size.width * _anchorPoint.x, p.y - _bounds.size.height * _anchorPoint.y); }
+- (void)setPosition:(CGPoint)p { _position = p; _frame.origin = CGPointMake(p.x - _bounds.size.width * _anchorPoint.x, p.y - _bounds.size.height * _anchorPoint.y); if (_superlayer) [self _mwChanged]; }
 - (NSArray *)sublayers { return _subs ? [[_subs copy] autorelease] : nil; }
 - (void)setSublayers:(NSArray *)a {
     while ([_subs count]) [[_subs lastObject] removeFromSuperlayer];
@@ -1072,11 +1074,11 @@ NSString *const MTLDeviceWasRemovedNotification = @"MTLDeviceWasRemovedNotificat
     [l retain]; [l removeFromSuperlayer];
     if (!_subs) _subs = [[NSMutableArray alloc] init];
     [_subs insertObject:l atIndex:i > [_subs count] ? [_subs count] : i];
-    l->_superlayer = self; [l release];
+    l->_superlayer = self; [self _mwChanged]; [l release];
 }
 - (void)addSublayer:(CALayer *)l { [self insertSublayer:l atIndex:(unsigned)[_subs count]]; }
-- (void)removeFromSuperlayer { CALayer *s = _superlayer; if (!s) return; _superlayer = nil; [s->_subs removeObjectIdenticalTo:self]; }
-- (void)setNeedsDisplay { }
+- (void)removeFromSuperlayer { CALayer *s = _superlayer; if (!s) return; _superlayer = nil; [s _mwChanged]; [s->_subs removeObjectIdenticalTo:self]; }
+- (void)setNeedsDisplay { [self _mwChanged]; }
 - (void)setNeedsLayout { }
 - (void)layoutIfNeeded { }
 - (void)displayIfNeeded { }

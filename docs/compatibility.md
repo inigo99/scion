@@ -28,7 +28,7 @@ architectures unless noted.
 | [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the calendar with its lunar dates, other months, a day, its settings. Its widget has no desktop to be on |
 | [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the animated icon, its menu, its settings. Screenshots, screen recording and the Wi-Fi part do not work |
 | [MacPass](https://github.com/MacPass/MacPass) 0.8.2 | AppKit, bindings, KeePassKit | opens a KDBX 4 database (Argon2, AES) with its password; groups, entries, the inspector, toolbar. No autotype into other apps |
-| [Clocker](https://github.com/n0shake/Clocker) 26.13 | AppKit in Swift, menu bar | its setup and the status icon; the panel opens badly laid out (nested stack views) |
+| [Clocker](https://github.com/n0shake/Clocker) 26.13 | AppKit in Swift, menu bar | its setup, the status icon and its panel: the calendar, the places and their times, the slider. Some details of a row are out of place |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 
@@ -61,7 +61,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   battery, `IOPSCopyPowerSourcesInfo`).
 - **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2, libxml2 and libncurses' terminfo calls.
 - **AppKit for document apps:** Cocoa bindings (`NSArrayController`, `NSTreeController`, `NSObjectController`; KVO along a whole key path; no Core Data), tables and outlines of cells or views with
-  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout (nested stack views are placed apart from it).
+  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views and layout guides (grid views are placed apart from it), layers added to a view (no shadows).
 - **When something is missing:** a C function that Scion lacks stops the program when it is called, with its name. A class or an Objective-C message of the system that it lacks
   is said once, `[scion] this program uses ..., which Scion does not have yet: it goes on without`, and answers nil, 0 or NO.
 - **Networking:** BSD sockets (TCP and UDP, IPv4 and IPv6, Unix-domain on Linux), name resolution (`getaddrinfo`),

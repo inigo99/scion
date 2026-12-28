@@ -157,7 +157,7 @@ extern NSString *const NSComboBoxWillPopUpNotification, *const NSComboBoxWillDis
 - (void)deselectItemAtIndex:(NSInteger)i { if (i == _picked) _picked = -1; } - (void)selectItemWithObjectValue:(id)o { NSUInteger i = [_list indexOfObject:o]; if (i != NSNotFound) [self selectItemAtIndex:(NSInteger)i]; }
 - (void)reloadData {} - (void)noteNumberOfItemsChanged {} - (void)scrollItemAtIndexToVisible:(NSInteger)i {} - (void)scrollItemAtIndexToTop:(NSInteger)i {}
 - (NSRect)_arrow { NSRect b = self.bounds; return NSMakeRect(NSMaxX(b) - 18, b.origin.y + (b.size.height - 16) / 2, 16, 16); }
-- (NSSize)intrinsicContentSize { NSSize s = [super intrinsicContentSize]; s.width += 20; return s; }
+- (NSSize)intrinsicContentSize { NSSize s = [super intrinsicContentSize]; if (s.width >= 0) s.width += 20; return s; }
 - (void)popUp:(id)sender {
     NSInteger n = [self numberOfItems]; [self _tell:@selector(comboBoxWillPopUp:) name:NSComboBoxWillPopUpNotification]; if (!n) return;
     NSMenu *m = [[[NSMenu alloc] init] autorelease]; m.autoenablesItems = NO;
@@ -287,14 +287,6 @@ static void no_printing(void) { NSAlert *a = [[[NSAlert alloc] init] autorelease
 - (CAAnimation *)animationForKey:(NSString *)k { return [self _anims][k]; } - (NSArray *)animationKeys { return [[self _anims] count] ? [[self _anims] allKeys] : nil; }
 - (void)removeAnimationForKey:(NSString *)k { CAAnimation *a = [[[self _anims][k] retain] autorelease]; if (!a) return; [[self _anims] removeObjectForKey:k]; if (FIRST(a.delegate, animationDidStop:finished:)) [a.delegate animationDidStop:a finished:NO]; }
 @end
-@interface CAShapeLayer : CALayer { CGPathRef _path; CGColorRef _fill, _stroke; } @property CGFloat lineWidth, miterLimit, strokeStart, strokeEnd, lineDashPhase; @property (copy) NSString *lineCap, *lineJoin, *fillRule; @property (copy) NSArray *lineDashPattern; @end
-@implementation CAShapeLayer   /* ponytail: kept, not drawn: sublayers are not painted here */
-- (void)dealloc { if (_path) CGPathRelease(_path); if (_fill) CGColorRelease(_fill); if (_stroke) CGColorRelease(_stroke); [_lineCap release]; [_lineJoin release]; [_fillRule release]; [_lineDashPattern release]; [super dealloc]; }
-- (CGPathRef)path { return _path; } - (void)setPath:(CGPathRef)p { if (p) CGPathRetain(p); if (_path) CGPathRelease(_path); _path = p; } - (CGColorRef)fillColor { return _fill; } - (void)setFillColor:(CGColorRef)c { if (c) CGColorRetain(c); if (_fill) CGColorRelease(_fill); _fill = c; } - (CGColorRef)strokeColor { return _stroke; } - (void)setStrokeColor:(CGColorRef)c { if (c) CGColorRetain(c); if (_stroke) CGColorRelease(_stroke); _stroke = c; }
-@end
-@interface CAGradientLayer : CALayer @property (copy) NSArray *colors, *locations; @property CGPoint startPoint, endPoint; @property (copy) NSString *type; @end
-@implementation CAGradientLayer - (void)dealloc { [_colors release]; [_locations release]; [_type release]; [super dealloc]; } @end
-
 /* ---------------- the calls around them ---------------- */
 #define KEPT(cls, type, get, set, dflt) @implementation cls (Scion_##get) - (type)get { id v = objc_getAssociatedObject(self, @selector(get)); type r = dflt; if (v) [v getValue:&r]; return r; } - (void)set:(type)v { objc_setAssociatedObject(self, @selector(get), [NSValue value:&v withObjCType:@encode(type)], OBJC_ASSOCIATION_RETAIN_NONATOMIC); } @end
 KEPT(NSScrollView, NSEdgeInsets, contentInsets, setContentInsets, NSEdgeInsetsMake(0, 0, 0, 0)) KEPT(NSScrollView, BOOL, automaticallyAdjustsContentInsets, setAutomaticallyAdjustsContentInsets, NO) KEPT(NSScrollView, NSInteger, scrollerKnobStyle, setScrollerKnobStyle, 0) KEPT(NSScrollView, NSInteger, verticalScrollElasticity, setVerticalScrollElasticity, 0)
@@ -362,6 +354,9 @@ KEPT(CALayer, BOOL, allowsGroupOpacity, setAllowsGroupOpacity, YES) KEPT(CALayer
 - (void)insertSublayer:(CALayer *)l below:(CALayer *)b { NSUInteger i = [self.sublayers indexOfObjectIdenticalTo:b]; [self insertSublayer:l atIndex:i == NSNotFound ? 0 : (unsigned)i]; } - (void)insertSublayer:(CALayer *)l above:(CALayer *)b { NSUInteger i = [self.sublayers indexOfObjectIdenticalTo:b]; [self insertSublayer:l atIndex:i == NSNotFound ? (unsigned)[self.sublayers count] : (unsigned)i + 1]; }
 - (void)replaceSublayer:(CALayer *)o with:(CALayer *)n { [self insertSublayer:n above:o]; [o removeFromSuperlayer]; } - (void)setNeedsDisplayInRect:(CGRect)r { [self setNeedsDisplay]; } - (BOOL)containsPoint:(CGPoint)p { return CGRectContainsPoint(self.bounds, p); }
 @end
+KEPT(NSScrollView, NSEdgeInsets, scrollerInsets, setScrollerInsets, NSEdgeInsetsMake(0, 0, 0, 0)) KEPT(NSView, BOOL, canDrawSubviewsIntoLayer, setCanDrawSubviewsIntoLayer, NO) KEPT(NSView, BOOL, isAccessibilityEnabled, setAccessibilityEnabled, YES)
+@implementation NSSearchField (ScionRecents) KEPT_ID(NSSearchField, NSString *, recentsAutosaveName, setRecentsAutosaveName) @end   /* ponytail: kept; no menu of recent searches */
+@implementation NSWindow (ScionAXIdentifier) KEPT_ID(NSWindow, NSString *, accessibilityIdentifier, setAccessibilityIdentifier) @end
 @implementation NSResponder (ScionTextKeys)
 - (void)insertParagraphSeparator:(id)s { [self doCommandBySelector:@selector(insertNewline:)]; } - (void)insertContainerBreak:(id)s {} - (void)insertDoubleQuoteIgnoringSubstitution:(id)s { [(id)self insertText:@"\""]; } - (void)insertSingleQuoteIgnoringSubstitution:(id)s { [(id)self insertText:@"'"]; } - (void)showGuessPanel:(id)s { NSBeep(); }
 @end

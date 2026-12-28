@@ -402,6 +402,11 @@ NSColor *mw_selected_color(NSColor *c) {
     return s;
 }
 /* size to the rows and columns (at least the clip view) */
+- (NSSize)fittingSize {   /* its columns and rows, whatever its frame is now */
+    CGFloat w = 0; for (NSTableColumn *c in _cols) if (!c.isHidden) w += c.width + _intercellSpacing.width;
+    NSInteger n = [self numberOfRows];
+    return NSMakeSize(w, n ? NSMaxY([self rectOfRow:n - 1]) : 0);
+}
 - (void)tile {
     CGFloat w = 0, h = 0, sp = _intercellSpacing.height;
     for (NSTableColumn *c in _cols) if (!c.isHidden) w += c.width + _intercellSpacing.width;

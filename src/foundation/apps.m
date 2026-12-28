@@ -386,6 +386,7 @@ DEC(decimalNumberByAdding, NSDecimalAdd) DEC(decimalNumberBySubtracting, NSDecim
     return lo < NSMaxRange(r) && c(self[lo], o) == NSOrderedSame ? lo : NSNotFound;
 }
 @end
+@implementation NSArray (ScionSort) - (NSArray *)sortedArrayWithOptions:(NSUInteger)o usingComparator:(NSComparator)c { return [self sortedArrayUsingComparator:c]; } @end
 @implementation NSMutableArray (ScionSort) - (void)sortWithOptions:(NSUInteger)o usingComparator:(NSComparator)c { [self setArray:[self sortedArrayUsingComparator:c]]; } @end   /* (ours is stable) */
 @implementation NSDictionary (ScionSorting) - (NSArray *)keysSortedByValueUsingSelector:(SEL)s { return [self keysSortedByValueUsingComparator:^NSComparisonResult(id a, id b) { return ((NSComparisonResult (*)(id, SEL, id))objc_msgSend)(a, s, b); }]; } @end
 @implementation NSProcessInfo (ScionActivity)   /* (nothing here naps) */
