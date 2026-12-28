@@ -142,7 +142,7 @@ done
 ./build_libs.sh   # ICU, SQLite, zlib and bzip2: libraries of macOS that are open source, built from it; and QuickJS
 # JavaScriptCore over QuickJS
 for a in x86_64 arm64; do
-  clang -target $a-apple-macos11 -O2 -fno-stack-protector $KIT $OBJC -I$DEPS/libs/quickjs -c jsc/jsc.m -o $T/jsc_$a.o
+  clang -target $a-apple-macos11 -O2 -fno-stack-protector $KIT $OBJC -I../out/libs -c jsc/jsc.m -o $T/jsc_$a.o
   dylib $a $F/JavaScriptCore.framework/Versions/A/JavaScriptCore $T/jsc_$a.dylib $T/jsc_$a.o $OUT/lib/libquickjs.dylib $T/fnd_$a.dylib $T/objc_$a.dylib $T/ls_$a.dylib
 done
 llvm-lipo-18 -create $T/jsc_x86_64.dylib $T/jsc_arm64.dylib -output $OUT/lib/JavaScriptCore.dylib

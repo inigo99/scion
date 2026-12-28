@@ -1670,7 +1670,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 /* the menu opens below the button; the chosen item becomes the selection and the button sends its action */
 - (void)mouseDown:(NSEvent *)e {   /* a cell of the program's own decides where the menu opens (Sequel Ace's Run button) */
     NSCell *c = [self cell];
-    if (self.isEnabled && [c isKindOfClass:[NSPopUpButtonCell class]] && [c methodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)] != [NSPopUpButtonCell instanceMethodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)])
+    if (self.isEnabled && [c isKindOfClass:[NSPopUpButtonCell class]] && [c methodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)] != (IMP)[NSPopUpButtonCell instanceMethodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)])
         [c trackMouse:e inRect:self.bounds ofView:self untilMouseUp:YES];
     else [self _mwOpen];
 }
