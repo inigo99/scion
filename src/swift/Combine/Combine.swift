@@ -283,6 +283,8 @@ final class _Lock {
     private var m = pthread_mutex_t()
     init() { pthread_mutex_init(&m, nil) }
     deinit { pthread_mutex_destroy(&m) }
+    func lock() { pthread_mutex_lock(&m) }
+    func unlock() { pthread_mutex_unlock(&m) }
     func run<T>(_ f: () throws -> T) rethrows -> T { pthread_mutex_lock(&m); defer { pthread_mutex_unlock(&m) }; return try f() }
 }
 
@@ -325,6 +327,32 @@ final class _Pipe<Input, UpFailure: Error, Down: Subscriber>: Subscriber, Subscr
 }
 extension _Pipe where UpFailure == Down.Failure {
     convenience init(_ down: Down) { self.init(down, mapFailure: { $0 }) }
+}
+
+/// flatMap: the outer subscription and those of the publishers it made
+final class _Flat<Outer, Inner: Publisher, Down: Subscriber>: Subscriber, Subscription where Down.Input == Inner.Output, Down.Failure == Inner.Failure {
+    typealias Input = Outer
+    typealias Failure = Inner.Failure
+    let down: Down, make: (Outer) -> Inner, lock = _Lock()
+    var limit = Subscribers.Demand.unlimited
+    private var outer: Subscription?, inner: [Int: AnyCancellable] = [:], waiting: [Outer] = [], live = 0, next = 0, outerDone = false, done = false
+    init(_ d: Down, _ m: @escaping (Outer) -> Inner) { down = d; make = m }
+    func receive(subscription: Subscription) { outer = subscription; down.receive(subscription: self); subscription.request(.unlimited) }
+    func receive(_ v: Outer) -> Subscribers.Demand {
+        lock.lock(); if done { lock.unlock(); return .none }; if let m = limit.max, live >= m { waiting.append(v); lock.unlock(); return .none }   // (publishers here do not wait for a demand)
+        let k = next; next += 1; live += 1; lock.unlock()
+        let c = make(v).sink(receiveCompletion: { [weak self] c in self?.ended(k, c) }, receiveValue: { [weak self] x in if let s = self, !s.done { _ = s.down.receive(x) } })
+        lock.lock(); if live > 0, !done { inner[k] = c }; lock.unlock(); return .none
+    }
+    private func ended(_ k: Int, _ c: Subscribers.Completion<Failure>) {
+        if case .failure = c { stop(c); return }
+        lock.lock(); inner[k] = nil; live -= 1; let v = waiting.isEmpty ? nil : waiting.removeFirst(), all = outerDone && live == 0 && v == nil; lock.unlock()
+        if let v { _ = receive(v) } else if all { stop(.finished) }
+    }
+    private func stop(_ c: Subscribers.Completion<Failure>) { lock.lock(); let was = done; done = true; let i = inner; inner = [:]; lock.unlock(); if was { return }; outer?.cancel(); outer = nil; i.values.forEach { $0.cancel() }; down.receive(completion: c) }
+    func receive(completion: Subscribers.Completion<Failure>) { if case .failure = completion { stop(completion); return }; lock.lock(); outerDone = true; let all = live == 0; lock.unlock(); if all { stop(.finished) } }
+    func request(_ demand: Subscribers.Demand) {}
+    func cancel() { lock.lock(); done = true; let i = inner; inner = [:]; lock.unlock(); outer?.cancel(); outer = nil; i.values.forEach { $0.cancel() } }
 }
 
 /// Several upstreams into one downstream (merge, combineLatest): asks each upstream for .unlimited.
@@ -591,6 +619,36 @@ extension Publishers {
             let p = _Pipe<Upstream.Output, Failure, S>(subscriber); let t = transform
             p.body = { p, v in p.emit(t(v)); return true }
             upstream.receive(subscriber: p)
+        }
+    }
+
+    public struct MapKeyPath<Upstream: Publisher, Output>: Publisher {
+        public typealias Failure = Upstream.Failure
+        public let upstream: Upstream
+        public let keyPath: KeyPath<Upstream.Output, Output>
+        public func receive<S>(subscriber: S) where Output == S.Input, S: Subscriber, Upstream.Failure == S.Failure { let k = keyPath; Map(upstream: upstream) { $0[keyPath: k] }.receive(subscriber: subscriber) }
+    }
+
+    public struct SetFailureType<Upstream: Publisher, Failure: Error>: Publisher where Upstream.Failure == Never {
+        public typealias Output = Upstream.Output
+        public let upstream: Upstream
+        public init(upstream: Upstream) { self.upstream = upstream }
+        public func receive<S>(subscriber: S) where Failure == S.Failure, S: Subscriber, Upstream.Output == S.Input {
+            let p = _Pipe<Output, Never, S>(subscriber, mapFailure: { (e: Never) -> Failure in }); p.body = { p, v in p.emit(v); return true }; upstream.receive(subscriber: p)
+        }
+        public func setFailureType<E>(to failure: E.Type) -> SetFailureType<Upstream, E> where E: Error { .init(upstream: upstream) }
+    }
+
+    /// ponytail: what the inner publishers give goes on at once, whatever the demand; at most maxPublishers of them at a time, the rest wait
+    public struct FlatMap<NewPublisher: Publisher, Upstream: Publisher>: Publisher where NewPublisher.Failure == Upstream.Failure {
+        public typealias Output = NewPublisher.Output
+        public typealias Failure = Upstream.Failure
+        public let upstream: Upstream
+        public let maxPublishers: Subscribers.Demand
+        public let transform: (Upstream.Output) -> NewPublisher
+        public init(upstream: Upstream, maxPublishers: Subscribers.Demand, transform: @escaping (Upstream.Output) -> NewPublisher) { self.upstream = upstream; self.maxPublishers = maxPublishers; self.transform = transform }
+        public func receive<S>(subscriber: S) where S: Subscriber, NewPublisher.Output == S.Input, Upstream.Failure == S.Failure {
+            let f = _Flat<Upstream.Output, NewPublisher, S>(subscriber, transform); f.limit = maxPublishers; upstream.receive(subscriber: f)
         }
     }
 
@@ -1005,4 +1063,26 @@ extension Publisher {
         append(Publishers.Sequence(sequence: elements))
     }
     public func append<P>(_ publisher: P) -> Publishers.Concatenate<Self, P> where P: Publisher, Failure == P.Failure, Output == P.Output { .init(prefix: self, suffix: publisher) }
+}
+
+extension Publisher {
+    public func map<T>(_ keyPath: KeyPath<Output, T>) -> Publishers.MapKeyPath<Self, T> { .init(upstream: self, keyPath: keyPath) }
+    public func flatMap<T, P>(maxPublishers: Subscribers.Demand = .unlimited, _ transform: @escaping (Output) -> P) -> Publishers.FlatMap<P, Self> where T == P.Output, P: Publisher, Failure == P.Failure { .init(upstream: self, maxPublishers: maxPublishers, transform: transform) }
+}
+extension Publisher where Failure == Never {
+    public func setFailureType<E>(to failureType: E.Type) -> Publishers.SetFailureType<Self, E> where E: Error { .init(upstream: self) }
+}
+extension Result {
+    /// a value, or the failure, once
+    public struct Publisher: Combine.Publisher {
+        public typealias Output = Success
+        public let result: Result
+        public init(_ result: Result) { self.result = result }
+        public init(_ output: Output) { result = .success(output) }
+        public init(_ failure: Failure) { result = .failure(failure) }
+        public func receive<S>(subscriber: S) where Success == S.Input, Failure == S.Failure, S: Subscriber {
+            let p = _Pipe<Success, Failure, S>(subscriber); subscriber.receive(subscription: p); switch result { case .success(let v): p.emit(v); p.finish(); case .failure(let e): p.finish(.failure(e)) }
+        }
+    }
+    public var publisher: Publisher { Publisher(self) }
 }

@@ -67,4 +67,19 @@ ok(ticks >= 3, "Timer.publish")
 ok(notes == 1, "NotificationCenter.publisher")
 ok(delayed, "delay on RunLoop.main")
 
+// flatMap, one failure type for another, key paths, and a result as a publisher
+enum Oops: Error { case no }
+var flat: [Int] = [], ends = 0
+[1, 2, 3].publisher.flatMap { [$0, $0 * 10].publisher }.sink(receiveCompletion: { _ in ends += 1 }, receiveValue: { flat.append($0) }).store(in: &bag)
+ok(flat == [1, 10, 2, 20, 3, 30] && ends == 1, "flatMap (\(flat), \(ends))")
+let gates = [PassthroughSubject<Int, Never>(), PassthroughSubject<Int, Never>()]; flat = []; ends = 0
+gates.publisher.flatMap(maxPublishers: .max(1)) { $0 }.sink(receiveCompletion: { _ in ends += 1 }, receiveValue: { flat.append($0) }).store(in: &bag)
+gates[1].send(9); gates[0].send(1); gates[0].send(completion: .finished); gates[1].send(2)
+ok(flat == [1, 2] && ends == 0, "flatMap, one at a time (\(flat))"); gates[1].send(completion: .finished); ok(ends == 1, "flatMap ends with the last one")
+var failed = false
+Just(1).setFailureType(to: Oops.self).flatMap { _ in Result<Int, Oops>.failure(.no).publisher }.sink(receiveCompletion: { if case .failure = $0 { failed = true } }, receiveValue: { _ in }).store(in: &bag)
+ok(failed, "a failure inside flatMap")
+var counts: [Int] = []; ["a", "bcd"].publisher.map(\.count).sink { counts.append($0) }.store(in: &bag); Result<Int, Never>.success(7).publisher.sink { counts.append($0) }.store(in: &bag)
+ok(counts == [1, 3, 7], "map of a key path, a result's publisher")
+
 print(failures == 0 ? "COMBINE OK" : "COMBINE: \(failures) FAILURES")

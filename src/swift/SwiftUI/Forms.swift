@@ -370,7 +370,6 @@ extension View {
     }
     public func lineLimit(_ limit: Int, reservesSpace: Bool) -> some View { environment(\.lineLimit, limit) }
     // behavior Scion does not have yet
-    public func contextMenu<MenuItems>(@ViewBuilder menuItems: () -> MenuItems) -> some View where MenuItems: View { self }
     public func scrollDisabled(_ disabled: Bool) -> some View { self }
     public func monospacedDigit() -> some View { self }
     public func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View { self }

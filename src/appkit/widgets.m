@@ -1668,7 +1668,14 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 - (void)setNextState { }
 - (NSSize)intrinsicContentSize { CGFloat w = text_size(self.title, cfont(self)).width; for (NSMenuItem *i in _menu.itemArray) w = fmax(w, text_size(i.title, cfont(self)).width); return NSMakeSize(ceil(w) + 40, 21); }
 /* the menu opens below the button; the chosen item becomes the selection and the button sends its action */
-- (void)mouseDown:(NSEvent *)e {
+- (void)mouseDown:(NSEvent *)e {   /* a cell of the program's own decides where the menu opens (Sequel Ace's Run button) */
+    NSCell *c = [self cell];
+    if (self.isEnabled && [c isKindOfClass:[NSPopUpButtonCell class]] && [c methodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)] != [NSPopUpButtonCell instanceMethodForSelector:@selector(trackMouse:inRect:ofView:untilMouseUp:)])
+        [c trackMouse:e inRect:self.bounds ofView:self untilMouseUp:YES];
+    else [self _mwOpen];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)e { return (self.isEnabled && !self.isHiddenOrHasHiddenAncestor && [_menu performKeyEquivalent:e]) || [super performKeyEquivalent:e]; }
+- (void)_mwOpen {
     if (!self.isEnabled || !_menu.numberOfItems) return;
     self.highlighted = YES;
     NSRect b = self.bounds;

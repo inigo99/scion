@@ -73,7 +73,7 @@ QUIET="-Wno-objc-protocol-method-implementation -Wno-nonnull -Wno-missing-noesca
   -Wno-atomic-property-with-user-defined-accessor -Wno-gnu-folding-constant -Wno-mismatched-parameter-types"
 OBJC="-fobjc-runtime=macosx-11 -fno-objc-arc -fobjc-exceptions -funwind-tables -fconstant-cfstrings"
 KIT="-isysroot ../sdk/darwin -isystem ../sdk/include $W $QUIET -Wno-objc-property-no-attribute -Wno-objc-protocol-property-synthesis -Wno-protocol"
-FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security cfmore apps constlit older uti cfcoll units icucal pieces"
+FOUNDATION="NSString collections system regex json runloop extra swift calendar url plist coder cf more kvo eventkit xpc security cfmore apps constlit older uti cfcoll units icucal pieces typedstream"
 APPKIT="consts access session app window menu widgets cg cgdraw draw layers coretext layout nib nibmore segues ruleeditor coreimage pieces webkit document table misc controllers toolbar statusbar lzfse assets notify iokit kits location opengl apps events more tabview carbon matrix older media gif"
 
 # ---- 1. objects

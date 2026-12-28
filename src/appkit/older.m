@@ -10,10 +10,30 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
 /* ---------------- windows and views ---------------- */
 @interface NSDockTile : NSObject { NSString *_badge; NSView *_view; } @end
 @implementation NSDockTile - (void)dealloc { [_badge release]; [_view release]; [super dealloc]; } - (NSString *)badgeLabel { return _badge; } - (void)setBadgeLabel:(NSString *)s { [_badge autorelease]; _badge = [s copy]; } - (NSView *)contentView { return _view; } - (void)setContentView:(NSView *)v { [v retain]; [_view release]; _view = v; } - (void)display {} - (NSSize)size { return NSMakeSize(128, 128); } - (BOOL)showsApplicationBadge { return YES; } - (void)setShowsApplicationBadge:(BOOL)f {} - (id)owner { return NSApp; } @end
+/* the parts of a text, as scripts see them: each is a text storage of its own (a copy) */
+@implementation NSTextStorage (ScionParts)
+- (NSArray *)_mwParts:(NSStringEnumerationOptions)o {
+    NSMutableArray *a = [NSMutableArray array];
+    [self.string enumerateSubstringsInRange:NSMakeRange(0, self.length) options:o | NSStringEnumerationSubstringNotRequired usingBlock:^(NSString *s, NSRange r, NSRange e, BOOL *stop) {
+        [a addObject:[[[NSTextStorage alloc] initWithAttributedString:[self attributedSubstringFromRange:r]] autorelease]];
+    }];
+    return a;
+}
+- (NSArray *)words { return [self _mwParts:NSStringEnumerationByWords]; }
+- (NSArray *)paragraphs { return [self _mwParts:NSStringEnumerationByParagraphs]; }
+- (NSArray *)characters { return [self _mwParts:NSStringEnumerationByComposedCharacterSequences]; }
+@end
 @implementation NSWindow (ScionOlder)
 - (NSRect)constrainFrameRect:(NSRect)f toScreen:(NSScreen *)s {   /* the title bar stays in sight, and the window no taller than the screen */
     if (!s || !(self.styleMask & NSWindowStyleMaskTitled)) return f; NSRect v = s.visibleFrame; if (f.size.height > v.size.height) { f.size.height = v.size.height; f.origin.y = v.origin.y; }
     if (NSMaxY(f) > NSMaxY(v)) f.origin.y = NSMaxY(v) - f.size.height; if (NSMaxY(f) < NSMinY(v) + 28) f.origin.y = NSMinY(v) + 28 - f.size.height; return f;
+}
+- (void)_mwBringOnScreen {   /* a frame from a nib or from the settings, made for another screen */
+    NSScreen *sc = self.screen ?: [NSScreen mainScreen]; if (!sc || !(self.styleMask & NSWindowStyleMaskTitled)) return;
+    NSRect v = sc.visibleFrame, f = self.frame, g = [self constrainFrameRect:f toScreen:sc];
+    for (NSScreen *o in [NSScreen screens]) if (NSContainsRect(o.frame, f)) return;
+    if (NSMinY(g) < NSMinY(v)) g.origin.y = NSMinY(v); if (NSMaxX(g) > NSMaxX(v)) g.origin.x = NSMaxX(v) - g.size.width; if (NSMinX(g) < NSMinX(v)) g.origin.x = NSMinX(v);
+    if (!NSEqualRects(f, g)) [self setFrame:g display:NO];
 }
 - (BOOL)isMiniaturizable { return (self.styleMask & NSWindowStyleMaskMiniaturizable) != 0; } - (id)dockTile { id d = objc_getAssociatedObject(self, "mw_dock"); if (!d) { d = [[[NSDockTile alloc] init] autorelease]; objc_setAssociatedObject(self, "mw_dock", d, OBJC_ASSOCIATION_RETAIN); } return d; }
 + (NSArray *)windowNumbersWithOptions:(NSUInteger)o { NSMutableArray *a = [NSMutableArray array]; for (NSWindow *w in NSApp.orderedWindows) if (w.isVisible) [a addObject:@(w.windowNumber)]; return a; }
@@ -22,6 +42,26 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
 - (NSEdgeInsets)alignmentRectInsets { return NSEdgeInsetsMake(0, 0, 0, 0); }
 - (NSRect)alignmentRectForFrame:(NSRect)f { NSEdgeInsets i = [self alignmentRectInsets]; return NSMakeRect(f.origin.x + i.left, f.origin.y + i.bottom, f.size.width - i.left - i.right, f.size.height - i.top - i.bottom); } - (NSRect)frameForAlignmentRect:(NSRect)a { NSEdgeInsets i = [self alignmentRectInsets]; return NSMakeRect(a.origin.x - i.left, a.origin.y - i.bottom, a.size.width + i.left + i.right, a.size.height + i.top + i.bottom); }
 - (void)noteFocusRingMaskChanged { [self setNeedsDisplay:YES]; } - (void)setKeyboardFocusRingNeedsDisplayInRect:(NSRect)r { [self setNeedsDisplayInRect:r]; } - (void)removeFromSuperviewWithoutNeedingDisplay { [self removeFromSuperview]; } - (void)translateRectsNeedingDisplayInRect:(NSRect)r by:(NSSize)d { [self setNeedsDisplayInRect:NSOffsetRect(r, d.width, d.height)]; }
+@end
+/* from the archives of NSArchiver */
+@implementation NSColor (ScionTyped)
++ (id)_mwTyped:(NSUnarchiver *)c {
+    char k = 0; float a = 0, b = 0, d = 0, e = 0, f = 0; [c decodeValueOfObjCType:"c" at:&k];
+    switch (k) {
+    case 1: case 2: [c decodeValuesOfObjCTypes:"ffff", &a, &b, &d, &e]; return [NSColor colorWithSRGBRed:a green:b blue:d alpha:e];
+    case 3: case 4: [c decodeValuesOfObjCTypes:"ff", &a, &b]; return [NSColor colorWithWhite:a alpha:b];
+    case 5: [c decodeValuesOfObjCTypes:"fffff", &a, &b, &d, &e, &f]; return [NSColor colorWithDeviceCyan:a magenta:b yellow:d black:e alpha:f];
+    case 6: { NSString *list = [c decodeObject], *name = [c decodeObject]; NSColor *made = [c decodeObject]; return [NSColor colorWithCatalogName:list colorName:name] ?: made; }
+    } return nil;
+}
+@end
+@implementation NSFont (ScionTyped)
++ (id)_mwTyped:(NSUnarchiver *)c {   /* its name, which later systems write in UTF-16 after eight bytes, and its size */
+    NSData *d = [c decodeDataObject]; const uint8_t *p = d.bytes; NSUInteger n = d.length; float size = 0; [c decodeValueOfObjCType:"f" at:&size]; NSString *name;
+    if (n > 10 && ((p[8] == 0xFF && p[9] == 0xFE) || (p[8] == 0xFE && p[9] == 0xFF))) name = [[[NSString alloc] initWithBytes:p + 8 length:n - 8 encoding:NSUTF16StringEncoding] autorelease];
+    else name = [[[NSString alloc] initWithBytes:p length:strnlen((const char *)p, n) encoding:NSUTF8StringEncoding] autorelease];
+    return [NSFont fontWithName:name size:size] ?: [NSFont userFixedPitchFontOfSize:size];
+}
 @end
 @implementation NSColor (ScionOlder)
 + (NSColor *)secondarySelectedControlColor { return [NSColor unemphasizedSelectedContentBackgroundColor]; }

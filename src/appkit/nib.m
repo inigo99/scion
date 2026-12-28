@@ -257,6 +257,7 @@ static NSColor *named_color(NSString *name) { /* catalog colors: the NSColor cla
 @end
 static NSDictionary *cell_attrs(NSCell *c);
 @implementation NSPopUpButtonCell
+- (BOOL)trackMouse:(NSEvent *)e inRect:(NSRect)r ofView:(NSView *)v untilMouseUp:(BOOL)u { if (![v isKindOfClass:[NSPopUpButton class]]) return [super trackMouse:e inRect:r ofView:v untilMouseUp:u]; [(NSPopUpButton *)v _mwOpen]; return YES; }
 - (NSInteger)indexOfItemWithRepresentedObject:(id)o { return [(id)self.menu indexOfItemWithRepresentedObject:o]; }
 - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p { if ((self = [self initTextCell:s])) self.pullsDown = p; return self; }
 /* a table's pop-up column: the items are in the cell, the value is the index of the chosen one */
@@ -272,6 +273,14 @@ static NSDictionary *cell_attrs(NSCell *c);
 - (NSInteger)indexOfItem:(NSMenuItem *)i { return [self.menu indexOfItem:i]; }
 - (NSInteger)indexOfItemWithTitle:(NSString *)t { return [self.menu indexOfItemWithTitle:t]; }
 - (NSInteger)indexOfItemWithTag:(NSInteger)t { return [self.menu indexOfItemWithTag:t]; }
+- (NSMenuItem *)lastItem { return self.itemArray.lastObject; }
+- (NSArray *)itemTitles { return [self.itemArray valueForKey:@"title"]; }
+- (void)insertItemWithTitle:(NSString *)t atIndex:(NSInteger)i { [self.menu insertItemWithTitle:t action:NULL keyEquivalent:@"" atIndex:i]; }
+- (void)removeItemAtIndex:(NSInteger)i { [self.menu removeItemAtIndex:i]; }
+- (void)removeItemWithTitle:(NSString *)t { NSInteger i = [self indexOfItemWithTitle:t]; if (i >= 0) [self removeItemAtIndex:i]; }
+- (BOOL)selectItemWithTag:(NSInteger)t { NSInteger i = [self indexOfItemWithTag:t]; if (i < 0) return NO; [self selectItemAtIndex:i]; return YES; }
+- (NSString *)title { return self.titleOfSelectedItem ?: @""; }
+- (NSAttributedString *)attributedTitle { return self.selectedItem.attributedTitle ?: [[[NSAttributedString alloc] initWithString:self.title attributes:@{NSFontAttributeName: self.font ?: [NSFont systemFontOfSize:13]}] autorelease]; }
 - (NSInteger)indexOfSelectedItem { NSInteger i = [self.objectValue integerValue]; return i >= 0 && i < self.menu.numberOfItems ? i : -1; }
 - (NSMenuItem *)selectedItem { NSInteger i = self.indexOfSelectedItem; return i < 0 ? nil : [self.menu itemAtIndex:i]; }
 - (NSString *)titleOfSelectedItem { return self.selectedItem.title; }
@@ -582,6 +591,7 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     if ([c containsValueForKey:@"NSWindowContentMaxSize"]) { NSSize m = [c decodeSizeForKey:@"NSWindowContentMaxSize"]; if (m.width > 0 && m.height > 0) w.contentMaxSize = m; }
     w.titlebarAppearsTransparent = [c decodeBoolForKey:@"NSTitlebarAppearsTransparent"]; w.titleVisibility = (NSWindowTitleVisibility)[c decodeIntegerForKey:@"NSWindowTitleVisibility"];
     NSString *autosave = [c decodeObjectForKey:@"NSFrameAutosaveName"]; if ([autosave length]) [w setFrameAutosaveName:autosave];
+    [w _mwBringOnScreen];
     uint32_t flags = (uint32_t)[c decodeInt64ForKey:@"NSWTFlags"];
     w.releasedWhenClosed = (flags & 0x20000000u) == 0; /* "release when closed" unless the template says otherwise */
     if ([c containsValueForKey:@"NSWindowCollectionBehavior"]) w.collectionBehavior = (NSWindowCollectionBehavior)[c decodeIntegerForKey:@"NSWindowCollectionBehavior"];

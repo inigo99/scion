@@ -14,6 +14,7 @@ struct tm { int sec, min, hour, mday, mon, year, wday, yday, isdst; long gmtoff;
 struct tm *localtime_r(const int64_t *, struct tm *);
 char ***_NSGetArgv(void); int *_NSGetArgc(void); char ***_NSGetEnviron(void);
 int sysctlbyname(const char *, void *, size_t *, void *, size_t); long sysconf(int); int usleep(unsigned);
+void exit(int) __attribute__((noreturn)); void pthread_exit(void *) __attribute__((noreturn)); extern NSString *const NSThreadWillExitNotification;
 int pthread_key_create(unsigned long *, void (*)(void *)); void *pthread_getspecific(unsigned long); int pthread_setspecific(unsigned long, const void *);
 int pthread_threadid_np(void *, uint64_t *); int pthread_detach(void *);
 void *_Block_copy(const void *); void _Block_release(const void *);
@@ -33,7 +34,7 @@ NSError *mw_posix_error(int code, NSString *path) {
     if (path) [u setObject:path forKey:NSFilePathErrorKey];
     return [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:u];
 }
-static const char *describe(void *o) { return [[(id)o description] UTF8String]; }
+static const char *describe(void *o) { const char *s = [[(id)o description] UTF8String]; return s ? s : "(null)"; }
 static unsigned long thread_key;
 static id main_thread;
 
@@ -430,20 +431,38 @@ static BOOL fail(NSError **e, NSString *p) { if (e) *e = mw_posix_error(errno, p
 @end
 
 /* ================================================================ NSThread */
-@implementation NSThread { NSString *_name; NSMutableDictionary *_dict; id _target; SEL _sel; id _arg; void (^_block)(void); }
+@implementation NSThread { NSString *_name; NSMutableDictionary *_dict; id _target; SEL _sel; id _arg; void (^_block)(void); @public _Atomic int _state; _Atomic BOOL _cancelled; NSUInteger _stack; double _prio; NSInteger _qos; id _loop; }   /* _state: 0 new, 1 started, 2 finished */
 static NSThread *thread_obj(void) {
     NSThread *t = pthread_getspecific(thread_key);
     if (!t) { t = [[NSThread alloc] init]; pthread_setspecific(thread_key, t); }
     return t;
 }
+static void thread_end(NSThread *t) { [[NSNotificationCenter defaultCenter] postNotificationName:NSThreadWillExitNotification object:t]; t->_state = 2; }
 static void *thread_start(void *p) {
     NSThread *t = p; pthread_setspecific(thread_key, t);
     void *pool = objc_autoreleasePoolPush();
-    if (t->_block) t->_block(); else ((id (*)(id, SEL, id))objc_msgSend)(t->_target, t->_sel, t->_arg);
-    objc_autoreleasePoolPop(pool);
+    [t main];
+    thread_end(t); objc_autoreleasePoolPop(pool); pthread_setspecific(thread_key, 0); [t release];
     return 0;
 }
-static void spawn(NSThread *t) { void *th; pthread_create(&th, 0, thread_start, t); pthread_detach(th); }
+/* takes over a reference to t, until the thread ends */
+static void spawn(NSThread *t) { void *th; t->_state = 1; if (pthread_create(&th, 0, thread_start, t)) { t->_state = 2; [t release]; mw_raise("NSInvalidArgumentException", "*** -[NSThread start]: the thread could not be made"); } pthread_detach(th); }
+- (instancetype)initWithTarget:(id)tg selector:(SEL)s object:(id)o { if ((self = [self init])) { _target = [tg retain]; _sel = s; _arg = [o retain]; } return self; }
+- (instancetype)initWithBlock:(void (^)(void))b { if ((self = [self init])) _block = _Block_copy(b); return self; }
+- (void)dealloc { [_name release]; [_dict release]; [_target release]; [_arg release]; if (_block) _Block_release(_block); [super dealloc]; }
+- (void)start { if (_state) mw_raise("NSInvalidArgumentException", "*** -[NSThread start]: attempt to start the thread again"); spawn([self retain]); }
+- (void)main { if (_block) _block(); else if (_target) ((id (*)(id, SEL, id))objc_msgSend)(_target, _sel, _arg); }
+- (void)cancel { _cancelled = YES; }
+- (BOOL)isCancelled { return _cancelled; }
+- (BOOL)isExecuting { return _state == 1 || self == main_thread; }
+- (BOOL)isFinished { return _state == 2; }
++ (void)exit { NSThread *t = thread_obj(); if (t == main_thread) exit(0); thread_end(t); pthread_setspecific(thread_key, 0); [t release]; pthread_exit(0); }   /* ponytail: its autorelease pools are not emptied */
+/* ponytail: kept, the host's scheduler decides */
+- (NSUInteger)stackSize { return _stack ?: 512 * 1024; } - (void)setStackSize:(NSUInteger)n { _stack = n; }
+- (double)threadPriority { return _prio ?: 0.5; } - (void)setThreadPriority:(double)p { _prio = p; }
++ (double)threadPriority { return [thread_obj() threadPriority]; } + (BOOL)setThreadPriority:(double)p { [thread_obj() setThreadPriority:p]; return YES; }
+- (NSInteger)qualityOfService { return _qos ?: -1; } - (void)setQualityOfService:(NSInteger)q { _qos = q; }
+- (id)_mwLoop { return _loop; } - (void)_mwSetLoop:(id)l { _loop = l; }
 + (NSThread *)currentThread { return thread_obj(); }
 + (NSThread *)mainThread { return main_thread; }
 + (BOOL)isMainThread { return thread_obj() == main_thread; }

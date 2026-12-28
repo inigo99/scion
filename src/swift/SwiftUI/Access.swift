@@ -40,7 +40,7 @@ extension _MWHostView {
                 if let l = t as? _MWListNode {
                     emit(l, level, .list, off, nil)
                     for r in l.rows where bounds.intersects(r.frame) {
-                        emit(r, level + 1, .row, press | focusable | (r.traits["selected"] as? Bool == true ? selected : 0), words(r)) { [unowned l, unowned r] _ in l.clickAt(CGPoint(x: r.frame.midX, y: r.frame.midY)); l.onTap?(1) }
+                        emit(r, level + 1, .row, press | focusable | (r.traits["selected"] as? Bool == true ? selected : 0), words(r)) { [unowned l, unowned r] _ in l.select(r, []) }
                         controls(r, level + 2)
                     }
                     return

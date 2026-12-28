@@ -1413,9 +1413,10 @@ APPKIT_EXTERN NSNotificationName const NSTextStorageWillProcessEditingNotificati
 @property(class, readonly, retain) NSColor *textInsertionPointColor, *unemphasizedSelectedTextBackgroundColor;
 + (NSColor *)colorWithCalibratedHue:(CGFloat)h saturation:(CGFloat)s brightness:(CGFloat)b alpha:(CGFloat)a; - (nullable NSColor *)colorUsingType:(NSInteger)t;
 @end
+@interface NSWindowTab : NSObject @property(copy, null_resettable) NSString *title; @property(copy, nullable) NSAttributedString *attributedTitle; @property(copy, nullable) NSString *toolTip; @property(strong, nullable) NSView *accessoryView; @end
 @interface NSWindow (MWMore) - (void)disableFlushWindow; - (void)enableFlushWindow; - (void)setContentBorderThickness:(CGFloat)t forEdge:(NSRectEdge)e;
 - (CGFloat)contentBorderThicknessForEdge:(NSRectEdge)e; - (void)setAutorecalculatesContentBorderThickness:(BOOL)f forEdge:(NSRectEdge)e;
-@property(nullable, readonly, copy) NSArray<NSWindow *> *tabbedWindows; @end
+@property(readonly) NSWindowTab *tab; @property(nullable, readonly, copy) NSArray<NSWindow *> *tabbedWindows; @end
 @interface NSView (MWMenuItem) @property(nullable, readonly, retain) NSMenuItem *enclosingMenuItem; @end
 @interface NSWorkspace (MWMore) - (NSImage *)iconForFileType:(NSString *)t;
 - (BOOL)performFileOperation:(NSString *)op source:(NSString *)src destination:(NSString *)dst files:(NSArray *)files tag:(nullable NSInteger *)tag; @end
@@ -1935,6 +1936,7 @@ APPKIT_EXTERN NSString *const NSRuleEditorPredicateLeftExpression, *const NSRule
 - (void)selectRowIndexes:(NSIndexSet *)indexes byExtendingSelection:(BOOL)extend;
 @end
 @interface NSPopUpButtonCell : NSButtonCell @property BOOL pullsDown, autoenablesItems, usesItemFromMenu, altersStateOfSelectedItem;
+@property(nullable, readonly, strong) NSMenuItem *lastItem; - (void)insertItemWithTitle:(NSString *)t atIndex:(NSInteger)i; - (void)removeItemAtIndex:(NSInteger)i; - (void)removeItemWithTitle:(NSString *)t; - (BOOL)selectItemWithTag:(NSInteger)t; @property(readonly, copy) NSArray<NSString *> *itemTitles;
 @property NSInteger preferredEdge, arrowPosition; - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p;
 @property(readonly, copy) NSArray<NSMenuItem *> *itemArray; @property(readonly) NSInteger numberOfItems, indexOfSelectedItem;
 @property(nullable, readonly, strong) NSMenuItem *selectedItem; @property(nullable, readonly, copy) NSString *titleOfSelectedItem;
@@ -1943,6 +1945,11 @@ APPKIT_EXTERN NSString *const NSRuleEditorPredicateLeftExpression, *const NSRule
 - (void)selectItemAtIndex:(NSInteger)i; - (void)selectItem:(nullable NSMenuItem *)i; - (void)selectItemWithTitle:(NSString *)t;
 - (void)addItemWithTitle:(NSString *)t; - (void)addItemsWithTitles:(NSArray<NSString *> *)t; - (void)removeAllItems; @end
 @interface NSSearchFieldCell : NSTextFieldCell @end
+@interface NSTreeNode : NSObject
++ (instancetype)treeNodeWithRepresentedObject:(nullable id)o; - (instancetype)initWithRepresentedObject:(nullable id)o;
+@property(nullable, readonly, retain) id representedObject; @property(readonly, copy) NSIndexPath *indexPath; @property(readonly, getter=isLeaf) BOOL leaf; @property(nullable, readonly, copy) NSArray<NSTreeNode *> *childNodes;
+@property(readonly, retain) NSMutableArray<NSTreeNode *> *mutableChildNodes; @property(nullable, readonly, weak) NSTreeNode *parentNode; - (nullable NSTreeNode *)descendantNodeAtIndexPath:(NSIndexPath *)p; - (void)sortWithSortDescriptors:(NSArray<NSSortDescriptor *> *)d recursively:(BOOL)r;
+@end
 @interface NSSecureTextFieldCell : NSTextFieldCell @end
 @interface NSTableHeaderCell : NSTextFieldCell @end
 @interface NSSegmentedCell : NSActionCell @end

@@ -140,7 +140,8 @@ void mw_load_main_nib(void);
 id mw_document_controller_if_any(void);
 void mw_open_launch_documents(void);
 @interface NSWindow (MWRoot) - (NSView *)_mwRootView; - (NSView *)_mwContent; - (CGFloat)_mwStrip; - (BOOL)_mwTransparent; - (void)_mwSetTransparent:(BOOL)t; @end
-@interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; @end
+@interface NSPopUpButton (MWOpen) - (void)_mwOpen; @end
+@interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; - (void)_mwBringOnScreen; @end
 @interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
 void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */
 BOOL mw_dark(void);                              /* widgets.m: what is being drawn is dark */

@@ -12,6 +12,9 @@ final class Model: ObservableObject {
     @Published var count = 1
     @Published var id = 0
     @Published var forced: ColorScheme?
+    @Published var rows: Set<String> = []
+    @Published var open = true
+    var said: [String] = []
     var runs: [Int] = [], dropped = "", url: URL?, link: URL?
 }
 
@@ -21,6 +24,24 @@ struct Doc: FileDocument {
     init() {}
     init(configuration: ReadConfiguration) throws { text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self) }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(text.utf8)) }
+}
+
+struct Leaf: Identifiable { let id: String; var kids: [Leaf]? = nil }
+
+/// right clicks, several rows chosen, a section that folds and a tree of data
+struct Lists: View {
+    @ObservedObject var m = Model.shared
+    var body: some View {
+        VStack {
+            Text("Plain").contextMenu { Button("Copy it") { m.said.append("copy") }; Divider(); Menu("More things") { Button("Deep") {} } }
+            List(selection: $m.rows) {
+                Section(isExpanded: $m.open) { ForEach(["Ana", "Berta", "Carla"], id: \.self) { Text($0) } } header: { Text("People") }
+            }
+            .contextMenu(forSelectionType: String.self) { s in Button("Remove \(s.sorted().joined(separator: "+"))") { m.said.append("remove \(s.count)") } } primaryAction: { m.said.append("open \($0.sorted().joined())") }
+            .frame(height: 140)
+            OutlineGroup([Leaf(id: "Fruit", kids: [Leaf(id: "Apple")]), Leaf(id: "Bread")], children: \.kids) { Text($0.id) }
+        }.frame(width: 300, height: 300)
+    }
 }
 
 struct Root: View {
@@ -112,6 +133,26 @@ enum Test {
         ok(m.dropped == "1 at 10,10" && m.url?.path == "/tmp/a b.txt", "a file dropped on a view (\(m.dropped), \(m.url?.path ?? "none"))")
         NotificationCenter.default.post(name: NSNotification.Name("_MWOpenURLs"), object: [URL(string: "myapp://x")!])   // (what AppKit does)
         ok(m.link?.absoluteString == "myapp://x", "onOpenURL")
+
+        let lw = NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false), lv = NSHostingView(rootView: Lists())
+        lw.contentView = lv; lw.makeKeyAndOrderFront(nil); pause()
+        func click(_ text: String, _ keys: NSEventModifierFlags = [], count: Int = 1) {
+            guard let p = _mwTestPoint(lv, text) else { return ok(false, "\(text) is on screen") }
+            for t in [NSEventType.leftMouseDown, .leftMouseUp] {
+                lw.send(NSEvent.mouseEvent(with: t, location: p, modifierFlags: keys, timestamp: 0, windowNumber: lw.windowNumber, context: 0, eventNumber: 0, clickCount: count, pressure: 1))
+            }
+            pause()
+        }
+        var menu = _mwTestContextMenu(lv, "Plain", choose: "Copy it")
+        ok(menu == ["Copy it", "", "More things"] && m.said == ["copy"], "a view's context menu (\(menu), \(m.said))")
+        click("Ana"); click("Carla", .command); ok(m.rows == ["Ana", "Carla"], "a command click adds a row (\(m.rows))")
+        menu = _mwTestContextMenu(lv, "Carla", choose: "Remove Ana+Carla"); ok(m.said.last == "remove 2", "the menu of the chosen rows (\(menu))")
+        menu = _mwTestContextMenu(lv, "Berta"); ok(menu == ["Remove Berta"] && m.rows == ["Berta"], "a right click chooses the row first (\(menu))")
+        click("Ana"); click("Carla", .shift); ok(m.rows.count == 3, "a shift click chooses the rows in between (\(m.rows))")
+        click("Ana"); click("Ana", count: 2); ok(m.said.last == "open Ana", "a double click does the primary action (\(m.said))")
+        click("People"); ok(!m.open && _mwTestPoint(lv, "Ana") == nil, "a click on its header folds a section")
+        ok(_mwTestPoint(lv, "Apple") == nil && _mwTestPoint(lv, "Bread") != nil, "a tree starts folded"); click("Fruit"); ok(_mwTestPoint(lv, "Apple") != nil, "and opens")
+        lw.orderOut(nil)
 
         let doc = Doc()
         let wrapper = try? doc.fileWrapper(configuration: FileDocumentWriteConfiguration._test)

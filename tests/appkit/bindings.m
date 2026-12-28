@@ -3,7 +3,6 @@
 #include <stdio.h>
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); failed = 1; } } while (0)
 static int failed;
-@interface NSTreeNode : NSObject @property(readonly) id representedObject; @property(readonly) NSArray *childNodes; @property(readonly) NSIndexPath *indexPath; @property(readonly) BOOL leaf; @end
 @interface NSTreeController : NSObjectController
 @property(copy) NSString *childrenKeyPath; @property(readonly) id arrangedObjects; @property(readonly) NSArray *selectionIndexPaths; - (BOOL)setSelectionIndexPath:(NSIndexPath *)p;
 @end

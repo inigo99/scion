@@ -549,6 +549,10 @@ NS_SWIFT_NAME(Thread)
 + (void)sleepForTimeInterval:(NSTimeInterval)t; + (void)detachNewThreadWithBlock:(void (^)(void))b;
 + (void)detachNewThreadSelector:(SEL)s toTarget:(id)t withObject:(nullable id)o;
 @property (nullable, copy) NSString *name; @property (readonly) NSMutableDictionary *threadDictionary;
+- (instancetype)initWithTarget:(id)t selector:(SEL)s object:(nullable id)o; - (instancetype)initWithBlock:(void (^)(void))b;
+- (void)start; - (void)main; - (void)cancel; + (void)exit;
+@property (readonly, getter=isExecuting) BOOL executing; @property (readonly, getter=isFinished) BOOL finished; @property (readonly, getter=isCancelled) BOOL cancelled;
+@property NSUInteger stackSize; @property double threadPriority; + (double)threadPriority; + (BOOL)setThreadPriority:(double)p;
 @end
 
 @protocol NSLocking - (void)lock; - (void)unlock; @end
@@ -644,7 +648,7 @@ NS_SWIFT_NAME(Timer)
 @end
 @interface NSObject (NSThreadPerformAdditions)
 - (void)performSelectorOnMainThread:(SEL)s withObject:(nullable id)o waitUntilDone:(BOOL)w;
-- (void)performSelectorInBackground:(SEL)s withObject:(nullable id)o;
+- (void)performSelectorInBackground:(SEL)s withObject:(nullable id)o; - (void)performSelector:(SEL)s onThread:(NSThread *)t withObject:(nullable id)o waitUntilDone:(BOOL)w;
 - (void)performSelector:(SEL)s withObject:(nullable id)o afterDelay:(NSTimeInterval)d;
 + (void)cancelPreviousPerformRequestsWithTarget:(id)t;
 @end
@@ -1406,6 +1410,7 @@ NS_SWIFT_NAME(NumberFormatter)
 @property (null_resettable, copy) NSString *groupingSeparator, *decimalSeparator; @property (nullable, copy) NSString *nilSymbol; @property NSUInteger minimumFractionDigits, maximumFractionDigits, minimumIntegerDigits, maximumIntegerDigits, minimumSignificantDigits, maximumSignificantDigits;
 - (nullable NSString *)stringFromNumber:(NSNumber *)n; - (nullable NSNumber *)numberFromString:(NSString *)s;
 + (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSNumberFormatterStyle)s;
+@property (nullable, copy) NSString *positiveFormat, *negativeFormat, *format;
 @end
 
 /* ---- units and measurements */
@@ -2074,6 +2079,11 @@ NS_SWIFT_NAME(NSFileCoordinator)
 @end
 @interface NSUnarchiver : NSCoder
 + (nullable id)unarchiveObjectWithData:(NSData *)d; + (nullable id)unarchiveObjectWithFile:(NSString *)p;
+- (nullable instancetype)initForReadingWithData:(NSData *)d; @property (getter=isAtEnd, readonly) BOOL atEnd; @property (readonly) unsigned systemVersion;
+@end
+@interface NSCoder (ScionTyped)
+- (void)decodeValueOfObjCType:(const char *)t at:(void *)p; - (void)decodeValueOfObjCType:(const char *)t at:(void *)p size:(NSUInteger)n; - (void)decodeValuesOfObjCTypes:(const char *)t, ...;
+- (void)decodeArrayOfObjCType:(const char *)t count:(NSUInteger)n at:(void *)p; - (nullable NSData *)decodeDataObject; - (nullable id)decodePropertyList; - (NSInteger)versionForClassName:(NSString *)n;
 @end
 @interface NSDistributedNotificationCenter : NSNotificationCenter
 + (instancetype)defaultCenter; + (instancetype)notificationCenterForType:(NSString *)t;
