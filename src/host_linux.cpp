@@ -929,7 +929,9 @@ __attribute__((constructor(101))) static void untagged_heap() {
 #endif
 
 int main(int argc, char **argv) {
+#ifndef __ANDROID__
     if (argc == 2 && !strcmp(argv[1], "--web-view")) return web_view_main();
+#endif
     /* started from a menu or a file manager (no terminal): the window of installed apps, as double-clicking scion.exe does */
     if (argc < 2 && !isatty(0) && !isatty(1) && !isatty(2) && mw_library_window() >= 0) return 0;
     if (argc < 2) {
