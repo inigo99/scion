@@ -121,9 +121,6 @@ int UCKeyTranslate(const void *layout, uint16_t code, uint16_t action, uint32_t 
 
 /* ======================================================================= Core Foundation: sources nobody signals */
 CFTypeRef CFAutorelease(CFTypeRef x) { return (CFTypeRef)[(id)x autorelease]; }
-void CFRunLoopAddSource(CFTypeRef rl, CFTypeRef s, CFStringRef mode) { }
-void CFRunLoopRemoveSource(CFTypeRef rl, CFTypeRef s, CFStringRef mode) { }
-void CFRunLoopSourceInvalidate(CFTypeRef s) { }
 CFTypeRef CFMachPortCreateRunLoopSource(CFTypeRef a, CFTypeRef p, long order) { return NULL; }
 void CFMachPortInvalidate(CFTypeRef p) { }
 CFTypeRef IOPSNotificationCreateRunLoopSource(void *cb, void *ctx) { return NULL; }
@@ -334,7 +331,7 @@ INERT_OF(VNRecognizeTextRequest, VNRequest) INERT(VNRecognizedText) INERT(VNReco
 - (instancetype)initWithURL:(NSURL *)u options:(NSDictionary *)o { return [self init]; }
 - (BOOL)performRequests:(NSArray *)r error:(NSError **)e { if (e) *e = [NSError errorWithDomain:@"com.apple.vis" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Text recognition is not available"}]; return NO; }
 @end
-INERT(NSTextContentStorage) INERT(NSTextLayoutManager) INERT(WKContentRuleListStore)
+INERT(NSTextContentStorage) INERT(NSTextLayoutManager)
 @interface NSToolbarItem : NSObject @end
 @interface CAMediaTimingFunction : NSObject @end
 @implementation CAMediaTimingFunction

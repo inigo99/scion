@@ -225,9 +225,11 @@ NS_SWIFT_BRIDGE(CharacterSet)
 @property (readonly, copy) NSCharacterSet *invertedSet;
 @end
 
+FOUNDATION_EXPORT const char *NSGetSizeAndAlignment(const char *typePtr, NSUInteger * _Nullable sizep, NSUInteger * _Nullable alignp);
 @interface NSValue : NSObject <NSCopying>
 + (NSValue *)valueWithRange:(NSRange)r; + (NSValue *)valueWithPointer:(const void *)p;
-+ (NSValue *)valueWithBytes:(const void *)v objCType:(const char *)t; - (void)getValue:(void *)v;
++ (NSValue *)valueWithBytes:(const void *)v objCType:(const char *)t; - (instancetype)initWithBytes:(const void *)v objCType:(const char *)t; - (void)getValue:(void *)v; - (void)getValue:(void *)v size:(NSUInteger)n;
++ (NSValue *)valueWithNonretainedObject:(nullable id)o; @property (nullable, readonly) id nonretainedObjectValue; @property (readonly) const char *objCType;
 + (NSValue *)valueWithPoint:(NSPoint)p; + (NSValue *)valueWithSize:(NSSize)s; + (NSValue *)valueWithRect:(NSRect)r;
 @property (readonly) NSRange rangeValue; @property (nullable, readonly) void *pointerValue;
 @property (readonly) NSPoint pointValue; @property (readonly) NSSize sizeValue; @property (readonly) NSRect rectValue;
@@ -706,16 +708,6 @@ enum { NSHashTableStrongMemory = 0, NSHashTableWeakMemory = 5, NSHashTableCopyIn
 - (void)removeAllObjects; @property (readonly) NSUInteger count;
 - (NSEnumerator *)keyEnumerator; - (NSEnumerator *)objectEnumerator; - (NSDictionary *)dictionaryRepresentation;
 @end
-typedef NSUInteger NSNumberFormatterStyle;
-enum { NSNumberFormatterNoStyle = 0, NSNumberFormatterDecimalStyle = 1, NSNumberFormatterCurrencyStyle = 2, NSNumberFormatterPercentStyle = 3 };
-NS_SWIFT_NAME(NumberFormatter)
-@interface NSNumberFormatter : NSObject
-@property NSNumberFormatterStyle numberStyle; @property BOOL usesGroupingSeparator;
-@property (copy) NSString *groupingSeparator, *decimalSeparator; @property NSUInteger minimumFractionDigits, maximumFractionDigits;
-- (nullable NSString *)stringFromNumber:(NSNumber *)n; - (nullable NSNumber *)numberFromString:(NSString *)s;
-+ (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSNumberFormatterStyle)s;
-@end
-
 @interface NSMutableCharacterSet : NSCharacterSet <NSCopying>
 - (void)formUnionWithCharacterSet:(NSCharacterSet *)o; - (void)addCharactersInString:(NSString *)s;
 - (void)addCharactersInRange:(NSRange)r; - (void)invert;
@@ -734,7 +726,7 @@ NS_SWIFT_NAME(Scanner)
 - (BOOL)scanUpToCharactersFromSet:(NSCharacterSet *)set intoString:(NSString * _Nullable * _Nullable)out;
 - (BOOL)scanInt:(nullable int *)v NS_SWIFT_NAME(scanInt32(_:)); - (BOOL)scanInteger:(nullable NSInteger *)v NS_SWIFT_NAME(scanInt(_:)); - (BOOL)scanLongLong:(nullable long long *)v NS_SWIFT_NAME(scanInt64(_:));
 - (BOOL)scanUnsignedLongLong:(nullable unsigned long long *)v; - (BOOL)scanHexInt:(nullable unsigned *)v NS_SWIFT_NAME(scanHexInt32(_:));
-- (BOOL)scanHexLongLong:(nullable unsigned long long *)v NS_SWIFT_NAME(scanHexInt64(_:)); - (BOOL)scanDouble:(nullable double *)v; - (BOOL)scanFloat:(nullable float *)v;
+- (BOOL)scanHexLongLong:(nullable unsigned long long *)v NS_SWIFT_NAME(scanHexInt64(_:)); - (BOOL)scanDouble:(nullable double *)v; - (BOOL)scanFloat:(nullable float *)v; - (BOOL)scanHexDouble:(nullable double *)v; - (BOOL)scanHexFloat:(nullable float *)v;
 @end
 
 NS_SWIFT_BRIDGE(UUID)
@@ -1405,6 +1397,17 @@ NS_SWIFT_NAME(Formatter)
 - (nullable NSString *)stringForObjectValue:(id)obj;
 - (BOOL)getObjectValue:(out id *)obj forString:(NSString *)string errorDescription:(out NSString * _Nullable * _Nullable)error;
 @end
+typedef NS_ENUM(NSUInteger, NSNumberFormatterStyle) { NSNumberFormatterNoStyle NS_SWIFT_NAME(none) = 0, NSNumberFormatterDecimalStyle NS_SWIFT_NAME(decimal) = 1, NSNumberFormatterCurrencyStyle NS_SWIFT_NAME(currency) = 2, NSNumberFormatterPercentStyle NS_SWIFT_NAME(percent) = 3, NSNumberFormatterScientificStyle NS_SWIFT_NAME(scientific) = 4,
+    NSNumberFormatterSpellOutStyle NS_SWIFT_NAME(spellOut) = 5, NSNumberFormatterOrdinalStyle NS_SWIFT_NAME(ordinal) = 6, NSNumberFormatterCurrencyISOCodeStyle NS_SWIFT_NAME(currencyISOCode) = 8, NSNumberFormatterCurrencyPluralStyle NS_SWIFT_NAME(currencyPlural) = 9, NSNumberFormatterCurrencyAccountingStyle NS_SWIFT_NAME(currencyAccounting) = 10 } NS_SWIFT_NAME(NumberFormatter.Style);
+NS_SWIFT_NAME(NumberFormatter)
+@interface NSNumberFormatter : NSFormatter
+@property NSNumberFormatterStyle numberStyle; @property BOOL usesGroupingSeparator, usesSignificantDigits, generatesDecimalNumbers, allowsFloats, lenient;
+@property (null_resettable, copy) NSLocale *locale; @property (null_resettable, copy) NSString *currencyCode, *currencySymbol, *minusSign, *plusSign, *percentSymbol, *positivePrefix, *positiveSuffix, *negativePrefix, *negativeSuffix;
+@property (null_resettable, copy) NSString *groupingSeparator, *decimalSeparator; @property (nullable, copy) NSString *nilSymbol; @property NSUInteger minimumFractionDigits, maximumFractionDigits, minimumIntegerDigits, maximumIntegerDigits, minimumSignificantDigits, maximumSignificantDigits;
+- (nullable NSString *)stringFromNumber:(NSNumber *)n; - (nullable NSNumber *)numberFromString:(NSString *)s;
++ (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSNumberFormatterStyle)s;
+@end
+
 /* ---- units and measurements */
 NS_SWIFT_NAME(UnitConverter)
 @interface NSUnitConverter : NSObject
@@ -1766,12 +1769,30 @@ FOUNDATION_EXPORT NSValueTransformerName const NSNegateBooleanTransformerName, N
 + (Class)transformedValueClass; + (BOOL)allowsReverseTransformation;
 - (nullable id)transformedValue:(nullable id)v; - (nullable id)reverseTransformedValue:(nullable id)v;
 @end
+/* scion's own: ICU's numbers (by skeleton), lists and relative dates (src/foundation/icucal.m) */
+FOUNDATION_EXPORT NSString *_scion_number(NSString *digits, NSString *skeleton, NSLocale *locale);
+FOUNDATION_EXPORT NSString *_scion_list(NSArray<NSString *> *items, int type, int width, NSLocale *locale);
+FOUNDATION_EXPORT NSString *_scion_relative(double offset, int unit, int style, BOOL named, NSLocale *locale);
+typedef NS_ENUM(NSInteger, NSRelativeDateTimeFormatterStyle) { NSRelativeDateTimeFormatterStyleNumeric = 0, NSRelativeDateTimeFormatterStyleNamed } NS_SWIFT_NAME(RelativeDateTimeFormatter.DateTimeStyle);
+typedef NS_ENUM(NSInteger, NSRelativeDateTimeFormatterUnitsStyle) { NSRelativeDateTimeFormatterUnitsStyleFull = 0, NSRelativeDateTimeFormatterUnitsStyleSpellOut, NSRelativeDateTimeFormatterUnitsStyleShort, NSRelativeDateTimeFormatterUnitsStyleAbbreviated } NS_SWIFT_NAME(RelativeDateTimeFormatter.UnitsStyle);
+NS_SWIFT_NAME(RelativeDateTimeFormatter)
+@interface NSRelativeDateTimeFormatter : NSFormatter
+@property NSRelativeDateTimeFormatterStyle dateTimeStyle; @property NSRelativeDateTimeFormatterUnitsStyle unitsStyle; @property NSInteger formattingContext;
+@property (null_resettable, copy) NSCalendar *calendar; @property (null_resettable, copy) NSLocale *locale;
+- (NSString *)localizedStringFromDateComponents:(NSDateComponents *)dateComponents; - (NSString *)localizedStringFromTimeInterval:(NSTimeInterval)timeInterval;
+- (NSString *)localizedStringForDate:(NSDate *)date relativeToDate:(NSDate *)referenceDate;
+@end
+NS_SWIFT_NAME(ListFormatter)
+@interface NSListFormatter : NSFormatter
+@property (null_resettable, copy) NSLocale *locale; @property (nullable, copy) NSFormatter *itemFormatter;
++ (NSString *)localizedStringByJoiningStrings:(NSArray<NSString *> *)strings; - (nullable NSString *)stringFromItems:(NSArray *)items;
+@end
 typedef NS_OPTIONS(NSUInteger, NSByteCountFormatterUnits) {
     NSByteCountFormatterUseDefault = 0, NSByteCountFormatterUseBytes = 1, NSByteCountFormatterUseKB = 2, NSByteCountFormatterUseMB = 4,
     NSByteCountFormatterUseGB = 8, NSByteCountFormatterUseTB = 16, NSByteCountFormatterUsePB = 32, NSByteCountFormatterUseEB = 64,
-    NSByteCountFormatterUseZB = 128, NSByteCountFormatterUseYBOrHigher = 0xFF00, NSByteCountFormatterUseAll = 0xFFFF };
+    NSByteCountFormatterUseZB = 128, NSByteCountFormatterUseYBOrHigher = 0xFF00, NSByteCountFormatterUseAll = 0xFFFF } NS_SWIFT_NAME(ByteCountFormatter.Units);
 typedef NS_ENUM(NSInteger, NSByteCountFormatterCountStyle) {
-    NSByteCountFormatterCountStyleFile = 0, NSByteCountFormatterCountStyleMemory = 1, NSByteCountFormatterCountStyleDecimal = 2, NSByteCountFormatterCountStyleBinary = 3 };
+    NSByteCountFormatterCountStyleFile = 0, NSByteCountFormatterCountStyleMemory = 1, NSByteCountFormatterCountStyleDecimal = 2, NSByteCountFormatterCountStyleBinary = 3 } NS_SWIFT_NAME(ByteCountFormatter.CountStyle);
 NS_SWIFT_NAME(ByteCountFormatter)
 @interface NSByteCountFormatter : NSFormatter
 + (NSString *)stringFromByteCount:(long long)n countStyle:(NSByteCountFormatterCountStyle)s;
@@ -1819,7 +1840,7 @@ NS_SWIFT_NAME(NSURLRequest)
 @property (nullable, readonly, copy) NSURL *URL; @property (nullable, readonly, copy) NSString *HTTPMethod;
 @property (nullable, readonly, copy) NSDictionary<NSString *, NSString *> *allHTTPHeaderFields; @property (nullable, readonly, copy) NSData *HTTPBody;
 @property (readonly) NSTimeInterval timeoutInterval; @property (readonly) NSURLRequestCachePolicy cachePolicy;
-@property (readonly) BOOL HTTPShouldHandleCookies;
+@property (readonly) BOOL HTTPShouldHandleCookies; @property (nullable, readonly, retain) NSInputStream *HTTPBodyStream; @property (nullable, readonly, copy) NSURL *mainDocumentURL;
 - (nullable NSString *)valueForHTTPHeaderField:(NSString *)f;
 @end
 NS_SWIFT_NAME(NSMutableURLRequest)
@@ -1828,10 +1849,11 @@ NS_SWIFT_NAME(NSMutableURLRequest)
 - (void)setTimeoutInterval:(NSTimeInterval)t; - (void)setCachePolicy:(NSURLRequestCachePolicy)p;
 - (void)setValue:(nullable NSString *)v forHTTPHeaderField:(NSString *)f; - (void)addValue:(NSString *)v forHTTPHeaderField:(NSString *)f;
 - (void)setAllHTTPHeaderFields:(nullable NSDictionary<NSString *, NSString *> *)d;
-- (void)setHTTPShouldHandleCookies:(BOOL)b;
+- (void)setHTTPShouldHandleCookies:(BOOL)b; - (void)setHTTPBodyStream:(nullable NSInputStream *)s; - (void)setMainDocumentURL:(nullable NSURL *)u;
 #if defined(__swift__)   /* (Swift sees settable properties, as in Apple's header; the methods above implement them) */
 @property (nullable, copy) NSURL *URL; @property (copy) NSString *HTTPMethod; @property (nullable, copy) NSData *HTTPBody;
-@property NSTimeInterval timeoutInterval; @property NSURLRequestCachePolicy cachePolicy;
+@property NSTimeInterval timeoutInterval; @property NSURLRequestCachePolicy cachePolicy; @property BOOL HTTPShouldHandleCookies;
+@property (nullable, retain) NSInputStream *HTTPBodyStream; @property (nullable, copy) NSURL *mainDocumentURL;
 @property (nullable, copy) NSDictionary<NSString *, NSString *> *allHTTPHeaderFields;
 #endif
 @end
@@ -1944,10 +1966,20 @@ NS_SWIFT_NAME(CachedURLResponse)
 @property (readonly, copy) NSURLResponse *response; @property (readonly, copy) NSData *data;
 @property (nullable, readonly, copy) NSDictionary *userInfo; @property (readonly) NSURLCacheStoragePolicy storagePolicy;
 @end
+typedef struct { CGFloat m11, m12, m21, m22, tX, tY; } NSAffineTransformStruct;
+@interface NSAffineTransform : NSObject <NSCopying, NSSecureCoding> { @public NSAffineTransformStruct _t; }
++ (instancetype)transform; - (instancetype)initWithTransform:(NSAffineTransform *)transform; - (instancetype)init;
+- (void)translateXBy:(CGFloat)deltaX yBy:(CGFloat)deltaY; - (void)rotateByDegrees:(CGFloat)angle; - (void)rotateByRadians:(CGFloat)angle;
+- (void)scaleBy:(CGFloat)scale; - (void)scaleXBy:(CGFloat)scaleX yBy:(CGFloat)scaleY; - (void)invert;
+- (void)appendTransform:(NSAffineTransform *)transform; - (void)prependTransform:(NSAffineTransform *)transform;
+- (NSPoint)transformPoint:(NSPoint)aPoint; - (NSSize)transformSize:(NSSize)aSize;
+@property NSAffineTransformStruct transformStruct;
+@end
 NS_SWIFT_NAME(URLCache)
 @interface NSURLCache : NSObject
 @property (class, strong) NSURLCache *sharedURLCache;
 - (instancetype)initWithMemoryCapacity:(NSUInteger)m diskCapacity:(NSUInteger)d diskPath:(nullable NSString *)p;
+- (instancetype)initWithMemoryCapacity:(NSUInteger)m diskCapacity:(NSUInteger)d directoryURL:(nullable NSURL *)u NS_REFINED_FOR_SWIFT;
 - (nullable NSCachedURLResponse *)cachedResponseForRequest:(NSURLRequest *)r;
 - (void)storeCachedResponse:(NSCachedURLResponse *)c forRequest:(NSURLRequest *)r;
 - (void)removeCachedResponseForRequest:(NSURLRequest *)r; - (void)removeAllCachedResponses;
@@ -2109,7 +2141,12 @@ NS_SWIFT_NAME(_UTTypeReference)
 + (instancetype)typeWithIdentifier:(NSString *)identifier NS_SWIFT_NAME(_make(identifier:));
 + (nullable instancetype)typeWithFilenameExtension:(NSString *)extension;
 @property(readonly) NSString *identifier;
-@property(nullable, readonly) NSString *preferredFilenameExtension;
+@property(nullable, readonly) NSString *preferredFilenameExtension, *preferredMIMEType, *localizedDescription;
+@property(nullable, readonly) NSNumber *version; @property(readonly) NSDictionary<NSString *, NSArray<NSString *> *> *tags; @property(readonly) NSSet<UTType *> *supertypes; @property(readonly) BOOL isDynamic, isDeclared, isPublicType;
++ (nullable instancetype)typeWithTag:(NSString *)tag tagClass:(NSString *)tagClass conformingToType:(nullable UTType *)supertype NS_SWIFT_NAME(_make(tag:tagClass:conformingTo:));
++ (NSArray<UTType *> *)typesWithTag:(NSString *)tag tagClass:(NSString *)tagClass conformingToType:(nullable UTType *)supertype NS_SWIFT_NAME(_all(tag:tagClass:conformingTo:));
++ (instancetype)exportedTypeWithIdentifier:(NSString *)i NS_SWIFT_NAME(_exported(identifier:)); + (instancetype)exportedTypeWithIdentifier:(NSString *)i conformingToType:(nullable UTType *)t NS_SWIFT_NAME(_exported(identifier:conformingTo:));
+- (BOOL)conformsToType:(UTType *)type NS_SWIFT_NAME(conforms(to:));
 @end
 NS_SWIFT_NAME(Progress)
 @interface NSProgress : NSObject   /* ponytail: a count; no tree of children, no current progress */

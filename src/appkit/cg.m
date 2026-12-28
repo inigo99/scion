@@ -24,6 +24,7 @@ CGFloat CGRectGetMidY(CGRect r) { r = CGRectStandardize(r); return r.origin.y + 
 CGFloat CGRectGetWidth(CGRect r) { return fabs(r.size.width); }
 CGFloat CGRectGetHeight(CGRect r) { return fabs(r.size.height); }
 bool CGRectIsNull(CGRect r) { return isinf(r.origin.x) || isinf(r.origin.y); }
+bool CGRectIsInfinite(CGRect r) { return r.size.width >= DBL_MAX / 4 || r.size.height >= DBL_MAX / 4; }
 bool CGRectIsEmpty(CGRect r) { return CGRectIsNull(r) || r.size.width == 0 || r.size.height == 0; }
 bool CGRectEqualToRect(CGRect a, CGRect b) {
     if (CGRectIsNull(a) || CGRectIsNull(b)) return CGRectIsNull(a) && CGRectIsNull(b);

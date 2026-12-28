@@ -66,7 +66,7 @@ static const char *type_info(const char *t, uint32_t *size, uint32_t *align, fie
     case 'D': s = 8; k = 'd'; t++; break;
 #endif
     case 'q': case 'Q': case '*': case '#': case ':': case '?': s = 8; t++; break;
-    case '@': t++; if (*t == '?') t++; else if (*t == '"') { t++; while (*t && *t != '"') t++; if (*t) t++; } break;
+    case '@': t++; if (*t == '?') { t++; if (*t == '<') { int d = 0; do { d += (*t == '<') - (*t == '>'); t++; } while (*t && d); } } else if (*t == '"') { t++; while (*t && *t != '"') t++; if (*t) t++; } break;
     case '^': t++; { uint32_t a, b; t = type_info(t, &a, &b, 0, 0); } break;
     case '{': { t = struct_info(t + 1, '}', size, align, f, base, 0); return skip_num(t); }
     case '(': { t = struct_info(t + 1, ')', size, align, 0, base, 1); add_field(f, base, 'u', *size); return skip_num(t); }
@@ -277,8 +277,9 @@ static uint8_t *loc_of(uint8_t *frame, uint8_t *stack, piece *p) {
 - (void)invokeWithTarget:(id)target {
     [self setTarget:target];
     if (!target) { memset(_ret, 0, _sig->_ret.size > 16 ? _sig->_ret.size : 16); return; }
-    SEL sel = [self selector];
-    IMP imp = class_getMethodImplementation(object_getClass(target), sel);
+    [self invokeUsingIMP:class_getMethodImplementation(object_getClass(target), [self selector])];
+}
+- (void)invokeUsingIMP:(IMP)imp {   /* also what a block runs: its first argument is the block, and no selector follows */
     uint64_t frame[28] __attribute__((aligned(16))) = {0};
     uint8_t *stack = _sig->_stack ? __builtin_alloca(_sig->_stack) : NULL;
     if (stack) memset(stack, 0, _sig->_stack);
@@ -303,7 +304,6 @@ static uint8_t *loc_of(uint8_t *frame, uint8_t *stack, piece *p) {
     for (uint32_t j = 0; j < r->n; j++) { piece *p = &r->p[j]; if (p->kind != P_REF) memcpy((uint8_t *)_ret + p->src, loc_of(fr, 0, p), p->len); }
 }
 - (void)invoke { [self invokeWithTarget:[self target]]; }
-- (void)invokeUsingIMP:(IMP)imp { [self invoke]; }
 @end
 
 static int forward_hook(id self, SEL sel, void *frame) {
@@ -976,22 +976,31 @@ static NSURLCache *g_url_cache;
 @end
 
 /* ======================================================================= URL loading: requests, responses, URLSession */
-@implementation NSURLRequest { @protected NSURL *_url; NSString *_method; NSMutableDictionary *_headers; NSData *_body; NSTimeInterval _timeout; NSURLRequestCachePolicy _policy; BOOL _noCookies; }
+@implementation NSURLRequest { @protected NSURL *_url; NSString *_method; NSMutableDictionary *_headers; NSData *_body; NSTimeInterval _timeout; NSURLRequestCachePolicy _policy; BOOL _noCookies; NSInputStream *_stream; NSURL *_main; }
 + (instancetype)requestWithURL:(NSURL *)u { return [[[self alloc] initWithURL:u] autorelease]; }
 + (instancetype)requestWithURL:(NSURL *)u cachePolicy:(NSURLRequestCachePolicy)p timeoutInterval:(NSTimeInterval)t { return [[[self alloc] initWithURL:u cachePolicy:p timeoutInterval:t] autorelease]; }
 - (instancetype)initWithURL:(NSURL *)u { return [self initWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:60]; }
 - (instancetype)initWithURL:(NSURL *)u cachePolicy:(NSURLRequestCachePolicy)p timeoutInterval:(NSTimeInterval)t {
     _url = [u copy]; _method = @"GET"; _headers = [[NSMutableDictionary alloc] init]; _timeout = t; _policy = p; return self;
 }
-- (void)dealloc { [_url release]; [_method release]; [_headers release]; [_body release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { NSURLRequest *r = [[NSURLRequest alloc] initWithURL:_url cachePolicy:_policy timeoutInterval:_timeout]; [r->_method release]; r->_method = [_method copy]; [r->_headers addEntriesFromDictionary:_headers]; r->_body = [_body copy]; r->_noCookies = _noCookies; return r; }
-- (id)mutableCopyWithZone:(NSZone *)z { NSMutableURLRequest *r = [[NSMutableURLRequest alloc] initWithURL:_url cachePolicy:_policy timeoutInterval:_timeout]; [r setHTTPMethod:_method]; [r setAllHTTPHeaderFields:_headers]; [r setHTTPBody:_body]; [r setHTTPShouldHandleCookies:!_noCookies]; return r; }
+- (void)dealloc { [_url release]; [_method release]; [_headers release]; [_body release]; [_stream release]; [_main release]; [super dealloc]; }
+- (id)copyWithZone:(NSZone *)z { NSURLRequest *r = [[NSURLRequest alloc] initWithURL:_url cachePolicy:_policy timeoutInterval:_timeout]; [r->_method release]; r->_method = [_method copy]; [r->_headers addEntriesFromDictionary:_headers]; r->_body = [_body copy]; r->_noCookies = _noCookies; r->_stream = [_stream retain]; r->_main = [_main copy]; return r; }
+- (id)mutableCopyWithZone:(NSZone *)z { NSMutableURLRequest *r = [[NSMutableURLRequest alloc] initWithURL:_url cachePolicy:_policy timeoutInterval:_timeout]; [r setHTTPMethod:_method]; [r setAllHTTPHeaderFields:_headers]; [r setHTTPBody:_body]; [r setHTTPShouldHandleCookies:!_noCookies]; if (_stream) [r setHTTPBodyStream:_stream]; [r setMainDocumentURL:_main]; return r; }
 - (BOOL)HTTPShouldHandleCookies { return !_noCookies; }
 - (NSURL *)URL { return _url; }
 - (NSString *)HTTPMethod { return _method; }
 - (NSDictionary *)allHTTPHeaderFields { return [[_headers copy] autorelease]; }
 - (NSString *)valueForHTTPHeaderField:(NSString *)f { for (NSString *k in _headers) if ([k caseInsensitiveCompare:f] == NSOrderedSame) return _headers[k]; return nil; }
 - (NSData *)HTTPBody { return _body; }
+- (NSInputStream *)HTTPBodyStream { return _stream; }
+- (NSURL *)mainDocumentURL { return _main; }
+/* what is sent: a stream is read to its end first, once */
+- (NSData *)_mwBody {
+    if (_body || !_stream) return _body;
+    NSMutableData *d = objc_getAssociatedObject(_stream, @selector(_mwBody)); if (d) return d;
+    d = [NSMutableData data]; uint8_t b[16384]; NSInteger n; [_stream open]; while ((n = [_stream read:b maxLength:sizeof b]) > 0) [d appendBytes:b length:(NSUInteger)n]; [_stream close];
+    objc_setAssociatedObject(_stream, @selector(_mwBody), d, OBJC_ASSOCIATION_RETAIN); return d;
+}
 - (NSTimeInterval)timeoutInterval { return _timeout; }
 - (NSURLRequestCachePolicy)cachePolicy { return _policy; }
 @end
@@ -1001,7 +1010,9 @@ static NSURLCache *g_url_cache;
 - (void)setValue:(NSString *)v forHTTPHeaderField:(NSString *)f { if (v) _headers[f] = v; else [_headers removeObjectForKey:f]; }
 - (void)addValue:(NSString *)v forHTTPHeaderField:(NSString *)f { NSString *o = _headers[f]; _headers[f] = o ? [NSString stringWithFormat:@"%@,%@", o, v] : v; }
 - (void)setAllHTTPHeaderFields:(NSDictionary *)d { [_headers removeAllObjects]; if (d) [_headers addEntriesFromDictionary:d]; }
-- (void)setHTTPBody:(NSData *)b { [_body release]; _body = [b copy]; }
+- (void)setHTTPBody:(NSData *)b { [_body release]; _body = [b copy]; [_stream release]; _stream = nil; }
+- (void)setHTTPBodyStream:(NSInputStream *)i { [i retain]; [_stream release]; _stream = i; [_body release]; _body = nil; }
+- (void)setMainDocumentURL:(NSURL *)u { [_main release]; _main = [u copy]; }
 - (void)setTimeoutInterval:(NSTimeInterval)t { _timeout = t; }
 - (void)setCachePolicy:(NSURLRequestCachePolicy)p { _policy = p; }
 - (void)setHTTPShouldHandleCookies:(BOOL)b { _noCookies = !b; }
@@ -1178,7 +1189,7 @@ static NSError *http_run(HTTPJob *j, NSHTTPURLResponse **out, BOOL (^got_respons
         NSString *pair = [NSString stringWithFormat:@"%@:%@", cred.user, cred.password ?: @""];
         [headers appendFormat:@"Authorization: Basic %@\r\n", [[pair dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0]];
     }
-    NSData *body = keep_body ? (j->body ?: [r HTTPBody]) : [r HTTPBody];
+    NSData *body = keep_body ? (j->body ?: [r _mwBody]) : [r _mwBody];
     char rh[32768], fu[4096];
     struct dhttpreq q = {0};
     q.method = (uint64_t)[[r HTTPMethod] ?: @"GET" UTF8String];
@@ -2102,9 +2113,8 @@ NSString *const NSSystemClockDidChangeNotification = @"NSSystemClockDidChangeNot
 
 
 /* ---------------- NSAffineTransform (its drawing methods are in AppKit, misc.m) ---------------- */
-typedef struct { CGFloat m11, m12, m21, m22, tX, tY; } NSAffineTransformStruct;
-@interface NSAffineTransform : NSObject <NSCopying> { @public NSAffineTransformStruct _t; } @end
 @implementation NSAffineTransform
++ (BOOL)supportsSecureCoding { return YES; }
 + (instancetype)transform { return [[[self alloc] init] autorelease]; }
 - (instancetype)init { if ((self = [super init])) { _t.m11 = _t.m22 = 1; } return self; }
 - (instancetype)initWithTransform:(NSAffineTransform *)o { if ((self = [super init])) _t = o->_t; return self; }
@@ -2120,6 +2130,10 @@ static NSAffineTransformStruct mul(NSAffineTransformStruct a, NSAffineTransformS
 - (void)prependTransform:(NSAffineTransform *)o { _t = mul(o->_t, _t); }
 - (void)translateXBy:(CGFloat)x yBy:(CGFloat)y { NSAffineTransformStruct m = {1, 0, 0, 1, x, y}; _t = mul(m, _t); }
 - (void)scaleXBy:(CGFloat)x yBy:(CGFloat)y { NSAffineTransformStruct m = {x, 0, 0, y, 0, 0}; _t = mul(m, _t); }
+- (BOOL)isEqual:(id)o { return [o isKindOfClass:[NSAffineTransform class]] && !memcmp(&_t, &((NSAffineTransform *)o)->_t, sizeof _t); }
+- (NSUInteger)hash { return (NSUInteger)(_t.m11 * 31 + _t.tX * 17 + _t.tY); }
+- (void)encodeWithCoder:(NSCoder *)c { [c encodeBytes:(const uint8_t *)&_t length:sizeof _t forKey:@"NSTransformStruct"]; }
+- (instancetype)initWithCoder:(NSCoder *)c { if ((self = [self init])) { NSUInteger n = 0; const uint8_t *b = [c decodeBytesForKey:@"NSTransformStruct" returnedLength:&n]; if (b && n == sizeof _t) memcpy(&_t, b, n); } return self; }
 - (void)scaleBy:(CGFloat)s { [self scaleXBy:s yBy:s]; }
 - (void)rotateByRadians:(CGFloat)a { CGFloat c = __builtin_cos(a), s = __builtin_sin(a); NSAffineTransformStruct m = {c, s, -s, c, 0, 0}; _t = mul(m, _t); }
 - (void)rotateByDegrees:(CGFloat)d { [self rotateByRadians:d * 3.14159265358979323846 / 180]; }

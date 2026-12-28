@@ -727,9 +727,9 @@ static char kColumn;
             NSNumber *c = objc_getAssociatedObject(v, &kColumn);
             if (!c) continue;
             NSRect cr = [c integerValue] < 0 ? NSMakeRect(0, 0, rr.size.width, rr.size.height) : [self rectOfColumn:[c integerValue]];
-            CGFloat ind = [c integerValue] < 0 ? 0 : [self _mwIndentForRow:r column:[c integerValue]];
+            CGFloat ind = [self _mwIndentForRow:r column:MAX(0, [c integerValue])];
             NSRect f = NSMakeRect(cr.origin.x + ind + _intercellSpacing.width / 2, sp / 2, cr.size.width - ind - _intercellSpacing.width, rr.size.height - sp);
-            if ([c integerValue] < 0) f = NSMakeRect(0, 0, rr.size.width, rr.size.height);
+            if ([c integerValue] < 0) f = NSMakeRect(ind, 0, rr.size.width - ind, rr.size.height);   /* after its triangle */
             if (!NSEqualRects(v.frame, f)) [v setFrame:f];
         }
     }

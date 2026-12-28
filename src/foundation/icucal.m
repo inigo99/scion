@@ -200,3 +200,37 @@ void mw_icu_week(NSLocale *l, NSUInteger *first, NSUInteger *days) {
     static const unichar gmt[] = {'G', 'M', 'T'}; int e = 0; void *c = ucal_open(gmt, 3, [loc UTF8String], 0, &e); if (e > 0 || !c) return;
     *first = (NSUInteger)ucal_getAttribute(c, 1); *days = (NSUInteger)ucal_getAttribute(c, 2); ucal_close(c);
 }
+
+/* ---------------- numbers, lists and relative dates, for the Swift overlay (FoundationMore.swift) and the formatters ---------------- */
+static NSString *place(NSLocale *l) { return icu_locale(l, nil) ?: ([[l localeIdentifier] hasPrefix:@"en_US_POSIX"] ? @"en_US_POSIX" : @"en_US"); }
+/* a number (its digits) by an ICU number skeleton: "currency/EUR .00", "measure-unit/duration-hour unit-width-full-name" */
+NSString *_scion_number(NSString *digits, NSString *skeleton, NSLocale *l) {
+    ICU(void *, unumf_openForSkeletonAndLocale, const unichar *, int, const char *, int *); ICU(void *, unumf_openResult, int *); ICU(void, unumf_formatDecimal, void *, const char *, int, void *, int *);
+    ICU(int, unumf_resultToString, void *, unichar *, int, int *); ICU(void, unumf_close, void *); ICU(void, unumf_closeResult, void *);
+    static NSMutableDictionary *made; NSUInteger n = [skeleton length]; if (n > 255 || !unumf_openForSkeletonAndLocale) return digits;
+    NSString *loc = place(l), *k = [loc stringByAppendingFormat:@" %@", skeleton]; unichar u[256], out[256]; int e = 0;
+    @synchronized([NSNumberFormatter class]) {
+        if (!made) made = [[NSMutableDictionary alloc] init];
+        void *f = [made[k] pointerValue]; if (!f) { [skeleton getCharacters:u range:NSMakeRange(0, n)]; f = unumf_openForSkeletonAndLocale(u, (int)n, [loc UTF8String], &e); if (e > 0 || !f) return digits; made[k] = [NSValue valueWithPointer:f]; }
+        void *r = unumf_openResult(&e); const char *d = [digits UTF8String]; unumf_formatDecimal(f, d, (int)strlen(d), r, &e); int m = unumf_resultToString(r, out, 256, &e); unumf_closeResult(r);
+        return e > 0 ? digits : [NSString stringWithCharacters:out length:(NSUInteger)m];
+    }
+}
+/* type: 0 and, 1 or, 2 units; width: 0 wide, 1 short, 2 narrow */
+NSString *_scion_list(NSArray *a, int type, int width, NSLocale *l) {
+    ICU(void *, ulistfmt_openForType, const char *, int, int, int *); ICU(int, ulistfmt_format, void *, const unichar *const *, const int *, int, unichar *, int, int *); ICU(void, ulistfmt_close, void *);
+    NSUInteger n = [a count], all = 64; if (!n) return @""; if (n == 1 || !ulistfmt_openForType) return [a componentsJoinedByString:@", "];
+    int e = 0; void *f = ulistfmt_openForType([place(l) UTF8String], type, width, &e); if (e > 0 || !f) return [a componentsJoinedByString:@", "];
+    unichar **s = calloc(n, sizeof *s); int *len = calloc(n, sizeof *len);
+    for (NSUInteger i = 0; i < n; i++) { NSString *x = a[i]; len[i] = (int)[x length]; s[i] = malloc((size_t)(len[i] + 1) * 2); [x getCharacters:s[i] range:NSMakeRange(0, (NSUInteger)len[i])]; all += (NSUInteger)len[i] + 32; }
+    unichar *out = malloc(all * 2); int m = ulistfmt_format(f, (const unichar *const *)s, len, (int)n, out, (int)all, &e); ulistfmt_close(f);
+    NSString *r = e > 0 ? [a componentsJoinedByString:@", "] : [NSString stringWithCharacters:out length:(NSUInteger)m];
+    for (NSUInteger i = 0; i < n; i++) free(s[i]); free(s); free(len); free(out); return r;
+}
+/* unit: year 0, quarter, month, week, day, hour, minute, second; style: 0 long, 1 short, 2 narrow; named: "yesterday" */
+NSString *_scion_relative(double offset, int unit, int style, BOOL named, NSLocale *l) {
+    ICU(void *, ureldatefmt_open, const char *, void *, int, int, int *); ICU(int, ureldatefmt_format, void *, double, int, unichar *, int, int *); ICU(int, ureldatefmt_formatNumeric, void *, double, int, unichar *, int, int *); ICU(void, ureldatefmt_close, void *);
+    if (!ureldatefmt_open) return @""; int e = 0; void *f = ureldatefmt_open([place(l) UTF8String], NULL, style, 256, &e); if (e > 0 || !f) return @"";
+    unichar out[256]; int m = (named ? ureldatefmt_format : ureldatefmt_formatNumeric)(f, offset, unit, out, 256, &e); ureldatefmt_close(f);
+    return e > 0 ? @"" : [NSString stringWithCharacters:out length:(NSUInteger)m];
+}

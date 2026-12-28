@@ -95,7 +95,7 @@ typedef struct { CFIndex version; void *info; const void *(*retain)(const void *
 @implementation _MWRunLoopSource
 - (void)dealloc { if (_c.release && _c.info) _c.release(_c.info); [super dealloc]; }
 @end
-@implementation NSRunLoop { NSMutableArray *_timers, *_blocks, *_observers, *_sources; pthread_mutex_t _m; pthread_cond_t _cv; BOOL _isMain, _stop, _woken, _slept; NSString *_mode; }
+@implementation NSRunLoop { NSMutableArray *_timers, *_blocks, *_observers, *_sources; pthread_mutex_t _m; pthread_cond_t _cv; BOOL _isMain, _stop, _woken, _slept, _did; NSString *_mode; }
 + (void)_mwSetup {
     pthread_key_create(&rl_key, 0); main_rl = [[NSRunLoop alloc] _initMain:YES]; pthread_setspecific(rl_key, main_rl);
     _scion_main_rl_wake = main_rl_wake;
@@ -215,7 +215,7 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
         void *pool = objc_autoreleasePoolPush();
         int n = [self _pass];
         objc_autoreleasePoolPop(pool);
-        if (n) { handled = YES; break; }
+        if (n) { _did = handled = YES; break; }
         NSTimeInterval t = now(), next = [self _nextTimerInMode:mode];
         if (!_isMain && next > 1e299 && ![_blocks count] && ![_sources count]) break;           /* no sources: return immediately (NO) */
         if (t >= deadline || _stop) break;
@@ -241,6 +241,11 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
 - (void)run { _stop = NO; while (!_stop && [self runMode:NSDefaultRunLoopMode beforeDate:[NSDate distantFuture]]) {} _stop = NO; }
 - (void)acceptInputForMode:(NSString *)m beforeDate:(NSDate *)d { [self runMode:m beforeDate:d]; }
 - (void)_stop { _stop = YES; [self _wake]; }
+- (int)_runIn:(NSString *)m until:(NSDate *)d once:(BOOL)once {   /* CFRunLoopRunInMode: kCFRunLoopRunFinished 1, Stopped 2, TimedOut 3, HandledSource 4 */
+    _stop = NO;
+    do { _did = NO; BOOL more = [self runMode:m beforeDate:d]; if (_stop) { _stop = NO; return 2; } if (once && _did) return 4; if (!more) return 1; } while ([d timeIntervalSinceNow] > 0);
+    return 3;
+}
 /* CFRunLoopRun. With nothing to run (a thread that waits for a source scion does not implement, such as a
  * DiskArbitration session), it sleeps until something is added or it is stopped instead of spinning. */
 - (void)_runUntilStopped {
@@ -262,11 +267,7 @@ void CFRunLoopRun(void) { [[NSRunLoop currentRunLoop] _runUntilStopped]; }
 void CFRunLoopStop(CFRunLoopRef rl) { [(NSRunLoop *)(rl ? (id)rl : [NSRunLoop currentRunLoop]) _stop]; }
 void CFRunLoopWakeUp(CFRunLoopRef rl) { [(NSRunLoop *)rl _wake]; }
 int CFRunLoopRunInMode(CFRunLoopMode mode, CFTimeInterval seconds, unsigned char returnAfterSource) {
-    NSRunLoop *rl = [NSRunLoop currentRunLoop];
-    NSDate *lim = [NSDate dateWithTimeIntervalSinceNow:seconds];
-    do { if ([rl runMode:(NSString *)mode beforeDate:lim] && returnAfterSource) return 4; /* kCFRunLoopRunHandledSource */ }
-    while ([lim timeIntervalSinceNow] > 0);
-    return 3; /* kCFRunLoopRunTimedOut */
+    return [[NSRunLoop currentRunLoop] _runIn:(NSString *)mode until:[NSDate dateWithTimeIntervalSinceNow:seconds] once:returnAfterSource];
 }
 void CFRunLoopPerformBlock(CFRunLoopRef rl, CFTypeRef mode, void (^b)(void)) { [(NSRunLoop *)rl performBlock:b]; }
 unsigned char CFRunLoopIsWaiting(CFRunLoopRef rl) { return NO; }
@@ -671,10 +672,10 @@ KEYS(NSOwnedPointerHashCallBacks, h_ptr, e_ptr, NULL, l_mem, NULL, NULL) KEYS(NS
 double floor(double), log10(double), fabs(double), pow(double, double), round(double);
 #define isnan __builtin_isnan
 #define isinf __builtin_isinf
-@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet, _sig; NSString *_gsep, *_dsep; NSUInteger _minInt, _minSig, _maxSig; NSMutableDictionary *_say; }
-- (instancetype)init { _maxFrac = 3; _gsep = @","; _dsep = @"."; return self; }
-- (NSUInteger)numberStyle { return _style; }
-- (void)setNumberStyle:(NSUInteger)s { _style = s; if (!_groupingSet) _grouping = s == 1 || s == 2 || s == 3; if (s == 0) _maxFrac = 0; if (s == 3) _maxFrac = 0; if (s == 2) { _minFrac = 2; _maxFrac = 2; } }
+@implementation NSNumberFormatter { NSUInteger _style, _minFrac, _maxFrac; BOOL _grouping, _groupingSet, _sig; NSString *_gsep, *_dsep; NSUInteger _minInt, _minSig, _maxSig; NSMutableDictionary *_say; NSLocale *_loc; NSString *_code; }
+- (instancetype)init { _maxFrac = 3; [self setLocale:nil]; return self; }
+- (NSNumberFormatterStyle)numberStyle { return _style; }
+- (void)setNumberStyle:(NSNumberFormatterStyle)s { _style = s; if (!_groupingSet) _grouping = s == 1 || s == 2 || s == 3; if (s == 0) _maxFrac = 0; if (s == 3) _maxFrac = 0; if (s == 2) { _minFrac = 2; _maxFrac = 2; } }
 - (BOOL)usesGroupingSeparator { return _grouping; }
 - (void)setUsesGroupingSeparator:(BOOL)g { _grouping = g; _groupingSet = YES; }
 - (NSString *)groupingSeparator { return _gsep; }
@@ -685,8 +686,11 @@ double floor(double), log10(double), fabs(double), pow(double, double), round(do
 - (void)setMinimumFractionDigits:(NSUInteger)n { _minFrac = n; if (_maxFrac < n) _maxFrac = n; }
 - (NSUInteger)maximumFractionDigits { return _maxFrac; }
 - (void)setMaximumFractionDigits:(NSUInteger)n { _maxFrac = n; if (_minFrac > n) _minFrac = n; }
-- (void)setLocale:(id)l { }
-- (void)dealloc { [_gsep release]; [_dsep release]; [_say release]; [super dealloc]; }
+- (NSString *)currencyCode { return _code ?: [self.locale currencyCode] ?: @"USD"; }
+- (void)setCurrencyCode:(NSString *)c { c = [c copy]; [_code release]; _code = c; }
+- (NSLocale *)locale { return _loc ?: [NSLocale currentLocale]; }
+- (void)setLocale:(NSLocale *)l { l = [l copy]; [_loc release]; _loc = l; self.groupingSeparator = [self.locale groupingSeparator]; self.decimalSeparator = [self.locale decimalSeparator]; }
+- (void)dealloc { [_gsep release]; [_dsep release]; [_say release]; [_loc release]; [_code release]; [super dealloc]; }
 - (NSUInteger)minimumIntegerDigits { return _minInt; } - (void)setMinimumIntegerDigits:(NSUInteger)n { _minInt = n; } - (NSUInteger)maximumIntegerDigits { return 42; } - (void)setMaximumIntegerDigits:(NSUInteger)n {}
 - (BOOL)usesSignificantDigits { return _sig; } - (void)setUsesSignificantDigits:(BOOL)f { _sig = f; } - (NSUInteger)minimumSignificantDigits { return _minSig ?: 1; } - (void)setMinimumSignificantDigits:(NSUInteger)n { _minSig = n; _sig = YES; } - (NSUInteger)maximumSignificantDigits { return _maxSig ?: 6; } - (void)setMaximumSignificantDigits:(NSUInteger)n { _maxSig = n; _sig = YES; }
 /* the texts around and instead of the digits */
@@ -700,6 +704,10 @@ TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) 
 - (NSString *)stringFromNumber:(NSNumber *)num {
     if (!num) return _say[@"nilSymbol"];
     double v = [num doubleValue]; if (_style == 3) v *= 100;
+    if (_style == 2 && !_say[@"currencySymbol"] && !isnan(v) && !isinf(v)) {   /* where the sign goes and how it is depend on the place */
+        char d[400]; snprintf(d, sizeof d, "%.*f", (int)_maxFrac, v); NSMutableString *k = [NSMutableString stringWithFormat:@"currency/%@ .", self.currencyCode];
+        for (NSUInteger i = 0; i < _maxFrac; i++) [k appendString:i < _minFrac ? @"0" : @"#"]; if (!_grouping) [k appendString:@" group-off"]; if (!_maxFrac) [k appendString:@"/w"]; return _scion_number([NSString stringWithUTF8String:d], k, self.locale);
+    }
     if (isnan(v)) return [self notANumberSymbol]; if (isinf(v)) return v > 0 ? [self positiveInfinitySymbol] : [self negativeInfinitySymbol];
     int frac = (int)_maxFrac, least = (int)_minFrac; if (_sig) { int lead = v ? (int)floor(log10(fabs(v))) + 1 : 1; double u = pow(10, lead - (int)[self maximumSignificantDigits]); if (u > 1) v = round(v / u) * u; frac = MAX(0, (int)[self maximumSignificantDigits] - lead); least = MAX(0, (int)[self minimumSignificantDigits] - lead); }
     char buf[400], *b = buf; snprintf(buf, sizeof buf, "%0*.*f", (int)_minInt + (frac ? frac + 1 : 0), frac, v < 0 ? -v : v);
@@ -731,7 +739,7 @@ TEXT(currencySymbol, setCurrencySymbol) TEXT(positivePrefix, setPositivePrefix) 
     if (pct) v /= 100;
     return v == (double)(long long)v && !strchr(c, '.') ? [NSNumber numberWithLongLong:(long long)v] : [NSNumber numberWithDouble:v];
 }
-+ (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSUInteger)s { NSNumberFormatter *f = [[[NSNumberFormatter alloc] init] autorelease]; [f setNumberStyle:s]; return [f stringFromNumber:n]; }
++ (NSString *)localizedStringFromNumber:(NSNumber *)n numberStyle:(NSNumberFormatterStyle)s { NSNumberFormatter *f = [[[NSNumberFormatter alloc] init] autorelease]; [f setNumberStyle:s]; return [f stringFromNumber:n]; }
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSNumber class]] ? [self stringFromNumber:o] : nil; }
 - (BOOL)getObjectValue:(id *)obj forString:(NSString *)s errorDescription:(NSString **)e {   /* nothing typed: no value */
     id v = [s length] ? [self numberFromString:s] : nil;

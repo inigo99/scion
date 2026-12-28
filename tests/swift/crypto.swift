@@ -24,6 +24,12 @@ let box = try ChaChaPoly.seal(Data(text.utf8), using: ck, nonce: .init(data: h("
 check("ChaChaPoly", x(box.tag), "1ae10b594f09e26a7e902ecbd0600691"); check("ChaChaPoly open", String(decoding: try ChaChaPoly.open(box, using: ck, authenticating: ad), as: UTF8.self), text)   // RFC 8439
 do { _ = try ChaChaPoly.open(box, using: ck); check("a box that was changed", "opened", "refused") } catch { check("a box that was changed", "\(error)", "authenticationFailure") }
 
+check("MD5", x(Insecure.MD5.hash(data: Data("abc".utf8))), "900150983cd24fb0d6963f7d28e17f72"); check("SHA-1", x(Insecure.SHA1.hash(data: Data("abc".utf8))), "a9993e364706816a"); check("SHA-384", x(SHA384.hash(data: Data("abc".utf8))), "cb00753f45a35e8b")
+let gk = SymmetricKey(data: h("feffe9928665731c6d6a8f9467308308")), gt = h("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39"), ga = h("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+let gb = try AES.GCM.seal(gt, using: gk, nonce: .init(data: h("cafebabefacedbaddecaf888")), authenticating: ga)
+check("AES.GCM", x(gb.ciphertext) + x(gb.tag), "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e0915bc94fbc3221a5db94fae95ae7121a47")   // the GCM specification, case 4
+check("AES.GCM open", x(try AES.GCM.open(AES.GCM.SealedBox(combined: gb.combined!), using: gk, authenticating: ga)), x(gt)); do { _ = try AES.GCM.open(gb, using: gk); check("AES.GCM without its data", "opened", "refused") } catch {}
+
 let q = DispatchQueue(label: "net"), done = DispatchSemaphore(value: 0), up = DispatchSemaphore(value: 0), p = NWParameters.tcp
 p.acceptLocalOnly = true
 let l = try NWListener(using: p); nonisolated(unsafe) var peer: NWConnection?, got = ""

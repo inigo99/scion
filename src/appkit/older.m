@@ -30,7 +30,7 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
 
 /* ---------------- text: attributes kept over the text (syntax colors, found words) and selections with an affinity ---------------- */
 @implementation NSTextStorage (ScionOlder)
-- (void)edited:(NSUInteger)mask range:(NSRange)r changeInLength:(NSInteger)d { [self beginEditing]; [self _mwEdited]; [self endEditing]; } - (void)invalidateAttributesInRange:(NSRange)r {} - (BOOL)fixesAttributesLazily { return NO; } - (void)ensureAttributesAreFixedInRange:(NSRange)r {}
+- (void)invalidateAttributesInRange:(NSRange)r {} - (BOOL)fixesAttributesLazily { return NO; } - (void)ensureAttributesAreFixedInRange:(NSRange)r {}
 @end
 @implementation NSTextView (ScionOlder)
 - (void)setSelectedRange:(NSRange)r affinity:(NSUInteger)a stillSelecting:(BOOL)f { self.selectedRange = r; } - (void)setSelectedRanges:(NSArray *)r affinity:(NSUInteger)a stillSelecting:(BOOL)f { self.selectedRanges = r; } - (NSUInteger)selectionAffinity { return 1; }

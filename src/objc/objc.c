@@ -1226,6 +1226,32 @@ struct objc_method_description protocol_getMethodDescription(struct protocol_t *
     if (p->protocols) for (uintptr_t i = 0; i < p->protocols->count; i++) { d = protocol_getMethodDescription(p->protocols->list[i], s, required, instance); if (d.name) return d; }
     return d;
 }
+static struct method_list_t *proto_list(struct protocol_t *p, BOOL required, BOOL instance) { return required ? (instance ? p->instanceMethods : p->classMethods) : (instance ? p->optionalInstanceMethods : p->optionalClassMethods); }
+/* the protocol's own methods, not those of the ones it adopts */
+struct objc_method_description *protocol_copyMethodDescriptionList(struct protocol_t *p, BOOL required, BOOL instance, unsigned *count) {
+    struct method_list_t *ml = p ? proto_list(p, required, instance) : 0; unsigned n = ml ? ml->count : 0; if (count) *count = n; if (!n) return 0;
+    struct objc_method_description *v = malloc((n + 1) * sizeof *v); v[n].name = 0; v[n].types = 0;
+    for (unsigned i = 0; i < n; i++) { IMP imp; int32_t *slot; ml_get(ml, i, &v[i].name, &v[i].types, &imp, &slot); }
+    return v;
+}
+static struct protocol_t **copy_protocols(struct protocol_list_t **l, int nl, unsigned *count) {
+    unsigned n = 0, k = 0; for (int i = 0; i < nl; i++) n += (unsigned)l[i]->count;
+    if (count) *count = n; if (!n) return 0;
+    struct protocol_t **v = malloc((n + 1) * sizeof *v); for (int i = 0; i < nl; i++) for (uintptr_t j = 0; j < l[i]->count; j++) v[k++] = l[i]->list[j];
+    v[k] = 0; return v;
+}
+struct protocol_t **protocol_copyProtocolList(struct protocol_t *p, unsigned *count) { return copy_protocols(&p->protocols, p->protocols != 0, count); }
+struct protocol_t **class_copyProtocolList(Class c, unsigned *count) { if (count) *count = 0; if (!c) return 0; realize(c); return copy_protocols(c->rw->plists, c->rw->nplists, count); }
+/* the types with the classes and the blocks' signatures in them, which a compiler keeps for protocols only */
+const char *_protocol_getMethodTypeEncoding(struct protocol_t *p, SEL s, BOOL required, BOOL instance) {
+    if (!p) return 0;
+    if (p->size >= sizeof *p + 8 && *(const char ***)(p + 1)) {
+        struct method_list_t *all[] = {p->instanceMethods, p->classMethods, p->optionalInstanceMethods, p->optionalClassMethods}; uint32_t at = 0;
+        for (int k = 0; k < 4; k++) { if (all[k] == proto_list(p, required, instance) && all[k]) for (uint32_t i = 0; i < all[k]->count; i++) { SEL n; const char *t; IMP imp; int32_t *slot; ml_get(all[k], i, &n, &t, &imp, &slot); if (n && !strcmp(n, s)) return (*(const char ***)(p + 1))[at + i]; } if (all[k]) at += all[k]->count; }
+    }
+    if (p->protocols) for (uintptr_t i = 0; i < p->protocols->count; i++) { const char *t = _protocol_getMethodTypeEncoding(p->protocols->list[i], s, required, instance); if (t) return t; }
+    return 0;
+}
 void objc_registerClassPair(Class c) { realize(c); lock_rt(); sm_put(&classes, RO(c)->name, c); unlock_rt(); }
 BOOL class_addIvar(Class c, const char *n, size_t size, uint8_t align, const char *types) {   /* of a pair not registered yet: its list is ours */
     realize(c); lock_rt();

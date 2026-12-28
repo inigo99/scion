@@ -198,8 +198,14 @@ static NSArray *id_parts(NSString *s) { return [[s stringByReplacingOccurrencesO
 - (NSString *)collationIdentifier { return nil; }
 - (NSString *)collatorIdentifier { return _id; }
 static BOOL comma_locale(NSString *lang) { return [@[@"es", @"fr", @"de", @"it", @"pt", @"nl", @"sv", @"da", @"nb", @"fi", @"pl", @"ru", @"tr", @"cs", @"ca", @"eu", @"gl", @"el"] containsObject:lang]; }
-- (NSString *)decimalSeparator { return comma_locale([self languageCode]) ? @"," : @"."; }
-- (NSString *)groupingSeparator { return comma_locale([self languageCode]) ? @"." : @","; }
+/* what the place writes between the digits of 11111.5: "11.111,5", "11 111,5" */
+static NSString *between(NSLocale *l, BOOL point) {
+    NSString *k = point ? @"mw.point" : @"mw.group", *v = objc_getAssociatedObject(l, sel_registerName([k UTF8String])); if (v) return v;
+    NSString *s = _scion_number(@"11111.5", @".0", l); NSArray *p = [s componentsSeparatedByCharactersInSet:[NSCharacterSet decimalDigitCharacterSet]]; NSMutableArray *a = [NSMutableArray array]; for (NSString *x in p) if ([x length]) [a addObject:x];
+    v = point ? [a lastObject] ?: @"." : [a count] > 1 ? a[0] : @""; if (!point && ![v length]) v = @","; objc_setAssociatedObject(l, sel_registerName([k UTF8String]), v, OBJC_ASSOCIATION_RETAIN); return v;
+}
+- (NSString *)decimalSeparator { return between(self, YES); }
+- (NSString *)groupingSeparator { return between(self, NO); }
 - (NSString *)currencyCode { NSString *c = [self countryCode]; if (!c) return nil; return [c isEqualToString:@"US"] ? @"USD" : [c isEqualToString:@"GB"] ? @"GBP" : [c isEqualToString:@"JP"] ? @"JPY" : comma_locale([self languageCode]) ? @"EUR" : @"USD"; }
 - (NSString *)currencySymbol { NSString *c = [self currencyCode]; return [c isEqualToString:@"EUR"] ? @"€" : [c isEqualToString:@"GBP"] ? @"£" : [c isEqualToString:@"JPY"] ? @"¥" : @"$"; }
 - (BOOL)usesMetricSystem { return ![[self countryCode] isEqualToString:@"US"]; }

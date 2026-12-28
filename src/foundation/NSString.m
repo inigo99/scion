@@ -133,7 +133,13 @@ static int fold(int c) { return c < 128 ? tolower(c) : c; }
     const char *s = [self UTF8String];
     return [NSData dataWithBytes:s length:strlen(s)];
 }
-- (NSData *)dataUsingEncoding:(NSStringEncoding)e allowLossyConversion:(BOOL)l { return [self dataUsingEncoding:e] ?: l ? mw_icu_encode(e, self, YES) : nil; }
+- (NSData *)dataUsingEncoding:(NSStringEncoding)e allowLossyConversion:(BOOL)l {
+    NSData *d = [self dataUsingEncoding:e]; if (d || !l) return d; NSString *s = self;
+    if (e == NSASCIIStringEncoding) {   /* a letter loses its accents before it is given up */
+        s = [self decomposedStringWithCanonicalMapping]; NSMutableString *m = [NSMutableString string]; for (NSUInteger i = 0; i < [s length]; i++) { unichar c = [s characterAtIndex:i]; if (c < 0x300 || c > 0x36F) [m appendFormat:@"%C", c]; } s = m;
+    }
+    return mw_icu_encode(e, s, YES);
+}
 
 /* identity */
 /* hash and equality read the characters in chunks on the stack: no copy of the whole string on the heap */

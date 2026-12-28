@@ -256,7 +256,7 @@ static void flatten(_MWCGPath *p, CGAffineTransform tf, Polys *out) {
 
 /* ---------------------------------------------------------------- edges and coverage */
 typedef struct { float x0, y0, x1, y1; int dir; } Edge;
-typedef struct { Edge *e; size_t n, cap; float minx, miny, maxx, maxy; } Edges;
+typedef struct { Edge *e; size_t n, cap; float minx, miny, maxx, maxy; _MWCGPath *path; } Edges;   /* path: the polygons go there instead */
 static void edge(Edges *E, CGFloat x0, CGFloat y0, CGFloat x1, CGFloat y1) {
     if (y0 == y1 || !isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1)) return;
     int dir = 1;
@@ -267,6 +267,7 @@ static void edge(Edges *E, CGFloat x0, CGFloat y0, CGFloat x1, CGFloat y1) {
     else { E->minx = fminf(E->minx, fminf(x0, x1)); E->maxx = fmaxf(E->maxx, fmaxf(x0, x1)); E->miny = fminf(E->miny, y0); E->maxy = fmaxf(E->maxy, y1); }
 }
 static void edges_poly(Edges *E, const CGPoint *p, size_t n, BOOL reverse) { /* closed polygon */
+    if (E->path) { for (size_t i = 0; i < n; i++) { CGPoint a = p[reverse ? n - 1 - i : i]; if (i) pline(E->path, NULL, a.x, a.y); else pmove(E->path, NULL, a.x, a.y); } pclosepath(E->path); return; }
     for (size_t i = 0; i < n; i++) {
         CGPoint a = p[i], b = p[(i + 1) % n];
         if (reverse) edge(E, b.x, b.y, a.x, a.y); else edge(E, a.x, a.y, b.x, b.y);
@@ -795,6 +796,24 @@ static void do_fill(_MWCGContext *x, _MWCGPath *path, BOOL eo, const float *col)
     Paint p; solid(&p, col);
     raster(x, &E, eo, x->_gs->aa, blend_sink, &p);
     free(E.e);
+}
+/* a line as an area, and a line cut into dashes, worked out eight times larger so that curves stay smooth */
+static CGPathRef outlined(CGPathRef path, const CGAffineTransform *t, CGFloat w, CGLineCap cap, CGLineJoin join, CGFloat miter, const CGFloat *dash, size_t nd, CGFloat phase) {
+    if (!path) return NULL;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); CGContextRef c = CGBitmapContextCreate(NULL, 1, 1, 8, 4, cs, kCGImageAlphaPremultipliedLast); CGColorSpaceRelease(cs); _MWCGContext *x = (id)c;
+    CGContextScaleCTM(c, 8, 8); CGContextSetLineCap(c, cap); CGContextSetLineJoin(c, join); CGContextSetMiterLimit(c, miter); if (nd) CGContextSetLineDash(c, phase, dash, nd);
+    CGAffineTransform up = CGAffineTransformMakeScale(8, 8), back = CGAffineTransformConcat(CGAffineTransformInvert(to_pixels(x)), CGAffineTransformMakeScale(.125, .125)); if (t && !nd) back = CGAffineTransformConcat(back, *t);
+    CGMutablePathRef big = CGPathCreateMutable(), res = CGPathCreateMutable(), o = CGPathCreateMutable(); CGPathAddPath(big, &up, path);
+    if (nd) { Polys ps = {0}; flatten(P(big), to_pixels(x), &ps); if (x->_gs->ndash) dashed(x->_gs, &ps); for (size_t i = 0; i < ps.n; i++) { CGPathAddLines(o, NULL, ps.v[i].p, ps.v[i].n); if (ps.closed[i]) CGPathCloseSubpath(o); } polys_free(&ps); if (t) back = CGAffineTransformConcat(back, *t); }
+    else { Edges E = {.path = P(o)}; stroke_edges(x, P(big), w * 4, &E); free(E.e); }
+    CGPathAddPath(res, &back, o); CGPathRelease(o); CGPathRelease(big); CGContextRelease(c); return res;
+}
+CGPathRef CGPathCreateCopyByStrokingPath(CGPathRef p, const CGAffineTransform *t, CGFloat w, CGLineCap cap, CGLineJoin join, CGFloat miter) { return outlined(p, t, w, cap, join, miter, NULL, 0, 0); }
+CGPathRef CGPathCreateCopyByDashingPath(CGPathRef p, const CGAffineTransform *t, CGFloat phase, const CGFloat *l, size_t n) { return outlined(p, t, 1, kCGLineCapButt, kCGLineJoinMiter, 10, l, n, phase); }
+CGPathRef CGPathCreateCopyByTransformingPath(CGPathRef p, const CGAffineTransform *t) { if (!p) return NULL; CGMutablePathRef o = CGPathCreateMutable(); CGPathAddPath(o, t, p); return o; }
+void CGContextReplacePathWithStrokedPath(CGContextRef c) {
+    _MWCGContext *x = (id)c; if (!x) return; GState *g = x->_gs; CGMutablePathRef o = CGPathCreateMutable(); Edges E = {.path = P(o)}; stroke_edges(x, x->_path, g->lw * line_scale(g) / 2, &E); free(E.e);
+    CGAffineTransform back = CGAffineTransformInvert(to_pixels(x)); [x->_path release]; x->_path = P(CGPathCreateMutable()); CGPathAddPath((CGMutablePathRef)x->_path, &back, o); CGPathRelease(o);
 }
 static void do_stroke(_MWCGContext *x, _MWCGPath *path) {
     Edges E = {0};

@@ -367,7 +367,8 @@ static void hfree(struct htab *t) { for (NSUInteger i = 0; i < t->cap; i++) if (
 /* ================================================================ NSNull */
 @implementation NSNull
 static NSNull *the_null;
-+ (NSNull *)null { if (!the_null) the_null = [[NSNull alloc] init]; return the_null; }
++ (NSNull *)null { if (!the_null) the_null = class_createInstance(self, 0); return the_null; }
++ (id)allocWithZone:(NSZone *)z { return [self null]; } + (id)alloc { return [self null]; }   /* there is one, however it is made */
 - (id)retain { return self; }
 - (oneway void)release { }
 - (id)autorelease { return self; }
@@ -401,7 +402,7 @@ const char *NSGetSizeAndAlignment(const char *t, NSUInteger *size, NSUInteger *a
     if (e) return [e UTF8String];
     return _type == 'R' ? @encode(NSRange) : _type == 'P' ? @encode(NSPoint) : _type == 'S' ? @encode(NSSize) : _type == 'Q' ? @encode(NSRect) : "^v";
 }
-- (void)getValue:(void *)out { NSString *e = objc_getAssociatedObject(self, "mw_enc"); NSUInteger n = sizeof _v; if (e) NSGetSizeAndAlignment([e UTF8String], &n, NULL); [self getValue:out size:n]; }
+- (void)getValue:(void *)out { NSUInteger n = 0; NSGetSizeAndAlignment([self objCType], &n, NULL); [self getValue:out size:n]; }
 + (NSValue *)valueWithRange:(NSRange)r { return mkval('R', &r, sizeof r); }
 + (NSValue *)valueWithPointer:(const void *)p { return mkval('^', &p, sizeof p); }
 + (NSValue *)valueWithNonretainedObject:(id)o { return mkval('^', &o, sizeof o); }
@@ -477,6 +478,7 @@ BOOL mw_number_is_real(NSNumber *n) { char t = [n _mwType]; return t == 'd' || t
 - (NSInteger)integerValue { return (NSInteger)[self longLongValue]; }
 - (NSUInteger)unsignedIntegerValue { return (NSUInteger)[self unsignedLongLongValue]; }
 - (float)floatValue { return (float)[self doubleValue]; }
+- (void)getValue:(void *)out size:(NSUInteger)n { if (_type == 'f') { float f = [self floatValue]; memcpy(out, &f, n < 4 ? n : 4); } else [super getValue:out size:n]; }
 - (const char *)objCType { return _type == 'd' ? "d" : _type == 'f' ? "f" : _type == 'u' ? "Q" : _type == 'B' || _type == 'c' ? "c" : "q"; }
 - (char)_mwType { return _type; }
 - (NSString *)stringValue { return [self description]; }

@@ -245,7 +245,7 @@ static int wvalue(JW *w, id o, int d) {
         if (n) indent(w, d);
         wputs(w, "}"); return 1;
     }
-    w->err = "Invalid type in JSON write";
+    static char what[96]; snprintf(what, sizeof what, "Invalid type in JSON write (%s)", object_getClassName(o)); w->err = what;
     return 0;
 }
 static BOOL valid(id o, int top) {

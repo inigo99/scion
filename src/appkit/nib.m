@@ -257,6 +257,7 @@ static NSColor *named_color(NSString *name) { /* catalog colors: the NSColor cla
 @end
 static NSDictionary *cell_attrs(NSCell *c);
 @implementation NSPopUpButtonCell
+- (NSInteger)indexOfItemWithRepresentedObject:(id)o { return [(id)self.menu indexOfItemWithRepresentedObject:o]; }
 - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p { if ((self = [self initTextCell:s])) self.pullsDown = p; return self; }
 /* a table's pop-up column: the items are in the cell, the value is the index of the chosen one */
 - (NSMenu *)menu {
@@ -291,7 +292,7 @@ static NSDictionary *cell_attrs(NSCell *c);
 @end
 @implementation NSImageCell @end
 @implementation NSSliderCell @end
-@implementation NSComboBoxCell @end
+@implementation NSComboBoxCell - (void)reloadData {} - (void)noteNumberOfItemsChanged {} @end   /* the control, or the table, does the work */
 @interface NSLevelIndicatorCell : NSActionCell @end @implementation NSLevelIndicatorCell @end
 @interface NSStepperCell : NSActionCell @end @implementation NSStepperCell @end
 @interface NSDatePickerCell : NSActionCell @end @implementation NSDatePickerCell @end
@@ -630,6 +631,7 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
     for (id o in od->_objectsKeys) {
         if (o == [NSNull null] || o == od->_root || [o isKindOfClass:[_MWFirstResponder class]] || [seen containsObject:[NSValue valueWithPointer:o]]) continue;
         [seen addObject:[NSValue valueWithPointer:o]];
+        if (o != owner && [o isKindOfClass:[NSViewController class]]) [(NSViewController *)o _mwViewCame];   /* one whose view is in the same nib */
         if ([o respondsToSelector:@selector(awakeFromNib)]) [o awakeFromNib];
     }
     if (owner && [owner respondsToSelector:@selector(awakeFromNib)] && owner != [NSApp self]) [owner awakeFromNib];

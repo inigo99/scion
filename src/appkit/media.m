@@ -101,27 +101,6 @@ SWIFT int32_t mw_io_error(void) { return (int32_t)0xe00002bc; }
 - (BOOL)stopMonitoringAllEventsAndReturnError:(NSError **)e { return YES; }
 @end
 
-/* ======================================================================= CoreImage */
-/* a filter keeps its settings and makes no image: its outputImage is nil, and a layer that has it is drawn without it */
-@interface CIFilter : NSObject <NSCopying> { NSString *_name; NSMutableDictionary *_values; } @end
-@implementation CIFilter
-+ (CIFilter *)filterWithName:(NSString *)n {
-    if (![n hasPrefix:@"CI"]) return nil;
-    CIFilter *f = [[self new] autorelease]; f->_name = [n copy]; f->_values = [NSMutableDictionary new]; return f;
-}
-+ (CIFilter *)filterWithName:(NSString *)n withInputParameters:(NSDictionary *)p { CIFilter *f = [self filterWithName:n]; for (NSString *k in p) [f setValue:p[k] forKey:k]; return f; }
-+ (NSArray *)filterNamesInCategory:(NSString *)c { return @[]; }
-- (void)dealloc { [_name release]; [_values release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [[CIFilter filterWithName:_name withInputParameters:_values] retain]; }
-- (NSString *)name { return _name; }
-- (void)setName:(NSString *)n { if (n != _name) { [_name release]; _name = [n copy]; } }
-- (void)setDefaults { [_values removeAllObjects]; }
-- (void)setValue:(id)v forKey:(NSString *)k { if ([k isEqualToString:@"name"]) [self setName:v]; else if (v) _values[k] = v; else [_values removeObjectForKey:k]; }
-- (id)valueForKey:(NSString *)k { return [k isEqualToString:@"name"] ? _name : _values[k]; }
-- (NSArray *)inputKeys { return [_values allKeys]; }
-- (id)outputImage { return nil; }
-@end
-
 /* ======================================================================= Accelerate */
 typedef long S; typedef unsigned long N;
 #define EACH for (N i = 0; i < n; i++)

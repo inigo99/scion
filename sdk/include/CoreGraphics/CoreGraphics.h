@@ -52,7 +52,8 @@ CGFloat CGRectGetMinX(CGRect r); CGFloat CGRectGetMidX(CGRect r); CGFloat CGRect
 CGFloat CGRectGetMinY(CGRect r); CGFloat CGRectGetMidY(CGRect r); CGFloat CGRectGetMaxY(CGRect r);
 CGFloat CGRectGetWidth(CGRect r); CGFloat CGRectGetHeight(CGRect r);
 bool CGRectEqualToRect(CGRect a, CGRect b); bool CGSizeEqualToSize(CGSize a, CGSize b); bool CGPointEqualToPoint(CGPoint a, CGPoint b);
-bool CGRectIsEmpty(CGRect r); bool CGRectIsNull(CGRect r); bool CGRectContainsPoint(CGRect r, CGPoint p); bool CGRectContainsRect(CGRect a, CGRect b);
+bool CGRectIsEmpty(CGRect r); bool CGRectIsNull(CGRect r);
+__attribute__((visibility("default"))) bool CGRectIsInfinite(CGRect rect); bool CGRectContainsPoint(CGRect r, CGPoint p); bool CGRectContainsRect(CGRect a, CGRect b);
 bool CGRectIntersectsRect(CGRect a, CGRect b); bool CGRectMakeWithDictionaryRepresentation(CFDictionaryRef d, CGRect * _Nullable r);
 CGRect CGRectStandardize(CGRect r); CGRect CGRectInset(CGRect r, CGFloat dx, CGFloat dy); CGRect CGRectOffset(CGRect r, CGFloat dx, CGFloat dy);
 CGRect CGRectIntersection(CGRect a, CGRect b); CGRect CGRectUnion(CGRect a, CGRect b); CGRect CGRectIntegral(CGRect r);
@@ -135,6 +136,7 @@ CGPathRef CGPathCreateWithRect(CGRect r, const CGAffineTransform *t);
 CGPathRef CGPathCreateWithEllipseInRect(CGRect r, const CGAffineTransform *t);
 CGPathRef CGPathCreateWithRoundedRect(CGRect r, CGFloat rx, CGFloat ry, const CGAffineTransform *t);
 CGPathRef CGPathCreateCopy(CGPathRef p);
+CGPathRef CGPathCreateCopyByTransformingPath(CGPathRef p, const CGAffineTransform *t); CGPathRef CGPathCreateCopyByStrokingPath(CGPathRef p, const CGAffineTransform *t, CGFloat width, CGLineCap cap, CGLineJoin join, CGFloat miter); CGPathRef CGPathCreateCopyByDashingPath(CGPathRef p, const CGAffineTransform *t, CGFloat phase, const CGFloat *lengths, size_t count);
 CGMutablePathRef CGPathCreateMutableCopy(CGPathRef p);
 CGPathRef CGPathRetain(CGPathRef p); void CGPathRelease(CGPathRef p);
 void CGPathMoveToPoint(CGMutablePathRef p, const CGAffineTransform *t, CGFloat x, CGFloat y);

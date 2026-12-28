@@ -1,6 +1,7 @@
 /* url.m — NSURLComponents, NSURLQueryItem and NSURL (RFC 3986 parsing through NSURLComponents), for Foundation and
  * Swift's Foundation overlay. Written from Apple's public documentation. */
 #include "internal.h"
+extern NSString *mw_uti_of_file(NSString *p); extern NSURLResourceKey const NSURLContentTypeKey; @interface UTType (Table) + (instancetype)_of:(NSString *)i; @end
 
 /* ======================================================================= URL components and query items */
 /* percent-encoding by code point: allowed BMP characters stay, everything else becomes %XX of its UTF-8 bytes */
@@ -356,17 +357,20 @@ static NSError *no_file(NSURL *u) {
              || [k isEqualToString:NSURLIsUbiquitousItemKey] || [k isEqualToString:NSURLIsExcludedFromBackupKey])
         *v = [NSNumber numberWithBool:NO];
     else if ([k isEqualToString:NSURLIsHiddenKey]) *v = [NSNumber numberWithBool:[[p lastPathComponent] hasPrefix:@"."]];
-    else if ([k isEqualToString:NSURLIsReadableKey] || [k isEqualToString:NSURLIsWritableKey]) *v = [NSNumber numberWithBool:YES];
-    else if ([k isEqualToString:NSURLIsExecutableKey]) *v = [NSNumber numberWithBool:dir];
+    else if ([k isEqualToString:NSURLIsReadableKey]) *v = [NSNumber numberWithBool:[[NSFileManager defaultManager] isReadableFileAtPath:p]];
+    else if ([k isEqualToString:NSURLIsWritableKey]) *v = [NSNumber numberWithBool:[[NSFileManager defaultManager] isWritableFileAtPath:p]];
+    else if ([k isEqualToString:NSURLIsExecutableKey]) *v = [NSNumber numberWithBool:[[NSFileManager defaultManager] isExecutableFileAtPath:p]];
+    else if ([k isEqualToString:NSURLCreationDateKey]) *v = a[NSFileCreationDate] ?: a[NSFileModificationDate];
     else if ([k isEqualToString:NSURLFileSizeKey] || [k isEqualToString:NSURLTotalFileSizeKey] || [k isEqualToString:NSURLFileAllocatedSizeKey]
              || [k isEqualToString:NSURLTotalFileAllocatedSizeKey]) *v = dir ? nil : a[NSFileSize];
-    else if ([k isEqualToString:NSURLContentModificationDateKey] || [k isEqualToString:NSURLCreationDateKey] || [k isEqualToString:NSURLAttributeModificationDateKey]
+    else if ([k isEqualToString:NSURLContentModificationDateKey] || [k isEqualToString:NSURLAttributeModificationDateKey]
              || [k isEqualToString:NSURLContentAccessDateKey]) *v = a[NSFileModificationDate];
     else if ([k isEqualToString:NSURLNameKey] || [k isEqualToString:NSURLLocalizedNameKey]) *v = [p lastPathComponent];
     else if ([k isEqualToString:NSURLPathKey] || [k isEqualToString:NSURLCanonicalPathKey]) *v = p;
     else if ([k isEqualToString:NSURLParentDirectoryURLKey]) *v = [p isEqualToString:@"/"] ? nil : [self URLByDeletingLastPathComponent];
     else if ([k isEqualToString:NSURLFileResourceTypeKey]) *v = dir ? NSURLFileResourceTypeDirectory : NSURLFileResourceTypeRegular;
-    else if ([k isEqualToString:NSURLTypeIdentifierKey]) *v = dir ? @"public.folder" : @"public.data";
+    else if ([k isEqualToString:NSURLContentTypeKey]) *v = [NSClassFromString(@"UTType") _of:mw_uti_of_file([self path]) ?: @"public.data"];
+    else if ([k isEqualToString:NSURLTypeIdentifierKey]) *v = mw_uti_of_file([self path]) ?: (dir ? @"public.folder" : @"public.data");
     else if ([k isEqualToString:NSURLLinkCountKey]) *v = [NSNumber numberWithInt:1];
     return YES;
 }

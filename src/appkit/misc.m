@@ -255,21 +255,35 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
     NSTextStorageDidProcessEditingNotification = @"NSTextStorageDidProcessEditingNotification";
 @interface NSTextView (MWLayout) - (void)_mwLayout; @end
 /* an edit (outside beginEditing/endEditing) is announced, and the text views showing the storage lay it out again */
-@implementation NSTextStorage { int _editing; BOOL _edited; }
+@interface NSObject (MWStorageDelegate)
+- (void)textStorage:(NSTextStorage *)s willProcessEditing:(NSUInteger)m range:(NSRange)r changeInLength:(NSInteger)d; - (void)textStorage:(NSTextStorage *)s didProcessEditing:(NSUInteger)m range:(NSRange)r changeInLength:(NSInteger)d;
+- (void)textStorageWillProcessEditing:(NSNotification *)n; - (void)textStorageDidProcessEditing:(NSNotification *)n;
+@end
+@implementation NSTextStorage { int _editing; BOOL _edited, _telling; }
+- (void)processEditing {
+    id d = _delegate; NSNotificationCenter *c = [NSNotificationCenter defaultCenter]; NSNotification *n = [NSNotification notificationWithName:NSTextStorageWillProcessEditingNotification object:self];
+    if ([d respondsToSelector:@selector(textStorage:willProcessEditing:range:changeInLength:)]) [d textStorage:self willProcessEditing:_editedMask range:_editedRange changeInLength:_changeInLength]; else if ([d respondsToSelector:@selector(textStorageWillProcessEditing:)]) [d textStorageWillProcessEditing:n];
+    [c postNotification:n]; n = [NSNotification notificationWithName:NSTextStorageDidProcessEditingNotification object:self];
+    if ([d respondsToSelector:@selector(textStorage:didProcessEditing:range:changeInLength:)]) [d textStorage:self didProcessEditing:_editedMask range:_editedRange changeInLength:_changeInLength]; else if ([d respondsToSelector:@selector(textStorageDidProcessEditing:)]) [d textStorageDidProcessEditing:n];
+    [c postNotification:n];
+}
 - (void)_mwEdited {
-    if (_editing) { _edited = YES; return; }
-    _edited = NO;
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSTextStorageWillProcessEditingNotification object:self];
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSTextStorageDidProcessEditingNotification object:self];
+    if (_editing || _telling) { _edited = YES; return; }
+    _edited = NO; _telling = YES; [self processEditing]; _telling = NO; _editedMask = 0; _editedRange = NSMakeRange(0, 0); _changeInLength = 0;   /* what the delegate changes meanwhile goes with this edit */
     for (NSLayoutManager *m in _layoutManagers) for (NSTextContainer *c in m.textContainers) [c.textView _mwLayout];
 }
+- (void)_mwNote:(NSUInteger)mask range:(NSRange)r change:(NSInteger)d {
+    NSRange now = NSMakeRange(r.location, (NSUInteger)((NSInteger)r.length + d)); if (_editedMask) { NSRange was = _editedRange; if (r.location < NSMaxRange(was) && d) was.length = (NSUInteger)MAX(0, (NSInteger)was.length + d); now = NSUnionRange(was, now); }
+    _editedMask |= mask; _editedRange = NSIntersectionRange(now, NSMakeRange(0, [self length])); if (!_editedRange.length) _editedRange.location = MIN(now.location, [self length]); _changeInLength += d; _edited = YES; [self _mwEdited];
+}
+- (void)edited:(NSUInteger)mask range:(NSRange)r changeInLength:(NSInteger)d { [self _mwNote:mask range:r change:d]; }   /* a subclass with a store of its own says it */
 - (void)beginEditing { _editing++; }
 - (void)endEditing { if (_editing > 0 && !--_editing && _edited) [self _mwEdited]; }
-- (void)replaceCharactersInRange:(NSRange)r withString:(NSString *)s { _editing++; [super replaceCharactersInRange:r withString:s]; _editing--; _edited = YES; [self _mwEdited]; }
-- (void)replaceCharactersInRange:(NSRange)r withAttributedString:(NSAttributedString *)s { _editing++; [super replaceCharactersInRange:r withAttributedString:s]; _editing--; _edited = YES; [self _mwEdited]; }
-- (void)setAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super setAttributes:a range:r]; _editing--; _edited = YES; [self _mwEdited]; }
-- (void)addAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super addAttributes:a range:r]; _editing--; _edited = YES; [self _mwEdited]; }
-- (void)removeAttribute:(NSString *)n range:(NSRange)r { _editing++; [super removeAttribute:n range:r]; _editing--; _edited = YES; [self _mwEdited]; }
+- (void)replaceCharactersInRange:(NSRange)r withString:(NSString *)s { _editing++; [super replaceCharactersInRange:r withString:s]; _editing--; [self _mwNote:NSTextStorageEditedCharacters | NSTextStorageEditedAttributes range:r change:(NSInteger)[s length] - (NSInteger)r.length]; }
+- (void)replaceCharactersInRange:(NSRange)r withAttributedString:(NSAttributedString *)s { _editing++; [super replaceCharactersInRange:r withAttributedString:s]; _editing--; [self _mwNote:NSTextStorageEditedCharacters | NSTextStorageEditedAttributes range:r change:(NSInteger)[s length] - (NSInteger)r.length]; }
+- (void)setAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super setAttributes:a range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
+- (void)addAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super addAttributes:a range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
+- (void)removeAttribute:(NSString *)n range:(NSRange)r { _editing++; [super removeAttribute:n range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
 - (void)addLayoutManager:(NSLayoutManager *)m { if (!_layoutManagers) _layoutManagers = [[NSMutableArray alloc] init]; [(NSMutableArray *)_layoutManagers addObject:m]; m.textStorage = self; }
 - (void)removeLayoutManager:(NSLayoutManager *)m { [(NSMutableArray *)_layoutManagers removeObjectIdenticalTo:m]; }
 - (void)dealloc { [_layoutManagers release]; [super dealloc]; }
@@ -582,9 +596,7 @@ NSDictionary *_NSDictionaryOfVariableBindings(NSString *names, id first, ...) {
 }
 
 /* NSAffineTransform (Foundation, more.m) drawing into the current context */
-typedef struct { CGFloat m11, m12, m21, m22, tX, tY; } MWAffine;
-@interface NSAffineTransform : NSObject - (MWAffine)transformStruct; @end
-static CGAffineTransform affine(NSAffineTransform *t) { MWAffine a = [t transformStruct]; return CGAffineTransformMake(a.m11, a.m12, a.m21, a.m22, a.tX, a.tY); }
+static CGAffineTransform affine(NSAffineTransform *t) { NSAffineTransformStruct a = [t transformStruct]; return CGAffineTransformMake(a.m11, a.m12, a.m21, a.m22, a.tX, a.tY); }
 @implementation NSAffineTransform (MWDrawing)
 - (void)concat { CGContextRef c = mw_cg(); if (c) CGContextConcatCTM(c, affine(self)); }
 - (void)set {
@@ -727,36 +739,6 @@ static NSData *wav_decode(NSData *d, int *rate, int *channels) {
     if (_timeZone) f.timeZone = _timeZone;
     mw_draw_text_in([f stringFromDate:_dateValue], NSInsetRect(self.bounds, 4, 2), self.font ?: [NSFont systemFontOfSize:13], _textColor ?: [NSColor controlTextColor], NSTextAlignmentLeft, NSLineBreakByTruncatingTail, NO, YES);
 }
-@end
-
-/* WebKit 2 (WKWebView): like WebView, an empty view */
-@interface WKUserContentController : NSObject @end
-@implementation WKUserContentController - (void)addUserScript:(id)s {} - (void)removeAllUserScripts {} - (void)addScriptMessageHandler:(id)h name:(NSString *)n {} - (void)removeScriptMessageHandlerForName:(NSString *)n {} @end
-@interface WKUserScript : NSObject @end
-@implementation WKUserScript - (instancetype)initWithSource:(NSString *)s injectionTime:(NSInteger)t forMainFrameOnly:(BOOL)m { return [super init]; } @end
-@interface WebPreferences : NSObject @end
-@implementation WebPreferences
-+ (instancetype)standardPreferences { static WebPreferences *p; if (!p) p = [[self alloc] init]; return p; }
-- (void)setJavaScriptEnabled:(BOOL)f {} - (void)setPlugInsEnabled:(BOOL)f {} - (void)setJavaEnabled:(BOOL)f {} - (void)setAutosaves:(BOOL)f {}
-- (void)setStandardFontFamily:(NSString *)f {} - (void)setDefaultFontSize:(int)s {} - (void)setJavaScriptCanOpenWindowsAutomatically:(BOOL)f {}
-@end
-@interface WKWebViewConfiguration : NSObject <NSCopying> @property(retain) WKUserContentController *userContentController; @property(retain) id preferences; @end
-@implementation WKWebViewConfiguration
-- (instancetype)init { if ((self = [super init])) _userContentController = [[WKUserContentController alloc] init]; return self; }
-- (void)dealloc { [_userContentController release]; [_preferences release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [self retain]; }
-@end
-@interface WKWebView : NSView @property(assign) id navigationDelegate, UIDelegate; @property(readonly) WKWebViewConfiguration *configuration; @end
-@implementation WKWebView
-- (instancetype)initWithFrame:(NSRect)r configuration:(WKWebViewConfiguration *)c { if ((self = [super initWithFrame:r])) _configuration = [c retain]; return self; }
-- (void)dealloc { [_configuration release]; [super dealloc]; }
-- (id)loadHTMLString:(NSString *)s baseURL:(NSURL *)u { return nil; }
-- (id)loadRequest:(id)r { return nil; }
-- (id)loadFileURL:(NSURL *)u allowingReadAccessToURL:(NSURL *)a { return nil; }
-- (void)evaluateJavaScript:(NSString *)s completionHandler:(void (^)(id, NSError *))h { if (h) h(nil, [NSError errorWithDomain:@"WKErrorDomain" code:4 userInfo:nil]); }
-- (void)setValue:(id)v forKey:(NSString *)k { if (![k isEqualToString:@"drawsBackground"]) [super setValue:v forKey:k]; }
-- (BOOL)isLoading { return NO; } - (NSURL *)URL { return nil; } - (NSString *)title { return nil; }
-- (void)drawRect:(NSRect)r { mw_draw_text_in(@"Web content is not available in scion.", self.bounds, [NSFont systemFontOfSize:12], [NSColor secondaryLabelColor], NSTextAlignmentCenter, NSLineBreakByWordWrapping, YES, YES); }
 @end
 
 /* NSUserInterfaceItemIdentification on view controllers */

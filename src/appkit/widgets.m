@@ -101,6 +101,21 @@ D(windowFrameTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
 D(alternateSelectedControlTextColor, {1, 1, 1, 1}, {1, 1, 1, 1})
 D(selectedMenuItemTextColor, {1, 1, 1, 1}, {1, 1, 1, 1})
 D(findHighlightColor, {1, 1, 0, 1}, {1, 1, 0, 1})
+D(headerColor, {0, 0, 0, 0.5}, {1, 1, 1, 0.55})   /* the titles of a source list's groups are in it */
+D(quinaryLabelColor, {0, 0, 0, 0.05}, {1, 1, 1, 0.05})
+D(quinarySystemFillColor, {0, 0, 0, 0.03}, {1, 1, 1, 0.03})
+D(unemphasizedSelectedTextColor, {0, 0, 0, 1}, {1, 1, 1, 1})
+D(selectedControlTextColor, {0, 0, 0, 0.85}, {1, 1, 1, 0.85})
+D(scrubberTexturedBackgroundColor, {1, 1, 1, 1}, {1, 1, 1, 0.15})
+D(controlHighlightColor, {0.886, 0.886, 0.886, 1}, {0.4, 0.4, 0.4, 1})
+D(controlLightHighlightColor, {1, 1, 1, 1}, {0.5, 0.5, 0.5, 1})
+D(controlShadowColor, {0.608, 0.608, 0.608, 1}, {0.2, 0.2, 0.2, 1})
+D(controlDarkShadowColor, {0.4, 0.4, 0.4, 1}, {0, 0, 0, 1})
+D(scrollBarColor, {0.667, 0.667, 0.667, 1}, {0.3, 0.3, 0.3, 1})
+D(knobColor, {0.75, 0.75, 0.75, 1}, {0.45, 0.45, 0.45, 1})
+D(selectedKnobColor, {0.55, 0.55, 0.55, 1}, {0.6, 0.6, 0.6, 1})
+D(windowFrameColor, {0.667, 0.667, 0.667, 1}, {0.667, 0.667, 0.667, 1})
+D(selectedMenuItemColor, {0, 0.388, 0.882, 1}, {0, 0.345, 0.816, 1})
 #undef D
 #undef C
 - (CGFloat)redComponent { return K(self)[0]; }
@@ -289,6 +304,8 @@ static NSAppearance *g_current;
 @end
 @interface NSParagraphStyle (MW) - (void)_mwCopyFrom:(NSParagraphStyle *)p; @end
 @implementation NSTextTab { NSTextAlignment _a; CGFloat _l; NSDictionary *_o; }
+- (instancetype)initWithType:(NSUInteger)t location:(CGFloat)l { static const NSTextAlignment A[] = {NSTextAlignmentLeft, NSTextAlignmentRight, NSTextAlignmentCenter, NSTextAlignmentRight}; return [self initWithTextAlignment:A[t & 3] location:l options:nil]; }
+- (NSUInteger)tabStopType { return _a == NSTextAlignmentRight ? 1 : _a == NSTextAlignmentCenter ? 2 : 0; }
 - (instancetype)initWithTextAlignment:(NSTextAlignment)a location:(CGFloat)l options:(NSDictionary *)o { _a = a; _l = l; _o = [o copy]; return self; }
 - (void)dealloc { [_o release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
@@ -542,12 +559,13 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 /* ======================================================================= controllers */
 void mw_embed_segues(id controller);   /* segues.m */
 @interface NSViewController (MWNib) - (instancetype)initWithCoder:(NSCoder *)c; - (BOOL)_mwLoad:(NSString *)n from:(NSBundle *)b; @end
-@implementation NSViewController { BOOL _shown; }
+@implementation NSViewController { BOOL _shown, _came; }
 @synthesize view = _view, preferredContentSize = _preferredContentSize;
 - (instancetype)initWithNibName:(NSString *)n bundle:(NSBundle *)b { if ((self = [super init])) { _nibName = [n copy]; _nibBundle = [b retain]; } return self; }
 - (instancetype)init { return [self initWithNibName:nil bundle:nil]; }
 - (void)dealloc { [_view _mwSetController:nil]; [_view release]; [_title release]; [_representedObject release]; [_nibName release]; [_nibBundle release]; [super dealloc]; }
-- (NSView *)view { if (!_view) { [self loadView]; mw_embed_segues(self); [self viewDidLoad]; } return _view; }
+- (NSView *)view { if (!_view) { _came = YES; [self loadView]; mw_embed_segues(self); [self viewDidLoad]; } return _view; }
+- (void)_mwViewCame { if (_view && !_came) { _came = YES; [self viewDidLoad]; } }
 /* the controller comes after its view in the responder chain, and hears through it when it is shown, hidden and laid out */
 - (void)setView:(NSView *)v { if (v == _view) return; [v retain]; [_view _mwSetController:nil]; [_view release]; _view = v; [v _mwSetController:self]; }
 - (BOOL)_mwShown { return _shown; } - (void)_mwSetShown:(BOOL)f { _shown = f; }
@@ -945,6 +963,7 @@ static NSRect center_rect(NSRect b, CGFloat w, CGFloat h) { return NSMakeRect(b.
 - (NSRect)focusRingMaskBoundsForFrame:(NSRect)f inView:(NSView *)v { return f; }
 @end
 @implementation NSControl
+- (NSCell *)_mwOwnCell { return _cell; }
 + (Class)cellClass { return [NSCell class]; }
 + (void)setCellClass:(Class)c { }
 - (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _enabled = YES; _stringValue = @""; } return self; }
@@ -965,6 +984,8 @@ static NSRect center_rect(NSRect b, CGFloat w, CGFloat h) { return NSMakeRect(b.
 - (void)setFloatValue:(float)v { self.stringValue = [NSString stringWithFormat:@"%.9g", v]; }
 - (double)doubleValue { return [_stringValue doubleValue]; }
 - (void)setDoubleValue:(double)v { self.stringValue = [NSString stringWithFormat:@"%.17g", v]; }
+@synthesize font = _font;
+- (NSFont *)font { return _font ?: [NSFont systemFontOfSize:13]; }   /* a control always has one */
 - (void)setFont:(NSFont *)f { [f retain]; [_font release]; _font = f; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 - (void)setControlSize:(NSControlSize)s { _controlSize = s; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 SET_VAL(Enabled, _enabled, BOOL)
@@ -996,7 +1017,7 @@ SET_VAL(LineBreakMode, _lineBreakMode, NSLineBreakMode)
     return b;
 }
 + (instancetype)buttonWithImage:(NSImage *)i target:(id)tg action:(SEL)a { NSButton *b = [self buttonWithTitle:@"" target:tg action:a]; b.image = i; [b sizeToFit]; return b; }
-+ (instancetype)buttonWithTitle:(NSString *)t image:(NSImage *)i target:(id)tg action:(SEL)a { NSButton *b = [self buttonWithTitle:t target:tg action:a]; b.image = i; [b sizeToFit]; return b; }
++ (instancetype)buttonWithTitle:(NSString *)t image:(NSImage *)i target:(id)tg action:(SEL)a { NSButton *b = [self buttonWithTitle:t target:tg action:a]; b.imagePosition = NSImageLeading; b.image = i; [b sizeToFit]; return b; }
 + (instancetype)checkboxWithTitle:(NSString *)t target:(id)tg action:(SEL)a { NSButton *b = [self buttonWithTitle:t target:tg action:a]; [b setButtonType:NSButtonTypeSwitch]; [b sizeToFit]; return b; }
 + (instancetype)radioButtonWithTitle:(NSString *)t target:(id)tg action:(SEL)a { NSButton *b = [self buttonWithTitle:t target:tg action:a]; [b setButtonType:NSButtonTypeRadio]; [b sizeToFit]; return b; }
 - (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _title = @"Button"; _bordered = YES; _keyEquivalent = @""; _keyEquivalentModifierMask = 0; } return self; }
@@ -1008,7 +1029,8 @@ SET_VAL(LineBreakMode, _lineBreakMode, NSLineBreakMode)
 - (void)setButtonType:(NSButtonType)t { _type = t; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 - (void)setTitle:(NSString *)t { [_title release]; _title = [t ? t : @"" copy]; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 - (void)setAttributedTitle:(NSAttributedString *)t { [_attributedTitle release]; _attributedTitle = [t copy]; self.title = t.string; }
-- (void)setImage:(NSImage *)i { [i retain]; [_image release]; _image = i; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
+/* a button without a place for an image shows only the image it is given */
+- (void)setImage:(NSImage *)i { if (i && _imagePosition == NSNoImage && ![self _mwCheck]) _imagePosition = NSImageOnly; [i retain]; [_image release]; _image = i; [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
 SET_OBJ(ContentTintColor, _contentTintColor, NSColor *)
 SET_OBJ(BezelColor, _bezelColor, NSColor *)
 SET_VAL(State, _state, NSControlStateValue)
@@ -1141,7 +1163,29 @@ static CGFloat text_pad(NSControl *c, CGFloat h, CGFloat *a, CGFloat *d) { mw_fo
 @implementation NSButton (MWBaselines)
 BASELINES(self.intrinsicContentSize.height)
 @end
+/* the cell of a field made without one: what is set on it is set on the field, which does the drawing */
+@interface NSTextField (MWCell) - (NSRect)_mwTextArea; - (void)_mwPost:(NSNotificationName)n to:(SEL)s movement:(NSNumber *)m; - (NSSize)_mwTextSizeWithin:(CGFloat)w; - (BOOL)_mwWrapping; - (void)_mwSetWraps:(BOOL)w; @end
+@interface _MWFieldCell : NSTextFieldCell @end
+@implementation _MWFieldCell
+#define F ((NSTextField *)self.controlView)
+#define VIA(type, get, set) - (type)get { return [F get]; } - (void)set:(type)v { [F set:v]; }
+VIA(NSString *, stringValue, setStringValue) VIA(NSAttributedString *, attributedStringValue, setAttributedStringValue) VIA(id, objectValue, setObjectValue) VIA(NSFont *, font, setFont) VIA(NSTextAlignment, alignment, setAlignment) VIA(NSLineBreakMode, lineBreakMode, setLineBreakMode) VIA(BOOL, usesSingleLineMode, setUsesSingleLineMode)
+VIA(NSColor *, textColor, setTextColor) VIA(NSColor *, backgroundColor, setBackgroundColor) VIA(BOOL, drawsBackground, setDrawsBackground) VIA(BOOL, isEditable, setEditable) VIA(BOOL, isSelectable, setSelectable) VIA(BOOL, isBordered, setBordered) VIA(BOOL, isBezeled, setBezeled) VIA(BOOL, isEnabled, setEnabled) VIA(id, formatter, setFormatter)
+VIA(NSString *, placeholderString, setPlaceholderString) VIA(NSAttributedString *, placeholderAttributedString, setPlaceholderAttributedString)
+- (BOOL)wraps { return [F _mwWrapping]; } - (void)setWraps:(BOOL)w { [F _mwSetWraps:w]; } - (BOOL)isScrollable { return ![F _mwWrapping]; } - (void)setScrollable:(BOOL)f { if (f) [F _mwSetWraps:NO]; }
+- (NSSize)cellSizeForBounds:(NSRect)r { return [F _mwTextSizeWithin:[F _mwWrapping] && r.size.width < 1e5 ? r.size.width : 0]; }
+#undef F
+@end
+/* the same, as the kind of cell that the field's class has */
+static Class mw_linked_cell(Class base) {
+    if (base == [NSTextFieldCell class]) return [_MWFieldCell class]; char n[64]; snprintf(n, sizeof n, "_MWLinked%s", class_getName(base)); Class k = objc_getClass(n); if (k) return k;
+    k = objc_allocateClassPair(base, n, 0); unsigned c = 0; Method *m = class_copyMethodList([_MWFieldCell class], &c); for (unsigned i = 0; i < c; i++) class_addMethod(k, method_getName(m[i]), method_getImplementation(m[i]), method_getTypeEncoding(m[i])); free(m); objc_registerClassPair(k); return k;
+}
 @implementation NSTextField { BOOL _mwWraps, _began, _committing; NSTextView *_editor; }
+- (NSCell *)cell {
+    if ([super cell]) return [super cell]; NSCell *c = [[[mw_linked_cell([self isKindOfClass:[NSSearchField class]] ? [NSSearchFieldCell class] : [self isKindOfClass:[NSSecureTextField class]] ? [NSSecureTextFieldCell class] : [self isKindOfClass:NSClassFromString(@"NSComboBox")] ? [NSComboBoxCell class] : [NSTextFieldCell class]) alloc] init] autorelease];
+    c.controlView = self; super.cell = c; return c;
+}
 + (instancetype)labelWithString:(NSString *)s {
     NSTextField *f = [[[self alloc] initWithFrame:NSZeroRect] autorelease];
     f.stringValue = s; f.editable = NO; f.selectable = NO; f.bezeled = NO; f.bordered = NO; f.drawsBackground = NO; [f sizeToFit];
@@ -1156,7 +1200,7 @@ BASELINES(self.intrinsicContentSize.height)
     return f;
 }
 - (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _editable = YES; _selectable = YES; _bezeled = YES; } return self; }
-- (void)dealloc { [self _mwDropEditor]; [_placeholderString release]; [_placeholderAttributedString release]; [_textColor release]; [_backgroundColor release]; [super dealloc]; }
+- (void)dealloc { if ([super cell].controlView == self) [super cell].controlView = nil; [self _mwDropEditor]; [_placeholderString release]; [_placeholderAttributedString release]; [_textColor release]; [_backgroundColor release]; [super dealloc]; }
 SET_OBJ(TextColor, _textColor, NSColor *)
 SET_OBJ(BackgroundColor, _backgroundColor, NSColor *)
 SET_VAL(DrawsBackground, _drawsBackground, BOOL)
@@ -1168,15 +1212,19 @@ SET_VAL(Bordered, _bordered, BOOL)
 /* a field to type in is as wide as it is given, whatever its text */
 - (NSSize)intrinsicContentSize { NSSize s = [self _mwTextSize]; if (_editable && (_bezeled || _bordered)) s.width = -1; return s; }
 - (void)sizeToFit { [self setFrameSize:[self _mwTextSize]]; }
-- (NSSize)sizeThatFits:(NSSize)s { return [self _mwTextSize]; }
+- (NSSize)sizeThatFits:(NSSize)s { return [self _mwWrapping] && s.width > 4 && s.width < 1e5 ? [self _mwTextSizeWithin:s.width] : [self _mwTextSize]; }
 - (BOOL)_mwWrapping { return _mwWraps || (_maximumNumberOfLines != 1 && _preferredMaxLayoutWidth > 0); }
 - (NSSize)_mwTextSize {
-    NSFont *f = cfont(self);
     /* a wrapping label without preferredMaxLayoutWidth wraps at the width layout gave it (Auto Layout's automatic width) */
     CGFloat maxw = _preferredMaxLayoutWidth > 0 ? _preferredMaxLayoutWidth : _mwWraps && self.frame.size.width > 4 ? self.frame.size.width : 0;
+    return [self _mwTextSizeWithin:maxw];
+}
+- (NSSize)_mwTextSizeWithin:(CGFloat)maxw {
+    NSFont *f = cfont(self);
     NSSize t = [self _mwWrapping] || maxw > 0 ? mw_text_size_wrapped(self.stringValue, f, maxw - 4) : text_size(self.stringValue, f);
     if (maxw > 0 && _preferredMaxLayoutWidth <= 0) t.width = fmin(t.width, maxw - 4);
-    if (![self.stringValue length]) t.height = text_size(@"X", f).height;
+    CGFloat line = text_size(@"X", f).height;
+    if (![self.stringValue length]) t.height = line; else if (_maximumNumberOfLines > 0) t.height = fmin(t.height, ceil(line * _maximumNumberOfLines));
     return _bezeled || _bordered ? NSMakeSize(fmax(ceil(t.width) + 8, 40), ceil(t.height) + 5) : NSMakeSize(ceil(t.width) + 4, ceil(t.height));
 }
 BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
@@ -1193,9 +1241,9 @@ BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
 - (void)mouseDragged:(NSEvent *)e { [_editor mouseDragged:e]; }
 - (void)mouseUp:(NSEvent *)e { }
 
+- (NSRect)_mwTextArea { return _bezeled || _bordered ? NSInsetRect(self.bounds, 4, 1) : NSInsetRect(self.bounds, 2, 0); }
 - (NSRect)_mwEditorFrame {
-    BOOL field = _bezeled || _bordered;
-    NSRect t = field ? NSInsetRect(self.bounds, 4, 1) : NSInsetRect(self.bounds, 2, 0);
+    NSRect t = [self _mwTextArea];
     if ([self _mwWrapping]) return t;
     CGFloat a, d; mw_font_metrics(cfont(self), &a, &d);   /* one line, centered as drawRect: draws it */
     CGFloat h = fmin(ceil(a + d), t.size.height);
@@ -1317,15 +1365,30 @@ BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
     if (!en) c = [c colorWithAlphaComponent:c.alphaComponent * 0.35];
     if (![s length] && [_placeholderString length]) { s = _placeholderString; c = [NSColor placeholderTextColor]; }
     BOOL wrap = [self _mwWrapping] && !field;
-    NSRect t = field ? NSInsetRect(b, 4, 1) : NSInsetRect(b, 2, 0);
-    mw_draw_text_in(s, t, f, c, self.alignment, wrap ? self.lineBreakMode : (self.lineBreakMode == NSLineBreakByWordWrapping ? NSLineBreakByClipping : self.lineBreakMode),
+    mw_draw_text_in(s, [self _mwTextArea], f, c, self.alignment, wrap ? self.lineBreakMode : (self.lineBreakMode == NSLineBreakByWordWrapping ? NSLineBreakByClipping : self.lineBreakMode),
                     wrap, field || !wrap);
 }
 @end
 @implementation NSSecureTextField
 - (NSString *)_mwShownString { return mw_dots([self.stringValue length]); }
 @end
-@implementation NSSearchField @end
+/* a magnifying glass before the text and, when there is some, the button that takes it away */
+@implementation NSSearchField
+- (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) self.placeholderString = @"Search"; return self; }
+- (NSRect)searchButtonBounds { return NSMakeRect(5, floor((self.bounds.size.height - 13) / 2), 13, 13); } - (NSRect)rectForSearchButtonWhenCentered:(BOOL)c { return [self searchButtonBounds]; }
+- (NSRect)cancelButtonBounds { return NSMakeRect(NSMaxX(self.bounds) - 18, floor((self.bounds.size.height - 13) / 2), 13, 13); } - (NSRect)rectForCancelButtonWhenCentered:(BOOL)c { return [self cancelButtonBounds]; }
+- (NSRect)searchTextBounds { return [self _mwTextArea]; } - (NSRect)rectForSearchTextWhenCentered:(BOOL)c { return [self _mwTextArea]; } - (BOOL)centersPlaceholder { return NO; } - (void)setCentersPlaceholder:(BOOL)f {}
+- (NSRect)_mwTextArea { NSRect b = self.bounds; return NSMakeRect(21, 1, fmax(b.size.width - 40, 1), b.size.height - 2); }
+- (void)drawRect:(NSRect)r {
+    [super drawRect:r]; NSColor *c = [NSColor secondaryLabelColor]; mw_draw_image([NSImage imageWithSystemSymbolName:@"magnifyingglass" accessibilityDescription:nil], [self searchButtonBounds], c, 1);
+    if ([self.stringValue length]) mw_draw_image([NSImage imageWithSystemSymbolName:@"xmark.circle.fill" accessibilityDescription:nil], [self cancelButtonBounds], c, 1);
+}
+- (void)mouseDown:(NSEvent *)e {
+    if (![self.stringValue length] || !self.isEnabled || !NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], NSInsetRect([self cancelButtonBounds], -3, -4))) { [super mouseDown:e]; return; }
+    self.stringValue = @""; self.needsDisplay = YES; [self _mwPost:NSControlTextDidChangeNotification to:@selector(controlTextDidChange:) movement:nil]; mw_store_control(self); [self sendAction:self.action to:self.target];
+}
+- (void)textDidChange:(NSNotification *)n { [super textDidChange:n]; self.needsDisplay = YES; }
+@end
 
 @implementation NSSegmentedControl { NSMutableArray *_labels, *_widths, *_tags, *_images, *_enabledSegs; NSMutableSet *_sel; NSInteger _pressed; }
 + (instancetype)segmentedControlWithLabels:(NSArray *)l trackingMode:(NSSegmentSwitchTracking)m target:(id)t action:(SEL)a {
@@ -2190,6 +2253,11 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 - (void)moveRight:(id)s { [self _mwMove:_sel.length ? NSMaxRange(_sel) : [self _mwAfter:_sel.location] extend:NO]; }
 - (void)moveLeftAndModifySelection:(id)s { [self _mwMove:[self _mwBefore:[self _mwHead]] extend:YES]; }
 - (void)moveRightAndModifySelection:(id)s { [self _mwMove:[self _mwAfter:[self _mwHead]] extend:YES]; }
+- (BOOL)shouldChangeTextInRanges:(NSArray *)r replacementStrings:(NSArray *)t { for (NSUInteger i = 0; i < r.count; i++) if (![self shouldChangeTextInRange:[r[i] rangeValue] replacementString:i < t.count ? t[i] : nil]) return NO; return YES; }
+- (void)moveBackward:(id)s { [self moveLeft:s]; }
+- (void)moveForward:(id)s { [self moveRight:s]; }
+- (void)moveBackwardAndModifySelection:(id)s { [self moveLeftAndModifySelection:s]; }
+- (void)moveForwardAndModifySelection:(id)s { [self moveRightAndModifySelection:s]; }
 MOVE(moveUp, [self _mwVertical:h dir:-1])
 MOVE(moveDown, [self _mwVertical:h dir:1])
 MOVE(moveWordLeft, [self _mwWord:h dir:-1])

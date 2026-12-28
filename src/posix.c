@@ -36,7 +36,8 @@
 #include <unistd.h>
 #include <utime.h>
 
-extern int64_t scion_hostname(char *b, size_t n), scion_getppid(void); /* libsystem.c */
+struct dnetif { char name[16]; uint32_t index, flags, family, prefix, scope, wifi; uint8_t addr[16]; uint64_t in, out; };   /* hostcalls.h */
+extern int64_t scion_interfaces(struct dnetif *r, int64_t max), scion_hostname(char *b, size_t n), scion_getppid(void); /* libsystem.c */
 static int no(int e) { errno = e; return -1; }
 
 /* ---------------- the machine and the process ---------------- */
@@ -304,15 +305,30 @@ static malloc_zone_t zone = {.size = zone_size, .malloc = malloc_zone_malloc, .c
 malloc_zone_t *malloc_default_zone(void) { return &zone; }
 malloc_zone_t *malloc_zone_from_ptr(const void *p) { return p ? &zone : 0; }   /* ponytail: every pointer is said to come from it */
 
-/* ---------------- network interfaces: the loopback (ponytail: the host's own are not listed) ---------------- */
-unsigned if_nametoindex(const char *n) { if (!strcmp(n, "lo0")) return 1; errno = ENXIO; return 0; }
-char *if_indextoname(unsigned i, char *b) { if (i == 1) return strcpy(b, "lo0"); errno = ENXIO; return 0; }
+/* ---------------- network interfaces: the host's (net.cpp), each with its link entry, as Darwin lists them ---------------- */
+struct sockaddr_dl { unsigned char sdl_len, sdl_family; unsigned short sdl_index; unsigned char sdl_type, sdl_nlen, sdl_alen, sdl_slen; char sdl_data[12]; };
+struct ifone { struct ifaddrs i; char name[16]; union { struct sockaddr_dl dl; struct sockaddr_in v4; struct sockaddr_in6 v6; } a, m, bc; struct if_data d; };
 int getifaddrs(struct ifaddrs **out) {
-    static struct sockaddr_in a = {sizeof a, AF_INET, 0, {0x0100007f}, {0}}, m = {sizeof m, AF_INET, 0, {0x000000ff}, {0}};
-    static struct ifaddrs lo = {0, "lo0", IFF_UP | IFF_LOOPBACK | IFF_RUNNING | IFF_MULTICAST, (struct sockaddr *)&a, (struct sockaddr *)&m, 0, 0};
-    *out = &lo; return 0;
+    struct dnetif r[64]; int64_t n = scion_interfaces(r, 64); struct ifaddrs **at = out; *out = 0;
+    for (int64_t k = 0; k < n; k++) {
+        struct ifone *o = calloc(1, sizeof *o); if (!o) return no(ENOMEM); strcpy(o->name, r[k].name); o->i.ifa_name = o->name; o->i.ifa_flags = r[k].flags; o->i.ifa_addr = (struct sockaddr *)&o->a; *at = &o->i; at = &o->i.ifa_next; int loop = r[k].flags & IFF_LOOPBACK;
+        if (!r[k].family) {
+            size_t l = strlen(o->name); o->a.dl.sdl_len = sizeof o->a.dl; o->a.dl.sdl_family = AF_LINK; o->a.dl.sdl_index = (unsigned short)r[k].index; o->a.dl.sdl_type = loop ? 0x18 : 6; o->a.dl.sdl_nlen = (unsigned char)l; o->a.dl.sdl_alen = loop ? 0 : 6;
+            memcpy(o->a.dl.sdl_data, o->name, l); if (!loop && l + 6 <= sizeof o->a.dl.sdl_data) memcpy(o->a.dl.sdl_data + l, r[k].addr, 6);
+            o->d.ifi_type = loop ? 0x18 : r[k].wifi ? 0x47 : 6; o->d.ifi_mtu = loop ? 16384 : 1500; o->d.ifi_ibytes = (uint32_t)r[k].in; o->d.ifi_obytes = (uint32_t)r[k].out; o->i.ifa_data = &o->d;   /* 0x47: IFT_IEEE80211 */
+        } else if (r[k].family == 4) {
+            uint32_t m = r[k].prefix ? __builtin_bswap32(~0u << (32 - r[k].prefix)) : 0; o->a.v4.sin_len = sizeof o->a.v4; o->a.v4.sin_family = AF_INET; memcpy(&o->a.v4.sin_addr, r[k].addr, 4); o->m.v4 = o->bc.v4 = o->a.v4; o->m.v4.sin_addr.s_addr = m; o->bc.v4.sin_addr.s_addr |= ~m;
+            o->i.ifa_netmask = (struct sockaddr *)&o->m; if (!loop) o->i.ifa_dstaddr = (struct sockaddr *)&o->bc;
+        } else {
+            o->a.v6.sin6_len = sizeof o->a.v6; o->a.v6.sin6_family = AF_INET6; memcpy(&o->a.v6.sin6_addr, r[k].addr, 16); o->a.v6.sin6_scope_id = r[k].scope; o->m.v6.sin6_len = sizeof o->m.v6; o->m.v6.sin6_family = AF_INET6;
+            for (uint32_t b = 0; b < r[k].prefix; b++) ((uint8_t *)&o->m.v6.sin6_addr)[b / 8] |= (uint8_t)(0x80 >> b % 8); o->i.ifa_netmask = (struct sockaddr *)&o->m;
+        }
+    }
+    return 0;
 }
-void freeifaddrs(struct ifaddrs *i) {}
+void freeifaddrs(struct ifaddrs *i) { while (i) { struct ifaddrs *n = i->ifa_next; free(i); i = n; } }
+unsigned if_nametoindex(const char *n) { struct dnetif r[64]; int64_t c = scion_interfaces(r, 64); for (int64_t k = 0; k < c; k++) if (!strcmp(r[k].name, n)) return r[k].index; errno = ENXIO; return 0; }
+char *if_indextoname(unsigned i, char *b) { struct dnetif r[64]; int64_t c = scion_interfaces(r, 64); for (int64_t k = 0; k < c; k++) if (r[k].index == i) return strcpy(b, r[k].name); errno = ENXIO; return 0; }
 #undef htonl
 #undef htons
 #undef ntohl
