@@ -224,6 +224,19 @@ extern const struct mach_header_64 *_dyld_get_image_header(uint32_t); extern int
 extern uint8_t *getsectiondata(const struct mach_header_64 *, const char *, const char *, unsigned long *);
 const struct mach_header_64 *_NSGetMachExecuteHeader(void) { return _dyld_get_image_header(0); }
 char *getsectdata(const char *seg, const char *sect, unsigned long *n) { uint8_t *p = getsectiondata(_dyld_get_image_header(0), seg, sect, n); return p ? (char *)p - _dyld_get_image_vmaddr_slide(0) : 0; }
+
+/* a section by its names, in the load commands of a 64-bit image (there are no 32-bit ones) */
+const struct section_64 *getsectbynamefromheader_64(const struct mach_header_64 *mh, const char *seg, const char *sect) {
+    const uint8_t *p = (const uint8_t *)(mh + 1);
+    for (uint32_t i = 0; i < mh->ncmds; i++) {
+        const struct segment_command_64 *g = (const void *)p; p += g->cmdsize;
+        if (g->cmd != LC_SEGMENT_64) continue;
+        const struct section_64 *s = (const void *)(g + 1);
+        for (uint32_t k = 0; k < g->nsects; k++) if (!strncmp(s[k].segname, seg, 16) && !strncmp(s[k].sectname, sect, 16)) return &s[k];
+    }
+    return 0;
+}
+const void *getsectbynamefromheader(const void *mh, const char *seg, const char *sect) { return 0; }
 const struct segment_command_64 *getsegbyname(const char *name) {
     const struct mach_header_64 *h = _dyld_get_image_header(0); const struct load_command *c = (const void *)(h + 1);
     for (uint32_t i = 0; i < h->ncmds; i++, c = (const void *)((const char *)c + c->cmdsize))

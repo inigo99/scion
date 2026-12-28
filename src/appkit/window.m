@@ -21,6 +21,7 @@ static NSRect px2pt(int x, int y, int w, int h, CGFloat sc) {
 /* ======================================================================= NSWindow */
 @interface NSWindow () {
     uint32_t _wid; uint64_t _hwnd; MwWindowInfo _info; NSRect _frameRect, _contentRect; CGFloat _scale;
+    NSView *_around; _MWToolbarView *_stripView; CGFloat _strip; BOOL _arranging, _noStrip;   /* a window with a toolbar */
     BOOL _isKey, _isVisible, _isMini, _isFS, _closed, _needsRender; NSString *_frameAutosaveName; NSResponder *_first; NSView *_mouseDownView; NSMutableSet *_inside; NSRect _unzoomed;
 }
 @end
@@ -97,11 +98,13 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     [_contentView _mwSetWindow:nil];
     [_contentView release]; [_title release]; [_inside release]; [_backgroundColor release]; [_contentViewController release];
     [_subtitle release]; [_representedFilename release]; [_frameAutosaveName release]; [_representedURL release];
-    [_toolbar release]; [_appearance release]; [_colorSpace release];
+    if (_toolbar) [self setToolbar:nil]; [_appearance release]; [_colorSpace release];
     [super dealloc];
 }
 - (uint32_t)_mwId { return _wid; }
-- (NSView *)_mwRootView { return _contentView; }
+- (NSView *)_mwRootView { return _around ?: _contentView; }
+- (NSView *)_mwContent { return _contentView; }
+- (CGFloat)_mwStrip { return _strip; }
 - (BOOL)_mwTransparent { return [objc_getAssociatedObject(self, "mw_transparent") boolValue]; }
 - (void)_mwSetTransparent:(BOOL)t { objc_setAssociatedObject(self, "mw_transparent", @(t), OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
 - (uint64_t)_mwHwnd { return _hwnd; }
@@ -115,12 +118,13 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     _scale = i.dpi ? i.dpi / 96.0 : mw_scale0();
     NSSize old = _contentRect.size;
     _contentRect = px2pt(i.x, i.y, i.w, i.h, _scale);
+    NSRect whole = _contentRect; _contentRect.size.height = fmax(0, whole.size.height - _strip);   /* the toolbar's strip is above the content, as part of the frame */
     _frameRect = px2pt(i.fx, i.fy, i.fw, i.fh, _scale);
     /* as on a Mac, the frame is the content plus what is above it: the host's side and bottom borders are not counted,
        so apps that size the frame from the content width (Hex Fiend: bytes per line) do not lose those pixels each time */
     _frameRect = NSMakeRect(_contentRect.origin.x, _contentRect.origin.y, _contentRect.size.width, NSMaxY(_frameRect) - _contentRect.origin.y);
     if ((_styleMask & NSWindowStyleMaskTitled) && !_isFS)
-        g_insets = NSMakeSize(_frameRect.size.width - _contentRect.size.width, _frameRect.size.height - _contentRect.size.height);
+        g_insets = NSMakeSize(_frameRect.size.width - _contentRect.size.width, _frameRect.size.height - whole.size.height);
     return !NSEqualSizes(old, _contentRect.size);
 }
 - (void)_mwPost:(NSString *)name { [[NSNotificationCenter defaultCenter] postNotificationName:name object:self]; }
@@ -129,7 +133,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     NSRect oldFrame = _frameRect;
     CGFloat oldScale = _scale;
     if ([self _mwRefresh]) {
-        [_contentView setFrame:NSMakeRect(0, 0, _contentRect.size.width, _contentRect.size.height)];
+        [self _mwPlace];
         [_contentView layoutSubtreeIfNeeded];
         [self _mwPost:NSWindowDidResizeNotification];
     } else if (!NSEqualPoints(oldFrame.origin, _frameRect.origin)) [self _mwPost:NSWindowDidMoveNotification];
@@ -154,6 +158,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
             [NSApp performSelector:@selector(_mwSetActive:) withObject:self];
             [self becomeKeyWindow]; [self becomeMainWindow];
         } else if (!e->a && _isKey) {
+            MwWindowInfo now;   /* hidden and shown again at once: the news of the first is old by now */
+            if (ui(UI_WINDOW_INFO, _wid, U(&now), 0, 0, 0) >= 0 && now.key && now.visible) break;
             _isKey = NO;
             [self resignKeyWindow]; [self resignMainWindow];
             mw_tracking_update(self, nil, YES);
@@ -195,9 +201,49 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     [_contentView release];
     _contentView = v;
     [v setFrame:NSMakeRect(0, 0, _contentRect.size.width, _contentRect.size.height)];
+    if (_around) [_around addSubview:v]; else [v _mwSetWindow:self];
     [v setNextResponder:self];
-    [v _mwSetWindow:self];
 }
+/* the toolbar: the content view and the strip above it go in one view that fills the window. Without one the content is that view */
+- (void)_mwPlace {
+    NSRect c = NSMakeRect(0, 0, _contentRect.size.width, _contentRect.size.height);
+    if (_around) { [_around setFrame:NSMakeRect(0, 0, c.size.width, c.size.height + _strip)]; [_stripView setFrame:NSMakeRect(0, c.size.height, c.size.width, _strip)]; }
+    [_contentView setFrame:c];
+}
+- (void)setToolbar:(id)t {
+    if (t == _toolbar) return;
+    [(id<MWToolbar>)_toolbar _mwSetWindow:nil];
+    [t retain]; [_toolbar release]; _toolbar = t;
+    [(id<MWToolbar>)t _mwSetWindow:self];
+    [self _mwToolbarChanged];
+}
+- (void)toggleToolbarShown:(id)s { [(id)_toolbar setVisible:![(id)_toolbar isVisible]]; }
+- (void)_mwToolbarChanged {
+    if (_arranging || _closed) return;
+    _arranging = YES;   /* the delegate, asked for the items, may change them */
+    CGFloat h = _noStrip ? 0 : [_MWToolbarView heightFor:_toolbar], was = _strip;
+    if (h != was) {
+        NSRect c = _contentRect; NSResponder *fr = [[self.firstResponder retain] autorelease];
+        [[_contentView retain] autorelease];
+        if (h && !_around) {
+            _around = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, c.size.width, c.size.height + h)]; _around.autoresizesSubviews = NO;
+            _stripView = [[_MWToolbarView alloc] initWithFrame:NSMakeRect(0, c.size.height, c.size.width, h)];
+            [_contentView _mwSetWindow:nil]; [_around addSubview:_contentView]; [_around addSubview:_stripView]; [_around _mwSetWindow:self]; [_around setNextResponder:self]; [_contentView setNextResponder:self];
+        } else if (!h) {
+            [_contentView removeFromSuperview]; [_around _mwSetWindow:nil]; [_stripView release]; _stripView = nil; [_around release]; _around = nil;
+            [_contentView _mwSetWindow:self]; [_contentView setNextResponder:self];
+        }
+        _strip = h;
+        if (_isVisible) c.origin.y -= h - was;   /* the title bar stays where it is */
+        [self _mwSetContentRect:c]; [self _mwPlace]; [self _mwSetNeedsRender];
+        [self setContentMinSize:_contentMinSize]; [self setContentMaxSize:_contentMaxSize];
+        if (fr && fr != self && [fr isKindOfClass:[NSView class]] && [(NSView *)fr window] == self) [self makeFirstResponder:fr];
+    }
+    [_stripView show:_toolbar];
+    _arranging = NO;
+}
+/* before the window is drawn: which items can be used now; a view the GPU paints fills the window, and leaves no strip */
+- (void)_mwToolbarUpdate { if (!_strip) return; if (mw_has_gpu_view(_contentView)) { _noStrip = YES; [self _mwToolbarChanged]; return; } [(id)_toolbar validateVisibleItems]; }
 - (void)setContentViewController:(NSViewController *)vc {
     [vc retain]; [_contentViewController release]; _contentViewController = vc;
     if (vc) {
@@ -228,6 +274,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
 /* content rect in points -> host (pixels) */
 - (void)_mwSetContentRect:(NSRect)c {
     if (!(_styleMask & NSWindowStyleMaskTitled)) c = mw_status_place(c);
+    c.size.height += _strip;
     CGFloat s0 = mw_scale0();
     int64_t x = lround(c.origin.x * s0), y = lround((mw_height0() - c.origin.y - c.size.height) * s0);
     uint64_t wh = (uint64_t)lround(c.size.width * _scale) | (uint64_t)lround(c.size.height * _scale) << 32;
@@ -264,7 +311,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     [self _mwGeometry];
 }
 static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloat sc) {
-    int64_t cw = s.width >= 100000 ? 0 : lround(s.width * sc), ch = s.height >= 100000 ? 0 : lround(s.height * sc);
+    int64_t cw = s.width >= 100000 ? 0 : lround(s.width * sc), ch = s.height >= 100000 ? 0 : lround((s.height > 0 ? s.height + [w _mwStrip] : 0) * sc);
     ui(UI_WINDOW_SET, wid, (uint64_t)what, (uint64_t)cw, (uint64_t)ch, 0);
 }
 - (void)setContentMinSize:(NSSize)s { _contentMinSize = s; set_size_limit(self, _wid, UI_W_MIN_SIZE, s, _scale); }
@@ -429,7 +476,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
     case NSEventTypeKeyUp: [[self firstResponder] keyUp:e]; break;
     case NSEventTypeFlagsChanged: [[self firstResponder] flagsChanged:e]; break;
     case NSEventTypeLeftMouseDown: case NSEventTypeRightMouseDown: case NSEventTypeOtherMouseDown: {
-        NSView *v = [_contentView hitTest:e.locationInWindow];
+        NSView *v = [[self _mwRootView] hitTest:e.locationInWindow];
         [_mouseDownView release]; _mouseDownView = [v retain];
         if (!v) break;
         if (e.type == NSEventTypeLeftMouseDown && v != [self firstResponder] && [v acceptsFirstResponder]) [self makeFirstResponder:v];
@@ -439,7 +486,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
         break;
     }
     case NSEventTypeLeftMouseUp: case NSEventTypeRightMouseUp: case NSEventTypeOtherMouseUp: {
-        NSView *v = _mouseDownView ? [[_mouseDownView retain] autorelease] : [_contentView hitTest:e.locationInWindow];
+        NSView *v = _mouseDownView ? [[_mouseDownView retain] autorelease] : [[self _mwRootView] hitTest:e.locationInWindow];
         [_mouseDownView release]; _mouseDownView = nil;
         if (e.type == NSEventTypeLeftMouseUp) [v mouseUp:e];
         else if (e.type == NSEventTypeRightMouseUp) [v rightMouseUp:e];
@@ -448,7 +495,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
     }
     case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged: {
         mw_tracking_update(self, e, NO);
-        NSView *v = _mouseDownView ? _mouseDownView : [_contentView hitTest:e.locationInWindow];
+        NSView *v = _mouseDownView ? _mouseDownView : [[self _mwRootView] hitTest:e.locationInWindow];
         if (e.type == NSEventTypeLeftMouseDragged) [v mouseDragged:e];
         else if (e.type == NSEventTypeRightMouseDragged) [v rightMouseDragged:e];
         else [v otherMouseDragged:e];
@@ -458,7 +505,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
         mw_tracking_update(self, e, NO);
         if (_acceptsMouseMovedEvents) [[self firstResponder] mouseMoved:e];
         break;
-    case NSEventTypeScrollWheel: [[_contentView hitTest:e.locationInWindow] scrollWheel:e]; break;
+    case NSEventTypeScrollWheel: [[[self _mwRootView] hitTest:e.locationInWindow] scrollWheel:e]; break;
     case NSEventTypeMouseEntered: [(NSResponder *)e.trackingArea.owner mouseEntered:e]; break;
     case NSEventTypeMouseExited: [(NSResponder *)e.trackingArea.owner mouseExited:e]; break;
     default: break;
@@ -485,7 +532,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
     if (!_isVisible || _closed) return;
     _needsRender = NO;
     mw_render_window(self);
-    [_contentView _mwClearNeedsDisplay];
+    [[self _mwRootView] _mwClearNeedsDisplay];
 }
 - (NSMutableSet *)_mwInside { return _inside; }
 
@@ -589,7 +636,8 @@ void mw_windows_update(void) {
     g_needs_update = NO;
     for (NSWindow *w in [[g_windows copy] autorelease]) {
         if (!w.isVisible) continue;
-        [[w _mwRootView] layoutSubtreeIfNeeded];   /* the real root: apps may override -contentView */
+        [w _mwToolbarUpdate];
+        [[w _mwContent] layoutSubtreeIfNeeded];   /* the real root: apps may override -contentView */
         [w displayIfNeeded];
     }
     mw_ax_update();
@@ -738,6 +786,7 @@ void mw_tracking_update(NSWindow *w, NSEvent *e, BOOL exited) {
     if (_layer && _backing) _layer.frame = NSMakeRect(0, 0, s.width, s.height);
     _needsLayout = YES; g_needs_update = YES;
     _needsDisplay = YES;
+    if ([_super isKindOfClass:[NSClipView class]] && [_super.superview isKindOfClass:[NSScrollView class]]) [(NSScrollView *)_super.superview _mwShowScrollers];   /* a document of another size */
     if (_postsFrameChangedNotifications) [[NSNotificationCenter defaultCenter] postNotificationName:NSViewFrameDidChangeNotification object:self];
 }
 - (void)setBounds:(NSRect)b {

@@ -649,6 +649,10 @@ static void sym_fill(CGContextRef c, const CGFloat *p, int n) {
  * (center, radius, degrees), W line width. G, O and R are filled in the ".fill" variant and outlined else; F, D and B always filled. */
 static const struct { const char *name, *d; } SYMS[] = {
     {"alert", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"}, {"exclamationmark.triangle", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"},
+    {"antenna.radiowaves.left.and.right", "W8 D43 53 14 14 L50 50 50 10 A50 60 22 -40 40 A50 60 22 140 220 A50 60 38 -40 40 A50 60 38 140 220"},
+    {"arrow.up.left.and.arrow.down.right", "W9 L12 88 42 58 L12 60 12 88 40 88 L88 12 58 42 L88 40 88 12 60 12"}, {"arrow.down.right.and.arrow.up.left", "W9 L10 90 42 58 L42 84 42 58 16 58 L90 10 58 42 L58 16 58 42 84 42"},
+    {"arrowtriangle.left", "W7 G24 50 72 80 72 20"}, {"arrowtriangle.right", "W7 G76 50 28 80 28 20"}, {"arrowtriangle.up", "W7 G50 76 80 28 20 28"}, {"arrowtriangle.down", "W7 G50 24 80 72 20 72"},
+    {"rectangle.stack", "W8 R10 12 80 48 8 L18 72 82 72 L26 86 74 86"},
     {"app", "W8 R14 14 72 72 18"}, {"archivebox", "W8 S16 14 68 50 4 R10 64 80 20 4 L42 48 58 48"},
     {"arrow.clockwise", "W9 A50 48 32 60 -230 F62 92 62 60 90 74"}, {"arrow.counterclockwise", "W9 A50 48 32 120 410 F38 92 38 60 10 74"},
     {"arrow.triangle.2.circlepath", "W9 A50 50 32 20 160 A50 50 32 200 340 F70 60 96 60 84 40 F4 40 30 40 16 60"},
@@ -828,6 +832,25 @@ static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) 
 
 @implementation NSImage { NSMutableArray *_reps; BOOL (^_handler)(NSRect); BOOL _hflipped; NSString *_symbol; }
 static NSMutableDictionary *g_named;
+/* AppKit's own images (NSImageNameActionTemplate...), "Template" left out, drawn as the symbol that replaced each */
+static NSImage *system_image(NSString *n) {
+    static const char *const names[] = {"Action", "gearshape", "Add", "plus", "Advanced", "gearshape", "Bluetooth", "antenna.radiowaves.left.and.right", "Bookmarks", "book",
+        "Caution", "exclamationmark.triangle", "ColorPanel", "paintpalette", "ColumnView", "rectangle.split.3x1", "Computer", "desktopcomputer", "EnterFullScreen", "arrow.up.left.and.arrow.down.right",
+        "Everyone", "person.2", "ExitFullScreen", "arrow.down.right.and.arrow.up.left", "FlowView", "rectangle.stack", "Folder", "folder.fill", "FolderBurnable", "folder.fill", "FolderSmart", "folder.fill",
+        "FollowLinkFreestanding", "arrow.right.circle.fill", "FontPanel", "textformat", "GoBack", "chevron.left", "GoForward", "chevron.right", "GoLeft", "chevron.left", "GoRight", "chevron.right",
+        "Home", "house", "IChatTheater", "display", "IconView", "square.grid.2x2", "Info", "info.circle", "InvalidDataFreestanding", "exclamationmark.circle.fill", "LeftFacingTriangle", "arrowtriangle.left.fill",
+        "ListView", "list.bullet", "LockLocked", "lock.fill", "LockUnlocked", "lock.open.fill", "MenuMixedState", "minus", "MenuOnState", "checkmark", "MobileMe", "cloud", "MultipleDocuments", "doc.on.doc",
+        "Network", "globe", "Path", "chevron.right", "PreferencesGeneral", "gearshape", "QuickLook", "eye", "RefreshFreestanding", "arrow.clockwise.circle.fill", "Refresh", "arrow.clockwise", "Remove", "minus",
+        "RevealFreestanding", "magnifyingglass.circle.fill", "RightFacingTriangle", "arrowtriangle.right.fill", "Share", "square.and.arrow.up", "Slideshow", "play.rectangle", "SmartBadge", "gearshape",
+        "StopProgressFreestanding", "xmark.circle.fill", "StopProgress", "xmark", "TrashEmpty", "trash", "TrashFull", "trash.fill", "User", "person", "UserAccounts", "person.2", "UserGroup", "person.2", "UserGuest", "person"};
+    if (![n hasPrefix:@"NS"]) return nil;
+    n = [n substringFromIndex:2];
+    NSColor *dot = @{@"StatusAvailable": [NSColor systemGreenColor], @"StatusPartiallyAvailable": [NSColor systemYellowColor], @"StatusUnavailable": [NSColor systemRedColor], @"StatusNone": [NSColor systemGrayColor]}[n];
+    if (dot) return [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect r) { [dot setFill]; [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(r, 3, 3)] fill]; return YES; }];
+    if ([n hasSuffix:@"Template"]) n = [n substringToIndex:n.length - 8];
+    for (size_t i = 0; i < sizeof names / sizeof *names; i += 2) if (!strcmp(names[i], n.UTF8String)) return [NSImage imageWithSystemSymbolName:@(names[i + 1]) accessibilityDescription:nil];
+    return nil;
+}
 + (NSImage *)imageNamed:(NSString *)n {
     if (!n) return nil;
     NSImage *i = g_named[n];
@@ -838,6 +861,7 @@ static NSMutableDictionary *g_named;
     i = path ? [[[NSImage alloc] initWithContentsOfFile:path] autorelease] : mw_catalog_image(n, nil);
     if (!i && [n isEqualToString:@"NSApplicationIcon"]) return [NSApp applicationIconImage];
     if (!i && (path = [b pathForResource:n ofType:@"icns"])) i = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];   /* the app's icon, which its catalog keeps too */
+    if (!i) i = system_image(n);
     if (i) { if (!g_named) g_named = [[NSMutableDictionary alloc] init]; g_named[n] = i; }
     return i;
 }
@@ -1129,6 +1153,7 @@ void mw_metal_modes(NSView *root) {
         [v.layer _mwSetApart:whole ? nil : ^{ dispatch_async(dispatch_get_main_queue(), ^{ [w _mwSetNeedsRender]; }); }];
     }
 }
+BOOL mw_has_gpu_view(NSView *v) { if ([v isKindOfClass:objc_getClass("NSOpenGLView")]) return YES; if (find_metal(v)) return YES; for (NSView *s in v.subviews) if (mw_has_gpu_view(s)) return YES; return NO; }
 static void render_window(NSWindow *w);
 void mw_render_window(NSWindow *w) {
     static char key;

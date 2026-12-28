@@ -36,17 +36,16 @@
 - (void)viewFrameChanged:(NSNotification *)n { [self scrollToPoint:self.bounds.origin]; }
 @end
 @implementation NSScrollView (MWScrolling)
+@dynamic verticalScroller, horizontalScroller;   /* widgets.m */
 - (NSScrollerStyle)scrollerStyle { return NSScrollerStyleLegacy; } - (void)setScrollerStyle:(NSScrollerStyle)s {}   /* ours are always legacy */
 - (void)reflectScrolledClipView:(NSClipView *)c {
     for (NSView *v in self.subviews) /* the table header follows the horizontal scroll */
         if (v != c && [v isKindOfClass:[NSClipView class]]) { NSRect b = v.bounds; b.origin.x = c.bounds.origin.x; [v setBoundsOrigin:b.origin]; v.needsDisplay = YES; }
+    [self _mwShowScrollers];
 }
 - (NSRect)documentVisibleRect { return [self.contentView documentVisibleRect]; }
 - (void)scrollWheel:(NSEvent *)e { [self.contentView scrollWheel:e]; }
-- (void)tile {}
 - (void)flashScrollers {}
-- (NSScroller *)verticalScroller { return nil; } - (void)setVerticalScroller:(NSScroller *)s {}
-- (NSScroller *)horizontalScroller { return nil; } - (void)setHorizontalScroller:(NSScroller *)s {}
 @end
 @implementation NSView (MWScrolling)
 - (NSScrollView *)enclosingScrollView { for (NSView *v = self.superview; v; v = v.superview) if ([v isKindOfClass:[NSScrollView class]]) return (NSScrollView *)v; return nil; }
@@ -73,7 +72,7 @@
 @end
 
 /* ======================================================================= NSScroller */
-@implementation NSScroller { NSScrollerPart _hit; CGFloat _grab; }
+@implementation NSScroller { NSScrollerPart _hit; CGFloat _grab; BOOL _over; /* a scroll view's: no slot, the document shows behind it */ }
 + (CGFloat)scrollerWidthForControlSize:(NSControlSize)s scrollerStyle:(NSScrollerStyle)st { return st == NSScrollerStyleOverlay ? 11 : 15; }
 + (CGFloat)scrollerWidth { return 15; }
 + (NSScrollerStyle)preferredScrollerStyle { return NSScrollerStyleLegacy; }
@@ -93,7 +92,8 @@
     NSRect k = [self rectForPart:NSScrollerKnob]; BOOL v = self.bounds.size.height >= self.bounds.size.width;
     return (v ? q.y < NSMinY(k) : q.x < NSMinX(k)) ? NSScrollerDecrementPage : NSScrollerIncrementPage;
 }
-- (void)drawKnobSlotInRect:(NSRect)r highlight:(BOOL)h { [[NSColor colorWithWhite:0.5 alpha:0.12] set]; NSRectFill(r); }
+- (void)_mwOver:(NSScrollView *)s { _over = s != nil; if (!self.action) { self.target = s; self.action = @selector(_mwScrolled:); } }
+- (void)drawKnobSlotInRect:(NSRect)r highlight:(BOOL)h { if (_over) return; [[NSColor colorWithWhite:0.5 alpha:0.12] set]; NSRectFill(r); }
 - (void)drawKnob { mw_fill_round([self rectForPart:NSScrollerKnob], 4, [NSColor colorWithWhite:0.5 alpha:0.6]); }
 - (void)drawRect:(NSRect)r { [self drawKnobSlotInRect:[self rectForPart:NSScrollerKnobSlot] highlight:NO]; if (_knobProportion < 1 && self.isEnabled) [self drawKnob]; }
 - (void)_mwTrack:(NSEvent *)e {
@@ -118,8 +118,8 @@
 }
 - (void)mouseDragged:(NSEvent *)e { [self _mwTrack:e]; }
 - (NSScrollerPart)hitPart { return _hit; }
-- (void)setKnobProportion:(CGFloat)k { _knobProportion = k; self.needsDisplay = YES; }
-- (void)setDoubleValue:(double)d { [super setDoubleValue:d]; self.needsDisplay = YES; }
+- (void)setKnobProportion:(CGFloat)k { if (k == _knobProportion) return; _knobProportion = k; self.needsDisplay = YES; }
+- (void)setDoubleValue:(double)d { if (d == self.doubleValue) return; [super setDoubleValue:d]; self.needsDisplay = YES; }
 - (NSScrollerKnobStyle)knobStyle { return 0; } - (void)setKnobStyle:(NSScrollerKnobStyle)s {}
 - (NSScrollerStyle)scrollerStyle { return NSScrollerStyleLegacy; } - (void)setScrollerStyle:(NSScrollerStyle)s {}
 - (NSUsableScrollerParts)usableParts { return NSAllScrollerParts; }
@@ -131,6 +131,7 @@
 @end
 
 /* ======================================================================= NSTableColumn, header */
+@interface NSTableView (MWBound) - (void)_mwBindTo:(id)controller; - (id)_mwBoundItem:(NSInteger)r; @end
 @implementation NSTableColumn
 - (instancetype)initWithIdentifier:(NSUserInterfaceItemIdentifier)i {
     if ((self = [super init])) {
@@ -151,8 +152,18 @@
     if ([c containsValueForKey:@"NSIsEditable"]) _editable = [c decodeBoolForKey:@"NSIsEditable"];
     _hidden = [c decodeBoolForKey:@"NSHidden"];
     _resizingMask = (NSTableColumnResizingOptions)[c decodeIntegerForKey:@"NSResizingMask"];
+    _sortDescriptorPrototype = [[c decodeObjectForKey:@"NSSortDescriptorPrototype"] copy];
     _tableView = [c decodeObjectForKey:@"NSTableView"];
     return self;
+}
+/* bound to "arrangedObjects.title" of a controller: the table shows that controller's rows (and its order and selection, unless they are bound elsewhere) */
+- (BOOL)_mwBound:(NSString *)b value:(id)v {
+    if (![b isEqualToString:NSValueBinding] || !mw_column_bound(self)) return NO;
+    NSDictionary *d = [self infoForBinding:b]; id from = d[NSObservedObjectKey]; NSString *p = d[NSObservedKeyPathKey];
+    if (!_sortDescriptorPrototype && p.length > 16 && ![d[NSOptionsKey][@"NSCreatesSortDescriptor"] isEqual:@NO]) self.sortDescriptorPrototype = [NSSortDescriptor sortDescriptorWithKey:[p substringFromIndex:16] ascending:YES selector:@selector(compare:)];
+    [_tableView _mwBindTo:from];
+    [_tableView reloadData];
+    return YES;
 }
 - (void)dealloc { [_identifier release]; [_headerCell release]; [_dataCell release]; [_headerToolTip release]; [_sortDescriptorPrototype release]; [super dealloc]; }
 - (NSString *)title { return [(NSCell *)_headerCell stringValue]; }
@@ -181,6 +192,9 @@
         if (col.isHidden) continue;
         NSRect cr = [self headerRectOfColumn:i];
         mw_draw_text_in(col.title, NSInsetRect(cr, 5, 0), [NSFont systemFontOfSize:11], [NSColor headerTextColor], [(NSCell *)col.headerCell alignment], NSLineBreakByTruncatingTail, NO, YES);
+        NSSortDescriptor *by = [t.sortDescriptors firstObject];
+        if (by.key && [by.key isEqualToString:col.sortDescriptorPrototype.key])
+            mw_draw_image([NSImage imageWithSystemSymbolName:by.ascending ? @"chevron.up" : @"chevron.down" accessibilityDescription:nil], NSMakeRect(NSMaxX(cr) - 15, NSMidY(cr) - 5, 10, 10), [NSColor secondaryLabelColor], 1);
         [[NSColor separatorColor] set]; NSRectFill(NSMakeRect(NSMaxX(cr) - 1, cr.origin.y + 3, 1, cr.size.height - 6));
     }
 }
@@ -190,6 +204,15 @@
     NSInteger c = [self columnAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (c < 0) return;
     id d = _tableView.delegate;
+    NSSortDescriptor *by = [_tableView.tableColumns[(NSUInteger)c] sortDescriptorPrototype];
+    if (by) {   /* a click orders by the column, another one the other way round; the orders before it settle ties */
+        NSMutableArray *a = [[_tableView.sortDescriptors mutableCopy] autorelease] ?: [NSMutableArray array];
+        if ([[a.firstObject key] isEqualToString:by.key]) by = [a.firstObject reversedSortDescriptor];
+        for (NSSortDescriptor *o in [[a copy] autorelease]) if (by.key && [o.key isEqualToString:by.key]) [a removeObject:o];
+        [a insertObject:by atIndex:0];
+        _tableView.sortDescriptors = a;
+        mw_store_binding(_tableView, @"sortDescriptors", a);
+    }
     if ([d respondsToSelector:@selector(tableView:mouseDownInHeaderOfTableColumn:)]) [d tableView:_tableView mouseDownInHeaderOfTableColumn:_tableView.tableColumns[(NSUInteger)c]];
     if ([d respondsToSelector:@selector(tableView:didClickTableColumn:)]) [d tableView:_tableView didClickTableColumn:_tableView.tableColumns[(NSUInteger)c]];
 }
@@ -236,6 +259,11 @@
 }
 @end
 
+BOOL mw_on_selection(NSView *v) { while (v && ![v isKindOfClass:[NSTableRowView class]]) v = v.superview; return v && [(NSTableRowView *)v interiorBackgroundStyle] == NSBackgroundStyleEmphasized; }
+NSColor *mw_selected_color(NSColor *c) {
+    NSColor *k = [c colorUsingColorSpace:[NSColorSpace sRGBColorSpace]]; CGFloat r = k.redComponent, g = k.greenComponent, b = k.blueComponent;
+    return fabs(r - g) < 0.05 && fabs(g - b) < 0.05 ? [[NSColor alternateSelectedControlTextColor] colorWithAlphaComponent:k.alphaComponent] : c;
+}
 @implementation NSTableCellView {
     id _objectValue;
 }
@@ -243,7 +271,7 @@
 - (id)objectValue { return _objectValue; }
 - (void)setObjectValue:(id)v {
     [v retain]; [_objectValue release]; _objectValue = v;
-    if (_textField && v && ![_textField infoForBinding:NSValueBinding]) _textField.objectValue = [v isKindOfClass:[NSString class]] || [v isKindOfClass:[NSNumber class]] || [v isKindOfClass:[NSAttributedString class]] ? v : [v description];
+    if (_textField && v && ![_textField infoForBinding:NSValueBinding]) { if ([v isKindOfClass:[NSString class]] || [v isKindOfClass:[NSNumber class]] || [v isKindOfClass:[NSAttributedString class]]) _textField.objectValue = v; }
 }
 - (void)setBackgroundStyle:(NSBackgroundStyle)b {
     _backgroundStyle = b;
@@ -262,6 +290,7 @@
     NSMutableDictionary *_reuse, *_nibs;       /* identifier -> unused views / registered nib */
     BOOL _viewsDirty, _laying;
     NSInteger _editRow, _editCol;              /* the cell under the field editor, or -1 */
+    NSArray *_bound;                           /* the rows' objects, from a content binding */
 }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
@@ -278,18 +307,21 @@
     if ([c containsValueForKey:@"NSRowHeight"]) _rowHeight = [c decodeDoubleForKey:@"NSRowHeight"];
     if ([c containsValueForKey:@"NSIntercellSpacingWidth"]) _intercellSpacing = NSMakeSize([c decodeDoubleForKey:@"NSIntercellSpacingWidth"], [c decodeDoubleForKey:@"NSIntercellSpacingHeight"]);
     id hv = [c decodeObjectForKey:@"NSHeaderView"];
-    if ([c containsValueForKey:@"NSHeaderView"]) { [_headerView release]; _headerView = [hv retain]; _headerView.tableView = self; }
+    [_headerView release]; _headerView = [hv retain]; _headerView.tableView = self;   /* none: headers are off */
     uint32_t f = (uint32_t)[c decodeInt64ForKey:@"NSTvFlags"];
     _allowsMultipleSelection = (f & 0x08000000u) != 0; _allowsEmptySelection = (f & 0x10000000u) != 0;
     _usesAlternatingRowBackgroundColors = (f & 0x00800000u) != 0;
     if ([c decodeObjectForKey:@"NSBackgroundColor"]) self.backgroundColor = [c decodeObjectForKey:@"NSBackgroundColor"];
+    NSDictionary *own = [c decodeObjectForKey:@"NSTableViewArchivedReusableViewsKey"];   /* the cell views designed in the table */
+    if ([own isKindOfClass:[NSDictionary class]]) for (NSString *k in own) if ([own[k] isKindOfClass:[NSNib class]]) [self registerNib:own[k] forIdentifier:k];
+    if ([c decodeObjectForKey:@"NSSortDescriptors"]) _sortDescriptors = [[c decodeObjectForKey:@"NSSortDescriptors"] copy];
     _gridStyleMask = (NSTableViewGridLineStyle)[c decodeIntegerForKey:@"NSGridStyleMask"];
     _columnAutoresizingStyle = (NSTableViewColumnAutoresizingStyle)[c decodeIntegerForKey:@"NSColumnAutoresizingStyle"];
 }
 - (void)dealloc {
     if (_editRow >= 0) for (NSView *v in self.subviews) /* the window keeps the field editor */
         if ([v isKindOfClass:[NSTextView class]] && [(NSTextView *)v delegate] == (id)self) [(NSTextView *)v setDelegate:nil];
-    [_rowViews release]; [_reuse release]; [_nibs release]; [_cols release]; [_sel release]; [_headerView release]; [_cornerView release]; [_backgroundColor release]; [_gridColor release]; [_autosaveName release]; [_sortDescriptors release]; [super dealloc]; }
+    [_rowViews release]; [_reuse release]; [_nibs release]; [_cols release]; [_sel release]; [_headerView release]; [_cornerView release]; [_backgroundColor release]; [_gridColor release]; [_autosaveName release]; [_sortDescriptors release]; [_bound release]; [super dealloc]; }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (NSArray *)tableColumns { return [[_cols copy] autorelease]; }
@@ -306,7 +338,27 @@
     _delegate = d;
     if ([d respondsToSelector:@selector(tableViewSelectionDidChange:)]) [nc addObserver:d selector:@selector(tableViewSelectionDidChange:) name:NSTableViewSelectionDidChangeNotification object:self];
 }
-- (NSInteger)_mwCountRows { return [_dataSource respondsToSelector:@selector(numberOfRowsInTableView:)] ? [_dataSource numberOfRowsInTableView:self] : 0; }
+- (void)setSortDescriptors:(NSArray *)s {
+    if (s == _sortDescriptors || [s isEqual:_sortDescriptors]) return;
+    NSArray *was = [_sortDescriptors autorelease] ?: @[]; _sortDescriptors = [s copy];
+    _headerView.needsDisplay = YES;
+    if ([_dataSource respondsToSelector:@selector(tableView:sortDescriptorsDidChange:)]) [_dataSource tableView:self sortDescriptorsDidChange:was];
+}
+/* bindings */
+- (void)_mwBindTo:(id)o {
+    if (![self infoForBinding:@"content"]) [self bind:@"content" toObject:o withKeyPath:@"arrangedObjects" options:nil];
+    NSString *sel = [o respondsToSelector:@selector(selectionIndexPaths)] ? @"selectionIndexPaths" : @"selectionIndexes";
+    for (NSString *b in @[sel, @"sortDescriptors"]) if (![self infoForBinding:b] && [o respondsToSelector:NSSelectorFromString(b)]) [self bind:b toObject:o withKeyPath:b options:nil];
+}
+- (BOOL)_mwBound:(NSString *)b value:(id)v {
+    if ([b isEqualToString:@"content"]) { NSArray *a = [v isKindOfClass:[NSArray class]] ? [v copy] : nil; [_bound release]; _bound = a; [self reloadData]; return YES; }
+    if ([b isEqualToString:@"selectionIndexes"]) { [self selectRowIndexes:v ?: [NSIndexSet indexSet] byExtendingSelection:NO]; return YES; }
+    if ([b isEqualToString:@"sortDescriptors"]) { self.sortDescriptors = v; return YES; }
+    return NO;
+}
+- (id)_mwBoundItem:(NSInteger)r { return r >= 0 && r < (NSInteger)[_bound count] ? _bound[(NSUInteger)r] : nil; }   /* the object of a row, by a content binding */
+- (void)_mwStoreSelection { mw_store_binding(self, @"selectionIndexes", [self selectedRowIndexes]); }
+- (NSInteger)_mwCountRows { return _bound ? (NSInteger)[_bound count] : [_dataSource respondsToSelector:@selector(numberOfRowsInTableView:)] ? [_dataSource numberOfRowsInTableView:self] : 0; }
 - (NSInteger)numberOfRows { if (!_rowsValid) { _rows = [self _mwCountRows]; _rowsValid = YES; } return _rows; }
 - (CGFloat)_mwHeightOfRow:(NSInteger)r { return [_delegate respondsToSelector:@selector(tableView:heightOfRow:)] ? [_delegate tableView:self heightOfRow:r] : _rowHeight; }
 - (BOOL)_mwVariableHeights { return [_delegate respondsToSelector:@selector(tableView:heightOfRow:)]; }
@@ -402,8 +454,10 @@
     if ([n count]) _anchor = (NSInteger)[n lastIndex];
     self.needsDisplay = YES;
     [self _mwUpdateSelectedRowViews];
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSTableViewSelectionDidChangeNotification object:self];
+    [self _mwStoreSelection];
+    [self _mwPostSelection];
 }
+- (void)_mwPostSelection { [[NSNotificationCenter defaultCenter] postNotificationName:NSTableViewSelectionDidChangeNotification object:self]; }
 - (void)selectRow:(NSInteger)r byExtendingSelection:(BOOL)e { [self selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)r] byExtendingSelection:e]; }
 - (void)deselectRow:(NSInteger)r { if (![self isRowSelected:r]) return; NSMutableIndexSet *n = [[_sel mutableCopy] autorelease]; [n removeIndex:(NSUInteger)r]; [self selectRowIndexes:n byExtendingSelection:NO]; }
 - (void)deselectAll:(id)s { if ([_sel count]) [self selectRowIndexes:[NSIndexSet indexSet] byExtendingSelection:NO]; }
@@ -442,7 +496,8 @@
     _editRow = _editCol = -1;
     t.delegate = nil;
     [t removeFromSuperview];
-    if (r < [self numberOfRows] && c < (NSInteger)[_cols count] && [_dataSource respondsToSelector:@selector(tableView:setObjectValue:forTableColumn:row:)])
+    if (r < [self numberOfRows] && c < (NSInteger)[_cols count] && [self _mwBoundItem:r] && mw_column_bound(_cols[(NSUInteger)c])) mw_column_store(_cols[(NSUInteger)c], [self _mwBoundItem:r], v);
+    else if (r < [self numberOfRows] && c < (NSInteger)[_cols count] && [_dataSource respondsToSelector:@selector(tableView:setObjectValue:forTableColumn:row:)])
         [_dataSource tableView:self setObjectValue:v forTableColumn:_cols[(NSUInteger)c] row:r];
     self.needsDisplay = YES;
 }
@@ -450,6 +505,7 @@
 - (void)scrollColumnToVisible:(NSInteger)c { [self scrollRectToVisible:[self rectOfColumn:c]]; }
 /* cell values */
 - (id)_mwValueAtColumn:(NSTableColumn *)col row:(NSInteger)r {
+    if ([self _mwBoundItem:r] && mw_column_bound(col)) return mw_column_value(col, [self _mwBoundItem:r]);
     if ([_dataSource respondsToSelector:@selector(tableView:objectValueForTableColumn:row:)]) return [_dataSource tableView:self objectValueForTableColumn:col row:r];
     if ([_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)]) {
         NSView *v = [_delegate tableView:self viewForTableColumn:col row:r];
@@ -549,6 +605,11 @@
     for (NSUInteger r = rows.location; r < NSMaxRange(rows); r++) [self drawRow:(NSInteger)r clipRect:clip];
 }
 /* mouse and keys */
+- (NSView *)hitTest:(NSPoint)p {   /* a cell's text is edited by a click once its row is selected; the first one selects the row */
+    NSView *v = [super hitTest:p];
+    if (![v isKindOfClass:[NSTextField class]] || ![(NSTextField *)v isEditable]) return v;
+    NSInteger r = [self rowForView:v]; return r < 0 || (self.window.firstResponder == self && [self isRowSelected:r]) || [(NSTextField *)v currentEditor] ? v : self;
+}
 - (BOOL)_mwClickExtra:(NSPoint)p row:(NSInteger)r { return NO; }   /* outline: the disclosure triangle */
 - (void)mouseDown:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
@@ -598,12 +659,16 @@
 /* ---- view-based tables: the delegate gives a view per cell (and maybe the row views); they are subviews of the table.
    ponytail: every row gets its views at once (no recycling while scrolling); fine for hundreds of rows, not for 100k. */
 static char kColumn;
-- (BOOL)_mwViewBased { return [_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)] || [_delegate respondsToSelector:@selector(tableView:rowViewForRow:)]; }
+- (BOOL)_mwViewBased { return [_nibs count] || [_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)] || [_delegate respondsToSelector:@selector(tableView:rowViewForRow:)]; }
 - (NSView *)_mwViewForColumn:(NSTableColumn *)c row:(NSInteger)r {
-    return [_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)] ? [_delegate tableView:self viewForTableColumn:c row:r] : nil;
+    return [_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)] ? [_delegate tableView:self viewForTableColumn:c row:r] : [self makeViewWithIdentifier:c.identifier owner:_delegate];
 }
 - (NSTableRowView *)_mwRowViewForRow:(NSInteger)r { return [_delegate respondsToSelector:@selector(tableView:rowViewForRow:)] ? [_delegate tableView:self rowViewForRow:r] : nil; }
 - (BOOL)_mwIsGroupRow:(NSInteger)r { return [_delegate respondsToSelector:@selector(tableView:isGroupRow:)] && [_delegate tableView:self isGroupRow:r]; }
+/* what a cell view shows: the row's object with a content binding, else the data source's */
+- (BOOL)_mwHasObjects { return _bound || [_dataSource respondsToSelector:@selector(tableView:objectValueForTableColumn:row:)]; }
+- (id)_mwObjectOfColumn:(NSTableColumn *)c row:(NSInteger)r { return _bound ? (mw_column_bound(c) ? mw_column_value(c, [self _mwBoundItem:r]) : [self _mwBoundItem:r]) : [_dataSource tableView:self objectValueForTableColumn:c row:r]; }
+- (void)_mwAdded:(NSTableRowView *)v row:(NSInteger)r { if ([_delegate respondsToSelector:@selector(tableView:didAddRowView:forRow:)]) [_delegate tableView:self didAddRowView:v forRow:r]; }
 - (void)_mwRecycle:(NSView *)v {
     [[v retain] autorelease];
     [v removeFromSuperview];
@@ -646,11 +711,10 @@ static char kColumn;
                 NSView *v = [self _mwViewForColumn:col row:r];
                 if (!v) continue;
                 objc_setAssociatedObject(v, &kColumn, @(c), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                if ([v isKindOfClass:[NSTableCellView class]] && [_dataSource respondsToSelector:@selector(tableView:objectValueForTableColumn:row:)])
-                    [(NSTableCellView *)v setObjectValue:[_dataSource tableView:self objectValueForTableColumn:col row:r]];
+                if ([v respondsToSelector:@selector(setObjectValue:)] && [self _mwHasObjects]) [(NSTableCellView *)v setObjectValue:[self _mwObjectOfColumn:col row:r]];
                 [rv addSubview:v];
             }
-            if ([_delegate respondsToSelector:@selector(tableView:didAddRowView:forRow:)]) [_delegate tableView:self didAddRowView:rv forRow:r];
+            [self _mwAdded:rv row:r];
         }
         NSRect rr = [self rectOfRow:r];
         if (!NSEqualRects(rv.frame, rr)) [rv setFrame:rr];
@@ -719,11 +783,24 @@ static char kColumn;
 - (NSImage *)indicatorImageInTableColumn:(NSTableColumn *)c { return nil; }
 - (void)setDraggingSourceOperationMask:(NSDragOperation)m forLocal:(BOOL)l {}
 - (void)setDropRow:(NSInteger)r dropOperation:(NSTableViewDropOperation)o {}
-- (void)setHeaderView:(NSTableHeaderView *)h { [h retain]; [_headerView release]; _headerView = h; h.tableView = self; }
+- (void)setHeaderView:(NSTableHeaderView *)h { [h retain]; [_headerView removeFromSuperview]; [_headerView release]; _headerView = h; h.tableView = self; [self.enclosingScrollView tile]; }
 @end
 
 /* ======================================================================= NSOutlineView */
-@implementation NSOutlineView { NSMutableArray *_items, *_levels; NSMutableSet *_expanded; NSMapTable *_parents; }
+@interface NSTreeNode : NSObject - (id)representedObject; - (NSArray *)childNodes; - (BOOL)isLeaf; - (NSIndexPath *)indexPath; - (NSTreeNode *)descendantNodeAtIndexPath:(NSIndexPath *)p; @end
+@protocol _MWRowHeights - (CGFloat)outlineView:(NSOutlineView *)o heightOfRowByItem:(id)i; @end
+/* the triangle of a row made of views: drawn only, the outline takes the click (_mwClickExtra) */
+@interface _MWDisclosure : NSView { @public BOOL open; } @end
+static void draw_triangle(NSRect t, BOOL open, BOOL sel) {
+    CGFloat cx = NSMidX(t), cy = NSMidY(t);
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    if (open) { [p moveToPoint:NSMakePoint(cx - 4, cy - 2)]; [p lineToPoint:NSMakePoint(cx + 4, cy - 2)]; [p lineToPoint:NSMakePoint(cx, cy + 3)]; }
+    else { [p moveToPoint:NSMakePoint(cx - 2, cy - 4)]; [p lineToPoint:NSMakePoint(cx + 3, cy)]; [p lineToPoint:NSMakePoint(cx - 2, cy + 4)]; }
+    [p closePath];
+    [sel ? [NSColor alternateSelectedControlTextColor] : [NSColor secondaryLabelColor] set]; [p fill];
+}
+@implementation _MWDisclosure - (BOOL)isFlipped { return YES; } - (void)drawRect:(NSRect)r { draw_triangle(self.bounds, open, mw_on_selection(self)); } @end
+@implementation NSOutlineView { NSMutableArray *_items, *_levels; NSMutableSet *_expanded; NSMapTable *_parents; NSTreeNode *_tree; /* the items, from a content binding to a tree controller */ }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) { _indentationPerLevel = 16; _autoresizesOutlineColumn = YES; [self _mwInit]; }
     return self;
@@ -740,16 +817,70 @@ static char kColumn;
     if ([c containsValueForKey:@"NSOutlineViewIndentationPerLevelKey"]) _indentationPerLevel = [c decodeDoubleForKey:@"NSOutlineViewIndentationPerLevelKey"];
     _outlineTableColumn = [c decodeObjectForKey:@"NSOutlineViewOutlineTableColumnKey"];
 }
-- (void)dealloc { [_items release]; [_levels release]; [_expanded release]; [_parents release]; [super dealloc]; }
+- (void)dealloc { [_items release]; [_levels release]; [_expanded release]; [_parents release]; [_tree release]; [super dealloc]; }
+- (void)setDelegate:(id)d {
+    static const struct { NSString *const *name; const char *sel; } told[] = {{&NSOutlineViewSelectionDidChangeNotification, "outlineViewSelectionDidChange:"},
+        {&NSOutlineViewItemWillExpandNotification, "outlineViewItemWillExpand:"}, {&NSOutlineViewItemDidExpandNotification, "outlineViewItemDidExpand:"},
+        {&NSOutlineViewItemWillCollapseNotification, "outlineViewItemWillCollapse:"}, {&NSOutlineViewItemDidCollapseNotification, "outlineViewItemDidCollapse:"}};
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter]; id was = self.delegate;
+    [super setDelegate:d];
+    for (int i = 0; i < 5; i++) {
+        if (was) [nc removeObserver:was name:*told[i].name object:self];
+        SEL s = sel_registerName(told[i].sel); if ([d respondsToSelector:s]) [nc addObserver:d selector:s name:*told[i].name object:self];
+    }
+}
+- (void)_mwPostSelection { [[NSNotificationCenter defaultCenter] postNotificationName:NSOutlineViewSelectionDidChangeNotification object:self]; }
+/* bindings: a tree controller's nodes are the items */
+- (BOOL)_mwBound:(NSString *)b value:(id)v {
+    if ([b isEqualToString:@"content"]) { NSTreeNode *t = [v isKindOfClass:[NSTreeNode class]] ? [v retain] : nil; [_tree release]; _tree = t; [self reloadData]; return YES; }
+    if ([b isEqualToString:@"selectionIndexPaths"]) {
+        NSMutableIndexSet *rows = [NSMutableIndexSet indexSet];
+        for (NSIndexPath *p in v) { id n = [_tree descendantNodeAtIndexPath:p]; NSInteger r = n ? [self rowForItem:n] : -1; if (r >= 0) [rows addIndex:(NSUInteger)r]; }
+        if ([rows count] || ![v count]) [self selectRowIndexes:rows byExtendingSelection:NO];
+        return YES;
+    }
+    return [super _mwBound:b value:v];
+}
+- (void)_mwStoreSelection {
+    if (![self infoForBinding:@"selectionIndexPaths"]) return;
+    NSMutableArray *a = [NSMutableArray array]; [[self selectedRowIndexes] enumerateIndexesUsingBlock:^(NSUInteger r, BOOL *stop) { [a addObject:[[self itemAtRow:(NSInteger)r] indexPath]]; }];
+    mw_store_binding(self, @"selectionIndexPaths", a);
+}
+- (id)_mwBoundItem:(NSInteger)r { return _tree ? [[self itemAtRow:r] representedObject] : nil; }
+- (id)_mwChild:(NSInteger)i of:(id)item { return _tree ? [(item ? (NSTreeNode *)item : _tree) childNodes][(NSUInteger)i] : [self.dataSource outlineView:self child:i ofItem:item]; }
+/* rows made of views */
+- (BOOL)_mwViewBased { return [self.registeredNibsByIdentifier count] || [self.delegate respondsToSelector:@selector(outlineView:viewForTableColumn:item:)]; }
+- (NSView *)_mwViewForColumn:(NSTableColumn *)c row:(NSInteger)r {
+    id d = self.delegate; return [d respondsToSelector:@selector(outlineView:viewForTableColumn:item:)] ? [d outlineView:self viewForTableColumn:c item:[self itemAtRow:r]] : [self makeViewWithIdentifier:c.identifier owner:d];
+}
+- (NSTableRowView *)_mwRowViewForRow:(NSInteger)r { id d = self.delegate; return [d respondsToSelector:@selector(outlineView:rowViewForItem:)] ? [d outlineView:self rowViewForItem:[self itemAtRow:r]] : nil; }
+- (BOOL)_mwIsGroupRow:(NSInteger)r { id d = self.delegate; return [d respondsToSelector:@selector(outlineView:isGroupItem:)] && [d outlineView:self isGroupItem:[self itemAtRow:r]]; }
+- (BOOL)_mwVariableHeights { return [self.delegate respondsToSelector:@selector(outlineView:heightOfRowByItem:)]; }
+- (CGFloat)_mwHeightOfRow:(NSInteger)r { id d = self.delegate; return [d respondsToSelector:@selector(outlineView:heightOfRowByItem:)] ? [(id<_MWRowHeights>)d outlineView:self heightOfRowByItem:[self itemAtRow:r]] : self.rowHeight; }
+- (BOOL)_mwHasObjects { return _tree || [self.dataSource respondsToSelector:@selector(outlineView:objectValueForTableColumn:byItem:)]; }
+- (id)_mwObjectOfColumn:(NSTableColumn *)c row:(NSInteger)r { return _tree ? (mw_column_bound(c) ? mw_column_value(c, [self _mwBoundItem:r]) : [self itemAtRow:r]) : [self.dataSource outlineView:self objectValueForTableColumn:c byItem:[self itemAtRow:r]]; }
+- (BOOL)_mwHasTriangle:(NSInteger)r {
+    id item = [self itemAtRow:r], d = self.delegate;
+    return item && [self isExpandable:item] && (![d respondsToSelector:@selector(outlineView:shouldShowOutlineCellForItem:)] || [d outlineView:self shouldShowOutlineCellForItem:item]);
+}
+- (void)_mwAdded:(NSTableRowView *)v row:(NSInteger)r {
+    if ([self _mwHasTriangle:r]) {
+        NSRect f = [self frameOfOutlineCellAtRow:r], rr = [self rectOfRow:r];
+        _MWDisclosure *t = [[[_MWDisclosure alloc] initWithFrame:NSOffsetRect(f, 0, -rr.origin.y)] autorelease]; t->open = [self isItemExpanded:[self itemAtRow:r]];
+        [v addSubview:t];
+    }
+    id d = self.delegate; if ([d respondsToSelector:@selector(outlineView:didAddRowView:forRow:)]) [d outlineView:self didAddRowView:v forRow:r];
+}
 static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSNull null]; }
 - (NSInteger)_mwChildren:(id)item {
     id ds = self.dataSource;
+    if (_tree) return (NSInteger)[[(item ? (NSTreeNode *)item : _tree) childNodes] count];
     return [ds respondsToSelector:@selector(outlineView:numberOfChildrenOfItem:)] ? [ds outlineView:self numberOfChildrenOfItem:item] : 0;
 }
 - (void)_mwFlatten:(id)item level:(NSInteger)l {
     NSInteger n = [self _mwChildren:item];
     for (NSInteger i = 0; i < n; i++) {
-        id c = [self.dataSource outlineView:self child:i ofItem:item];
+        id c = [self _mwChild:i of:item];
         if (!c) continue;
         [_items addObject:c]; [_levels addObject:@(l)];
         [_parents setObject:item forKey:c];
@@ -765,12 +896,12 @@ static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSN
 - (id)parentForItem:(id)item { [self numberOfRows]; return [_parents objectForKey:item]; }
 - (NSInteger)childIndexForItem:(id)item {
     id p = [self parentForItem:item]; NSInteger n = [self _mwChildren:p];
-    for (NSInteger i = 0; i < n; i++) if ([self.dataSource outlineView:self child:i ofItem:p] == item) return i;
+    for (NSInteger i = 0; i < n; i++) if ([self _mwChild:i of:p] == item) return i;
     return -1;
 }
 - (NSInteger)numberOfChildrenOfItem:(id)item { return [self _mwChildren:item]; }
-- (id)child:(NSInteger)i ofItem:(id)item { return [self.dataSource outlineView:self child:i ofItem:item]; }
-- (BOOL)isExpandable:(id)item { id ds = self.dataSource; return [ds respondsToSelector:@selector(outlineView:isItemExpandable:)] && [ds outlineView:self isItemExpandable:item]; }
+- (id)child:(NSInteger)i ofItem:(id)item { return [self _mwChild:i of:item]; }
+- (BOOL)isExpandable:(id)item { id ds = self.dataSource; if (_tree) return item && ![(NSTreeNode *)item isLeaf]; return [ds respondsToSelector:@selector(outlineView:isItemExpandable:)] && [ds outlineView:self isItemExpandable:item]; }
 - (BOOL)isItemExpanded:(id)item { return item == nil || [_expanded containsObject:key_of(item)]; }
 - (void)expandItem:(id)item expandChildren:(BOOL)all {
     if (!item || ![self isExpandable:item]) return;
@@ -779,7 +910,7 @@ static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSN
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc postNotificationName:NSOutlineViewItemWillExpandNotification object:self userInfo:@{@"NSObject": item}];
     [_expanded addObject:key_of(item)];
-    if (all) for (NSInteger i = 0, n = [self _mwChildren:item]; i < n; i++) [self expandItem:[self.dataSource outlineView:self child:i ofItem:item] expandChildren:YES];
+    if (all) for (NSInteger i = 0, n = [self _mwChildren:item]; i < n; i++) [self expandItem:[self _mwChild:i of:item] expandChildren:YES];
     [self reloadData];
     [nc postNotificationName:NSOutlineViewItemDidExpandNotification object:self userInfo:@{@"NSObject": item}];
 }
@@ -810,6 +941,7 @@ static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSN
 }
 - (id)_mwValueAtColumn:(NSTableColumn *)col row:(NSInteger)r {
     id ds = self.dataSource;
+    if (_tree && mw_column_bound(col)) return mw_column_value(col, [self _mwBoundItem:r]);
     return [ds respondsToSelector:@selector(outlineView:objectValueForTableColumn:byItem:)] ? [ds outlineView:self objectValueForTableColumn:col byItem:[self itemAtRow:r]] : nil;
 }
 - (NSCell *)preparedCellAtColumn:(NSInteger)c row:(NSInteger)r {
@@ -821,19 +953,11 @@ static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSN
 - (BOOL)_mwShouldSelect:(NSInteger)r { id d = self.delegate; return ![d respondsToSelector:@selector(outlineView:shouldSelectItem:)] || [d outlineView:self shouldSelectItem:[self itemAtRow:r]]; }
 - (void)drawRow:(NSInteger)r clipRect:(NSRect)clip {
     [super drawRow:r clipRect:clip];
-    id item = [self itemAtRow:r];
-    if (![self isExpandable:item]) return;
-    NSRect t = [self frameOfOutlineCellAtRow:r];
-    CGFloat cx = NSMidX(t), cy = NSMidY(t);
-    NSBezierPath *p = [NSBezierPath bezierPath];
-    if ([self isItemExpanded:item]) { [p moveToPoint:NSMakePoint(cx - 4, cy - 2)]; [p lineToPoint:NSMakePoint(cx + 4, cy - 2)]; [p lineToPoint:NSMakePoint(cx, cy + 3)]; }
-    else { [p moveToPoint:NSMakePoint(cx - 2, cy - 4)]; [p lineToPoint:NSMakePoint(cx + 3, cy)]; [p lineToPoint:NSMakePoint(cx - 2, cy + 4)]; }
-    [p closePath];
-    [[NSColor secondaryLabelColor] set]; [p fill];
+    if ([self _mwHasTriangle:r]) draw_triangle([self frameOfOutlineCellAtRow:r], [self isItemExpanded:[self itemAtRow:r]], NO);
 }
 - (BOOL)_mwClickExtra:(NSPoint)p row:(NSInteger)r {
     id item = [self itemAtRow:r];
-    if (!item || ![self isExpandable:item] || !NSPointInRect(p, NSInsetRect([self frameOfOutlineCellAtRow:r], -2, 0))) return NO;
+    if (![self _mwHasTriangle:r] || !NSPointInRect(p, NSInsetRect([self frameOfOutlineCellAtRow:r], -2, 0))) return NO;
     if ([self isItemExpanded:item]) [self collapseItem:item]; else [self expandItem:item];
     return YES;
 }

@@ -83,50 +83,61 @@ char *strerror(int e) { static char b[64]; extern int strerror_r(int, char *, si
 int abs(int x) { return x < 0 ? -x : x; }
 long labs(long x) { return x < 0 ? -x : x; }
 long long llabs(long long x) { return x < 0 ? -x : x; }
-unsigned long long strtoull(const char *s, char **end, int base) {
-    while (isspace((unsigned char)*s)) s++;
-    if (*s == '+') s++;
-    if ((base == 0 || base == 16) && s[0] == '0' && (s[1] | 32) == 'x' && isxdigit((unsigned char)s[2])) { s += 2; base = 16; }
-    else if (base == 0 && s[0] == '0') base = 8;
-    else if (base == 0) base = 10;
-    unsigned long long v = 0; const char *st = s;
-    for (;; s++) {
-        int d = isdigit((unsigned char)*s) ? *s - '0' : isalpha((unsigned char)*s) ? (*s | 32) - 'a' + 10 : 99;
+/* the digits of a number in a base: how it ended (1: too large); *end is s when there is none */
+static int parse_int(const char *s, char **end, int base, unsigned long long *v, int *neg) {
+    const char *p = s; while (isspace((unsigned char)*p)) p++;
+    *neg = *p == '-'; if (*p == '-' || *p == '+') p++;
+    if ((base == 0 || base == 16) && p[0] == '0' && (p[1] | 32) == 'x' && isxdigit((unsigned char)p[2])) { p += 2; base = 16; }
+    else if (base == 0) base = *p == '0' ? 8 : 10;
+    int any = 0, over = 0; *v = 0;
+    for (;; p++) {
+        int d = isdigit((unsigned char)*p) ? *p - '0' : isalpha((unsigned char)*p) ? (*p | 32) - 'a' + 10 : 99;
         if (d >= base) break;
-        v = v * base + d;
+        any = 1; if (__builtin_mul_overflow(*v, (unsigned long long)base, v) || __builtin_add_overflow(*v, (unsigned long long)d, v)) over = 1;
     }
-    if (end) *end = (char *)(s == st ? st : s);
-    return v;
+    if (end) *end = (char *)(any ? p : s);
+    return over;
+}
+unsigned long long strtoull(const char *s, char **end, int base) {
+    unsigned long long v; int neg; if (parse_int(s, end, base, &v, &neg)) { *__error() = 34 /* ERANGE */; return ~0ull; }
+    return neg ? -v : v;
 }
 long long strtoll(const char *s, char **end, int base) {
-    while (isspace((unsigned char)*s)) s++;
-    int neg = *s == '-'; if (*s == '-' || *s == '+') s++;
-    unsigned long long v = strtoull(s, end, base);
-    return neg ? -(long long)v : (long long)v;
+    unsigned long long v; int neg, over = parse_int(s, end, base, &v, &neg); const unsigned long long most = 0x7FFFFFFFFFFFFFFFull + (unsigned)neg;
+    if (over || v > most) { *__error() = 34; v = most; }
+    return neg ? (long long)-v : (long long)v;
 }
 unsigned long strtoul(const char *s, char **e, int b) { return strtoull(s, e, b); }
 long strtol(const char *s, char **e, int b) { return strtoll(s, e, b); }
 int atoi(const char *s) { return (int)strtol(s, 0, 10); }
 long atol(const char *s) { return strtol(s, 0, 10); }
 long long atoll(const char *s) { return strtoll(s, 0, 10); }
-double strtod(const char *s, char **end) {
-    const char *p = s; while (isspace((unsigned char)*p)) p++;
-    int neg = *p == '-'; if (*p == '-' || *p == '+') p++;
-    double v = 0, scale = 1; int any = 0;
-    if (!strncasecmp(p, "inf", 3)) { if (end) *end = (char *)p + 3; return neg ? -__builtin_inf() : __builtin_inf(); }
-    if (!strncasecmp(p, "nan", 3)) { if (end) *end = (char *)p + 3; return __builtin_nan(""); }
-    while (isdigit((unsigned char)*p)) v = v * 10 + (*p++ - '0'), any = 1;
-    if (*p == '.') { p++; while (isdigit((unsigned char)*p)) { scale /= 10; v += (*p++ - '0') * scale; any = 1; } }
-    if (any && (*p | 32) == 'e') {
-        const char *q = p + 1; int en = 0, eneg = *q == '-';
-        if (*q == '-' || *q == '+') q++;
-        if (isdigit((unsigned char)*q)) { while (isdigit((unsigned char)*q)) en = en * 10 + (*q++ - '0'); p = q; double f = 1; while (en--) f *= 10; v = eneg ? v / f : v * f; }
-    }
-    if (end) *end = (char *)(any ? p : s);
-    return neg ? -v : v;
+#include "number.h"
+static uint64_t parse_float(const char *s, char **end, const struct ffmt *f, int *neg, int *nan) {   /* the bits, without the sign */
+    struct fnum r; const char *e = fnum_parse(s, f, &r); if (end) *end = (char *)(e ? e : s);
+    *neg = r.neg; *nan = 0; int b = f->bits - 1; uint64_t inf = (uint64_t)(f->high * 2 - 1) << b;
+    if (!e) { *neg = 0; return 0; }
+    if (r.range) *__error() = 34;
+    if (r.kind) { *nan = r.kind == 2; return inf | (uint64_t)*nan << (b - 1); }
+    return r.m >> b ? (uint64_t)(r.e - f->low + 1) << b | (r.m & ((1ull << b) - 1)) : r.m;
 }
-float strtof(const char *s, char **e) { return (float)strtod(s, e); }
-long double strtold(const char *s, char **e) { return strtod(s, e); }
+double strtod(const char *s, char **end) {
+    static const struct ffmt f = {53, -1074, 1024}; int neg, nan; uint64_t b = parse_float(s, end, &f, &neg, &nan) | (uint64_t)neg << 63; double v; memcpy(&v, &b, 8); return v;
+}
+float strtof(const char *s, char **end) {
+    static const struct ffmt f = {24, -149, 128}; int neg, nan; uint32_t b = (uint32_t)parse_float(s, end, &f, &neg, &nan) | (uint32_t)neg << 31; float v; memcpy(&v, &b, 4); return v;
+}
+long double strtold(const char *s, char **end) {
+#if __LDBL_MANT_DIG__ == 64
+    static const struct ffmt f = {64, -16445, 16384}; struct fnum r; const char *e = fnum_parse(s, &f, &r); if (end) *end = (char *)(e ? e : s);
+    if (!e) return 0;
+    if (r.range) *__error() = 34;
+    struct { uint64_t m; uint16_t se, pad[3]; } u = {r.kind ? 1ull << 63 | (uint64_t)(r.kind == 2) << 62 : r.m, 0, {0}}; u.se = (uint16_t)((r.kind ? 0x7FFF : r.m >> 63 ? r.e + 16446 : 0) | r.neg << 15);
+    long double v; memcpy(&v, &u, 16); return v;
+#else
+    return strtod(s, end);
+#endif
+}
 double atof(const char *s) { return strtod(s, 0); }
 static void swapb(char *a, char *b, size_t n) {
     if (a == b) return;
@@ -206,55 +217,6 @@ static void put(struct fout *o, const char *s, size_t n) {
     for (size_t i = 0; i < n; i++, o->len++) if (o->len + 1 < o->cap) o->buf[o->len] = s[i];
 }
 static void pad(struct fout *o, char c, int n) { while (n-- > 0) put(o, &c, 1); }
-static int fmt_double(char *b, double v, int prec, char conv, int alt) { /* %f %e %g with correct rounding for common magnitudes */
-    char *p = b;
-    if (v != v) { memcpy(b, "nan", 4); return 3; }
-    if (v < 0 || (v == 0 && 1 / v < 0)) { *p++ = '-'; v = -v; }
-    if (v == __builtin_inf()) { memcpy(p, "inf", 4); return (int)(p - b) + 3; }
-    if (prec < 0) prec = 6;
-    int exp10 = 0;
-    if (conv == 'g' || conv == 'G') {
-        if (prec == 0) prec = 1;
-        double t = v; int e = 0;
-        if (t != 0) { while (t >= 10) t /= 10, e++; while (t < 1) t *= 10, e--; }
-        if (e < -4 || e >= prec) { conv = conv == 'g' ? 'e' : 'E'; prec--; }
-        else { conv = 'f'; prec = prec - 1 - e; }
-        if (!alt) { /* %g strips trailing zeros */
-            int n = fmt_double(p, v, prec, conv, 1);
-            char *q = p + n, *dot = 0, *ex = 0;
-            for (char *r = p; r < q; r++) { if (*r == '.') dot = r; if (*r == 'e' || *r == 'E') ex = r; }
-            if (dot) {
-                char *end = ex ? ex : q, *z = end;
-                while (z > dot + 1 && z[-1] == '0') z--;
-                if (z == dot + 1) z = dot;
-                memmove(z, end, (size_t)(q - end) + 1); q = z + (q - end);
-            }
-            return (int)(q - b);
-        }
-    }
-    if (conv == 'e' || conv == 'E') {
-        if (v != 0) { while (v >= 10) v /= 10, exp10++; while (v < 1) v *= 10, exp10--; }
-    }
-    double r = 0.5; for (int i = 0; i < prec; i++) r /= 10;
-    v += r;
-    if ((conv == 'e' || conv == 'E') && v >= 10) { v /= 10; exp10++; }
-    if (v >= 1e19) { /* beyond integer formatting: fall back to exponent form */
-        int e = 0; while (v >= 10) v /= 10, e++;
-        int n = fmt_double(p, v, prec, 'e', alt); p += n; return (int)(p - b);
-    }
-    uint64_t ip = (uint64_t)v; double fr = v - (double)ip;
-    char tmp[24]; int k = 0; do tmp[k++] = (char)('0' + ip % 10); while (ip /= 10);
-    while (k) *p++ = tmp[--k];
-    if (prec || alt) *p++ = '.';
-    for (int i = 0; i < prec; i++) { fr *= 10; int d = (int)fr; if (d > 9) d = 9; *p++ = (char)('0' + d); fr -= d; }
-    if (conv == 'e' || conv == 'E') {
-        *p++ = conv; *p++ = exp10 < 0 ? '-' : '+'; if (exp10 < 0) exp10 = -exp10;
-        if (exp10 >= 100) *p++ = (char)('0' + exp10 / 100);
-        *p++ = (char)('0' + exp10 / 10 % 10); *p++ = (char)('0' + exp10 % 10);
-    }
-    *p = 0;
-    return (int)(p - b);
-}
 static int utf8_of(uint32_t c, char *o) {
     if (c < 0x80) { o[0] = (char)c; return 1; }
     if (c < 0x800) { o[0] = (char)(0xC0 | c >> 6); o[1] = (char)(0x80 | (c & 63)); return 2; }
@@ -295,7 +257,7 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
         if (*f == '*') { width = va_arg(ap, int); if (width < 0) left = 1, width = -width; f++; } else if (isdigit((unsigned char)*f)) { width = 0; while (isdigit((unsigned char)*f)) width = width * 10 + (*f++ - '0'); }
         if (*f == '.') { f++; prec = 0; if (*f == '*') { prec = va_arg(ap, int); f++; } else while (isdigit((unsigned char)*f)) prec = prec * 10 + (*f++ - '0'); }
         for (;; f++) { if (*f == 'l') lng++; else if (*f == 'h') { if (h) hh = 1; h = 1; } else if (*f == 'z' || *f == 't' || *f == 'j' || *f == 'q') lng = 2; else if (*f == 'L') lng = 2; else break; }
-        char buf[352], *s = buf; int n = 0, neg = 0;
+        char buf[352], num[FNUM_TEXT], *s = buf; int n = 0, neg = 0;
         const char *pre = "";
         switch (*f) {
         case 'd': case 'i': {
@@ -325,10 +287,8 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
             break;
         }
         case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': {
-            double v = lng == 2 ? (double)va_arg(ap, long double) : va_arg(ap, double);
-            char c = *f == 'F' ? 'f' : *f == 'a' ? 'e' : *f == 'A' ? 'E' : *f;
-            n = fmt_double(buf, v, prec, c, alt);
-            if (buf[0] == '-') { s = buf + 1; n--; pre = "-"; } else pre = plus ? "+" : space ? " " : "";
+            struct fnum v; if (lng == 2) fnum_ofl(&v, va_arg(ap, long double)); else fnum_of(&v, va_arg(ap, double));
+            n = fnum_text(num, &v, prec, *f, alt); s = num; pre = v.neg && v.kind != 2 ? "-" : plus ? "+" : space ? " " : ""; if (v.kind) zero = 0;
             prec = -1;
             break;
         }
@@ -576,48 +536,98 @@ char *mkdtemp(char *t) {
 char *mktemp(char *t) { return tmpname(t, 0) < 0 ? 0 : t; }
 void funlockfile(FILE *f) {}
 
-/* minimal sscanf: %d %i %u %x %ld %lld %lu %f %lf %s %c %n and literals */
-int vsscanf(const char *s, const char *f, va_list ap) {
-    int count = 0; const char *start = s;
+/* scanf, from a string or a file: every conversion of C11, with its width, * and size (ponytail: %ls, %lc and %l[ store bytes, not wide characters) */
+struct scan { const char *s; FILE *fp; long n; int c, have; };
+static int sc_peek(struct scan *q) { if (!q->have) { q->c = q->fp ? fgetc(q->fp) : *q->s ? (unsigned char)*q->s++ : -1; q->have = 1; } return q->c; }
+static int sc_next(struct scan *q) { int c = sc_peek(q); if (c >= 0) { q->have = 0; q->n++; } return c; }
+static int sc_digit(int c, int base) { int v = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : 99; return c >= 0 && v < base; }
+/* the characters of a number into b, no more than width; 0: there is none */
+static int sc_int(struct scan *q, char *b, int width, int *base) {
+    int n = 0, digits = 0;
+#define TAKE() (b[n++] = (char)sc_next(q))
+    if (n < width && (sc_peek(q) == '+' || sc_peek(q) == '-')) TAKE();
+    if (n < width && sc_peek(q) == '0') {
+        TAKE(); digits++;
+        if ((!*base || *base == 16) && n < width && (sc_peek(q) | 32) == 'x') { TAKE(); *base = 16; } else if (!*base) *base = 8;
+    }
+    if (!*base) *base = 10;
+    while (n < width && sc_digit(sc_peek(q), *base)) { TAKE(); digits++; }
+    b[n] = 0; return digits;
+}
+static int sc_float(struct scan *q, char *b, int width) {
+    int n = 0, digits = 0, base = 10;
+    if (n < width && (sc_peek(q) == '+' || sc_peek(q) == '-')) TAKE();
+    int c = sc_peek(q) | 32;
+    if (c == 'i' || c == 'n') {
+        const char *w = c == 'i' ? "infinity" : "nan"; int k = 0;
+        while (w[k] && n < width && (sc_peek(q) | 32) == w[k]) { TAKE(); k++; }
+        b[n] = 0; return k == 3 || k == 8;
+    }
+    if (n < width && sc_peek(q) == '0') { TAKE(); digits++; if (n < width && (sc_peek(q) | 32) == 'x') { TAKE(); base = 16; digits = 0; } }
+    while (n < width && sc_digit(sc_peek(q), base)) { TAKE(); digits++; }
+    if (n < width && sc_peek(q) == '.') { TAKE(); while (n < width && sc_digit(sc_peek(q), base)) { TAKE(); digits++; } }
+    if (digits && n < width && (sc_peek(q) | 32) == (base == 16 ? 'p' : 'e')) {
+        TAKE(); if (n < width && (sc_peek(q) == '+' || sc_peek(q) == '-')) TAKE();
+        while (n < width && sc_digit(sc_peek(q), 10)) TAKE();
+    }
+#undef TAKE
+    b[n] = 0; return digits;
+}
+static int scan(struct scan *q, const char *f, va_list ap) {
+    int count = 0;
     for (; *f; f++) {
-        if (isspace((unsigned char)*f)) { while (isspace((unsigned char)*s)) s++; continue; }
-        if (*f != '%') { if (*s != *f) return count; s++; continue; }
-        f++;
-        int skip = *f == '*'; if (skip) f++;
+        if (isspace((unsigned char)*f)) { while (isspace(sc_peek(q))) sc_next(q); continue; }
+        if (*f != '%') { if (sc_peek(q) != (unsigned char)*f) return sc_peek(q) < 0 && !count ? -1 : count; sc_next(q); continue; }
+        int skip = *++f == '*'; if (skip) f++;
         int width = 0; while (isdigit((unsigned char)*f)) width = width * 10 + (*f++ - '0');
-        int lng = 0; while (*f == 'l' || *f == 'h' || *f == 'z' || *f == 'q') { if (*f == 'l' || *f == 'z' || *f == 'q') lng++; f++; }
-        if (*f != 'c' && *f != 'n') while (isspace((unsigned char)*s)) s++;
-        char *end;
+        int size = 4;   /* bytes of the integer; 8 and 16 also tell double and long double from float */
+        for (;; f++) { if (*f == 'h') size = size == 2 ? 1 : 2; else if (*f == 'l' || *f == 'q' || *f == 'j' || *f == 'z' || *f == 't') size = 8; else if (*f == 'L') size = 16; else break; }
+        if (*f != 'c' && *f != 'n' && *f != '[') while (isspace(sc_peek(q))) sc_next(q);
+        if (*f != 'n' && sc_peek(q) < 0) return count ? count : -1;
+        char b[512]; int wide = width && width < 500 ? width : 500, base = 0;
         switch (*f) {
-        case 'd': case 'i': case 'u': case 'x': case 'X': {
-            long long v = (*f == 'u' || *f == 'x' || *f == 'X') ? (long long)strtoull(s, &end, *f == 'u' ? 10 : 16) : strtoll(s, &end, *f == 'i' ? 0 : 10);
-            if (end == s) return count ? count : -1;
-            s = end;
-            if (!skip) { if (lng) *va_arg(ap, long long *) = v; else *va_arg(ap, int *) = (int)v; count++; }
-            break;
+        case 'n': if (!skip) { void *o = va_arg(ap, void *); if (size == 1) *(char *)o = (char)q->n; else if (size == 2) *(short *)o = (short)q->n; else if (size == 4) *(int *)o = (int)q->n; else *(long *)o = q->n; } break;
+        case '%': if (sc_peek(q) != '%') return count; sc_next(q); break;
+        case 'p': size = 8; /* fall through */
+        case 'x': case 'X': base = 16; goto integer;
+        case 'o': base = 8; goto integer;
+        case 'd': case 'u': base = 10; /* fall through */
+        case 'i': integer: {
+            if (!sc_int(q, b, wide, &base)) return count;
+            if (skip) break;
+            unsigned long long v = *f == 'd' || *f == 'i' ? (unsigned long long)strtoll(b, 0, base) : strtoull(b, 0, base); void *o = va_arg(ap, void *);
+            if (size == 1) *(char *)o = (char)v; else if (size == 2) *(short *)o = (short)v; else if (size == 4) *(int *)o = (int)v; else *(unsigned long long *)o = v;
+            count++; break;
         }
-        case 'f': case 'g': case 'e': {
-            double v = strtod(s, &end); if (end == s) return count ? count : -1; s = end;
-            if (!skip) { if (lng) *va_arg(ap, double *) = v; else *va_arg(ap, float *) = (float)v; count++; }
-            break;
+        case 'a': case 'A': case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': {
+            if (!sc_float(q, b, wide)) return count;
+            if (skip) break;
+            void *o = va_arg(ap, void *); if (size == 16) *(long double *)o = strtold(b, 0); else if (size == 8) *(double *)o = strtod(b, 0); else *(float *)o = strtof(b, 0);
+            count++; break;
         }
-        case 's': {
-            char *o = skip ? 0 : va_arg(ap, char *); int k = 0;
-            while (*s && !isspace((unsigned char)*s) && (!width || k < width)) { if (o) o[k] = *s; k++; s++; }
-            if (o) o[k] = 0;
-            if (!k) return count ? count : -1;
-            if (!skip) count++;
-            break;
+        case 's': case 'c': case '[': {
+            char set[256]; const char *e = f; memset(set, *f != '[', sizeof set);
+            if (*f == 's') for (int i = 0; i < 256; i++) set[i] = !isspace(i);
+            if (*f == '[') {
+                int not = f[1] == '^'; e = f + 1 + not; const char *first = e;
+                for (; *e && (*e != ']' || e == first); e++) {
+                    if (e[0] == '-' && e != first && e[1] && e[1] != ']') { for (int i = (unsigned char)e[-1]; i <= (unsigned char)e[1]; i++) set[i] = 1; e++; } else set[(unsigned char)*e] = 1;
+                }
+                if (not) for (int i = 0; i < 256; i++) set[i] = !set[i];
+            }
+            char *o = skip ? 0 : va_arg(ap, char *); int k = 0, most = width ? width : *f == 'c' ? 1 : 0x7FFFFFFF;
+            while (k < most && sc_peek(q) >= 0 && set[sc_peek(q)]) { int c = sc_next(q); if (o) o[k] = (char)c; k++; }
+            if (*f == 'c' ? k < most : !k) return count || sc_peek(q) >= 0 ? count : -1;
+            if (o && *f != 'c') o[k] = 0;
+            count += !skip; f = *e ? e : e - 1; break;
         }
-        case 'c': { if (!*s) return count ? count : -1; if (!skip) { *va_arg(ap, char *) = *s; count++; } s++; break; }
-        case 'n': if (!skip) *va_arg(ap, int *) = (int)(s - start); break;
-        case '%': if (*s != '%') return count; s++; break;
+        default: return count;
         }
     }
     return count;
 }
-/* ponytail: fscanf reads one line and scans it (enough for line-oriented formats) */
-int vfscanf(FILE *fp, const char *f, va_list ap) { char line[4096]; if (!fgets(line, sizeof line, fp)) return -1; return vsscanf(line, f, ap); }
+int vsscanf(const char *s, const char *f, va_list ap) { struct scan q = {s, 0, 0, 0, 0}; return scan(&q, f, ap); }
+int vfscanf(FILE *fp, const char *f, va_list ap) { struct scan q = {0, fp, 0, 0, 0}; int r = scan(&q, f, ap); if (q.have) ungetc(q.c, fp); return r; }
 int fscanf(FILE *fp, const char *f, ...) { va_list ap; va_start(ap, f); int r = vfscanf(fp, f, ap); va_end(ap); return r; }
 int sscanf(const char *s, const char *f, ...) { va_list ap; va_start(ap, f); int r = vsscanf(s, f, ap); va_end(ap); return r; }
 

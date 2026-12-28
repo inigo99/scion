@@ -248,7 +248,7 @@ NSMenuItem *mw_popup_choose(NSMenu *m, NSWindow *w, NSPoint p) {
     MwMenuItem *items;
     NSArray *rows = mw_menu_items(m, &items);
     NSUInteger n = [rows count];
-    CGFloat sc = w ? w.backingScaleFactor : 1, h = w ? [w contentRectForFrameRect:w.frame].size.height : 0;
+    CGFloat sc = w ? w.backingScaleFactor : 1, h = w ? [w contentRectForFrameRect:w.frame].size.height + [w _mwStrip] : 0;
     int64_t chosen = ui(UI_POPUP_MENU, [w _mwId], (uint64_t)(int64_t)lround(p.x * sc), (uint64_t)(int64_t)lround((h - p.y) * sc), U(items), n);
     free(items);
     if ([(id)m.delegate respondsToSelector:@selector(menuDidClose:)]) [m.delegate menuDidClose:m];

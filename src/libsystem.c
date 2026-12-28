@@ -312,6 +312,16 @@ int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t n
     if (!strcmp(name, "kern.osrelease")) return sysout(old, oldlen, "23.6.0", 7);
     if (!strcmp(name, "hw.ncpu") || !strcmp(name, "hw.logicalcpu")) return v = (int)H(ncpu), sysout(old, oldlen, &v, 4);
     if (!strcmp(name, "hw.pagesize")) return v = PAGE, sysout(old, oldlen, &v, 4);
+    if (!strcmp(name, "kern.hostname")) { extern int gethostname(char *, size_t); char h[256] = ""; gethostname(h, sizeof h - 1); return sysout(old, oldlen, h, strlen(h) + 1); }
+    static const struct { const char *name, *s; int v; } is[] = {   /* what names the machine, as a Mac's virtual machine does */
+        {"hw.model", "VirtualMac2,1"}, {"kern.ostype", "Darwin"}, {"kern.osversion", "23G80"}, {"kern.osproductversion", "14.6"}, {"hw.byteorder", 0, 1234}, {"hw.cpu64bit_capable", 0, 1},
+#if __x86_64__
+        {"hw.machine", "x86_64"}, {"hw.cputype", 0, 7}, {"hw.cpusubtype", 0, 8}, {"hw.cachelinesize", 0, 64},
+#else
+        {"hw.machine", "arm64"}, {"hw.cputype", 0, 0x100000c}, {"hw.cpusubtype", 0, 2}, {"hw.cachelinesize", 0, 128}, {"hw.optional.arm64", 0, 1},
+#endif
+        {"hw.physicalcpu_max", 0, 0}, {"hw.logicalcpu_max", 0, 0} };
+    for (unsigned i = 0; i < sizeof is / sizeof *is; i++) if (!strcmp(name, is[i].name)) return is[i].s ? sysout(old, oldlen, is[i].s, strlen(is[i].s) + 1) : (v = is[i].v ? is[i].v : (int)H(ncpu), sysout(old, oldlen, &v, 4));
     return fail(D_ENOENT);
 }
 /* the names sysctl() answers by number */
@@ -654,6 +664,7 @@ uint32_t mach_thread_self(void) { return self()->port; }
 int pthread_main_np(void) { return self()->port == 0x1000; } /* the first thread registered: the main one */
 uint32_t mach_host_self(void) { return 0x303; }
 uint32_t pthread_mach_thread_np(struct gthread *t) { return t->port; }
+struct gthread *pthread_from_mach_thread_np(uint32_t port) { struct gthread *t = self(); return t->port == port ? t : 0; }   /* ponytail: the calling thread only */
 int mach_port_deallocate(uint32_t task, uint32_t port) { return KERN_SUCCESS; }
 int mach_vm_allocate(uint32_t task, uint64_t *addr, uint64_t size, int flags) {
     void *p = mmap((flags & 1) ? 0 : (void *)*addr, size, 3, D_MAP_ANON | D_MAP_PRIVATE | ((flags & 1) ? 0 : D_MAP_FIXED), -1, 0);

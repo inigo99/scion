@@ -31,9 +31,12 @@ static void add(Expr *e, int var, double c) {
     for (int i = 0; i < e->n; i++) if (e->v[i] == var) { e->c[i] += c; return; }
     e->v[e->n] = var; e->c[e->n] = c; e->n++;
 }
-static NSRect rect_in_root(Sys *s, id item) {
+/* other: what a constraint relates it to. Of what is inside a clip view, the clip view is where it is when nothing is scrolled:
+ * scrolling moves the document, and must not be undone by the next layout */
+static NSRect rect_in_root(Sys *s, id item, id other) {
     if ([item isKindOfClass:[NSLayoutGuide class]]) { NSView *o = [item owningView]; return o ? [o convertRect:o.bounds toView:s->root] : NSZeroRect; }
     NSView *v = item;
+    if ([v isKindOfClass:[NSClipView class]] && [other isKindOfClass:[NSView class]] && other != v && [other isDescendantOf:v]) return [v convertRect:NSMakeRect(0, 0, v.bounds.size.width, v.bounds.size.height) toView:s->root];
     return v == s->root ? v.bounds : [v convertRect:v.bounds toView:s->root];
 }
 /* the vertical span of r (root coordinates) with y growing downwards */
@@ -41,7 +44,7 @@ static void down(Sys *s, NSRect r, double *top, double *bottom) {
     if (s->flipped) { *top = NSMinY(r); *bottom = NSMaxY(r); } else { *top = -NSMaxY(r); *bottom = -NSMinY(r); }
 }
 /* e += m * attribute(item) */
-static void attr(Sys *s, Expr *e, id item, NSLayoutAttribute a, double m) {
+static void attr(Sys *s, Expr *e, id item, NSLayoutAttribute a, double m, id other) {
     if (!item || a == NSLayoutAttributeNotAnAttribute) return;
     /* a guide of a variable view moves with it: its edges are the owner's, inset (the safe area) */
     double off_lo = 0, off_hi = 0;
@@ -71,7 +74,7 @@ static void attr(Sys *s, Expr *e, id item, NSLayoutAttribute a, double m) {
         if (hi) add(e, base + 1, hi * m);
         e->k += m * (lo * off_lo + hi * off_hi);
     } else {
-        NSRect r = rect_in_root(s, item);
+        NSRect r = rect_in_root(s, item, other);
         double l = NSMinX(r), h = NSMaxX(r);
         if (!ax) down(s, r, &l, &h);
         e->k += m * (lo * l + hi * h);
@@ -122,13 +125,13 @@ static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize, BOOL fit) {
     int n = (int)[s.views count] * 4;
     double *cur = calloc((size_t)n, sizeof(double)), *x = calloc((size_t)n, sizeof(double));
     for (NSUInteger i = 0; i < [s.views count]; i++) {
-        NSRect r = rect_in_root(&s, s.views[i]);
+        NSRect r = rect_in_root(&s, s.views[i], nil);
         cur[i * 4] = NSMinX(r); cur[i * 4 + 1] = NSMaxX(r); down(&s, r, &cur[i * 4 + 2], &cur[i * 4 + 3]);
     }
     for (NSLayoutConstraint *c in cons) {
         Expr e = {{0}, {0}, 0, 0};
-        attr(&s, &e, c.firstItem, c.firstAttribute, 1);
-        if (c.secondItem) attr(&s, &e, c.secondItem, c.secondAttribute, -c.multiplier);
+        attr(&s, &e, c.firstItem, c.firstAttribute, 1, c.secondItem);
+        if (c.secondItem) attr(&s, &e, c.secondItem, c.secondAttribute, -c.multiplier, c.firstItem);
         e.k -= c.constant;
         if (!e.n) continue; /* only constants: nothing to solve */
         term(&s, e, (int)c.relation, c.priority);
@@ -209,7 +212,7 @@ NSSize mw_fitting_size(NSView *root) {
 void mw_solve_layout(NSView *root) {
     BOOL any = NO;
     NSWindow *w = root.window;
-    BOOL sizesWindow = w && [w _mwRootView] == root && !w.isZoomed && !(w.styleMask & NSWindowStyleMaskFullScreen);
+    BOOL sizesWindow = w && [w _mwContent] == root && !w.isZoomed && !(w.styleMask & NSWindowStyleMaskFullScreen);
     for (int pass = 0; pass < 3; pass++) {
         NSSize sz = root.frame.size;
         BOOL changed = solve_once(root, &any, sizesWindow ? &sz : NULL, NO);

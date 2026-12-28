@@ -291,6 +291,17 @@ void FSEventStreamFlushSync(void *s) {} uint64_t FSEventStreamFlushAsync(void *s
 /* ---------------- displays, reachability, sounds ---------------- */
 int CGDisplayRegisterReconfigurationCallback(void *cb, void *ref) { return 0; } int CGDisplayRemoveReconfigurationCallback(void *cb, void *ref) { return 0; }   /* ponytail: NSApplicationDidChangeScreenParametersNotification tells */
 void *SCNetworkReachabilityCreateWithName(CFAllocatorRef a, const char *n) { return [[NSObject alloc] init]; } Boolean SCNetworkReachabilityGetFlags(void *t, uint32_t *f) { *f = 2; return true; }   /* reachable: the connection itself will tell */
+void *SCNetworkReachabilityCreateWithAddress(CFAllocatorRef a, const void *addr) { return [[NSObject alloc] init]; } void *SCNetworkReachabilityCreateWithAddressPair(CFAllocatorRef a, const void *l, const void *r) { return [[NSObject alloc] init]; }
+Boolean SCNetworkReachabilitySetCallback(void *t, void *cb, void *ctx) { return true; } Boolean SCNetworkReachabilitySetDispatchQueue(void *t, void *q) { return true; }   /* ponytail: changes are not announced */
+Boolean SCNetworkReachabilityScheduleWithRunLoop(void *t, CFRunLoopRef r, CFStringRef m) { return true; } Boolean SCNetworkReachabilityUnscheduleFromRunLoop(void *t, CFRunLoopRef r, CFStringRef m) { return true; }
+uint32_t CGDisplayIsActive(uint32_t d) { return 1; }
+@interface SKStoreReviewController : NSObject @end @implementation SKStoreReviewController + (void)requestReview { } @end   /* there is no App Store to rate it in */
+/* ponytail: what a swipe over a table's row offers; kept, there is no swipe */
+@interface NSTableViewRowAction : NSObject <NSCopying> @property NSInteger style; @property (copy) NSString *title; @property (copy) NSColor *backgroundColor; @property (retain) NSImage *image; @property (copy) void (^handler)(NSTableViewRowAction *, NSInteger); @end
+@implementation NSTableViewRowAction
++ (instancetype)rowActionWithStyle:(NSInteger)s title:(NSString *)t handler:(void (^)(NSTableViewRowAction *, NSInteger))h { NSTableViewRowAction *a = [[[self alloc] init] autorelease]; a.style = s; a.title = t; a.handler = h; return a; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; } - (void)dealloc { [_title release]; [_backgroundColor release]; [_image release]; [_handler release]; [super dealloc]; }
+@end
 int AudioServicesCreateSystemSoundID(CFURLRef u, uint32_t *i) { *i = 0; return -1500; } int AudioServicesDisposeSystemSoundID(uint32_t i) { return 0; }   /* kAudioServicesUnsupportedPropertyError */
 
 /* ---------------- CGEvent: an event as numbered fields. Programs take one from an NSEvent, change its modifiers and turn it back ---------------- */

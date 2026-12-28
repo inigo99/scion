@@ -456,15 +456,6 @@ int getopt(int argc, char *const argv[], const char *opts) { return getopt_impl(
 int getopt_long(int argc, char *const argv[], const char *opts, const struct option *lo, int *idx) { return getopt_impl(argc, argv, opts, lo, idx, 0); }
 int getopt_long_only(int argc, char *const argv[], const char *opts, const struct option *lo, int *idx) { return getopt_impl(argc, argv, opts, lo, idx, 1); }
 
-/* ---------------- CommonCrypto ciphers: not implemented yet (callers get kCCUnimplemented) ---------------- */
-#include <CommonCrypto/CommonCryptor.h>
-CCCryptorStatus CCCryptorCreate(CCOperation op, CCAlgorithm alg, CCOptions o, const void *key, size_t kl, const void *iv, CCCryptorRef *out) { if (out) *out = 0; return kCCUnimplemented; }
-CCCryptorStatus CCCryptorUpdate(CCCryptorRef c, const void *in, size_t inl, void *out, size_t outl, size_t *moved) { if (moved) *moved = 0; return kCCUnimplemented; }
-CCCryptorStatus CCCryptorFinal(CCCryptorRef c, void *out, size_t outl, size_t *moved) { if (moved) *moved = 0; return kCCUnimplemented; }
-CCCryptorStatus CCCryptorReset(CCCryptorRef c, const void *iv) { return kCCUnimplemented; }
-CCCryptorStatus CCCryptorRelease(CCCryptorRef c) { return kCCSuccess; }
-CCCryptorStatus CCCrypt(CCOperation op, CCAlgorithm alg, CCOptions o, const void *key, size_t kl, const void *iv, const void *in, size_t inl, void *out, size_t outl, size_t *moved) { if (moved) *moved = 0; return kCCUnimplemented; }
-
 /* clonefile: a plain copy (no copy-on-write on Windows) of a file, or of a directory tree, with the extended attributes */
 #include <sys/xattr.h>
 void scion_copy_xattrs(const char *src, const char *dst) {

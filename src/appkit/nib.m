@@ -355,7 +355,9 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     [super _mwDecodeNib:c];
     NSCell *cell = [c decodeObjectForKey:@"NSCell"]; NSDictionary *a = cell_attrs(cell);
     if ([cell isKindOfClass:[NSCell class]]) { self.cell = cell; cell.controlView = self; }
-    if ([c containsValueForKey:@"NSControlTextAlignment"]) self.alignment = mw_alignment([c decodeIntegerForKey:@"NSControlTextAlignment"]);
+    /* the cell's flags have one meaning; the control's own key has the numbers of the Mac that compiled the nib (center and right trade places) */
+    if (a[@"NSCellFlags2"]) self.alignment = mw_alignment(([a[@"NSCellFlags2"] unsignedIntValue] >> 26) & 7);
+    else if ([c containsValueForKey:@"NSControlTextAlignment"]) self.alignment = mw_alignment([c decodeIntegerForKey:@"NSControlTextAlignment"]);
     if ([c containsValueForKey:@"NSControlLineBreakMode"]) self.lineBreakMode = (NSLineBreakMode)[c decodeIntegerForKey:@"NSControlLineBreakMode"];
     if ([c containsValueForKey:@"NSControlSize"]) self.controlSize = (NSControlSize)[c decodeIntegerForKey:@"NSControlSize"];
     if (!a) return;
@@ -496,6 +498,7 @@ NSView *mw_nib_init_view(NSView *self, NSCoder *c) {
     NSLayoutAttribute sa = (NSLayoutAttribute)([c containsValueForKey:@"NSSecondAttributeV2"] ? [c decodeIntegerForKey:@"NSSecondAttributeV2"] : [c decodeIntegerForKey:@"NSSecondAttribute"]);
     double mult = [c containsValueForKey:@"NSMultiplier"] ? [c decodeDoubleForKey:@"NSMultiplier"] : 1;
     double k = [c containsValueForKey:@"NSConstantV2"] ? [c decodeDoubleForKey:@"NSConstantV2"] : [c decodeDoubleForKey:@"NSConstant"];
+    if ([[c decodeObjectForKey:@"NSSymbolicConstant"] isEqual:@"NSSpace"]) k = fa == sa ? 20 : 8;   /* the standard space: to the superview's edge, between two views */
     [self release];
     if (!first) return nil;
     NSLayoutConstraint *lc = [NSLayoutConstraint constraintWithItem:first attribute:fa relatedBy:(NSLayoutRelation)[c decodeIntegerForKey:@"NSRelation"]
@@ -557,6 +560,7 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
     NSString *p = mw_nib_path(n, b ?: [NSBundle mainBundle]);
     return [self initWithNibData:p ? [NSData dataWithContentsOfFile:p] : nil bundle:b];
 }
+- (instancetype)initWithCoder:(NSCoder *)c { return [self initWithNibData:[c decodeObjectForKey:@"NSNibFileData"] bundle:nil]; }   /* inside another nib: a table's cell view */
 - (instancetype)initWithContentsOfURL:(NSURL *)u { return [self initWithNibData:[NSData dataWithContentsOfURL:u] bundle:nil]; }
 - (void)dealloc { [_data release]; [_bundle release]; [super dealloc]; }
 - (BOOL)instantiateWithOwner:(id)owner topLevelObjects:(NSArray **)top {

@@ -139,6 +139,7 @@ void *asl_new(uint32_t type) { return (void *)1; }
 int asl_set(void *m, const char *k, const char *v) { return 0; }
 int asl_send(void *c, void *m) { return 0; }
 void asl_free(void *m) {}
+int asl_set_filter(void *c, int f) { return 0xff; } int asl_add_log_file(void *c, int fd) { return 0; } int asl_remove_log_file(void *c, int fd) { return 0; }
 void asl_close(void *c) {}
 int asl_log(void *c, void *m, int level, const char *f, ...) { va_list ap; va_start(ap, f); vfprintf(stderr, f, ap); va_end(ap); fputc('\n', stderr); return 0; }
 

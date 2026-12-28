@@ -164,8 +164,8 @@ static BOOL varint(const uint8_t *b, NSUInteger n, NSUInteger *p, NSUInteger *ou
         case 1: { NEED(2); int16_t x; memcpy(&x, b + p, 2); v->type = V_INT; v->i = x; p += 2; break; }
         case 2: { NEED(4); int32_t x; memcpy(&x, b + p, 4); v->type = V_INT; v->i = x; p += 4; break; }
         case 3: { NEED(8); int64_t x; memcpy(&x, b + p, 8); v->type = V_INT; v->i = x; p += 8; break; }
-        case 4: v->type = V_INT; v->i = 1; break;
-        case 5: v->type = V_INT; v->i = 0; break;
+        case 4: v->type = V_INT; v->i = 0; break;
+        case 5: v->type = V_INT; v->i = 1; break;
         case 6: { NEED(4); float x; memcpy(&x, b + p, 4); v->type = V_REAL; v->d = x; p += 4; break; }
         case 7: { NEED(8); double x; memcpy(&x, b + p, 8); v->type = V_REAL; v->d = x; p += 8; break; }
         case 8: { NSUInteger l; if (!varint(b, n, &p, &l)) { free(vals); return NO; } NEED(l); v->type = V_BYTES; v->bytes = [NSData dataWithBytes:b + p length:l]; p += l; break; }

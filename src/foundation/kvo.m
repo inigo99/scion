@@ -2,7 +2,7 @@
  * notify them. Automatic notifications work like Apple's: the first observation of a key gives the object a hidden
  * subclass (NSKVONotifying_<Class>, whose -class answers the original) whose setter for that key wraps the original
  * between will/did. Dependent keys come from +keyPathsForValuesAffecting<Key> / +keyPathsForValuesAffectingValueForKey:.
- * ponytail: a dotted key path is observed on its first key only (changes deeper down are not seen). */
+ * A dotted key path is followed: whoever holds the first key's value now is observed for the rest of the path. */
 #include "internal.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -10,13 +10,40 @@
 NSString *const NSKeyValueChangeKindKey = @"kind", *const NSKeyValueChangeNewKey = @"new", *const NSKeyValueChangeOldKey = @"old",
     *const NSKeyValueChangeIndexesKey = @"indexes", *const NSKeyValueChangeNotificationIsPriorKey = @"notificationIsPrior";
 
+id objc_storeWeak(id *, id); id objc_loadWeak(id *); void objc_destroyWeak(id *);
 @interface _MWObservation : NSObject {
 @public
-    id observer; NSString *keyPath, *first; NSKeyValueObservingOptions opts; void *ctx; NSSet *deps; NSMutableArray *olds;
+    id observer, root; NSString *keyPath, *first; NSKeyValueObservingOptions opts; void *ctx; NSSet *deps; NSMutableArray *olds, *relays;
 }
 @end
+/* "a.b.c" of root: observes "b.c" of what "a" holds now. The path observed itself, or one that its first key depends on (dep) */
+@interface _MWRelay : NSObject { @public _MWObservation *ob; NSString *first, *rest; id next; BOOL dep; } @end
+@implementation _MWRelay
+- (void)attach {
+    [self detach];
+    if ([first hasPrefix:@"@"]) return;
+    id v = nil; @try { v = [ob->root valueForKey:first]; } @catch (NSException *e) {}
+    if (!v || [v isKindOfClass:[NSArray class]] || [v isKindOfClass:[NSSet class]]) return;   /* collections cannot be observed */
+    objc_storeWeak(&next, v);
+    [v addObserver:self forKeyPath:rest options:dep ? 0 : ob->opts & ~(NSKeyValueObservingOptions)NSKeyValueObservingOptionInitial context:NULL];
+}
+- (void)detach { id v = objc_loadWeak(&next); if (!v) return; [v removeObserver:self forKeyPath:rest]; objc_storeWeak(&next, nil); }
+- (void)observeValueForKeyPath:(NSString *)p ofObject:(id)o change:(NSDictionary *)c context:(void *)ctx {
+    if (dep) { [ob->root willChangeValueForKey:ob->first]; [ob->root didChangeValueForKey:ob->first]; }   /* ponytail: the old value of a dependent key is the new one */
+    else [ob->observer observeValueForKeyPath:ob->keyPath ofObject:ob->root change:c context:ob->ctx];
+}
+- (void)dealloc { [self detach]; objc_destroyWeak(&next); [first release]; [rest release]; [super dealloc]; }
+@end
 @implementation _MWObservation
-- (void)dealloc { [keyPath release]; [first release]; [deps release]; [olds release]; [super dealloc]; }
+- (void)relay:(NSString *)path dep:(BOOL)d {
+    NSRange dot = [path rangeOfString:@"."]; if (dot.location == NSNotFound) return;
+    _MWRelay *r = [[_MWRelay alloc] init];
+    r->ob = self; r->dep = d; r->first = [[path substringToIndex:dot.location] copy]; r->rest = [[path substringFromIndex:dot.location + 1] copy];
+    if (!relays) relays = [[NSMutableArray alloc] init];
+    [relays addObject:r]; [r release]; [r attach];
+}
+- (void)stop { for (_MWRelay *r in relays) [r detach]; [relays release]; relays = nil; }
+- (void)dealloc { [self stop]; [keyPath release]; [first release]; [deps release]; [olds release]; [super dealloc]; }
 @end
 
 static NSMutableArray *observations(id o, BOOL make) {
@@ -107,13 +134,15 @@ static void ensure_notifying_setter(id obj, NSString *key) {
 - (void)addObserver:(NSObject *)o forKeyPath:(NSString *)p options:(NSKeyValueObservingOptions)opts context:(void *)ctx {
     if (!o || !p) return;
     _MWObservation *ob = [[[_MWObservation alloc] init] autorelease];
-    ob->observer = o; ob->keyPath = [p copy]; ob->first = [first_key(p) copy]; ob->opts = opts; ob->ctx = ctx;
+    ob->observer = o; ob->root = self; ob->keyPath = [p copy]; ob->first = [first_key(p) copy]; ob->opts = opts; ob->ctx = ctx;
     NSMutableSet *deps = [NSMutableSet set];
     for (NSString *d in [[self class] keyPathsForValuesAffectingValueForKey:ob->first]) [deps addObject:first_key(d)];
     ob->deps = [deps copy];
     @synchronized (self) { [observations(self, YES) addObject:ob]; }
     ensure_notifying_setter(self, ob->first);
     for (NSString *d in deps) ensure_notifying_setter(self, d);
+    [ob relay:p dep:NO];
+    for (NSString *d in [[self class] keyPathsForValuesAffectingValueForKey:ob->first]) [ob relay:d dep:YES];
     if (opts & NSKeyValueObservingOptionInitial) {
         NSMutableDictionary *ch = [NSMutableDictionary dictionaryWithObject:@(NSKeyValueChangeSetting) forKey:NSKeyValueChangeKindKey];
         if (opts & NSKeyValueObservingOptionNew) ch[NSKeyValueChangeNewKey] = [self valueForKeyPath:p] ?: [NSNull null];
@@ -125,7 +154,7 @@ static void ensure_notifying_setter(id obj, NSString *key) {
         NSMutableArray *a = observations(self, NO);
         for (NSInteger i = (NSInteger)[a count] - 1; i >= 0; i--) {
             _MWObservation *ob = a[(NSUInteger)i];
-            if (ob->observer == o && [ob->keyPath isEqualToString:p] && ob->ctx == ctx) { [a removeObjectAtIndex:(NSUInteger)i]; return; }
+            if (ob->observer == o && [ob->keyPath isEqualToString:p] && ob->ctx == ctx) { [ob stop]; [a removeObjectAtIndex:(NSUInteger)i]; return; }
         }
     }
 }
@@ -134,7 +163,7 @@ static void ensure_notifying_setter(id obj, NSString *key) {
         NSMutableArray *a = observations(self, NO);
         for (NSInteger i = (NSInteger)[a count] - 1; i >= 0; i--) {
             _MWObservation *ob = a[(NSUInteger)i];
-            if (ob->observer == o && [ob->keyPath isEqualToString:p]) { [a removeObjectAtIndex:(NSUInteger)i]; return; }
+            if (ob->observer == o && [ob->keyPath isEqualToString:p]) { [ob stop]; [a removeObjectAtIndex:(NSUInteger)i]; return; }
         }
     }
 }
@@ -159,6 +188,7 @@ static NSArray *matching(id self, NSString *k) {
 }
 - (void)didChangeValueForKey:(NSString *)k {
     for (_MWObservation *ob in matching(self, k)) {
+        for (_MWRelay *r in [[ob->relays copy] autorelease]) if ([r->first isEqualToString:k] || (!r->dep && [ob->first isEqualToString:r->first])) [r attach];
         NSMutableDictionary *ch = [NSMutableDictionary dictionaryWithObject:@(NSKeyValueChangeSetting) forKey:NSKeyValueChangeKindKey];
         id old = [[[ob->olds lastObject] retain] autorelease];
         if ([ob->olds count]) [ob->olds removeLastObject];

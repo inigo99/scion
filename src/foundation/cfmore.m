@@ -474,3 +474,57 @@ void CFNotificationCenterRemoveObserver(void *c, const void *o, CFStringRef n, c
 void CFNotificationCenterRemoveEveryObserver(void *c, const void *o) { CFNotificationCenterRemoveObserver(c, o, NULL, NULL); }
 void CFNotificationCenterPostNotificationWithOptions(void *c, CFStringRef n, const void *obj, CFDictionaryRef d, CFOptionFlags f) { NSArray *a; @synchronized((id)c) { a = [[((ScionCenter *)c)->_all copy] autorelease]; } for (ScionWatcher *w in a) if ((!w->name || [w->name isEqual:(NSString *)n]) && (!w->object || w->object == obj)) w->f(c, (void *)w->who, n, obj, d); }
 void CFNotificationCenterPostNotification(void *c, CFStringRef n, const void *obj, CFDictionaryRef d, Boolean now) { CFNotificationCenterPostNotificationWithOptions(c, n, obj, d, 0); }
+
+/* ---------------- CFHTTPMessage: a request or an answer as text, put together or taken apart ---------------- */
+@interface ScionHTTPMessage : NSObject { @public NSMutableData *raw, *body; NSMutableArray *names; NSMutableDictionary *fields; NSString *first; BOOL request, whole; } @end
+@implementation ScionHTTPMessage
+- (instancetype)init { if ((self = [super init])) { raw = [[NSMutableData alloc] init]; body = [[NSMutableData alloc] init]; names = [[NSMutableArray alloc] init]; fields = [[NSMutableDictionary alloc] init]; } return self; }
+- (void)dealloc { [raw release]; [body release]; [names release]; [fields release]; [first release]; [super dealloc]; }
+- (void)set:(NSString *)n to:(NSString *)v { NSString *k = [n lowercaseString]; for (NSString *o in [[names copy] autorelease]) if ([[o lowercaseString] isEqualToString:k]) [names removeObject:o]; if (v) { [names addObject:n]; [fields setObject:v forKey:k]; } else [fields removeObjectForKey:k]; }
+- (BOOL)take {   /* the head, once all of it is here */
+    if (whole) return YES;
+    NSRange end = [raw rangeOfData:[NSData dataWithBytes:"\r\n\r\n" length:4] options:0 range:NSMakeRange(0, [raw length])];
+    if (end.location == NSNotFound) return NO;
+    NSString *head = [[[NSString alloc] initWithData:[raw subdataWithRange:NSMakeRange(0, end.location)] encoding:NSISOLatin1StringEncoding] autorelease];
+    for (NSString *l in [head componentsSeparatedByString:@"\r\n"]) {
+        if (!first) { first = [l copy]; continue; }
+        NSRange c = [l rangeOfString:@":"]; if (c.location != NSNotFound) [self set:[l substringToIndex:c.location] to:[[l substringFromIndex:c.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]];
+    }
+    [body appendData:[raw subdataWithRange:NSMakeRange(NSMaxRange(end), [raw length] - NSMaxRange(end))]]; whole = YES; return YES;
+}
+@end
+#define HM(m) ((ScionHTTPMessage *)(m))
+K(kCFHTTPVersion1_0, "HTTP/1.0"); K(kCFHTTPVersion1_1, "HTTP/1.1"); K(kCFHTTPVersion2_0, "HTTP/2.0");
+void *CFHTTPMessageCreateEmpty(CFAllocatorRef a, Boolean req) { ScionHTTPMessage *m = [[ScionHTTPMessage alloc] init]; m->request = req; return m; }
+void *CFHTTPMessageCreateRequest(CFAllocatorRef a, CFStringRef method, CFURLRef u, CFStringRef version) {
+    ScionHTTPMessage *m = [[ScionHTTPMessage alloc] init]; NSURLComponents *c = [NSURLComponents componentsWithURL:U(u) resolvingAgainstBaseURL:YES];
+    NSString *path = [c.percentEncodedPath length] ? c.percentEncodedPath : @"/"; if (c.percentEncodedQuery) path = [path stringByAppendingFormat:@"?%@", c.percentEncodedQuery];
+    m->request = m->whole = YES; m->first = [[NSString alloc] initWithFormat:@"%@ %@ %@", S(method), path, S(version)];
+    if (c.host) [m set:@"Host" to:c.port ? [NSString stringWithFormat:@"%@:%@", c.host, c.port] : c.host];
+    return m;
+}
+Boolean CFHTTPMessageAppendBytes(void *m, const UInt8 *p, CFIndex n) { [HM(m)->whole ? HM(m)->body : HM(m)->raw appendBytes:p length:(NSUInteger)n]; [HM(m) take]; return true; }
+Boolean CFHTTPMessageIsHeaderComplete(void *m) { return [HM(m) take]; }
+Boolean CFHTTPMessageIsRequest(void *m) { return HM(m)->request; }
+void CFHTTPMessageSetHeaderFieldValue(void *m, CFStringRef n, CFStringRef v) { [HM(m) set:S(n) to:S(v)]; }
+void CFHTTPMessageSetBody(void *m, CFDataRef d) { [HM(m)->body setData:(NSData *)d]; }
+CFStringRef CFHTTPMessageCopyHeaderFieldValue(void *m, CFStringRef n) { return COPY([HM(m)->fields objectForKey:[S(n) lowercaseString]]); }
+CFDictionaryRef CFHTTPMessageCopyAllHeaderFields(void *m) { NSMutableDictionary *d = [[NSMutableDictionary alloc] init]; for (NSString *n in HM(m)->names) [d setObject:[HM(m)->fields objectForKey:[n lowercaseString]] forKey:n]; return (CFDictionaryRef)d; }
+CFDataRef CFHTTPMessageCopyBody(void *m) { return (CFDataRef)[HM(m)->body copy]; }
+CFIndex CFHTTPMessageGetResponseStatusCode(void *m) { NSArray *w = [HM(m)->first componentsSeparatedByString:@" "]; return [w count] > 1 ? [[w objectAtIndex:1] integerValue] : 0; }
+CFStringRef CFHTTPMessageCopyResponseStatusLine(void *m) { return COPY(HM(m)->first); }
+CFStringRef CFHTTPMessageCopyRequestMethod(void *m) { return COPY([[HM(m)->first componentsSeparatedByString:@" "] firstObject]); }
+CFDataRef CFHTTPMessageCopySerializedMessage(void *m) {
+    if (!HM(m)->whole) return (CFDataRef)[HM(m)->raw copy];
+    NSMutableString *h = [NSMutableString stringWithFormat:@"%@\r\n", HM(m)->first]; for (NSString *n in HM(m)->names) [h appendFormat:@"%@: %@\r\n", n, [HM(m)->fields objectForKey:[n lowercaseString]]];
+    [h appendString:@"\r\n"]; NSMutableData *d = [[h dataUsingEncoding:NSISOLatin1StringEncoding allowLossyConversion:YES] mutableCopy]; [d appendData:HM(m)->body]; return (CFDataRef)d;
+}
+/* ponytail: no CFStream over a socket (no streams come back, as when there is no memory); NSURLSession and Network do connect */
+void CFStreamCreatePairWithSocketToHost(CFAllocatorRef a, CFStringRef h, UInt32 port, void **r, void **w) { if (r) *r = NULL; if (w) *w = NULL; }
+Boolean CFReadStreamSetProperty(void *s, CFStringRef k, CFTypeRef v) { return [(NSStream *)s setProperty:(id)v forKey:S(k)]; } Boolean CFWriteStreamSetProperty(void *s, CFStringRef k, CFTypeRef v) { return [(NSStream *)s setProperty:(id)v forKey:S(k)]; }
+K(kCFStreamNetworkServiceType, "kCFStreamNetworkServiceType"); K(kCFStreamNetworkServiceTypeBackground, "kCFStreamNetworkServiceTypeBackground"); K(kCFStreamPropertySSLPeerTrust, "kCFStreamPropertySSLPeerTrust");
+K(kCFStreamPropertySSLSettings, "kCFStreamPropertySSLSettings"); K(kCFStreamPropertySocketNativeHandle, "kCFStreamPropertySocketNativeHandle"); K(kCFStreamPropertySocketSecurityLevel, "kCFStreamPropertySocketSecurityLevel");
+K(kCFStreamSSLValidatesCertificateChain, "kCFStreamSSLValidatesCertificateChain"); K(kCFStreamSocketSecurityLevelNegotiatedSSL, "kCFStreamSocketSecurityLevelNegotiatedSSL");
+NSString *NSStringFromProtocol(Protocol *p) { return p ? [NSString stringWithUTF8String:protocol_getName(p)] : nil; }
+CFAllocatorRef CFAllocatorGetDefault(void) { return kCFAllocatorSystemDefault; }
+@implementation NSRecursiveLock (ScionName) - (NSString *)name { return objc_getAssociatedObject(self, "name"); } - (void)setName:(NSString *)n { objc_setAssociatedObject(self, "name", n, OBJC_ASSOCIATION_COPY); } @end

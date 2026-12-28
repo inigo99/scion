@@ -3,6 +3,7 @@
  * methods of NSDictionary and NSArray. Written from Apple's public format descriptions (CFBinaryPList.c's header comment,
  * the PropertyList-1.0 DTD). Files read here are untrusted: every offset and count is checked. */
 #include "internal.h"
+void *dispatch_get_global_queue(long, unsigned long); uint64_t dispatch_time(uint64_t, int64_t); void dispatch_after(uint64_t, void *, void (^)(void));
 unsigned long strtoul(const char *, char **, int); int atexit(void (*)(void));
 static int isxdigit(int c) { return (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'f'); }
 
@@ -819,7 +820,8 @@ static id frozen(id o) {
     /* observers hear of a new value only, as on macOS: a control bound both ways writes back what it was just given */
     [_l lock]; BOOL same = o ? [_d[k] isEqual:o] : !_d[k]; [_l unlock];
     if (!same) { [self willChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, NO); }
-    id copy = frozen(o); [_l lock]; [_d setObject:copy forKeyedSubscript:k]; _dirty = YES; [_l unlock];
+    id copy = frozen(o); [_l lock]; [_d setObject:copy forKeyedSubscript:k]; BOOL later = !_dirty; _dirty = YES; [_l unlock];
+    if (later) dispatch_after(dispatch_time(0, 250000000), dispatch_get_global_queue(0, 0), ^{ [self synchronize]; });   /* on disk soon, not only when the program ends well */
     if (!same) { [self didChangeValueForKey:k]; if (mw_defaults_change_hook) mw_defaults_change_hook(k, YES); }
     [[NSNotificationCenter defaultCenter] postNotificationName:NSUserDefaultsDidChangeNotification object:self];
 }
@@ -874,12 +876,14 @@ static double num_of(id o) { return [o isKindOfClass:[NSNumber class]] || [o isK
 - (void)addSuiteNamed:(NSString *)s {} - (void)removeSuiteNamed:(NSString *)s {}
 - (BOOL)objectIsForcedForKey:(NSString *)k { return NO; }
 - (BOOL)synchronize {
-    [_l lock];
-    if (!_dirty) { [_l unlock]; return YES; }
-    NSData *d = [NSPropertyListSerialization dataWithPropertyList:_d format:NSPropertyListBinaryFormat_v1_0 options:0 error:0];
-    _dirty = NO;
-    [_l unlock];
-    [[NSFileManager defaultManager] createDirectoryAtPath:[_file stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:0];
-    return d && [d writeToFile:_file atomically:YES];
+    @synchronized(self) {   /* one at a time: leaving waits for the write under way */
+        [_l lock];
+        if (!_dirty) { [_l unlock]; return YES; }
+        NSData *d = [NSPropertyListSerialization dataWithPropertyList:_d format:NSPropertyListBinaryFormat_v1_0 options:0 error:0];
+        _dirty = NO;
+        [_l unlock];
+        [[NSFileManager defaultManager] createDirectoryAtPath:[_file stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:0];
+        return d && [d writeToFile:_file atomically:YES];
+    }
 }
 @end

@@ -427,7 +427,13 @@ extension Locale {
     public struct Language: Hashable, Codable, Sendable {
         let identifier: String
         public init(identifier: String) { self.identifier = identifier }
+        public init(languageCode: LanguageCode? = nil, script: Script? = nil, region: Region? = nil) {
+            identifier = [languageCode?.identifier, script?.identifier, region?.identifier].compactMap { $0 }.joined(separator: "-")
+        }
         public var minimalIdentifier: String { identifier }
+        public var languageCode: LanguageCode? { Locale(identifier: identifier).languageCode.map { LanguageCode($0) } }
+        public var script: Script? { Locale(identifier: identifier).scriptCode.map { Script($0) } }
+        public var region: Region? { Locale(identifier: identifier).regionCode.map { Region($0) } }
         public var characterDirection: Locale.LanguageDirection { NSLocale.characterDirection(forLanguage: identifier) }
     }
     public struct LanguageCode: Hashable, Codable, Sendable, ExpressibleByStringLiteral {
@@ -445,6 +451,14 @@ extension Locale {
         public init(_ identifier: String) { self.identifier = identifier }
         public init(stringLiteral value: String) { identifier = value }
     }
+    public struct Currency: Hashable, Codable, Sendable, ExpressibleByStringLiteral {
+        public let identifier: String
+        public init(_ identifier: String) { self.identifier = identifier }
+        public init(stringLiteral value: String) { identifier = value }
+    }
+    public var region: Region? { regionCode.map { Region($0) } }
+    public var currency: Currency? { currencyCode.map { Currency($0) } }
+    public var language: Language { Language(languageCode: languageCode.map { LanguageCode($0) }, script: scriptCode.map { Script($0) }, region: regionCode.map { Region($0) }) }
     public init(languageCode: LanguageCode? = nil, script: Script? = nil, languageRegion: Region? = nil) {
         self.init(identifier: [languageCode?.identifier, script?.identifier, languageRegion?.identifier].compactMap { $0 }.joined(separator: "_"))
     }
@@ -688,6 +702,7 @@ extension _KeyValueCodingAndObserving {
 extension URL {
     private static func _dir(_ d: NSSearchPathDirectory) -> URL { FileManager.default.urls(for: d, inDomains: .userDomainMask)[0] }
     public static var applicationSupportDirectory: URL { _dir(.applicationSupportDirectory) }
+    public static var temporaryDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true) }
     public static var documentsDirectory: URL { _dir(.documentDirectory) }
     public static var cachesDirectory: URL { _dir(.cachesDirectory) }
     public static var downloadsDirectory: URL { _dir(.downloadsDirectory) }
@@ -695,7 +710,14 @@ extension URL {
     public static var libraryDirectory: URL { _dir(.libraryDirectory) }
     public static var homeDirectory: URL { URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true) }
 }
+extension URL {
+    public func host(percentEncoded: Bool = true) -> String? { let c = URLComponents(url: self, resolvingAgainstBaseURL: true); return percentEncoded ? c?.percentEncodedHost : c?.host }
+}
 extension NSKeyedUnarchiver {
+    @nonobjc public static func unarchivedObject(ofClasses classes: [AnyClass], from data: Data) throws -> Any? {
+        let set: Set<AnyHashable> = Set(classes.map { AnyHashable($0 as AnyObject as! NSObject) })
+        return try unarchivedObject(ofClasses: set, from: data) as Any?
+    }
     @nonobjc public static func unarchivedObject<DecodedObjectType>(ofClass cls: DecodedObjectType.Type, from data: Data) throws -> DecodedObjectType?
         where DecodedObjectType: NSObject, DecodedObjectType: NSCoding {
         let o: Any? = try self.unarchivedObject(ofClasses: [cls as AnyObject as! NSObject], from: data)

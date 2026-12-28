@@ -30,7 +30,7 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
 - (instancetype)init {
     if (g_shared_dc) { [self release]; return [g_shared_dc retain]; }   /* the first one made (a subclass in the main nib) is shared */
     if ((self = [super init])) {
-        g_shared_dc = self;
+        g_shared_dc = [self retain];   /* for ever: the nib that made it lets it go */
         _documents = [[NSMutableArray alloc] init];
         _recent = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"NSRecentDocuments"] mutableCopy] ?: [[NSMutableArray alloc] init];
     }
@@ -539,8 +539,8 @@ static BOOL open_args(NSArray *args) {
 static BOOL open_untitled(void) {
     id dl = [NSApp delegate];
     if ([dl respondsToSelector:@selector(applicationShouldOpenUntitledFile:)] && ![dl applicationShouldOpenUntitledFile:NSApp]) return NO;
-    if (![[NSDocumentController sharedDocumentController] defaultType]) return NO;
     if ([dl respondsToSelector:@selector(applicationOpenUntitledFile:)]) return [dl applicationOpenUntitledFile:NSApp];
+    if (![[NSDocumentController sharedDocumentController] defaultType]) return NO;
     [[NSDocumentController sharedDocumentController] newDocument:nil]; return YES;
 }
 static BOOL any_window(void) { for (NSWindow *w in [NSApp windows]) if (w.isVisible && ![w isKindOfClass:NSClassFromString(@"_MWStatusWindow")]) return YES; return NO; }
