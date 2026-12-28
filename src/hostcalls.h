@@ -143,6 +143,7 @@ enum {
     NET_FLAGS,      /* fd, set (-1: get), Darwin O_ flags (only O_NONBLOCK changes) -> flags */
     NET_NREAD,      /* fd -> bytes ready to read (FIONREAD) */
     NET_HOSTNAME,   /* buf, size -> 0: the machine's name (gethostname) */
+    NET_INTERFACES, /* struct dnetif *, max -> count: the network interfaces and their addresses */
     /* HTTP(S) for URLSession, on the host's HTTP stack (http.cpp: WinHTTP, libcurl), which follows redirects, speaks
      * TLS with the host's certificates, uses the host's proxy settings and decompresses bodies. Errors are
      * NSURLErrorDomain codes (< 0). */
@@ -157,6 +158,8 @@ enum {
 struct dnetio { uint64_t buf, len; int32_t flags; uint32_t addrlen; uint64_t addr; uint32_t nfds; int32_t fds[16]; };
 struct dnethints { int32_t flags, family, socktype, protocol; uint64_t canon, canonlen; };
 struct dnetai { int32_t family, socktype, protocol; uint32_t addrlen; uint8_t addr[28]; uint8_t pad[4]; };
+/* one address of an interface; family 0: the interface itself (its hardware address and what went through it) */
+struct dnetif { char name[16]; uint32_t index, flags /* Darwin's IFF_ */, family /* 4, 6 or 0 */, prefix, scope, wifi; uint8_t addr[16]; uint64_t in, out; };
 struct dnetni { uint64_t addr; uint32_t addrlen; int32_t flags; uint64_t host, hostlen, serv, servlen; };
 struct dpollfd { int32_t fd; int16_t events, revents; };
 struct dhttpreq {

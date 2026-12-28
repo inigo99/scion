@@ -93,7 +93,7 @@ typedef NS_OPTIONS(NSUInteger, NSWindowCollectionBehavior) {
     NSWindowCollectionBehaviorFullScreenDisallowsTiling = 4096,
 };
 typedef NS_OPTIONS(NSUInteger, NSWindowOcclusionState) { NSWindowOcclusionStateVisible = 1 << 1 };
-typedef NSInteger NSWindowLevel;
+typedef NSInteger NSWindowLevel NS_TYPED_EXTENSIBLE_ENUM NS_SWIFT_NAME(NSWindow.Level);
 enum { NSNormalWindowLevel = 0, NSFloatingWindowLevel = 3, NSSubmenuWindowLevel = 3, NSTornOffMenuWindowLevel = 3, NSModalPanelWindowLevel = 8,
        NSMainMenuWindowLevel = 24, NSStatusWindowLevel = 25, NSPopUpMenuWindowLevel = 101, NSScreenSaverWindowLevel = 1000 };
 typedef NS_ENUM(NSInteger, NSWindowOrderingMode) { NSWindowAbove = 1, NSWindowBelow = -1, NSWindowOut = 0 };
@@ -148,7 +148,7 @@ typedef NS_ENUM(NSInteger, NSLayoutRelation) { NSLayoutRelationLessThanOrEqual =
 typedef NS_ENUM(NSInteger, NSLayoutConstraintOrientation) { NSLayoutConstraintOrientationHorizontal = 0, NSLayoutConstraintOrientationVertical = 1 };
 typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) { NSLayoutFormatAlignAllLeft = 1 << 1, NSLayoutFormatAlignAllCenterX = 1 << 9,
     NSLayoutFormatAlignAllCenterY = 1 << 10, NSLayoutFormatDirectionLeadingToTrailing = 0 };
-typedef float NSLayoutPriority;
+typedef float NSLayoutPriority NS_TYPED_EXTENSIBLE_ENUM NS_SWIFT_NAME(NSLayoutConstraint.Priority);
 static const NSLayoutPriority NSLayoutPriorityRequired = 1000, NSLayoutPriorityDefaultHigh = 750, NSLayoutPriorityDragThatCanResizeWindow = 510,
     NSLayoutPriorityWindowSizeStayPut = 500, NSLayoutPriorityDragThatCannotResizeWindow = 490, NSLayoutPriorityDefaultLow = 250,
     NSLayoutPriorityFittingSizeCompression = 50;
@@ -486,7 +486,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 @property(readonly, getter=isHiddenOrHasHiddenAncestor) BOOL hiddenOrHasHiddenAncestor;
 @property(readonly, getter=isFlipped) BOOL flipped;
 @property(readonly, getter=isOpaque) BOOL opaque;
-@property BOOL wantsLayer, autoresizesSubviews, needsDisplay, needsLayout, postsFrameChangedNotifications, postsBoundsChangedNotifications,
+@property BOOL wantsLayer, autoresizesSubviews, needsDisplay, needsLayout, needsUpdateConstraints, postsFrameChangedNotifications, postsBoundsChangedNotifications,
     canDrawConcurrently, translatesAutoresizingMaskIntoConstraints, wantsRestingTouches, acceptsTouchEvents, clipsToBounds;
 @property(readonly) BOOL wantsUpdateLayer, inLiveResize, canBecomeKeyView, needsPanelToBecomeKey, mouseDownCanMoveWindow;
 @property(nullable, retain) CALayer *layer;
@@ -705,7 +705,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 @end
 @interface NSMenuItem : NSObject <NSCopying>
 + (NSMenuItem *)separatorItem;
-+ (NSMenuItem *)sectionHeaderWithTitle:(NSString *)t;
++ (NSMenuItem *)sectionHeaderWithTitle:(NSString *)t NS_REFINED_FOR_SWIFT;
 - (instancetype)initWithTitle:(NSString *)t action:(nullable SEL)a keyEquivalent:(NSString *)k;
 @property(copy) NSString *title, *keyEquivalent, *toolTip;
 @property(nullable, copy) NSAttributedString *attributedTitle;
@@ -979,6 +979,13 @@ APPKIT_EXTERN NSFontTextStyle const NSFontTextStyleLargeTitle, NSFontTextStyleTi
 @property(readonly) BOOL hasAlpha;
 @property(readonly) NSInteger bitsPerSample;
 - (BOOL)draw; - (BOOL)drawInRect:(NSRect)r; - (BOOL)drawAtPoint:(NSPoint)p;
+@end
+@interface NSCustomImageRep : NSImageRep
+- (instancetype)initWithSize:(NSSize)size flipped:(BOOL)drawingHandlerShouldBeCalledWithFlippedContext drawingHandler:(BOOL (^)(NSRect dstRect))drawingHandler; - (instancetype)initWithDrawSelector:(SEL)selector delegate:(id)delegate;
+@end
+@class CIImage, CIColor;
+@interface NSCIImageRep : NSImageRep
++ (instancetype)imageRepWithCIImage:(CIImage *)image; - (instancetype)initWithCIImage:(CIImage *)image; @property (readonly, strong) CIImage *CIImage;
 @end
 APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 @interface NSBitmapImageRep : NSImageRep
@@ -1343,7 +1350,16 @@ typedef NS_OPTIONS(NSUInteger, NSFontTraitMask) { NSItalicFontMask = 1, NSBoldFo
 - (nullable NSMenu *)fontMenu:(BOOL)create;
 @end
 @class NSLayoutManager;
+typedef NS_OPTIONS(NSUInteger, NSTextStorageEditActions) { NSTextStorageEditedAttributes = 1, NSTextStorageEditedCharacters = 2 };
+@class NSTextStorage;
+@protocol NSTextStorageDelegate <NSObject>
+@optional
+- (void)textStorage:(NSTextStorage *)textStorage willProcessEditing:(NSTextStorageEditActions)editedMask range:(NSRange)editedRange changeInLength:(NSInteger)delta;
+- (void)textStorage:(NSTextStorage *)textStorage didProcessEditing:(NSTextStorageEditActions)editedMask range:(NSRange)editedRange changeInLength:(NSInteger)delta;
+@end
 @interface NSTextStorage : NSMutableAttributedString
+@property(nullable, assign) id<NSTextStorageDelegate> delegate; @property NSTextStorageEditActions editedMask; @property NSRange editedRange; @property NSInteger changeInLength;
+- (void)edited:(NSTextStorageEditActions)editedMask range:(NSRange)editedRange changeInLength:(NSInteger)delta; - (void)processEditing;
 @property(readonly, copy) NSArray<NSLayoutManager *> *layoutManagers;
 - (void)addLayoutManager:(NSLayoutManager *)m; - (void)removeLayoutManager:(NSLayoutManager *)m;
 @end
@@ -1892,6 +1908,32 @@ typedef NS_ENUM(NSUInteger, NSUsableScrollerParts) { NSNoScrollerParts = 0, NSOn
 - (NSRect)drawTitle:(NSAttributedString *)t withFrame:(NSRect)f inView:(nullable NSView *)v;
 - (void)mouseEntered:(NSEvent *)event NS_SWIFT_NAME(mouseEntered(with:)); - (void)mouseExited:(NSEvent *)event NS_SWIFT_NAME(mouseExited(with:));
 @end
+typedef NS_ENUM(NSUInteger, NSRuleEditorNestingMode) { NSRuleEditorNestingModeSingle, NSRuleEditorNestingModeList, NSRuleEditorNestingModeCompound, NSRuleEditorNestingModeSimple };
+typedef NS_ENUM(NSUInteger, NSRuleEditorRowType) { NSRuleEditorRowTypeSimple, NSRuleEditorRowTypeCompound };
+@class NSRuleEditor, NSPredicate;
+@protocol NSRuleEditorDelegate <NSObject>
+- (NSInteger)ruleEditor:(NSRuleEditor *)editor numberOfChildrenForCriterion:(nullable id)criterion withRowType:(NSRuleEditorRowType)rowType;
+- (id)ruleEditor:(NSRuleEditor *)editor child:(NSInteger)index forCriterion:(nullable id)criterion withRowType:(NSRuleEditorRowType)rowType;
+- (id)ruleEditor:(NSRuleEditor *)editor displayValueForCriterion:(id)criterion inRow:(NSInteger)row;
+@optional
+- (nullable NSDictionary<NSString *, id> *)ruleEditor:(NSRuleEditor *)editor predicatePartsForCriterion:(id)criterion withDisplayValue:(id)value inRow:(NSInteger)row;
+- (void)ruleEditorRowsDidChange:(NSNotification *)notification;
+@end
+APPKIT_EXTERN NSString *const NSRuleEditorRowsDidChangeNotification;
+APPKIT_EXTERN NSString *const NSRuleEditorPredicateLeftExpression, *const NSRuleEditorPredicateRightExpression, *const NSRuleEditorPredicateComparisonModifier, *const NSRuleEditorPredicateOptions,
+    *const NSRuleEditorPredicateOperatorType, *const NSRuleEditorPredicateCustomSelector, *const NSRuleEditorPredicateCompoundType;
+@interface NSRuleEditor : NSControl
+@property (nullable, assign) id<NSRuleEditorDelegate> delegate;
+@property (nullable, copy) NSString *formattingStringsFilename; @property (nullable, copy) NSDictionary<NSString *, NSString *> *formattingDictionary;
+@property NSRuleEditorNestingMode nestingMode; @property (nonatomic) CGFloat rowHeight; @property (nonatomic, getter=isEditable) BOOL editable; @property BOOL canRemoveAllRows;
+@property (nullable, readonly, strong) NSPredicate *predicate; @property (readonly) NSInteger numberOfRows; @property (copy) NSIndexSet *selectedRowIndexes;
+@property Class rowClass; @property (copy) NSString *rowTypeKeyPath, *subrowsKeyPath, *criteriaKeyPath, *displayValuesKeyPath;
+- (void)reloadCriteria; - (void)reloadPredicate; - (nullable NSPredicate *)predicateForRow:(NSInteger)row; - (NSIndexSet *)subrowIndexesForRow:(NSInteger)rowIndex;
+- (NSArray *)criteriaForRow:(NSInteger)row; - (NSArray *)displayValuesForRow:(NSInteger)row; - (NSInteger)rowForDisplayValue:(id)displayValue; - (NSRuleEditorRowType)rowTypeForRow:(NSInteger)rowIndex; - (NSInteger)parentRowForRow:(NSInteger)rowIndex;
+- (void)addRow:(nullable id)sender; - (void)insertRowAtIndex:(NSInteger)rowIndex withType:(NSRuleEditorRowType)rowType asSubrowOfRow:(NSInteger)parentRow animate:(BOOL)shouldAnimate;
+- (void)setCriteria:(NSArray *)criteria andDisplayValues:(NSArray *)values forRowAtIndex:(NSInteger)rowIndex; - (void)removeRowAtIndex:(NSInteger)rowIndex; - (void)removeRowsAtIndexes:(NSIndexSet *)rowIndexes includeSubrows:(BOOL)includeSubrows;
+- (void)selectRowIndexes:(NSIndexSet *)indexes byExtendingSelection:(BOOL)extend;
+@end
 @interface NSPopUpButtonCell : NSButtonCell @property BOOL pullsDown, autoenablesItems, usesItemFromMenu, altersStateOfSelectedItem;
 @property NSInteger preferredEdge, arrowPosition; - (instancetype)initTextCell:(NSString *)s pullsDown:(BOOL)p;
 @property(readonly, copy) NSArray<NSMenuItem *> *itemArray; @property(readonly) NSInteger numberOfItems, indexOfSelectedItem;
@@ -1906,7 +1948,7 @@ typedef NS_ENUM(NSUInteger, NSUsableScrollerParts) { NSNoScrollerParts = 0, NSOn
 @interface NSSegmentedCell : NSActionCell @end
 @interface NSImageCell : NSActionCell @property NSImageScaling imageScaling; @property NSInteger imageAlignment, imageFrameStyle; @end
 @interface NSSliderCell : NSActionCell @end
-@interface NSComboBoxCell : NSTextFieldCell @end
+@interface NSComboBoxCell : NSTextFieldCell @property (nullable, assign) id dataSource; @property BOOL usesDataSource, completes, hasVerticalScroller, buttonBordered; @property NSInteger numberOfVisibleItems; @property CGFloat itemHeight; - (void)reloadData; - (void)noteNumberOfItemsChanged; @end
 @class NSTableView, NSOutlineView;
 typedef NS_OPTIONS(NSUInteger, NSTableColumnResizingOptions) { NSTableColumnNoResizing = 0, NSTableColumnAutoresizingMask = 1, NSTableColumnUserResizingMask = 2 };
 @interface NSTableColumn : NSObject

@@ -264,22 +264,26 @@ static const char *find(const char *p, const char *e, const char *what) { size_t
 @end
 
 /* ---------------- text for people ---------------- */
-@interface NSRelativeDateTimeFormatter : NSFormatter @property NSInteger dateTimeStyle, unitsStyle, formattingContext; @property (copy) NSCalendar *calendar; @property (copy) NSLocale *locale; @end
-@implementation NSRelativeDateTimeFormatter   /* ponytail: in English */
+#pragma clang diagnostic ignored "-Wnullability"
+@implementation NSRelativeDateTimeFormatter
 - (void)dealloc { [_calendar release]; [_locale release]; [super dealloc]; }
 - (NSString *)localizedStringFromTimeInterval:(NSTimeInterval)t {
-    static const struct { const char *n; double s; } U[] = {{"year", 31556952}, {"month", 2629746}, {"week", 604800}, {"day", 86400}, {"hour", 3600}, {"minute", 60}, {"second", 1}};
+    static const struct { int unit; double s; } U[] = {{0, 31556952}, {2, 2629746}, {3, 604800}, {4, 86400}, {5, 3600}, {6, 60}, {7, 1}};
     double a = t < 0 ? -t : t; int i = 0; while (i < 6 && a < U[i].s) i++;
-    long k = (long)(a / U[i].s); if (_dateTimeStyle == 1) { if (!k) return @"now"; if (i == 3 && k == 1) return t < 0 ? @"yesterday" : @"tomorrow"; }
-    return [NSString stringWithFormat:t < 0 ? @"%ld %s%s ago" : @"in %ld %s%s", k, U[i].n, k == 1 ? "" : "s"];
+    double k = (double)(long)(a / U[i].s); static const int S[] = {0, 0, 1, 2};
+    return _scion_relative(t < 0 ? -k : k, U[i].unit, S[_unitsStyle & 3], _dateTimeStyle == 1, _locale ?: [NSLocale currentLocale]);
+}
+- (NSString *)localizedStringFromDateComponents:(NSDateComponents *)c {
+    NSInteger v[] = {c.year, c.month, c.weekOfMonth, c.day, c.hour, c.minute, c.second}; static const int U[] = {0, 2, 3, 4, 5, 6, 7}, S[] = {0, 0, 1, 2}; int i = 0;
+    while (i < 6 && (v[i] == NSDateComponentUndefined || !v[i])) i++;
+    return _scion_relative(v[i] == NSDateComponentUndefined ? 0 : (double)v[i], U[i], S[_unitsStyle & 3], _dateTimeStyle == 1, _locale ?: [NSLocale currentLocale]);
 }
 - (NSString *)localizedStringForDate:(NSDate *)d relativeToDate:(NSDate *)r { return [self localizedStringFromTimeInterval:[d timeIntervalSinceDate:r]]; }
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSDate class]] ? [self localizedStringForDate:o relativeToDate:[NSDate date]] : nil; }
 @end
-@interface NSListFormatter : NSFormatter @property (copy) NSLocale *locale; @property (copy) NSFormatter *itemFormatter; @end
 @implementation NSListFormatter
-+ (NSString *)localizedStringByJoiningStrings:(NSArray *)a { NSUInteger n = [a count]; if (n < 3) return [a componentsJoinedByString:@" and "]; return [NSString stringWithFormat:@"%@, and %@", [[a subarrayWithRange:NSMakeRange(0, n - 1)] componentsJoinedByString:@", "], [a lastObject]]; }
-- (NSString *)stringFromItems:(NSArray *)a { NSMutableArray *s = [NSMutableArray array]; for (id x in a) [s addObject:_itemFormatter ? [_itemFormatter stringForObjectValue:x] : [x description]]; return [NSListFormatter localizedStringByJoiningStrings:s]; }
++ (NSString *)localizedStringByJoiningStrings:(NSArray *)a { return _scion_list(a, 0, 0, [NSLocale currentLocale]); }
+- (NSString *)stringFromItems:(NSArray *)a { NSMutableArray *s = [NSMutableArray array]; for (id x in a) [s addObject:_itemFormatter ? [_itemFormatter stringForObjectValue:x] : [x description]]; return _scion_list(s, 0, 0, _locale ?: [NSLocale currentLocale]); }
 - (NSString *)stringForObjectValue:(id)o { return [o isKindOfClass:[NSArray class]] ? [self stringFromItems:o] : nil; }
 @end
 

@@ -7,6 +7,9 @@
 #import <CoreGraphics/CoreGraphics.h>
 
 typedef struct CATransform3D { CGFloat m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43, m44; } CATransform3D;
+FOUNDATION_EXPORT const CATransform3D CATransform3DIdentity;
+FOUNDATION_EXPORT CATransform3D CATransform3DConcat(CATransform3D a, CATransform3D b), CATransform3DMakeTranslation(CGFloat x, CGFloat y, CGFloat z), CATransform3DMakeScale(CGFloat x, CGFloat y, CGFloat z), CATransform3DMakeRotation(CGFloat angle, CGFloat x, CGFloat y, CGFloat z);
+FOUNDATION_EXPORT CATransform3D CATransform3DTranslate(CATransform3D t, CGFloat x, CGFloat y, CGFloat z), CATransform3DScale(CATransform3D t, CGFloat x, CGFloat y, CGFloat z), CATransform3DRotate(CATransform3D t, CGFloat angle, CGFloat x, CGFloat y, CGFloat z);
 @interface CALayer : NSObject
 + (instancetype)layer;
 @property(nonatomic) CGRect frame, bounds;

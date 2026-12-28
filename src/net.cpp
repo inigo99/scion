@@ -11,6 +11,8 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <netioapi.h>
 typedef SOCKET Sock;
 #define BAD_SOCK INVALID_SOCKET
 #define sock_errno() WSAGetLastError()
@@ -23,6 +25,9 @@ typedef SOCKET Sock;
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <netdb.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <linux/if_packet.h>
 #include <poll.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -31,6 +36,8 @@ typedef int Sock;
 #define sock_errno() errno
 #endif
 #include <mutex>
+#include <string>
+#include <vector>
 #include <memory>
 #include <map>
 #include <unordered_map>
@@ -807,6 +814,47 @@ A net_sock_io(int fd, uintptr_t s, void *buf, size_t n, bool wr) {
 #endif
 
 /* a connected pair (Windows: over the loopback interface; AF_UNIX there would need paths) */
+/* the interfaces that a Mac program would see: lo0, and the others as en0, en1... in the host's order */
+static int64_t interfaces(dnetif *out, int64_t max) {
+    int64_t n = 0; std::map<std::string, int> names; int next = 0;
+    auto put = [&](const std::string &host, bool loop, uint32_t index, uint32_t flags, bool wifi) -> dnetif * {
+        if (n >= max) return nullptr;
+        auto it = names.find(host); if (it == names.end()) it = names.emplace(host, loop ? -1 : next++).first;
+        dnetif *o = &out[n++]; memset(o, 0, sizeof *o); if (loop) strcpy(o->name, "lo0"); else snprintf(o->name, sizeof o->name, "en%d", it->second); o->index = index; o->flags = flags; o->wifi = wifi; return o;
+    };
+    enum { UP = 1, BROADCAST = 2, LOOP = 8, RUNNING = 0x40, MULTICAST = 0x8000 };
+#ifdef _WIN32
+    ULONG size = 32768; std::vector<uint8_t> b; ULONG e;
+    do { b.resize(size); e = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER, nullptr, (IP_ADAPTER_ADDRESSES *)b.data(), &size); } while (e == ERROR_BUFFER_OVERFLOW);
+    if (e != NO_ERROR) return 0;
+    for (auto *i = (IP_ADAPTER_ADDRESSES *)b.data(); i; i = i->Next) {
+        bool loop = i->IfType == IF_TYPE_SOFTWARE_LOOPBACK, wifi = i->IfType == IF_TYPE_IEEE80211; if (!loop && i->OperStatus != IfOperStatusUp) continue;
+        uint32_t f = UP | RUNNING | MULTICAST | (loop ? LOOP : BROADCAST), index = i->IfIndex ? i->IfIndex : i->Ipv6IfIndex;
+        if (dnetif *o = put(i->AdapterName, loop, index, f, wifi)) { memcpy(o->addr, i->PhysicalAddress, std::min<size_t>(i->PhysicalAddressLength, 6)); MIB_IF_ROW2 r{}; r.InterfaceIndex = index; if (GetIfEntry2(&r) == NO_ERROR) { o->in = r.InOctets; o->out = r.OutOctets; } }
+        for (auto *u = i->FirstUnicastAddress; u; u = u->Next) {
+            const sockaddr *s = u->Address.lpSockaddr; dnetif *o = s->sa_family == AF_INET || s->sa_family == AF_INET6 ? put(i->AdapterName, loop, index, f, wifi) : nullptr; if (!o) continue;
+#else
+    ifaddrs *all = nullptr; if (getifaddrs(&all)) return 0; struct Free { ifaddrs *p; ~Free() { freeifaddrs(p); } } hold{all};
+    for (int pass = 0; pass < 2; pass++) for (ifaddrs *i = all; i; i = i->ifa_next) {   /* the interfaces, then their addresses */
+        if (!i->ifa_addr || (i->ifa_addr->sa_family == AF_PACKET) != !pass) continue; bool loop = i->ifa_flags & IFF_LOOPBACK, wifi = !strncmp(i->ifa_name, "wl", 2); if (!(i->ifa_flags & IFF_UP)) continue;
+        uint32_t f = UP | MULTICAST | (loop ? LOOP : BROADCAST) | (i->ifa_flags & IFF_RUNNING ? RUNNING : 0), index = if_nametoindex(i->ifa_name);
+        if (!pass) {
+            dnetif *o = put(i->ifa_name, loop, index, f, wifi); if (!o) break; memcpy(o->addr, ((sockaddr_ll *)i->ifa_addr)->sll_addr, 6);
+            char p[96]; for (int k = 0; k < 2; k++) { snprintf(p, sizeof p, "/sys/class/net/%s/statistics/%cx_bytes", i->ifa_name, k ? 't' : 'r'); if (FILE *q = fopen(p, "r")) { unsigned long long v = 0; if (fscanf(q, "%llu", &v) == 1) (k ? o->out : o->in) = v; fclose(q); } } continue;
+        }
+        { const sockaddr *s = i->ifa_addr; dnetif *o = s->sa_family == AF_INET || s->sa_family == AF_INET6 ? put(i->ifa_name, loop, index, f, wifi) : nullptr; if (!o) continue;
+#endif
+            if (s->sa_family == AF_INET) { o->family = 4; memcpy(o->addr, &((const sockaddr_in *)s)->sin_addr, 4); } else { o->family = 6; memcpy(o->addr, &((const sockaddr_in6 *)s)->sin6_addr, 16); o->scope = ((const sockaddr_in6 *)s)->sin6_scope_id; }
+#ifdef _WIN32
+            o->prefix = u->OnLinkPrefixLength;
+#else
+            if (i->ifa_netmask) { const uint8_t *m = s->sa_family == AF_INET ? (const uint8_t *)&((const sockaddr_in *)i->ifa_netmask)->sin_addr : (const uint8_t *)&((const sockaddr_in6 *)i->ifa_netmask)->sin6_addr; for (int k = 0; k < (s->sa_family == AF_INET ? 32 : 128) && m[k / 8] >> (7 - k % 8) & 1; k++) o->prefix++; }
+#endif
+        }
+    }
+    return n;
+}
+
 static A socketpair_(A domain, A type, A proto, int *fds) {
 #ifdef _WIN32
     (void)proto;
@@ -991,6 +1039,7 @@ HCABI A hc_net(A op, A a, A b, A c, A d, A e) {
         return (fl & O_ACCMODE) | (fl & O_NONBLOCK ? D_O_NONBLOCK : 0) | (fl & O_APPEND ? D_O_APPEND : 0);
 #endif
     }
+    case NET_INTERFACES: return interfaces(GP<dnetif>(a), b);
     case NET_HOSTNAME: { char *h = GP<char>(a); if (!h || b <= 0 || gethostname(h, (int)b)) return neg(); h[b - 1] = 0; return 0; }
     case NET_NREAD: {
         Sock s = sock_of(a);

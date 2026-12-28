@@ -149,6 +149,14 @@ static BOOL scan_signed(NSScanner *s, long long *v) {
     if (v) *v = d;
     _pos = p + (NSUInteger)(end - b); return YES;
 }
+- (BOOL)scanHexDouble:(double *)v {   /* 0x1.8p3, the 0x needed */
+    NSUInteger p = skipped(self), k = 0; char b[128]; for (; k < sizeof b - 1 && p + k < _n && _u[p + k] < 127; k++) b[k] = (char)_u[p + k];
+    b[k] = 0; char *end = b; const char *h = b + (*b == '-' || *b == '+'); double d = h[0] == '0' && (h[1] | 32) == 'x' ? strtod(b, &end) : 0;
+    if (end == b) return NO;
+    if (v) *v = d;
+    _pos = p + (NSUInteger)(end - b); return YES;
+}
+- (BOOL)scanHexFloat:(float *)v { double d; if (![self scanHexDouble:&d]) return NO; if (v) *v = (float)d; return YES; }
 - (BOOL)scanFloat:(float *)v { double d; if (![self scanDouble:&d]) return NO; if (v) *v = (float)d; return YES; }
 @end
 

@@ -516,7 +516,10 @@ static NSRect attr_bounding(NSAttributedString *s, NSSize size, NSStringDrawingO
 /* ======================================================================= images */
 @implementation NSImageRep
 - (BOOL)draw { return NO; }
-- (BOOL)drawInRect:(NSRect)r { return NO; }
+- (BOOL)drawInRect:(NSRect)r {   /* what -draw paints at its own size, made to fit */
+    CGContextRef c = mw_cg(); NSSize s = self.size; if (!c || s.width <= 0 || s.height <= 0) return NO;
+    CGContextSaveGState(c); CGContextTranslateCTM(c, r.origin.x, r.origin.y); CGContextScaleCTM(c, r.size.width / s.width, r.size.height / s.height); BOOL ok = [self draw]; CGContextRestoreGState(c); return ok;
+}
 - (BOOL)drawAtPoint:(NSPoint)p { return [self drawInRect:NSMakeRect(p.x, p.y, self.size.width, self.size.height)]; }
 - (BOOL)hasAlpha { return YES; }
 - (NSInteger)bitsPerSample { return 8; }
@@ -986,7 +989,7 @@ static NSData *icns_png(NSData *d) {
     NSGraphicsContext *g = [NSGraphicsContext graphicsContextWithCGContext:c flipped:_hflipped];
     [NSGraphicsContext saveGraphicsState];
     [NSGraphicsContext setCurrentContext:g];
-    BOOL ok = _handler(NSMakeRect(0, 0, _size.width, _size.height));
+    NSRect all = NSMakeRect(0, 0, _size.width, _size.height); BOOL ok = _handler ? _handler(all) : [(NSImageRep *)[_reps firstObject] drawInRect:all];   /* no bitmap: a representation that draws itself */
     [NSGraphicsContext restoreGraphicsState];
     CGContextRestoreGState(c);
     return ok;
@@ -1119,7 +1122,7 @@ static void render_body(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
             CGContextDrawImage(c, b, (CGImageRef)contents);
             CGContextRestoreGState(c);
         }
-        NSCell *cell = [v isKindOfClass:[NSControl class]] ? [(NSControl *)v cell] : nil;
+        NSCell *cell = [v isKindOfClass:[NSControl class]] ? [(id)v _mwOwnCell] : nil;
         if (cell && mw_cell_is_custom(cell, v)) {   /* a cell subclass of the app's draws its control */
             CGContextSaveGState(c);
             [cell drawWithFrame:b inView:v];
@@ -1240,7 +1243,7 @@ NSString *const NSImageCompressionFactor = @"NSImageCompressionFactor";
 #define UT_VAR(n, i) UTType *UTType##n;
 UTTYPES(UT_VAR)
 /* the types themselves, their tags and what they conform to: foundation/uti.m */
-extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti_tag(NSString *n, NSString *cls), *mw_uti_text(NSString *n), *mw_uti_of_file(NSString *p); extern BOOL mw_uti_conforms(NSString *a, NSString *b), mw_uti_known(NSString *n); extern NSArray *mw_uti_parents(NSString *n), *mw_uti_tags(NSString *n, BOOL mime);
+extern void mw_uti_declare(NSString *n, NSString *up); extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti_tag(NSString *n, NSString *cls), *mw_uti_text(NSString *n), *mw_uti_of_file(NSString *p); extern BOOL mw_uti_conforms(NSString *a, NSString *b), mw_uti_known(NSString *n); extern NSArray *mw_uti_parents(NSString *n), *mw_uti_tags(NSString *n, BOOL mime);
 #define EXT @"public.filename-extension"
 #define MIME @"public.mime-type"
 @implementation UTType { NSString *_id; }
@@ -1253,7 +1256,9 @@ extern NSString *mw_uti_for(NSString *cls, NSString *tag, NSString *in), *mw_uti
 + (instancetype)typeWithTag:(NSString *)t tagClass:(NSString *)c conformingToType:(UTType *)in { return [self _of:mw_uti_for(c, t, in ? in->_id : nil)]; }
 + (instancetype)typeWithFilenameExtension:(NSString *)e { return [self typeWithTag:e tagClass:EXT conformingToType:nil]; } + (instancetype)typeWithFilenameExtension:(NSString *)e conformingToType:(UTType *)in { return [self typeWithTag:e tagClass:EXT conformingToType:in]; }
 + (instancetype)typeWithMIMEType:(NSString *)m { return [self typeWithTag:m tagClass:MIME conformingToType:nil]; } + (instancetype)typeWithMIMEType:(NSString *)m conformingToType:(UTType *)in { return [self typeWithTag:m tagClass:MIME conformingToType:in]; }
-+ (instancetype)exportedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i { return [self _of:i]; } + (instancetype)exportedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self _of:i]; }
++ (NSArray *)typesWithTag:(NSString *)t tagClass:(NSString *)c conformingToType:(UTType *)in { UTType *x = [self typeWithTag:t tagClass:c conformingToType:in]; return x ? @[x] : @[]; }   /* ponytail: the first declared only */
++ (instancetype)exportedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { mw_uti_declare(i, t ? t->_id : nil); return [self _of:i]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i conformingToType:(UTType *)t { return [self exportedTypeWithIdentifier:i conformingToType:t]; }
++ (instancetype)exportedTypeWithIdentifier:(NSString *)i { return [self exportedTypeWithIdentifier:i conformingToType:nil]; } + (instancetype)importedTypeWithIdentifier:(NSString *)i { return [self exportedTypeWithIdentifier:i conformingToType:nil]; }
 - (void)dealloc { [_id release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 - (NSString *)identifier { return _id; }

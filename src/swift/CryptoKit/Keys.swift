@@ -1,5 +1,5 @@
 // Keys, message authentication, ChaCha20-Poly1305 and Curve25519, over Monocypher (src/build_libs.sh builds it).
-// ponytail: no AES.GCM and no P256/P384/P521; a program that uses them stops saying which one it needs.
+// ponytail: no P256/P384/P521; a program that uses them stops saying which one it needs.
 import Darwin
 import Foundation
 
@@ -28,7 +28,6 @@ func same(_ a: [UInt8], _ b: [UInt8]) -> Bool { a.count == b.count && zip(a, b).
 public struct SHA512Digest: Digest {
     let bytes: [UInt8]
     public static var byteCount: Int { 64 }
-    public func makeIterator() -> IndexingIterator<[UInt8]> { bytes.makeIterator() }
     public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(body) }
 }
 public struct SHA512: HashFunction {   // ponytail: keeps the message until finalize

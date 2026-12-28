@@ -102,4 +102,85 @@ extension IndexPath {   // collection views' index paths: a section and an item 
     public var section: Int { get { self[0] } set { self[0] = newValue } }
 }
 
-extension CGRect { public func fill(using operation: NSCompositingOperation = NSGraphicsContext.current?.compositingOperation ?? .sourceOver) { NSRectFillUsingOperation(self, operation) } }
+extension CGRect {
+    public func fill(using operation: NSCompositingOperation = NSGraphicsContext.current?.compositingOperation ?? .sourceOver) { NSRectFillUsingOperation(self, operation) }
+    public func frame(withWidth width: CGFloat = 1.0, using operation: NSCompositingOperation = NSGraphicsContext.current?.compositingOperation ?? .sourceOver) { NSFrameRectWithWidthUsingOperation(self, width, operation) }
+    public func clip() { NSRectClip(self) }
+}
+
+// what an Xcode color or image literal calls
+extension NSColor: _ExpressibleByColorLiteral {
+    @nonobjc public required convenience init(_colorLiteralRed red: Float, green: Float, blue: Float, alpha: Float) {
+        self.init(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(alpha))
+    }
+}
+extension NSImage: _ExpressibleByImageLiteral {
+    private convenience init!(failable name: String) { self.init(named: .init(name)) }
+    @nonobjc public required convenience init(imageLiteralResourceName name: String) { self.init(failable: name) }
+}
+extension NSMenuItem { @nonobjc public static func sectionHeader(title: String) -> NSMenuItem { __sectionHeader(withTitle: title) } }
+extension NSScreen {   // beside a notch: a PC's screen has none
+    public var auxiliaryTopLeftArea: CGRect? { nil }
+    public var auxiliaryTopRightArea: CGRect? { nil }
+}
+
+/// NSWindow.Level.floating + 1
+public protocol _AppKitKitNumericRawRepresentable: RawRepresentable, Comparable where RawValue: Comparable & Numeric {}
+extension _AppKitKitNumericRawRepresentable {
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    public static func + (lhs: Self, rhs: RawValue) -> Self { Self(rawValue: lhs.rawValue + rhs)! }
+    public static func + (lhs: RawValue, rhs: Self) -> Self { Self(rawValue: lhs + rhs.rawValue)! }
+    public static func - (lhs: Self, rhs: RawValue) -> Self { Self(rawValue: lhs.rawValue - rhs)! }
+    public static func - (lhs: Self, rhs: Self) -> RawValue { lhs.rawValue - rhs.rawValue }
+    public static func += (lhs: inout Self, rhs: RawValue) { lhs = lhs + rhs }
+    public static func -= (lhs: inout Self, rhs: RawValue) { lhs = lhs - rhs }
+}
+extension NSWindow.Level: _AppKitKitNumericRawRepresentable {}
+extension NSLayoutConstraint.Priority: _AppKitKitNumericRawRepresentable {}
+
+// MARK: - property wrappers
+
+public protocol NSViewInvalidating { func invalidate(view: NSView) }
+extension NSView {
+    public enum Invalidations {
+        public struct Display: NSViewInvalidating { public init() {}; public func invalidate(view: NSView) { view.needsDisplay = true } }
+        public struct Layout: NSViewInvalidating { public init() {}; public func invalidate(view: NSView) { view.needsLayout = true } }
+        public struct Constraints: NSViewInvalidating { public init() {}; public func invalidate(view: NSView) { view.needsUpdateConstraints = true } }
+        public struct IntrinsicContentSize: NSViewInvalidating { public init() {}; public func invalidate(view: NSView) { view.invalidateIntrinsicContentSize() } }
+        public struct RestorableState: NSViewInvalidating { public init() {}; public func invalidate(view: NSView) {} }
+        public struct Tuple<A: NSViewInvalidating, B: NSViewInvalidating>: NSViewInvalidating {
+            let a: A, b: B
+            public init(_ a: A, _ b: B) { self.a = a; self.b = b }
+            public func invalidate(view: NSView) { a.invalidate(view: view); b.invalidate(view: view) }
+        }
+    }
+    /// a property whose changes have the view drawn, or laid out, again
+    @propertyWrapper public struct Invalidating<Value: Equatable, InvalidationType: NSViewInvalidating> {
+        var value: Value, kind: InvalidationType
+        public init(wrappedValue: Value, _ invalidation: InvalidationType) { value = wrappedValue; kind = invalidation }
+        public init<A, B>(wrappedValue: Value, _ a: A, _ b: B) where InvalidationType == Invalidations.Tuple<A, B> { self.init(wrappedValue: wrappedValue, .init(a, b)) }
+        @available(*, unavailable) public var wrappedValue: Value { get { fatalError() } set { fatalError() } }
+        public static subscript<Owner: NSView>(_enclosingInstance o: Owner, wrapped w: ReferenceWritableKeyPath<Owner, Value>, storage s: ReferenceWritableKeyPath<Owner, Self>) -> Value {
+            get { o[keyPath: s].value }
+            set { let changed = o[keyPath: s].value != newValue; o[keyPath: s].value = newValue; if changed { o[keyPath: s].kind.invalidate(view: o) } }
+        }
+    }
+}
+extension NSViewController {
+    /// a property that loads the controller's view when it is read
+    @propertyWrapper public struct ViewLoading<Value> {
+        var value: Value?
+        public init() {}
+        public init(wrappedValue: Value) { value = wrappedValue }
+        @available(*, unavailable) public var wrappedValue: Value { get { fatalError() } set { fatalError() } }
+        public static subscript<Owner: NSViewController>(_enclosingInstance o: Owner, wrapped w: ReferenceWritableKeyPath<Owner, Value>, storage s: ReferenceWritableKeyPath<Owner, Self>) -> Value {
+            get { if o[keyPath: s].value == nil { _ = o.view }; return o[keyPath: s].value! }
+            set { o[keyPath: s].value = newValue }
+        }
+    }
+}
+extension AttributeScopes.AppKitAttributes {
+    public var foregroundColor: ForegroundColorAttribute { fatalError("only a name for a key path") }
+    public var backgroundColor: BackgroundColorAttribute { fatalError("only a name for a key path") }
+    public var font: FontAttribute { fatalError("only a name for a key path") }
+}

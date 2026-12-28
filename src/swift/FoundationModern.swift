@@ -1,7 +1,7 @@
 // FoundationModern.swift: Foundation's Swift APIs of macOS 12-14 that real apps use (Whisky 2.3.5), with Apple's names:
 // sort comparators, format and parse styles, Date.ISO8601FormatStyle, URL.DirectoryHint and the file path APIs,
 // String.LocalizationValue, URLRequest, and the throwing FileHandle and FileManager methods.
-// ponytail: formats are not localized (no ICU): numbers print as Swift prints them, dates in ISO 8601.
+// Numbers, sizes, durations and lists are in FoundationMore.swift.
 
 // MARK: - sorting
 
@@ -140,20 +140,6 @@ public protocol ParseableFormatStyle: FormatStyle {
     var parseStrategy: Strategy { get }
 }
 struct _MWParseError: Error {}
-public struct FloatingPointFormatStyle<Value: BinaryFloatingPoint>: Codable, Hashable, Sendable {
-    public var locale: Locale
-    public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
-}
-extension FloatingPointFormatStyle: FormatStyle {
-    public func format(_ value: Value) -> String {
-        let d = Double(value)
-        return d == d.rounded() && abs(d) < 1e15 ? String(Int64(d)) : String(d)
-    }
-    public func locale(_ locale: Locale) -> FloatingPointFormatStyle { FloatingPointFormatStyle(locale: locale) }
-}
-extension FloatingPointFormatStyle: ParseableFormatStyle {
-    public var parseStrategy: FloatingPointParseStrategy<FloatingPointFormatStyle<Value>> { FloatingPointParseStrategy(format: self) }
-}
 public struct FloatingPointParseStrategy<Format>: Codable, Hashable where Format: FormatStyle, Format.FormatInput: BinaryFloatingPoint {
     public var formatStyle: Format
     public var lenient: Bool
@@ -168,48 +154,8 @@ extension FloatingPointParseStrategy: ParseStrategy {
 extension FormatStyle where Self == FloatingPointFormatStyle<Double> {
     public static var number: FloatingPointFormatStyle<Double> { .init() }
 }
-public enum NumberFormatStyleConfiguration {
-    public struct Precision: Codable, Hashable, Sendable {
-        let fraction: ClosedRange<Int>
-        public static func fractionLength(_ val: Int) -> Precision { Precision(fraction: val...val) }
-        public static func fractionLength<R>(_ limits: R) -> Precision where R: RangeExpression, R.Bound == Int {
-            let r = limits.relative(to: 0..<100)
-            return Precision(fraction: r.lowerBound...Swift.max(r.lowerBound, r.upperBound - 1))
-        }
-    }
-}
-extension FloatingPointFormatStyle {
-    public struct Percent: Codable, Hashable, Sendable {
-        public var locale: Locale
-        var fraction: ClosedRange<Int> = 0...2
-        public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
-        public func precision(_ p: NumberFormatStyleConfiguration.Precision) -> FloatingPointFormatStyle<Value>.Percent {
-            var s = self; s.fraction = p.fraction; return s
-        }
-    }
-}
-extension FloatingPointFormatStyle.Percent: FormatStyle {
-    /// ponytail: '.' as the decimal separator whatever the locale
-    public func format(_ value: Value) -> String {
-        var s = String(format: "%.\(fraction.upperBound)f", Double(value) * 100)
-        if s.contains(".") {   // drop trailing zeros down to the minimum length
-            while s.hasSuffix("0"), s.count - 1 - (s.firstIndex(of: ".").map { s.distance(from: s.startIndex, to: $0) } ?? 0) > fraction.lowerBound { s.removeLast() }
-            if s.hasSuffix(".") { s.removeLast() }
-        }
-        return s + "%"
-    }
-}
 extension FormatStyle where Self == FloatingPointFormatStyle<Double>.Percent {
     public static var percent: FloatingPointFormatStyle<Double>.Percent { .init() }
-}
-public struct IntegerFormatStyle<Value: BinaryInteger>: Codable, Hashable, Sendable {
-    public var locale: Locale
-    public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
-}
-extension IntegerFormatStyle: ParseableFormatStyle {
-    public func format(_ value: Value) -> String { value.formatted() }
-    public func locale(_ locale: Locale) -> IntegerFormatStyle { IntegerFormatStyle(locale: locale) }
-    public var parseStrategy: IntegerParseStrategy<IntegerFormatStyle<Value>> { IntegerParseStrategy(format: self) }
 }
 public struct IntegerParseStrategy<Format>: Codable, Hashable where Format: FormatStyle, Format.FormatInput: BinaryInteger {
     public var formatStyle: Format
@@ -223,15 +169,6 @@ extension IntegerParseStrategy: ParseStrategy {
     }
 }
 extension FormatStyle where Self == IntegerFormatStyle<Int> { public static var number: IntegerFormatStyle<Int> { .init() } }
-extension BinaryInteger {
-    /// the number with grouping separators, as Apple's default integer format (ponytail: ',' whatever the locale)
-    public func formatted() -> String {
-        let d = String(self.magnitude), neg = self < 0
-        var out = ""
-        for (i, ch) in d.enumerated() { if i > 0 && (d.count - i) % 3 == 0 { out.append(",") }; out.append(ch) }
-        return neg ? "-" + out : out
-    }
-}
 extension FormatStyle where Self == FloatingPointFormatStyle<Float> {
     public static var number: FloatingPointFormatStyle<Float> { .init() }
 }
@@ -268,6 +205,8 @@ extension Date {
         public private(set) var dateSeparator: DateSeparator
         public private(set) var dateTimeSeparator: DateTimeSeparator
         public var timeZone: TimeZone
+        struct Fields: OptionSet, Codable, Hashable, Sendable { let rawValue: Int; static let year = Fields(rawValue: 1), month = Fields(rawValue: 2), day = Fields(rawValue: 4), time = Fields(rawValue: 8), zone = Fields(rawValue: 16) }
+        var fields: Fields = []   // none picked: all of them
         public init(dateSeparator: DateSeparator = .dash, dateTimeSeparator: DateTimeSeparator = .standard, timeZone: TimeZone = TimeZone(secondsFromGMT: 0)!) {
             self.init(dateSeparator: dateSeparator, dateTimeSeparator: dateTimeSeparator, timeSeparator: .colon, timeZoneSeparator: .omitted, includingFractionalSeconds: false, timeZone: timeZone)
         }
@@ -284,8 +223,12 @@ extension Date.ISO8601FormatStyle: Foundation.FormatStyle {
         let c = cal.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: value)
         func p(_ v: Int?, _ n: Int = 2) -> String { let s = String(v ?? 0); return String(repeating: "0", count: max(0, n - s.count)) + s }
         let ds = dateSeparator.rawValue, ts = timeSeparator.rawValue
-        var s = p(c.year, 4) + ds + p(c.month) + ds + p(c.day) + (dateTimeSeparator == .space ? " " : "T") + p(c.hour) + ts + p(c.minute) + ts + p(c.second)
+        let f: Fields = fields.isEmpty ? [.year, .month, .day, .time, .zone] : fields
+        var s = [f.contains(.year) ? p(c.year, 4) : nil, f.contains(.month) ? p(c.month) : nil, f.contains(.day) ? p(c.day) : nil].compactMap { $0 }.joined(separator: ds)
+        guard f.contains(.time) else { return s }
+        s += (s.isEmpty ? "" : dateTimeSeparator == .space ? " " : "T") + p(c.hour) + ts + p(c.minute) + ts + p(c.second)
         if includingFractionalSeconds { s += "." + p((c.nanosecond ?? 0) / 1_000_000, 3) }
+        guard f.contains(.zone) else { return s }
         let off = timeZone.secondsFromGMT(for: value)
         s += off == 0 ? "Z" : (off < 0 ? "-" : "+") + p(abs(off) / 3600) + timeZoneSeparator.rawValue + p(abs(off) % 3600 / 60)
         return s
@@ -306,14 +249,22 @@ extension Date.ISO8601FormatStyle: ParseableFormatStyle {
 extension FormatStyle where Self == Date.ISO8601FormatStyle {
     @_disfavoredOverload public static var iso8601: Date.ISO8601FormatStyle { .init() }
 }
+extension ParseStrategy where Self == Date.ISO8601FormatStyle {
+    @_disfavoredOverload public static var iso8601: Date.ISO8601FormatStyle { .init() }
+}
 extension ParseableFormatStyle where Self == Date.ISO8601FormatStyle {
     public static var iso8601: Date.ISO8601FormatStyle { .init() }
 }
-/// ponytail: the full date and time whichever fields are picked
 extension Date.ISO8601FormatStyle {
-    public func year() -> Date.ISO8601FormatStyle { self }
-    public func month() -> Date.ISO8601FormatStyle { self }
-    public func day() -> Date.ISO8601FormatStyle { self }
+    func with(_ f: Fields) -> Date.ISO8601FormatStyle { var s = self; s.fields.formUnion(f); return s }
+    public func year() -> Date.ISO8601FormatStyle { with(.year) }
+    public func month() -> Date.ISO8601FormatStyle { with(.month) }
+    public func day() -> Date.ISO8601FormatStyle { with(.day) }
+    public func time(includingFractionalSeconds: Bool) -> Date.ISO8601FormatStyle { var s = with(.time); s.includingFractionalSeconds = includingFractionalSeconds; return s }
+    public func timeZone(separator: TimeZoneSeparator) -> Date.ISO8601FormatStyle { var s = with(.zone); s.timeZoneSeparator = separator; return s }
+    public func dateSeparator(_ separator: DateSeparator) -> Date.ISO8601FormatStyle { var s = self; s.dateSeparator = separator; return s }
+    public func dateTimeSeparator(_ separator: DateTimeSeparator) -> Date.ISO8601FormatStyle { var s = self; s.dateTimeSeparator = separator; return s }
+    public func timeSeparator(_ separator: TimeSeparator) -> Date.ISO8601FormatStyle { var s = self; s.timeSeparator = separator; return s }
 }
 extension Date {
     /// a date as the user's locale writes it: a date and time style, or the fields picked (day(), hour()...)
@@ -406,7 +357,8 @@ extension Date {
     public func formatted<F>(_ format: F) -> F.FormatOutput where F: Foundation.FormatStyle, F.FormatInput == Date { format.format(self) }
 }
 extension Date.FormatStyle: Foundation.FormatStyle {
-    public func format(_ value: Date) -> String {
+    public func format(_ value: Date) -> String { formatter.string(from: value) }
+    var formatter: DateFormatter {
         let f = DateFormatter()
         f.locale = locale; f.timeZone = timeZone; f.calendar = calendar
         if !template.isEmpty {
@@ -417,7 +369,7 @@ extension Date.FormatStyle: Foundation.FormatStyle {
             f.dateStyle = DateFormatter.Style(rawValue: dateStyle?.style ?? 0) ?? .none
             f.timeStyle = DateFormatter.Style(rawValue: timeStyle?.style ?? 0) ?? .none
         }
-        return f.string(from: value)
+        return f
     }
 }
 extension FormatStyle where Self == Date.FormatStyle {
@@ -493,6 +445,9 @@ extension URL {
     public func appending<S>(component: S, directoryHint: DirectoryHint = .inferFromPath) -> URL where S: StringProtocol {
         appending(path: component, directoryHint: directoryHint)
     }
+    public mutating func append<S>(component: S, directoryHint: DirectoryHint = .inferFromPath) where S: StringProtocol {
+        self = appending(component: component, directoryHint: directoryHint)
+    }
     public mutating func append<S>(path: S, directoryHint: DirectoryHint = .inferFromPath) where S: StringProtocol {
         self = appending(path: path, directoryHint: directoryHint)
     }
@@ -522,8 +477,14 @@ extension String {
                 key += specifier; values.append(String(format: specifier, value._arg))
             }
             public mutating func appendInterpolation<T>(_ value: T) where T: _FormatSpecifiable { appendInterpolation(value, specifier: value._specifier) }
+            public mutating func appendInterpolation<T, F>(_ value: T, format: F) where T == F.FormatInput, F: FormatStyle, F.FormatOutput: StringProtocol { appendInterpolation(String(format.format(value))) }
+            public mutating func appendInterpolation<T>(_ value: T) where T: CustomLocalizedStringResourceConvertible { appendInterpolation(String(localized: value.localizedStringResource)) }
+            public mutating func appendInterpolation(placeholder: Placeholder, specifier: String) { key += specifier; values.append("") }
+            public mutating func appendInterpolation(placeholder: Placeholder) { appendInterpolation(placeholder: placeholder, specifier: placeholder == .object ? "%@" : placeholder == .int ? "%lld" : placeholder == .uint ? "%llu" : "%lf") }
             @_disfavoredOverload public mutating func appendInterpolation<T>(_ value: T) { appendInterpolation(String(describing: value)) }
         }
+        /// an argument to be given later
+        public enum Placeholder: Hashable, Sendable, Codable { case int, uint, float, double, object }
         /// the looked-up format with the interpolated values in place of its specifiers, in order
         func filled(_ format: String) -> String {
             if values.isEmpty { return format }
@@ -600,6 +561,18 @@ public struct URLRequest: ReferenceConvertible, Equatable, Hashable, CustomStrin
     public var allHTTPHeaderFields: [String: String]? {
         get { _handle.allHTTPHeaderFields }
         set { _mutate { $0.allHTTPHeaderFields = newValue } }
+    }
+    public var httpBodyStream: InputStream? {
+        get { _handle.httpBodyStream }
+        set { _mutate { $0.httpBodyStream = newValue } }
+    }
+    public var httpShouldHandleCookies: Bool {
+        get { _handle.httpShouldHandleCookies }
+        set { _mutate { $0.httpShouldHandleCookies = newValue } }
+    }
+    public var mainDocumentURL: URL? {
+        get { _handle.mainDocumentURL }
+        set { _mutate { $0.mainDocumentURL = newValue } }
     }
     public func value(forHTTPHeaderField field: String) -> String? { _handle.value(forHTTPHeaderField: field) }
     public mutating func setValue(_ value: String?, forHTTPHeaderField field: String) { _mutate { $0.setValue(value, forHTTPHeaderField: field) } }
@@ -713,18 +686,6 @@ extension URL {
 extension URL {
     public func host(percentEncoded: Bool = true) -> String? { let c = URLComponents(url: self, resolvingAgainstBaseURL: true); return percentEncoded ? c?.percentEncodedHost : c?.host }
 }
-extension NSKeyedUnarchiver {
-    @nonobjc public static func unarchivedObject(ofClasses classes: [AnyClass], from data: Data) throws -> Any? {
-        let set: Set<AnyHashable> = Set(classes.map { AnyHashable($0 as AnyObject as! NSObject) })
-        return try unarchivedObject(ofClasses: set, from: data) as Any?
-    }
-    @nonobjc public static func unarchivedObject<DecodedObjectType>(ofClass cls: DecodedObjectType.Type, from data: Data) throws -> DecodedObjectType?
-        where DecodedObjectType: NSObject, DecodedObjectType: NSCoding {
-        let o: Any? = try self.unarchivedObject(ofClasses: [cls as AnyObject as! NSObject], from: data)
-        return o as? DecodedObjectType
-    }
-}
-
 // MARK: - NSItemProvider with Swift's own types (URL, String)
 
 extension NSItemProvider {
@@ -739,4 +700,3 @@ extension NSItemProvider {
     }
 }
 
-extension CGPoint { public func _bridgeToObjectiveC() -> NSValue { NSValue(point: self) } }

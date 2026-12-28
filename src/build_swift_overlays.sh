@@ -23,9 +23,8 @@ for h in ObjectiveCOverlayShims DispatchOverlayShims CoreFoundationOverlayShims 
          FoundationOverlayShims FoundationShimSupport NSCalendarShims NSCharacterSetShims NSCoderShims NSDataShims \
          NSDictionaryShims NSErrorShims NSFileManagerShims NSIndexPathShims NSIndexSetShims NSKeyedArchiverShims \
          NSLocaleShims NSTimeZoneShims NSUndoManagerShims; do cp $SWIFT_OVERLAYS/stdlib/public/SwiftShims/$h.h $B/shims/; done
-# the Foundation overlay's shims, without those of the overlay files not built (NSCoder, NSKeyedArchiver, IndexPath,
-# FileManager)
-sed -i '/NSCoderShims\|NSKeyedArchiverShims\|NSFileManagerShims/d' $B/shims/FoundationOverlayShims.h
+# the Foundation overlay's shims, without those of the overlay files not built (FileManager)
+sed -i '/NSFileManagerShims/d' $B/shims/FoundationOverlayShims.h
 cat > $B/shims/module.modulemap <<EOM
 module _SwiftObjectiveCOverlayShims [system] { header "ObjectiveCOverlayShims.h" }
 module _SwiftDispatchOverlayShims [system] { header "DispatchOverlayShims.h" }
@@ -81,6 +80,8 @@ F=$B/foundation; rm -rf $F; cp -r $D/Foundation $F
 if [ -s $MW/patches/swift-foundation-overlay.patch ] && ! (cd $F && patch -s -f -p1 -R --dry-run < $MW/patches/swift-foundation-overlay.patch >/dev/null 2>&1); then
   (cd $F && patch -s -p1 < $MW/patches/swift-foundation-overlay.patch)
 fi
+python3 $G -DCMAKE_SIZEOF_VOID_P=8 --line-directive '' -o $F/NSValue.swift $F/NSValue.swift.gyb
+sed -i 's/self.failWithError(error)/self.failWithError(error as NSError)/; s/error.code != NSCoderValueNotFoundError/error.code != 4865/' $F/NSCoder.swift
 FOUNDATION_SOURCES="Foundation.swift Boxing.swift ReferenceConvertible.swift CheckClass.swift NSError.swift Data.swift
   DataProtocol.swift ContiguousBytes.swift Collections+DataProtocol.swift Pointers+DataProtocol.swift NSData+DataProtocol.swift
   DispatchData+DataProtocol.swift NSString.swift String.swift NSStringAPI.swift NSStringEncodings.swift NSRange.swift
@@ -89,8 +90,9 @@ FOUNDATION_SOURCES="Foundation.swift Boxing.swift ReferenceConvertible.swift Che
   CharacterSet.swift URL.swift NSURL.swift URLComponents.swift Codable.swift JSONEncoder.swift PlistEncoder.swift IndexPath.swift UUID.swift IndexSet.swift NSIndexSet.swift
   Decimal.swift Measurement.swift Notification.swift NSPredicate.swift NSUndoManager.swift
   Publishers+Locking.swift Publishers+NotificationCenter.swift Publishers+Timer.swift
-  Schedulers+Date.swift Schedulers+RunLoop.swift Publishers+KeyValueObserving.swift
-  $MW/src/swift/AttributedString.swift $MW/src/swift/LocalizedStringResource.swift $MW/src/swift/FoundationModern.swift $MW/src/swift/Predicate.swift"
+  Schedulers+Date.swift Schedulers+RunLoop.swift Schedulers+OperationQueue.swift Publishers+KeyValueObserving.swift
+  AffineTransform.swift Scanner.swift URLCache.swift NSCoder.swift NSValue.swift
+  $MW/src/swift/AttributedString.swift $MW/src/swift/LocalizedStringResource.swift $MW/src/swift/FoundationModern.swift $MW/src/swift/FoundationMore.swift $MW/src/swift/Predicate.swift"
 for a in ${FOUNDATION_ARCHS:-x86_64 arm64}; do
   # the async APIs (src/swift/FoundationAsync.swift) need _Concurrency, built after the overlays: the Swift workflow
   # rebuilds Foundation once more afterwards (FOUNDATION_ONLY=1)

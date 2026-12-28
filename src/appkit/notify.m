@@ -98,6 +98,8 @@ SET(setCategoryIdentifier, _category) SET(setBadge, _badge) SET(setUserInfo, _in
 - (void)dealloc { [_identifier release]; [_title release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 @end
+@interface UNNotificationAttachment : NSObject @property (readonly, copy) NSString *identifier; @property (readonly, copy) NSURL *URL; @end
+@implementation UNNotificationAttachment + (instancetype)attachmentWithIdentifier:(NSString *)i URL:(NSURL *)u options:(NSDictionary *)o error:(NSError **)e { UNNotificationAttachment *a = [[[self alloc] init] autorelease]; a->_identifier = [i copy]; a->_URL = [u copy]; return a; } - (void)dealloc { [_identifier release]; [_URL release]; [super dealloc]; } @end
 @interface UNNotificationCategory : NSObject <NSCopying> { NSString *_identifier; NSArray *_actions, *_intentIdentifiers; NSUInteger _options; }
 @property(readonly) NSString *identifier; @property(readonly) NSArray *actions, *intentIdentifiers; @property(readonly) NSUInteger options;
 @end
@@ -106,6 +108,8 @@ SET(setCategoryIdentifier, _category) SET(setBadge, _badge) SET(setUserInfo, _in
 + (instancetype)categoryWithIdentifier:(NSString *)i actions:(NSArray *)a intentIdentifiers:(NSArray *)n options:(NSUInteger)o {
     UNNotificationCategory *c = [[self new] autorelease]; c->_identifier = [i copy]; c->_actions = [a copy]; c->_intentIdentifiers = [n copy]; c->_options = o; return c;
 }
++ (instancetype)categoryWithIdentifier:(NSString *)i actions:(NSArray *)a intentIdentifiers:(NSArray *)n hiddenPreviewsBodyPlaceholder:(NSString *)p options:(NSUInteger)o { return [self categoryWithIdentifier:i actions:a intentIdentifiers:n options:o]; }
++ (instancetype)categoryWithIdentifier:(NSString *)i actions:(NSArray *)a intentIdentifiers:(NSArray *)n hiddenPreviewsBodyPlaceholder:(NSString *)p categorySummaryFormat:(NSString *)f options:(NSUInteger)o { return [self categoryWithIdentifier:i actions:a intentIdentifiers:n options:o]; }
 - (void)dealloc { [_identifier release]; [_actions release]; [_intentIdentifiers release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 @end

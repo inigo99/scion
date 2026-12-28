@@ -113,7 +113,9 @@ CFDictionaryRef CFBundleCopyInfoDictionaryInDirectory(CFURLRef url) {
 static NSUserDefaults *prefs_for(CFStringRef app) {
     if (!app || [(NSString *)app isEqualToString:(NSString *)kCFPreferencesCurrentApplication] || [(NSString *)app isEqualToString:[[NSBundle mainBundle] bundleIdentifier]])
         return [NSUserDefaults standardUserDefaults];
-    return [[[NSUserDefaults alloc] initWithSuiteName:(NSString *)app] autorelease];
+    static NSMutableDictionary *all; @synchronized([NSUserDefaults class]) {   /* one for each: what is set is there to be read before it is written */
+        if (!all) all = [[NSMutableDictionary alloc] init]; NSUserDefaults *u = all[(NSString *)app]; if (!u) { u = [[[NSUserDefaults alloc] initWithSuiteName:(NSString *)app] autorelease]; if (u) all[(NSString *)app] = u; } return u;
+    }
 }
 const void *CFPreferencesCopyAppValue(CFStringRef k, CFStringRef app) { return [[prefs_for(app) objectForKey:(NSString *)k] retain]; }
 Boolean CFPreferencesGetAppBooleanValue(CFStringRef k, CFStringRef app, Boolean *ok) {

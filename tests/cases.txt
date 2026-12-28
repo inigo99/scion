@@ -80,6 +80,10 @@ preferences kept at once {arch}    | KEPT                 | 0   | - | defaults_k
 Layers, buttons with images {arch} | LAYERS OK         | 0   | - | layers_{arch}
 View controllers, grids {arch} | CONTROLLERS OK    | 0   | - | controllers_{arch}
 Messages missing, structures {arch} | STRET OK     | 0   | - | stret_missing_{arch}
+AppKit: Core Image {arch} | COREIMAGE OK | 0   | - | coreimage_{arch}
+AppKit: run loop sources, paths, streams {arch} | PIECES OK | 0   | - | pieces_{arch}
+AppKit: rule editor, search field {arch} | RULEEDITOR OK | 0   | - | ruleeditor_{arch}
+JavaScriptCore {arch} | JSC OK     | 0   | - | jsc_{arch}
 Bindings, tables, toolbars {arch} | BINDINGS OK          | 0   | - | bindings_{arch}
 2D drawing at 2x (Linux) {arch}    | DRAWING OK           | 0   | SCION_SCALE=2 | drawing_{arch}
 AppKit: calls of older apps {arch} | OLDER CALLS OK       | 0   | - | older_calls_{arch}
@@ -120,6 +124,8 @@ SwiftUI canvas, own styles {arch}  | DRAWING OK           | 0   | - | swift_draw
 SwiftUI windows, dialogs, focus {arch} | WINDOWS OK          | 0   | - | swift_windows_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
+Swift: numbers, dates, Markdown {arch} | FORMATS OK       | 0   | - | swift_formats_{arch}
+Swift: Synchronization {arch} | SYNCHRONIZATION OK | 0  | - | swift_synchronization_{arch}
 Swift: CryptoKit and Network {arch}  | CRYPTO AND NETWORK OK | 0  | - | swift_crypto_{arch}
 plist, Bundle, UserDefaults {arch} | PLIST OK             | 0   | SCION_ARCH={arch} | Sample.app
 # Desktop integration: Windows (Start menu shortcut, icon, file types, uninstall entry), Linux (.desktop, icon, MIME)

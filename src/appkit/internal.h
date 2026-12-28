@@ -118,7 +118,7 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 - (void)_mwClearNeedsDisplay;
 @end
 @interface NSView (MWController) - (void)_mwSetController:(NSViewController *)c; - (void)_mwControllers:(NSMutableArray *)out shown:(BOOL)f; @end
-@interface NSViewController (MWShown) - (instancetype)initWithCoder:(NSCoder *)c; - (BOOL)_mwShown; - (void)_mwSetShown:(BOOL)f; @end
+@interface NSViewController (MWShown) - (instancetype)initWithCoder:(NSCoder *)c; - (void)_mwViewCame; - (BOOL)_mwShown; - (void)_mwSetShown:(BOOL)f; @end
 @interface NSMenu (MWInternal)
 - (void)_mwChanged;
 @end

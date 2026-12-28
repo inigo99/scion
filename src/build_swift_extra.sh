@@ -3,6 +3,7 @@
 # src/build_swift_concurrency.sh first):
 #   SwiftOnoneSupport (stdlib/public/SwiftOnoneSupport): what unoptimized (-Onone, debug) builds link against
 #   Observation (stdlib/public/Observation): @Observable and withObservationTracking
+#   Synchronization (stdlib/public/Synchronization): Mutex and Atomic
 #   _RegexParser, _StringProcessing and RegexBuilder (Regex, regex literals, the RegexBuilder DSL): from
 #     swift-experimental-string-processing at the toolchain's tag (STRING_PROCESSING, scripts/fetch-deps.sh --swift)
 # -> bin/lib/libswift<Name>.dylib (install name /usr/lib/swift/..., as on macOS) and out/swift/<arch>/<Name>.swiftmodule.
@@ -20,12 +21,13 @@ AV=$(grep -v '^#' $SWIFT_SRC/utils/availability-macros.def | grep -v '^$' | sed 
 lib() {
   a=$1 n=$2 src=$3; shift 3; O=$MW/out/swift/$a evo=-enable-library-evolution
   [ "$1" = -no-evolution ] && { evo=; shift; }
+  ossa="-Xfrontend -enable-ossa-modules"; [ "$1" = -non-ossa ] && { ossa=; shift; }   # it imports Darwin, which is not built so
   eval $SWIFT_TC/libexec/swift/bin/swiftc -target $a-apple-macosx14.0 -sdk $MW/sdk/darwin -I $O -L $O -L $SB/sdklib \
     -resource-dir $SB/overlays/res -module-cache-path $B/mcache -Xcc -isystem -Xcc $MW/sdk/include \
     -use-ld=lld -ld-path=/usr/bin/ld64.lld-18 -O -wmo $AV $evo -parse-as-library \
     -library-level api -runtime-compatibility-version none -no-link-objc-runtime \
     -Xfrontend -disable-implicit-string-processing-module-import -Xfrontend -disable-implicit-backtracing-module-import \
-    -Xfrontend -enable-ossa-modules -Xfrontend -target-min-inlining-version -Xfrontend min '"$@"' \
+    $ossa -Xfrontend -target-min-inlining-version -Xfrontend min '"$@"' \
     -module-name $n -module-link-name swift$n -emit-library -emit-module -emit-module-path $O/$n.swiftmodule \
     -o $O/libswift$n.dylib -Xlinker -install_name -Xlinker /usr/lib/swift/libswift$n.dylib -Xlinker --error-limit=0 \
     $src > $B/$n-$a.log 2>&1 \
@@ -50,6 +52,9 @@ for a in x86_64 arm64; do
   objs="$objs $(find $SB/build-$a/Threading/CMakeFiles/swiftThreading.dir -name "*.o" | tr '\n' ' ')"
   lib $a Observation "$(ls $S/Observation/Sources/Observation/*.swift | tr '\n' ' ') $objs $MW/bin/lib/libc++.1.dylib" \
     -enable-experimental-feature Macros -enable-experimental-feature ExtensionMacros
+  Y=$S/Synchronization; for f in AtomicIntegers AtomicStorage; do python3 $SWIFT_SRC/utils/gyb -DCMAKE_SIZEOF_VOID_P=8 --line-directive '' -o $B/$a/$f.swift $Y/Atomics/$f.swift.gyb; done
+  lib $a Synchronization "$(ls $Y/Atomics/*.swift | tr '\n' ' ') $B/$a/AtomicIntegers.swift $B/$a/AtomicStorage.swift $Y/Cell.swift $Y/Mutex/DarwinImpl.swift $Y/Mutex/Mutex.swift" \
+    -non-ossa -enable-builtin-module -enable-experimental-feature RawLayout -enable-experimental-feature StaticExclusiveOnly -enable-experimental-feature Extern -enable-experimental-feature AllowUnsafeAttribute
   # Regex: the parser, the engine (with its Unicode script tables in C) and the builder DSL
   lib $a _RegexParser "$(find $SP/_RegexParser -name '*.swift' | tr '\n' ' ')" -no-evolution
   objs=
@@ -62,7 +67,7 @@ for a in x86_64 arm64; do
   lib $a _StringProcessing "$(find $SP/_StringProcessing -name '*.swift' | tr '\n' ' ') $objs" -D RESILIENT_LIBRARIES
   lib $a RegexBuilder "$(find $SP/RegexBuilder -name '*.swift' | tr '\n' ' ')"
 done
-for n in SwiftOnoneSupport Observation _RegexParser _StringProcessing RegexBuilder; do
+for n in SwiftOnoneSupport Observation Synchronization _RegexParser _StringProcessing RegexBuilder; do
   llvm-lipo-18 -create $MW/out/swift/arm64/libswift$n.dylib $MW/out/swift/x86_64/libswift$n.dylib -output $MW/bin/lib/libswift$n.dylib
   echo "OK -> $MW/bin/lib/libswift$n.dylib"
 done

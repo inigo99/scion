@@ -55,3 +55,37 @@ extension OSSignpostType {
 }
 public func os_signpost(_ type: OSSignpostType, dso: UnsafeRawPointer = #dsohandle, log: OSLog, name: StaticString, signpostID: OSSignpostID = .exclusive) {}
 public func os_signpost(_ type: OSSignpostType, dso: UnsafeRawPointer = #dsohandle, log: OSLog, name: StaticString, signpostID: OSSignpostID = .exclusive, _ format: StaticString, _ arguments: CVarArg...) {}
+
+extension OSLog {
+    public struct Category: Sendable, Hashable {
+        public let rawValue: String
+        public static let pointsOfInterest = Category(rawValue: "PointsOfInterest"), dynamicTracing = Category(rawValue: "DynamicTracing"), dynamicStackTracing = Category(rawValue: "DynamicStackTracing")
+    }
+    public convenience init(subsystem: String, category: Category) { self.init(subsystem: subsystem, category: category.rawValue) }
+    public var signpostsEnabled: Bool { false }
+}
+/// OSSignposter (macOS 12): its methods are compiled into the apps, which ask first whether anything records
+public struct OSSignposter: @unchecked Sendable {
+    public let logHandle: OSLog
+    public init(subsystem: String, category: String) { logHandle = OSLog(subsystem: subsystem, category: category) }
+    public init(subsystem: String, category: OSLog.Category) { logHandle = OSLog(subsystem: subsystem, category: category.rawValue) }
+    public init(logger: Logger) { logHandle = logger.logObject }
+    public init(logHandle: OSLog) { self.logHandle = logHandle }
+    public init() { logHandle = .default }
+    public static let disabled = OSSignposter(logHandle: .disabled)
+    public var isEnabled: Bool { false }
+    public func makeSignpostID() -> OSSignpostID { OSSignpostID(log: logHandle) }
+    public func makeSignpostID(from object: AnyObject) -> OSSignpostID { OSSignpostID(log: logHandle, object: object) }
+    public func beginInterval(_ name: StaticString, id: OSSignpostID = .exclusive) -> OSSignpostIntervalState { OSSignpostIntervalState(id: id, isOpen: true) }
+    public func endInterval(_ name: StaticString, _ state: OSSignpostIntervalState) { _ = checkForErrorAndConsumeState(state: state) }
+    public func emitEvent(_ name: StaticString, id: OSSignpostID = .exclusive) {}
+    public func withIntervalSignpost<T>(_ name: StaticString, id: OSSignpostID = .exclusive, around task: () throws -> T) rethrows -> T { try task() }
+}
+public final class OSSignpostIntervalState: @unchecked Sendable {
+    public let signpostID: OSSignpostID
+    var isOpen: Bool
+    public init(id: OSSignpostID, isOpen: Bool) { signpostID = id; self.isOpen = isOpen }
+    public static func beginState(id: OSSignpostID) -> OSSignpostIntervalState { OSSignpostIntervalState(id: id, isOpen: true) }
+}
+public enum OSSignpostError: Error { case none, doubleEnd }
+public func checkForErrorAndConsumeState(state: OSSignpostIntervalState) -> OSSignpostError { defer { state.isOpen = false }; return state.isOpen ? .none : .doubleEnd }

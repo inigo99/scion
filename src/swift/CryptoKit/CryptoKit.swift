@@ -1,5 +1,5 @@
 // CryptoKit (macOS 10.15): hash functions with Apple's names. SHA-256 for now, which apps use to fingerprint files and
-// data, and SHA-512. Keys.swift has the ciphers and signatures. ponytail: no SHA-384, Insecure or NIST curves yet.
+// data; the others are in More.swift, with AES.GCM. Keys.swift has the other ciphers and the signatures. ponytail: no NIST curves yet.
 import Foundation
 
 public protocol Digest: Hashable, ContiguousBytes, CustomStringConvertible, Sequence where Element == UInt8 {
@@ -7,6 +7,9 @@ public protocol Digest: Hashable, ContiguousBytes, CustomStringConvertible, Sequ
 }
 extension Digest {
     public var description: String { "\(Self.self): " + map { String(format: "%02x", $0) }.joined() }
+    public func makeIterator() -> Array<UInt8>.Iterator { withUnsafeBytes { Array($0) }.makeIterator() }
+    public static func == <D>(lhs: Self, rhs: D) -> Bool where D: DataProtocol { lhs.elementsEqual(rhs) }
+    public static func != <D>(lhs: Self, rhs: D) -> Bool where D: DataProtocol { !(lhs == rhs) }
 }
 public protocol HashFunction {
     associatedtype Digest: CryptoKit.Digest
@@ -29,7 +32,6 @@ extension HashFunction {
 public struct SHA256Digest: Digest {
     let bytes: [UInt8]
     public static var byteCount: Int { 32 }
-    public func makeIterator() -> IndexingIterator<[UInt8]> { bytes.makeIterator() }
     public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(body) }
 }
 

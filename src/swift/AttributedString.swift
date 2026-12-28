@@ -6,16 +6,20 @@ public protocol AttributedStringKey { associatedtype Value: Hashable; static var
 public protocol AttributeScope {}
 public enum AttributeScopes {}
 
+/// an attribute's value as Swift's type for it: an option set is a number in an NSAttributedString
+func _attribute<T>(_ v: Any) -> T? { v as? T ?? (v as? NSNumber).flatMap { InlinePresentationIntent(rawValue: $0.uintValue) as? T } }
+func _nsAttribute(_ v: Any) -> Any { (v as? InlinePresentationIntent).map { NSNumber(value: $0.rawValue) } ?? v }
+
 public struct AttributeContainer: Equatable, Hashable {
     var values: [NSAttributedString.Key: AnyHashable] = [:]
     public init() {}
     public init(_ dictionary: [NSAttributedString.Key: Any]) { for (k, v) in dictionary { if let h = v as? AnyHashable { values[k] = h } } }
     public subscript<T: AttributedStringKey>(_: T.Type) -> T.Value? {
-        get { values[NSAttributedString.Key(rawValue: T.name)]?.base as? T.Value }
+        get { (values[NSAttributedString.Key(rawValue: T.name)]?.base).flatMap { _attribute($0) } }
         set { values[NSAttributedString.Key(rawValue: T.name)] = newValue.map { AnyHashable($0) } }
     }
     public mutating func merge(_ other: AttributeContainer) { values.merge(other.values) { _, b in b } }
-    var _ns: [NSAttributedString.Key: Any] { values.mapValues(\.base) }
+    var _ns: [NSAttributedString.Key: Any] { values.mapValues { _nsAttribute($0.base) } }
 }
 
 public protocol AttributedStringProtocol {
@@ -85,12 +89,12 @@ public struct AttributedString: Equatable, Hashable, CustomStringConvertible, At
     private func _clamp(_ a: Int, _ b: Int) -> NSRange { let l = min(max(a, 0), ns.length); return NSRange(location: l, length: max(min(b, ns.length) - l, 0)) }
     mutating func _set(_ k: String, _ v: Any?, _ r: NSRange) {
         let m = NSMutableAttributedString(attributedString: ns), key = NSAttributedString.Key(rawValue: k)
-        if let v { m.addAttribute(key, value: v, range: r) } else { m.removeAttribute(key, range: r) }
+        if let v { m.addAttribute(key, value: _nsAttribute(v), range: r) } else { m.removeAttribute(key, range: r) }
         ns = m
     }
     func _get(_ k: String, _ r: NSRange) -> Any? { r.length > 0 ? ns.attribute(NSAttributedString.Key(rawValue: k), at: r.location, effectiveRange: nil) : nil }
     public subscript<K: AttributedStringKey>(_: K.Type) -> K.Value? {
-        get { _get(K.name, NSRange(location: 0, length: ns.length)) as? K.Value }
+        get { _get(K.name, NSRange(location: 0, length: ns.length)).flatMap { _attribute($0) } }
         set { _set(K.name, newValue, NSRange(location: 0, length: ns.length)) }
     }
     public mutating func mergeAttributes(_ a: AttributeContainer) { for (k, v) in a.values { _set(k.rawValue, v.base, NSRange(location: 0, length: ns.length)) } }
@@ -102,7 +106,7 @@ public struct AttributedSubstring: AttributedStringProtocol, CustomStringConvert
     public var endIndex: AttributedString.Index { .init(utf16: range.location + range.length) }
     public var description: String { AttributedString(self).description }
     public subscript<K: AttributedStringKey>(_: K.Type) -> K.Value? {
-        get { base._get(K.name, range) as? K.Value }
+        get { base._get(K.name, range).flatMap { _attribute($0) } }
         set { base._set(K.name, newValue, range) }
     }
 }

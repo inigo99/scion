@@ -27,6 +27,7 @@ static NSDocumentController *g_shared_dc;
 id mw_document_controller_if_any(void) { return g_shared_dc; }
 @implementation NSDocumentController { NSMutableArray *_documents; NSMutableArray *_recent; NSUInteger _untitled; }
 + (__kindof NSDocumentController *)sharedDocumentController { if (!g_shared_dc) [[self alloc] init]; return g_shared_dc; }
+- (instancetype)initWithCoder:(NSCoder *)c { return [self init]; } - (void)encodeWithCoder:(NSCoder *)c {}
 - (instancetype)init {
     if (g_shared_dc) { [self release]; return [g_shared_dc retain]; }   /* the first one made (a subclass in the main nib) is shared */
     if ((self = [super init])) {

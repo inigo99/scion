@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
+- **Core Image**: some thirty filters, transforms, compositing and QR codes.
+- **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
+  `OSSignposter`. Apps built with today's Xcode ask for them as they start.
+- **Keka** compresses and extracts, and **NetNewsWire** reads its feeds and lists their articles (an article itself is a web page, which Scion does not show yet).
+- **Apps know that there is a network.** `getifaddrs` gave the loopback alone, so those that ask first (`NWPathMonitor`) took the computer for one without a connection, and did not try.
+- CryptoKit: `AES.GCM`, SHA-384, and MD5 and SHA-1 as `Insecure`.
+- Search fields have their magnifying glass and the button that clears them, a button given an image shows only it, and every text field has its cell (apps measure text with it).
+- `NSRuleEditor`: the rows of conditions with which some apps search and filter. Run loops watch file descriptors (`CFFileDescriptor`), and `CFRunLoopRunInMode` says why it returned.
+- Paths can be made of a line's outline or its dashes, wide strings and streams in memory are there for command line tools, and what is set in another domain of the preferences is read back at once.
 - **An alert shows the app's own buttons.** It showed OK, or Yes, No and Cancel, whatever the app had asked for: in "Save, Cancel, Don't Save", Cancel was taken as Don't Save, and
   the changes were lost. Alerts also show their icon, their check box and what the app puts in them (a field for a password, say).
 - **Windows: apps open in your language** when they are translated to it. They were not told which one it is, and opened in English.

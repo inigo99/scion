@@ -193,13 +193,14 @@ public struct NWPath: Equatable, Sendable, CustomDebugStringConvertible {
     public var debugDescription: String { "\(status)" }
     /// the interfaces that are up and have an address: any but the loopback means a network
     static func now(_ local: NWEndpoint? = nil, _ remote: NWEndpoint? = nil) -> NWPath {
-        var list: UnsafeMutablePointer<ifaddrs>?, found: [NWInterface] = []
+        var list: UnsafeMutablePointer<ifaddrs>?, found: [NWInterface] = [], wifi: Set<String> = []
         if getifaddrs(&list) == 0 {
             var p = list
             while let i = p {
                 let n = String(cString: i.pointee.ifa_name), f = Int32(bitPattern: i.pointee.ifa_flags)
+                if let d = i.pointee.ifa_data, d.load(as: UInt8.self) == 0x47 { wifi.insert(n) }   // IFT_IEEE80211: Scion's getifaddrs says it
                 if f & IFF_UP != 0, f & IFF_LOOPBACK == 0, let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET) || a.pointee.sa_family == UInt8(AF_INET6), !found.contains(where: { $0.name == n }) {
-                    found.append(NWInterface(type: n.hasPrefix("wl") ? .wifi : .wiredEthernet, name: n, index: Int(if_nametoindex(n))))
+                    found.append(NWInterface(type: wifi.contains(n) ? .wifi : .wiredEthernet, name: n, index: Int(if_nametoindex(n))))
                 }
                 p = i.pointee.ifa_next
             }

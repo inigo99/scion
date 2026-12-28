@@ -47,7 +47,7 @@ jobs:
           scripts/fetch-deps.sh
           [ -f deps/dynarmic/build-win/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh
           [ -f deps/dynarmic/build-linux/src/dynarmic/libdynarmic.a ] || scripts/build-dynarmic.sh --linux
-      - name: Cache ICU, SQLite, zlib, bzip2 and Monocypher for the guest
+      - name: Cache ICU, SQLite, zlib, bzip2, Monocypher and QuickJS for the guest
         uses: actions/cache@v6
         with:
           path: out/libs

@@ -227,7 +227,7 @@ static void call_noarg(void *f) { ((void (*)(void))f)(); }
 void exit(int c) { while (ncxa) { ncxa--; cxa_fns[ncxa].fn(cxa_fns[ncxa].arg); } _exit(c); }
 int getpid(void) { return (int)H(getpid); }
 int issetugid(void) { return 0; }
-int64_t scion_hostname(char *b, size_t n) { return H(net, NET_HOSTNAME, b, n); }
+int64_t scion_hostname(char *b, size_t n) { return H(net, NET_HOSTNAME, b, n); } int64_t scion_interfaces(void *r, int64_t max) { return H(net, NET_INTERFACES, r, max); }
 void arc4random_buf(void *b, size_t n) { H(random, b, n); }
 /* uuid (RFC 4122 version 4) */
 void uuid_generate_random(unsigned char u[16]) { arc4random_buf(u, 16); u[6] = (u[6] & 0x0f) | 0x40; u[8] = (u[8] & 0x3f) | 0x80; }
