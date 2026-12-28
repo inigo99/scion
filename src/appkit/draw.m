@@ -97,6 +97,19 @@ static CGFloat g_default_width = 1;
 - (BOOL)isEmpty { return CGPathIsEmpty(_p); }
 static void count_el(void *info, const CGPathElement *e) { (*(NSInteger *)info)++; }
 - (NSInteger)elementCount { NSInteger n = 0; CGPathApply(_p, &n, count_el); return n; }
+static void nth_el(void *info, const CGPathElement *e) {
+    struct { NSInteger left; NSPoint *p; NSBezierPathElement type; } *n = info;
+    if (n->left--) return;
+    int count = e->type == kCGPathElementAddCurveToPoint ? 3 : e->type == kCGPathElementAddQuadCurveToPoint ? 2 : e->type == kCGPathElementCloseSubpath ? 0 : 1;
+    n->type = e->type == kCGPathElementMoveToPoint ? 0 : e->type == kCGPathElementAddLineToPoint ? 1 : e->type == kCGPathElementAddCurveToPoint ? 2 : e->type == kCGPathElementCloseSubpath ? 3 : 4;
+    if (n->p) for (int i = 0; i < count; i++) n->p[i] = e->points[i];
+}
+- (NSBezierPathElement)elementAtIndex:(NSInteger)i associatedPoints:(NSPointArray)p {
+    struct { NSInteger left; NSPoint *p; NSBezierPathElement type; } n = {i, p, 0};
+    if (i < 0 || i >= self.elementCount) [NSException raise:NSRangeException format:@"-[NSBezierPath elementAtIndex:associatedPoints:]: there is no element %ld", (long)i];
+    CGPathApply(_p, &n, nth_el); return n.type;
+}
+- (NSBezierPathElement)elementAtIndex:(NSInteger)i { return [self elementAtIndex:i associatedPoints:NULL]; }
 - (NSPoint)currentPoint { return CGPathGetCurrentPoint(_p); }
 - (void)moveToPoint:(NSPoint)p { CGPathMoveToPoint(_p, NULL, p.x, p.y); }
 - (void)lineToPoint:(NSPoint)p { CGPathAddLineToPoint(_p, NULL, p.x, p.y); }
@@ -653,6 +666,19 @@ static const struct { const char *name, *d; } SYMS[] = {
     {"arrow.up.left.and.arrow.down.right", "W9 L12 88 42 58 L12 60 12 88 40 88 L88 12 58 42 L88 40 88 12 60 12"}, {"arrow.down.right.and.arrow.up.left", "W9 L10 90 42 58 L42 84 42 58 16 58 L90 10 58 42 L58 16 58 42 84 42"},
     {"arrowtriangle.left", "W7 G24 50 72 80 72 20"}, {"arrowtriangle.right", "W7 G76 50 28 80 28 20"}, {"arrowtriangle.up", "W7 G50 76 80 28 20 28"}, {"arrowtriangle.down", "W7 G50 24 80 72 20 72"},
     {"rectangle.stack", "W8 R10 12 80 48 8 L18 72 82 72 L26 86 74 86"},
+    {"sidebar.leading", "W8 S10 18 80 64 8 L38 18 38 82"}, {"sidebar.squares.leading", "W8 S10 18 80 64 8 L38 18 38 82"}, {"sidebar.trailing", "W8 S10 18 80 64 8 L62 18 62 82"}, {"sidebar.squares.trailing", "W8 S10 18 80 64 8 L62 18 62 82"},
+    {"chevron.backward", "W10 L64 80 34 50 64 20"}, {"chevron.forward", "W10 L36 80 66 50 36 20"}, {"chevron.compact.right", "W10 L42 88 58 50 42 12"}, {"chevron.compact.left", "W10 L58 88 42 50 58 12"},
+    {"chevron.compact.down", "W10 L12 58 50 42 88 58"}, {"chevron.compact.up", "W10 L12 42 50 58 88 42"}, {"chevron.up.chevron.down.narrow", "W9 L32 62 50 80 68 62 L32 38 50 20 68 38"},
+    {"chevron.left.forwardslash.chevron.right", "W8 L28 74 6 50 28 26 L72 74 94 50 72 26 L42 18 58 82"},
+    {"gobackward", "W8 A50 46 34 110 430 F52 98 52 62 30 80"}, {"goforward", "W8 A50 46 34 70 -250 F48 98 48 62 70 80"},
+    {"line.3.horizontal", "W9 L12 74 88 74 L12 50 88 50 L12 26 88 26"}, {"line.3.horizontal.decrease", "W9 L10 74 90 74 L26 50 74 50 L40 26 60 26"},
+    {"text.magnifyingglass", "W8 L10 78 60 78 L10 54 34 54 L10 30 30 30 E42 26 38 38 L75 30 90 14"}, {"text.quote", "W8 L12 80 12 20 L30 74 88 74 L30 50 88 50 L30 26 70 26"}, {"text.justifyleft", "W8 L12 80 88 80 L12 60 88 60 L12 40 88 40 L12 20 88 20"},
+    {"text.badge.plus", "W8 L10 78 80 78 L10 54 60 54 L10 30 44 30 L76 46 76 14 L60 30 92 30"}, {"slider.vertical.3", "W7 L22 90 22 10 L50 90 50 10 L78 90 78 10 D14 56 16 16 D42 26 16 16 D70 62 16 16"},
+    {"server.rack", "W7 S12 66 76 22 5 S12 39 76 22 5 S12 12 76 22 5 D20 73 8 8 D20 46 8 8 D20 19 8 8"}, {"memorychip", "W7 S8 34 84 38 5 L22 34 22 20 L40 34 40 20 L60 34 60 20 L78 34 78 20"},
+    {"film", "W7 S10 16 80 68 6 L28 16 28 84 L72 16 72 84 L10 50 90 50"}, {"safari", "W7 E8 8 84 84 F70 72 56 44 30 28 44 56"}, {"ladybug", "W7 O24 12 52 62 L50 12 50 74 L24 44 8 50 L76 44 92 50 L28 26 14 14 L72 26 86 14 A50 74 14 0 180"},
+    {"hand.raised", "W7 R26 10 50 44 18 L34 50 34 76 L46 54 46 86 L58 54 58 82 L70 50 70 70 L26 36 12 50"}, {"option", "W8 L8 78 34 78 66 22 92 22 L62 78 92 78"}, {"control", "W10 L22 46 50 74 78 46"},
+    {"shift", "W7 G50 90 88 50 68 50 68 14 32 14 32 50 12 50"}, {"eject", "W7 G50 84 88 42 12 42 L12 22 88 22"}, {"plus.magnifyingglass", "W8 E12 28 58 58 L62 36 88 10 L41 44 41 70 L28 57 54 57"}, {"minus.magnifyingglass", "W8 E12 28 58 58 L62 36 88 10 L28 57 54 57"},
+    {"menubar.dock.rectangle", "W7 S8 16 84 68 8 L8 70 92 70 L32 28 68 28"},
     {"app", "W8 R14 14 72 72 18"}, {"archivebox", "W8 S16 14 68 50 4 R10 64 80 20 4 L42 48 58 48"},
     {"arrow.clockwise", "W9 A50 48 32 60 -230 F62 92 62 60 90 74"}, {"arrow.counterclockwise", "W9 A50 48 32 120 410 F38 92 38 60 10 74"},
     {"arrow.triangle.2.circlepath", "W9 A50 50 32 20 160 A50 50 32 200 340 F70 60 96 60 84 40 F4 40 30 40 16 60"},
@@ -1067,6 +1093,7 @@ static void render_body(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
         CGPathRef p = CGPathCreateWithRoundedRect(b, radius, radius, NULL);
         CGContextBeginPath(c); CGContextAddPath(c, p); CGContextClip(c); CGPathRelease(p);
     } else _mwCGContextClipToRectAligned(c, b);
+    if (L) mw_clip_to_layer(L, c);
     NSGraphicsContext *g = [NSGraphicsContext graphicsContextWithCGContext:c flipped:v.isFlipped];
     [NSGraphicsContext setCurrentContext:g];
     if ([L isKindOfClass:[CAMetalLayer class]] && ![L _mwApart]) { if (!*metal) *metal = (CAMetalLayer *)L; }
@@ -1103,6 +1130,8 @@ static void render_body(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
             CGContextRestoreGState(c);
             [NSGraphicsContext setCurrentContext:g];
         }
+        if (L && [L class] != [CALayer class]) { CGContextSaveGState(c); [L drawInContext:c]; CGContextRestoreGState(c); [NSGraphicsContext setCurrentContext:g]; }   /* a layer of its own kind (makeBackingLayer) */
+        if (L.sublayers.count) mw_draw_sublayers(L, c, alpha, v.isFlipped);
         if (L.borderWidth > 0 && L.borderColor) mw_stroke_round(b, radius, L.borderWidth, [NSColor colorWithCGColor:L.borderColor]);
     }
     for (NSView *s in v.subviews) render_view(s, c, alpha, metal);

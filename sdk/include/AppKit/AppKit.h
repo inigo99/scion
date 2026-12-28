@@ -1050,6 +1050,7 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 @property(readonly, getter=isDrawingToScreen) BOOL drawingToScreen;
 - (void)saveGraphicsState; - (void)restoreGraphicsState; - (void)flushGraphics;
 @end
+typedef NS_ENUM(NSUInteger, NSBezierPathElement) { NSBezierPathElementMoveTo, NSBezierPathElementLineTo, NSBezierPathElementCubicCurveTo, NSBezierPathElementClosePath, NSBezierPathElementQuadraticCurveTo, NSBezierPathElementCurveTo = 2 };
 @interface NSBezierPath : NSObject <NSCopying>
 + (NSBezierPath *)bezierPath;
 + (NSBezierPath *)bezierPathWithRect:(NSRect)r;
@@ -1079,6 +1080,7 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
 - (void)fill; - (void)stroke; - (void)addClip; - (void)setClip;
 - (BOOL)containsPoint:(NSPoint)p;
 - (void)transformUsingAffineTransform:(nullable id)t;
+- (NSBezierPathElement)elementAtIndex:(NSInteger)i associatedPoints:(nullable NSPointArray)p; - (NSBezierPathElement)elementAtIndex:(NSInteger)i;
 @end
 @interface NSShadow : NSObject
 @property NSSize shadowOffset;
@@ -1555,7 +1557,7 @@ typedef NS_ENUM(NSUInteger, NSSaveOperationType) { NSSaveOperation = 0, NSSaveAs
 - (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutDimension *)a multiplier:(CGFloat)m;
 - (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutDimension *)a multiplier:(CGFloat)m;
 @end
-@interface NSLayoutGuide : NSObject { @public BOOL _mwSafeArea; /* scion: the owner's safe area, not its bounds */ }
+@interface NSLayoutGuide : NSObject { @public BOOL _mwSafeArea, _mwOwn; NSRect _mwRect; /* scion: the owner's safe area, not its bounds; or one with constraints of its own, and where they put it */ }
 @property(assign) NSView *owningView;
 @property(copy) NSString *identifier;
 @property(readonly) NSRect frame;
@@ -2103,7 +2105,8 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 - (void)setCustomSpacing:(CGFloat)s afterView:(NSView *)v; - (CGFloat)customSpacingAfterView:(NSView *)v;
 - (void)setHuggingPriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o;
 - (void)setClippingResistancePriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o;
-- (void)setVisibilityPriority:(float)p forView:(NSView *)v;
+- (void)setVisibilityPriority:(float)p forView:(NSView *)v; - (float)visibilityPriorityForView:(NSView *)v;
+- (NSLayoutPriority)huggingPriorityForOrientation:(NSLayoutConstraintOrientation)o; - (NSLayoutPriority)clippingResistancePriorityForOrientation:(NSLayoutConstraintOrientation)o;
 @end
 @interface NSGridCell : NSObject
 @property(nullable, retain) NSView *contentView;

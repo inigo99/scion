@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
         panel.frame = NSMakeRect(10, 10, 308, NSHeight(stack.frame));
         [panel layoutSubtreeIfNeeded];
         CHECK(eq(stack.frame.origin.y, 0) && eq(stack.frame.size.height, want_h), "panel fitted to its stack %s", RS(stack.frame));
-        CHECK(eq(t1.frame.origin.x, 12) && t2.frame.origin.y > t1.frame.origin.y, "the vertical stack places its labels %s %s", RS(t1.frame), RS(t2.frame));
+        CHECK(eq(t1.frame.origin.x, 12) && t2.frame.origin.y < t1.frame.origin.y, "the vertical stack places its labels %s %s", RS(t1.frame), RS(t2.frame));
 
         // 8. the size that fits a view's constraints, before it has any (Itsycal's settings: a box that hugs its labels, centered)
         {
@@ -118,6 +118,72 @@ int main(int argc, char **argv) {
         CHECK(eq(fit.height, want.height + 50) && fabs(fit.width - want.width - 50) < 1.5 && NSIsEmptyRect(page.frame) && NSEqualRects(l.frame, was), "fitting size %g x %g for a label of %g x %g", fit.width, fit.height, want.width, want.height);
         NSView *plain = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 30, 40)];
         CHECK(eq(plain.fittingSize.width, 30) && eq(plain.fittingSize.height, 40), "a view without constraints fits its frame");
+        }
+        // 9. priorities are an order, not weights: 251 keeps its size and 250 stretches; what is required beats everything
+        {
+        NSView *host = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 100)];
+        NSTextField *name = [NSTextField labelWithString:@"Name:"], *field = [NSTextField textFieldWithString:@""];
+        for (NSView *q in @[name, field]) { q.translatesAutoresizingMaskIntoConstraints = NO; [host addSubview:q]; }
+        [name setContentHuggingPriority:251 forOrientation:0];
+        [NSLayoutConstraint activateConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-20-[name]-8-[field]-20-|" options:0 metrics:nil views:@{@"name": name, @"field": field}]];
+        [NSLayoutConstraint activateConstraints:@[[field.topAnchor constraintEqualToAnchor:host.topAnchor constant:10], [name.firstBaselineAnchor constraintEqualToAnchor:field.firstBaselineAnchor]]];
+        [host layoutSubtreeIfNeeded];
+        CHECK(eq(name.frame.size.width, name.intrinsicContentSize.width) && eq(NSMaxX(field.frame), 380) && eq(field.frame.origin.x, NSMaxX(name.frame) + 8), "hugging 251 and 250: %s %s", RS(name.frame), RS(field.frame));
+        CHECK(field.frame.size.height > name.frame.size.height + 3 && eq(NSMidY(name.frame), NSMidY(field.frame)), "one baseline for a label and a field: %s %s", RS(name.frame), RS(field.frame));
+        // a guide with constraints of its own: a spacer as wide as another
+        NSLayoutGuide *g1 = [NSLayoutGuide new], *g2 = [NSLayoutGuide new]; [host addLayoutGuide:g1]; [host addLayoutGuide:g2];
+        NSView *m = box(host);
+        [NSLayoutConstraint activateConstraints:@[[g1.leftAnchor constraintEqualToAnchor:host.leftAnchor], [m.leftAnchor constraintEqualToAnchor:g1.rightAnchor], [g2.leftAnchor constraintEqualToAnchor:m.rightAnchor],
+            [g2.rightAnchor constraintEqualToAnchor:host.rightAnchor], [g1.widthAnchor constraintEqualToAnchor:g2.widthAnchor], [m.widthAnchor constraintEqualToConstant:100],
+            [m.heightAnchor constraintEqualToConstant:10], [m.bottomAnchor constraintEqualToAnchor:host.bottomAnchor]]];
+        // contradictions among required constraints: one gives, the rest hold
+        NSView *odd = box(host);
+        [NSLayoutConstraint activateConstraints:@[[odd.widthAnchor constraintEqualToConstant:50], [odd.widthAnchor constraintGreaterThanOrEqualToConstant:70], [odd.leftAnchor constraintEqualToAnchor:host.leftAnchor constant:5],
+            [odd.heightAnchor constraintEqualToConstant:5], [odd.topAnchor constraintEqualToAnchor:host.topAnchor]]];
+        [host layoutSubtreeIfNeeded];
+        CHECK(eq(m.frame.origin.x, 150) && eq(g2.frame.origin.x, 250) && eq(g2.frame.size.width, 150) && host.layoutGuides.count == 2, "guides as spacers: %s %s", RS(m.frame), RS(g2.frame));
+        CHECK(eq(odd.frame.origin.x, 5) && eq(odd.frame.size.height, 5) && (eq(odd.frame.size.width, 50) || eq(odd.frame.size.width, 70)), "a contradiction spoils nothing else: %s", RS(odd.frame));
+        }
+        // 10. stack views are part of the same system
+        {
+        NSView *host = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 400)];
+        NSTextField *a = [NSTextField labelWithString:@"Title"], *b = [NSTextField wrappingLabelWithString:@"A long text that has to be told how wide it may be before anybody knows how many lines it takes"];
+        NSView *line = [NSView new]; [line.heightAnchor constraintEqualToConstant:3].active = YES;
+        NSStackView *in = [NSStackView stackViewWithViews:@[a, line, b]], *out;
+        in.orientation = NSUserInterfaceLayoutOrientationVertical; in.alignment = NSLayoutAttributeLeading; in.spacing = 6; in.distribution = NSStackViewDistributionFill;
+        [line.widthAnchor constraintEqualToAnchor:in.widthAnchor].active = YES;
+        NSView *icon = [NSView new]; [icon.widthAnchor constraintEqualToConstant:40].active = YES; [icon.heightAnchor constraintEqualToConstant:40].active = YES;
+        out = [NSStackView stackViewWithViews:@[icon, in]]; out.alignment = NSLayoutAttributeTop; out.distribution = NSStackViewDistributionFill; out.edgeInsets = NSEdgeInsetsMake(5, 10, 5, 10);
+        out.translatesAutoresizingMaskIntoConstraints = NO; [host addSubview:out];
+        [NSLayoutConstraint activateConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|[out]|" options:0 metrics:nil views:@{@"out": out}]];
+        [out.topAnchor constraintEqualToAnchor:host.topAnchor].active = YES;
+        [host layoutSubtreeIfNeeded];
+        CHECK(eq(icon.frame.origin.x, 10) && eq(NSMaxY(icon.frame), out.frame.size.height - 5) && eq(in.frame.origin.x, 58) && eq(NSMaxX(in.frame), 290), "a stack in a stack: %s %s", RS(icon.frame), RS(in.frame));
+        CHECK(eq(line.frame.size.width, in.frame.size.width) && eq(line.frame.size.height, 3), "a child's constraint to its stack: %s", RS(line.frame));
+        CHECK(b.frame.size.width <= in.frame.size.width + 1 && b.frame.size.height > 2 * a.frame.size.height && eq(b.frame.origin.y, 0) && eq(in.frame.size.height, a.frame.size.height + 15 + b.frame.size.height), "text wrapped inside it: %s in %s", RS(b.frame), RS(in.frame));
+        CGFloat tall = out.frame.size.height;
+        b.hidden = YES; [host layoutSubtreeIfNeeded];
+        CHECK(out.frame.size.height < tall - 10 && in.detachedViews.count == 1, "a hidden view leaves its stack: %g, was %g", out.frame.size.height, tall);
+
+        NSMutableArray *v = [NSMutableArray array]; for (int i = 0; i < 3; i++) { NSView *q = [NSView new]; [q.widthAnchor constraintEqualToConstant:30].active = YES; [q.heightAnchor constraintEqualToConstant:10 + 10 * i].active = YES; [v addObject:q]; }
+        NSStackView *row = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 300, 50)];
+        [row addView:v[2] inGravity:NSStackViewGravityTrailing]; [row addView:v[0] inGravity:NSStackViewGravityLeading]; [row addView:v[1] inGravity:NSStackViewGravityCenter];
+        [row layoutSubtreeIfNeeded];
+        CHECK(row.distribution == NSStackViewDistributionGravityAreas && [row.arrangedSubviews isEqual:v] && eq([v[0] frame].origin.x, 0) && eq(NSMidX([v[1] frame]), 150) && eq(NSMaxX([v[2] frame]), 300) &&
+              eq(NSMidY([v[0] frame]), 25), "gravity areas: %s %s %s", RS([v[0] frame]), RS([v[1] frame]), RS([v[2] frame]));
+        row.distribution = NSStackViewDistributionEqualSpacing; [row setFrameSize:NSMakeSize(290, 50)]; row.needsLayout = YES; [row layoutSubtreeIfNeeded];
+        CHECK(eq([v[1] frame].origin.x, 130) && eq([v[2] frame].origin.x, 260), "equal spacing: %s %s", RS([v[1] frame]), RS([v[2] frame]));
+        CHECK(eq(row.fittingSize.width, 106) && eq(row.fittingSize.height, 30) && row.intrinsicContentSize.width < 0, "a stack's fitting size %g x %g", row.fittingSize.width, row.fittingSize.height);
+        }
+        // 11. a long form is laid out at once (a settings window has some 200 views)
+        {
+        NSStackView *form = [NSStackView stackViewWithViews:@[]]; form.orientation = NSUserInterfaceLayoutOrientationVertical; form.alignment = NSLayoutAttributeWidth;
+        for (int i = 0; i < 70; i++) [form addArrangedSubview:[NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"Some setting"], [NSTextField textFieldWithString:@"value"]]]];
+        form.frame = NSMakeRect(0, 0, 400, 3000);
+        NSDate *t0 = [NSDate date]; [form layoutSubtreeIfNeeded]; double took = -t0.timeIntervalSinceNow;
+        if (getenv("SCION_TEST_TIMES")) printf("210 views: %.3f s\n", took);
+        NSView *last = form.arrangedSubviews.lastObject;
+        CHECK(took < 3 && eq(last.frame.size.width, 400) && last.subviews.count == 2 && last.subviews[1].frame.size.width >= 40, "a form of 210 views: %.2f s, the last one %s", took, RS(last.frame));
         }
     }
     printf(fails ? "AUTOLAYOUT FAIL (%d)\n" : "AUTOLAYOUT OK\n", fails);

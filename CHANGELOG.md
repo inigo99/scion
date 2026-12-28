@@ -20,12 +20,18 @@
   - The button that Return presses is in the accent color, and steppers have a Mac's size. TomatoBar looks as it should.
 - **Apps with their interface in compiled nibs look as designed.** Every yes or no in the format that Xcode has written for years was read the other way round: Auto Layout was off in them,
   among other things. The standard space between two views, centered text and the cells designed inside a table are read too.
+- **Auto Layout gives the sizes a Mac gives.** Constraints are solved with the simplex method, as AppKit does: a priority of 251 beats one of 250, where the space was shared out between them.
+  Stack views (`NSStackView`) take part in it, nested ones too, with their gravity areas and distributions; so do layout guides. Text lines up by its baseline.
+  A window shrinks to what is left in it: the question about updates that many apps ask (Sparkle's) looks as on a Mac.
+- **Check boxes and radio buttons of today's Interface Builder are drawn as such**: they looked like plain buttons. Images go where the app puts them (over the text, after it, alone), and disclosure triangles are triangles.
+- **Layers that an app adds to its views are drawn** (`CALayer`, `CAShapeLayer`, `CAGradientLayer`, `CATextLayer`, with masks and transforms): panels with a drawn background were see-through.
+- With a toolbar, a window that changed its content kept drawing the old one behind.
 - **Cocoa bindings work**: array, tree and dictionary controllers, tables, outlines, pop-up buttons, tabs and fields that show the model and change it. Changes anywhere along a key path are seen.
 - **AppKit toolbars are shown**, under the menus: they were kept, not drawn. Tables have their headers, which sort by a click, and scroll views their scroll bars.
 - Sidebars and lists made of views (`outlineView:viewForTableColumn:item:`) show their rows, and a click on a row's text selects it.
 - **Preferences are on disk at once.** They were written when the app ended, and lost if it ended badly.
 - AppKit's own images (`NSActionTemplate`, `NSAddTemplate`, the lock, the folder...) have a drawing.
-- **MacPass** opens KeePass databases. **Clocker** starts; its panel is not well laid out yet.
+- **MacPass** opens KeePass databases. **Clocker** shows its panel, with the calendar and the places.
 - Numbers are read and written exactly (`strtod`, `printf`): 0.3 was read a hair above, and very large ones were written wrong. `scanf` keeps to widths, sizes and sets, and `strtol` to its limits.
 - CommonCrypto encrypts and decrypts with AES and RC4, and has HMAC and PBKDF2: it answered that it could not.
 - `sysctl` names the machine (`hw.model`, `hw.machine`, `kern.osversion`...). SQLite takes `file:` addresses, as macOS's does.

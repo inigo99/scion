@@ -75,6 +75,9 @@ BOOL mw_gl_render_window(NSWindow *w, NSView *root, CGFloat scale);
 void mw_render_window(NSWindow *w);                      /* composites the views, presents (or overlays a CAMetalLayer) */
 void mw_fill_round(NSRect r, CGFloat radius, NSColor *c);
 void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
+@interface NSStackView (MWLayout) - (NSArray *)_shown; - (NSStackViewGravity)_mwGravityOf:(NSView *)v; @end
+void mw_clip_to_layer(CALayer *l, CGContextRef c);              /* layers.m: its mask */
+void mw_draw_sublayers(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped);
 void mw_solve_layout(NSView *root);                     /* layout.m: Auto Layout for the subtree */
 NSSize mw_fitting_size(NSView *root);                   /* ... the smallest size its constraints allow; its frame without any */
 void mw_cache_display(NSView *v, NSRect r, NSBitmapImageRep *rep);

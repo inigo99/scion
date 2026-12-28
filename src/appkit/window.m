@@ -196,7 +196,7 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     if (v == _contentView) return;
     [v retain];
     [v removeFromSuperview];
-    [_contentView _mwSetWindow:nil];
+    if (_around) [_contentView removeFromSuperview]; else [_contentView _mwSetWindow:nil];
     [_contentView setNextResponder:nil];
     [_contentView release];
     _contentView = v;
@@ -271,9 +271,13 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
     return NSMakeRect(r.origin.x - (_contentRect.origin.x - _frameRect.origin.x), r.origin.y - (_contentRect.origin.y - _frameRect.origin.y),
                       r.size.width + (_frameRect.size.width - _contentRect.size.width), r.size.height + (_frameRect.size.height - _contentRect.size.height));
 }
+static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloat sc);
 /* content rect in points -> host (pixels) */
 - (void)_mwSetContentRect:(NSRect)c {
     if (!(_styleMask & NSWindowStyleMaskTitled)) c = mw_status_place(c);
+    /* the limits are for the user's resizing: a size the program sets (or its constraints need) moves them */
+    if (c.size.width > _contentMaxSize.width || c.size.height > _contentMaxSize.height) set_size_limit(self, _wid, UI_W_MAX_SIZE, NSMakeSize(fmax(c.size.width, _contentMaxSize.width), fmax(c.size.height, _contentMaxSize.height)), _scale);
+    if (c.size.width < _contentMinSize.width || c.size.height < _contentMinSize.height) set_size_limit(self, _wid, UI_W_MIN_SIZE, NSMakeSize(fmin(c.size.width, _contentMinSize.width), fmin(c.size.height, _contentMinSize.height)), _scale);
     c.size.height += _strip;
     CGFloat s0 = mw_scale0();
     int64_t x = lround(c.origin.x * s0), y = lround((mw_height0() - c.origin.y - c.size.height) * s0);
@@ -987,7 +991,11 @@ static void spread(CGFloat delta, CGFloat *a, BOOL fa, CGFloat *b, BOOL fb, CGFl
 - (void)removeConstraint:(NSLayoutConstraint *)c { if ([_cons containsObject:c]) [c _mwSetActiveFlag:NO]; [_cons removeObjectIdenticalTo:c]; self.needsLayout = YES; }
 - (void)removeConstraints:(NSArray *)a { for (NSLayoutConstraint *c in a) [self removeConstraint:c]; }
 - (NSLayoutPriority)contentHuggingPriorityForOrientation:(NSLayoutConstraintOrientation)o {
-    NSNumber *n = _prio[[NSString stringWithFormat:@"h%ld", (long)o]]; return n ? [n floatValue] : NSLayoutPriorityDefaultLow;
+    NSNumber *n = _prio[[NSString stringWithFormat:@"h%ld", (long)o]];
+    if (n) return [n floatValue];
+    /* text and buttons keep their height, more than a window keeps its own (500): it shrinks when some of them go */
+    BOOL line = [self isKindOfClass:[NSButton class]] || [self isKindOfClass:[NSTextField class]] || [self isKindOfClass:[NSSegmentedControl class]] || [self isKindOfClass:[NSSlider class]];
+    return o == NSLayoutConstraintOrientationVertical && line ? NSLayoutPriorityDefaultHigh : NSLayoutPriorityDefaultLow;
 }
 - (void)setContentHuggingPriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o {
     if (!_prio) _prio = [[NSMutableDictionary alloc] init];

@@ -159,6 +159,7 @@ static void toolbar(void) {
     NSView *root = w.contentView.superview;
     click(w, root, NSMakePoint(20, root.frame.size.height - 20)); CHECK([b.did isEqual:@"add"] && [t.selectedItemIdentifier isEqual:@"add"]);
     click(w, b.own, NSMakePoint(5, 5)); CHECK([b.did isEqual:@"button"]);
+    NSView *gone = w.contentView; w.contentView = [NSView new]; CHECK(!gone.superview && !gone.window && w.contentView.superview == root && root.subviews.count == 2);
     t.visible = NO; CHECK(NSEqualRects(w.frame, was) && w.contentView.superview == nil);
     [w close];
 }

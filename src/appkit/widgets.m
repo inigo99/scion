@@ -750,7 +750,7 @@ static void vfl_connect(NSMutableArray *out, id a, BOOL aSuper, id b, BOOL bSupe
 - (void)setActive:(BOOL)a {
     if (a == _active) return;
     _active = a;
-    NSView *v = [_first isKindOfClass:[NSView class]] ? _first : nil;
+    NSView *v = [_first isKindOfClass:[NSView class]] ? _first : [_first isKindOfClass:[NSLayoutGuide class]] ? [_first owningView] : nil;
     if (a) [v addConstraint:self]; else [v removeConstraint:self];
     [self _mwRelayout];
 }
@@ -806,7 +806,7 @@ static void vfl_connect(NSMutableArray *out, id a, BOOL aSuper, id b, BOOL bSupe
 @interface NSLayoutAnchor (MW) + (instancetype)_mw:(id)item attr:(NSLayoutAttribute)a; @end
 @implementation NSLayoutGuide
 ANCHORS(NSLayoutGuide)
-- (NSRect)frame { return _owningView ? (_mwSafeArea ? _owningView.safeAreaRect : _owningView.bounds) : NSZeroRect; }
+- (NSRect)frame { return _mwOwn ? _mwRect : _owningView ? (_mwSafeArea ? _owningView.safeAreaRect : _owningView.bounds) : NSZeroRect; }
 - (void)dealloc { [_identifier release]; [super dealloc]; }
 @end
 @implementation NSView (MWAnchors)
@@ -815,9 +815,18 @@ ANCHORS(NSView)
 - (NSLayoutYAxisAnchor *)lastBaselineAnchor { return [NSLayoutYAxisAnchor _mw:self attr:NSLayoutAttributeLastBaseline]; }
 @end
 @implementation NSView (NSLayoutGuideSupport)
-- (void)addLayoutGuide:(NSLayoutGuide *)g { g.owningView = self; }
-- (void)removeLayoutGuide:(NSLayoutGuide *)g { g.owningView = nil; }
-- (NSArray *)layoutGuides { return @[]; }
+- (void)addLayoutGuide:(NSLayoutGuide *)g {
+    if (!g || g.owningView == self) return;
+    [[g retain] autorelease]; [g.owningView removeLayoutGuide:g];
+    objc_setAssociatedObject(self, @selector(layoutGuides), [self.layoutGuides arrayByAddingObject:g], OBJC_ASSOCIATION_RETAIN);
+    g.owningView = self; g->_mwOwn = YES; self.needsLayout = YES;
+}
+- (void)removeLayoutGuide:(NSLayoutGuide *)g {
+    if (g.owningView != self) return;
+    NSMutableArray *a = [[self.layoutGuides mutableCopy] autorelease]; g.owningView = nil; [a removeObjectIdenticalTo:g];
+    objc_setAssociatedObject(self, @selector(layoutGuides), a, OBJC_ASSOCIATION_RETAIN); self.needsLayout = YES;
+}
+- (NSArray *)layoutGuides { return objc_getAssociatedObject(self, @selector(layoutGuides)) ?: @[]; }
 - (NSLayoutGuide *)safeAreaLayoutGuide { NSLayoutGuide *g = [[[NSLayoutGuide alloc] init] autorelease]; g.owningView = self; g->_mwSafeArea = YES; return g; }
 - (NSLayoutGuide *)layoutMarginsGuide { return [self safeAreaLayoutGuide]; }
 @end
@@ -1003,10 +1012,12 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
 }
 - (BOOL)_mwCheck { return _type == NSButtonTypeSwitch || _type == NSButtonTypeRadio; }
 - (NSSize)intrinsicContentSize {
-    NSSize t = [_title length] ? text_size(_title, cfont(self)) : NSZeroSize;
+    NSSize t = [_title length] && !(_image && _imagePosition == NSImageOnly) ? text_size(_title, cfont(self)) : NSZeroSize;
     if ([self _mwCheck]) return NSMakeSize(ceil(t.width) + 22, 18);
     CGFloat iw = _image ? fmax(_image.size.width, 16) : 0, gap = iw > 0 && t.width > 0 ? 4 : 0;
     CGFloat h = self.controlSize == NSControlSizeSmall ? 19 : self.controlSize == NSControlSizeMini ? 16 : 21;
+    if (_image && t.width > 0 && (_imagePosition == NSImageAbove || _imagePosition == NSImageBelow))
+        return NSMakeSize(ceil(fmax(iw, t.width)) + 10, ceil(_image.size.height + t.height) + 6);
     if (!_bordered && _image && !t.width) return NSMakeSize(iw + 4, fmax(_image.size.height, 16) + 4);
     return NSMakeSize(ceil(iw + gap + t.width) + (t.width > 0 ? 24 : 10), h);
 }
@@ -1042,6 +1053,16 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
                         NSLineBreakByTruncatingTail, NO, YES);
         return;
     }
+    if (_bezelStyle == NSBezelStyleDisclosure) {   /* a triangle: to the right, or down when it is open */
+        NSRect t = center_rect(b, 12, 12);
+        mw_draw_image([NSImage imageWithSystemSymbolName:on ? @"chevron.down" : @"chevron.right" accessibilityDescription:nil], t, text, 1);
+        return;
+    }
+    if (_bezelStyle == NSBezelStyleRoundedDisclosure) {
+        mw_fill_round(center_rect(b, fmin(b.size.width, 21), fmin(b.size.height, 21)), 5, W(self.isHighlighted ? 0.32 : 0.2));
+        mw_draw_image([NSImage imageWithSystemSymbolName:on ? @"chevron.up" : @"chevron.down" accessibilityDescription:nil], center_rect(b, 11, 11), text, 1);
+        return;
+    }
     CGFloat ch = fmin(b.size.height, self.controlSize == NSControlSizeMini ? 16 : self.controlSize == NSControlSizeSmall ? 19 : 22);
     NSRect bezel = _bordered ? NSInsetRect(center_rect(b, b.size.width, ch), 1, 0) : b;
     if (_bordered) {
@@ -1061,15 +1082,34 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
         is = NSMakeSize(side, side);
     }
     CGFloat gap = _image && tw > 0 ? 4 : 0, total = is.width + gap + tw, x = bezel.origin.x + (bezel.size.width - total) / 2;
-    if (_image) mw_draw_image(_image, NSMakeRect(round(x), bezel.origin.y + (bezel.size.height - is.height) / 2, is.width, is.height), content, 1);
-    if (tw > 0) mw_draw_text_in(title, NSMakeRect(x + is.width + gap, bezel.origin.y, tw + 1, bezel.size.height), f, content, NSTextAlignmentLeft,
-                                NSLineBreakByClipping, NO, YES);
+    NSRect ir = NSMakeRect(round(x), bezel.origin.y + (bezel.size.height - is.height) / 2, is.width, is.height), tr = NSMakeRect(x + is.width + gap, bezel.origin.y, tw + 1, bezel.size.height);
+    if (_image && tw > 0) {
+        BOOL above = _imagePosition == NSImageAbove;
+        if (_imagePosition == NSImageRight || _imagePosition == NSImageTrailing) { tr.origin.x = x; ir.origin.x = round(x + tw + gap); }
+        else if (above || _imagePosition == NSImageBelow || _imagePosition == NSImageOverlaps) {   /* one over the other, both in the middle */
+            CGFloat th = text_size(title, f).height, y = b.origin.y + (b.size.height - is.height - th) / 2;
+            BOOL first = above == self.isFlipped;   /* the image has the lower y */
+            ir.origin.x = round(NSMidX(b) - is.width / 2); tr.origin.x = NSMidX(b) - tw / 2;
+            if (_imagePosition != NSImageOverlaps) { ir.origin.y = first ? y : y + th; tr.origin.y = first ? y + is.height : y; tr.size.height = th; }
+        }
+    }
+    if (_image) mw_draw_image(_image, ir, content, 1);
+    if (tw > 0) mw_draw_text_in(title, tr, f, content, NSTextAlignmentLeft, NSLineBreakByClipping, NO, YES);
 }
 @end
 
 static NSString *mw_dots(NSUInteger n) { return [@"" stringByPaddingToLength:n withString:@"•" startingAtIndex:0]; }
 /* A text field edits through its window's field editor, a text view laid over its text, as AppKit does: the first
  * responder while typing is that text view, and the field is its delegate. */
+/* text is drawn centered in the height the control asks for */
+static CGFloat text_pad(NSControl *c, CGFloat h, CGFloat *a, CGFloat *d) { mw_font_metrics(cfont(c), a, d); return fmax(0, (h - *a - *d) / 2); }
+#define BASELINES(height) \
+- (CGFloat)firstBaselineOffsetFromTop { CGFloat a, d, p = text_pad(self, height, &a, &d); return p + a; } \
+- (CGFloat)lastBaselineOffsetFromBottom { CGFloat a, d, p = text_pad(self, height, &a, &d); return p + d; } \
+- (CGFloat)baselineOffsetFromBottom { return [self lastBaselineOffsetFromBottom]; }
+@implementation NSButton (MWBaselines)
+BASELINES(self.intrinsicContentSize.height)
+@end
 @implementation NSTextField { BOOL _mwWraps, _began, _committing; NSTextView *_editor; }
 + (instancetype)labelWithString:(NSString *)s {
     NSTextField *f = [[[self alloc] initWithFrame:NSZeroRect] autorelease];
@@ -1094,8 +1134,12 @@ SET_VAL(Bordered, _bordered, BOOL)
 - (void)setPlaceholderString:(NSString *)s { [_placeholderString release]; _placeholderString = [s copy]; self.needsDisplay = YES; }
 - (void)_mwSetWraps:(BOOL)w { _mwWraps = w; }
 - (NSString *)_mwShownString { return self.stringValue; }
+/* a field to type in is as wide as it is given, whatever its text */
+- (NSSize)intrinsicContentSize { NSSize s = [self _mwTextSize]; if (_editable && (_bezeled || _bordered)) s.width = -1; return s; }
+- (void)sizeToFit { [self setFrameSize:[self _mwTextSize]]; }
+- (NSSize)sizeThatFits:(NSSize)s { return [self _mwTextSize]; }
 - (BOOL)_mwWrapping { return _mwWraps || (_maximumNumberOfLines != 1 && _preferredMaxLayoutWidth > 0); }
-- (NSSize)intrinsicContentSize {
+- (NSSize)_mwTextSize {
     NSFont *f = cfont(self);
     /* a wrapping label without preferredMaxLayoutWidth wraps at the width layout gave it (Auto Layout's automatic width) */
     CGFloat maxw = _preferredMaxLayoutWidth > 0 ? _preferredMaxLayoutWidth : _mwWraps && self.frame.size.width > 4 ? self.frame.size.width : 0;
@@ -1104,6 +1148,7 @@ SET_VAL(Bordered, _bordered, BOOL)
     if (![self.stringValue length]) t.height = text_size(@"X", f).height;
     return _bezeled || _bordered ? NSMakeSize(fmax(ceil(t.width) + 8, 40), ceil(t.height) + 5) : NSMakeSize(ceil(t.width) + 4, ceil(t.height));
 }
+BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
 - (BOOL)acceptsFirstResponder { return (_editable || _selectable) && self.isEnabled; }
 - (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
 - (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
@@ -2131,46 +2176,70 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
 @end
 
 /* ---------------------------------------------------------------- NSStackView: lays its arranged views out in a row or column */
-@implementation NSStackView { NSMutableArray *_arranged; NSMapTable *_custom; }
+/* what it asks of its views is in layout.m (stack_terms), solved with everybody else's constraints */
+@implementation NSStackView { NSMutableArray *_arranged; NSMapTable *_custom, *_gravity, *_visible; float _hug[2], _clip[2]; }
 + (instancetype)stackViewWithViews:(NSArray *)v { NSStackView *s = [[[self alloc] initWithFrame:NSZeroRect] autorelease]; for (NSView *x in v) [s addArrangedSubview:x]; return s; }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
         _arranged = [[NSMutableArray alloc] init]; _spacing = 8; _detachesHiddenViews = YES;
-        _alignment = NSLayoutAttributeCenterY; _distribution = NSStackViewDistributionFill;
-        _custom = [[NSMapTable alloc] init];
+        _alignment = NSLayoutAttributeCenterY; _distribution = NSStackViewDistributionGravityAreas;
+        _custom = [[NSMapTable alloc] init]; _gravity = [[NSMapTable alloc] init]; _visible = [[NSMapTable alloc] init];
+        _hug[0] = _hug[1] = NSLayoutPriorityDefaultLow; _clip[0] = _clip[1] = NSLayoutPriorityRequired;
     }
     return self;
 }
-- (void)dealloc { [_arranged release]; [_custom release]; [super dealloc]; }
-- (BOOL)isFlipped { return YES; }
+- (void)dealloc { [_arranged release]; [_custom release]; [_gravity release]; [_visible release]; [super dealloc]; }
 - (void)setOrientation:(NSUserInterfaceLayoutOrientation)o {
     _orientation = o;
     if (o == NSUserInterfaceLayoutOrientationVertical && _alignment == NSLayoutAttributeCenterY) _alignment = NSLayoutAttributeCenterX;
     if (o == NSUserInterfaceLayoutOrientationHorizontal && _alignment == NSLayoutAttributeCenterX) _alignment = NSLayoutAttributeCenterY;
     self.needsLayout = YES;
 }
+- (void)setAlignment:(NSLayoutAttribute)a { _alignment = a; self.needsLayout = YES; }
+- (void)setDistribution:(NSStackViewDistribution)d { _distribution = d; self.needsLayout = YES; }
+- (void)setSpacing:(CGFloat)s { _spacing = s; self.needsLayout = YES; }
+- (void)setEdgeInsets:(NSEdgeInsets)e { _edgeInsets = e; self.needsLayout = YES; }
 - (NSArray *)arrangedSubviews { return [[_arranged copy] autorelease]; }
 - (NSArray *)views { return [self arrangedSubviews]; }
-- (NSArray *)detachedViews { return @[]; }
-- (void)insertArrangedSubview:(NSView *)v atIndex:(NSInteger)i {
+- (NSArray *)detachedViews { NSMutableArray *a = [[_arranged mutableCopy] autorelease]; [a removeObjectsInArray:[self _shown]]; return a; }
+- (NSStackViewGravity)_mwGravityOf:(NSView *)v { NSNumber *n = [_gravity objectForKey:v]; return n ? (NSStackViewGravity)[n integerValue] : NSStackViewGravityLeading; }
+- (void)_mwInsert:(NSView *)v at:(NSUInteger)i gravity:(NSStackViewGravity)g {
+    [[v retain] autorelease];
     [_arranged removeObjectIdenticalTo:v];
-    [_arranged insertObject:v atIndex:(NSUInteger)(i < 0 ? 0 : i > (NSInteger)[_arranged count] ? (NSInteger)[_arranged count] : i)];
+    [_arranged insertObject:v atIndex:MIN(i, [_arranged count])];
+    [_gravity setObject:@(g) forKey:v];
+    v.translatesAutoresizingMaskIntoConstraints = NO;
     if (v.superview != self) [self addSubview:v];
     self.needsLayout = YES;
 }
+/* in the area of the view before it */
+- (void)insertArrangedSubview:(NSView *)v atIndex:(NSInteger)i {
+    NSUInteger at = i < 0 ? 0 : MIN((NSUInteger)i, [_arranged count]);
+    [self _mwInsert:v at:at gravity:at ? [self _mwGravityOf:_arranged[at - 1]] : NSStackViewGravityLeading];
+}
 - (void)addArrangedSubview:(NSView *)v { [self insertArrangedSubview:v atIndex:(NSInteger)[_arranged count]]; }
-- (void)removeArrangedSubview:(NSView *)v { [_arranged removeObjectIdenticalTo:v]; self.needsLayout = YES; }
-- (void)willRemoveSubview:(NSView *)v { [_arranged removeObjectIdenticalTo:v]; }
-- (void)addView:(NSView *)v inGravity:(NSStackViewGravity)g { [self addArrangedSubview:v]; }
-- (void)insertView:(NSView *)v atIndex:(NSUInteger)i inGravity:(NSStackViewGravity)g { [self insertArrangedSubview:v atIndex:(NSInteger)i]; }
+- (void)removeArrangedSubview:(NSView *)v { [_arranged removeObjectIdenticalTo:v]; [_gravity removeObjectForKey:v]; [_custom removeObjectForKey:v]; [_visible removeObjectForKey:v]; self.needsLayout = YES; }
+- (void)willRemoveSubview:(NSView *)v { [self removeArrangedSubview:v]; }
+- (void)addView:(NSView *)v inGravity:(NSStackViewGravity)g { [self insertView:v atIndex:[[self viewsInGravity:g] count] inGravity:g]; }
+- (void)insertView:(NSView *)v atIndex:(NSUInteger)i inGravity:(NSStackViewGravity)g {
+    NSUInteger before = 0; for (NSView *x in _arranged) if ([self _mwGravityOf:x] < g) before++;
+    [self _mwInsert:v at:before + MIN(i, [[self viewsInGravity:g] count]) gravity:g];
+}
 - (void)removeView:(NSView *)v { [v removeFromSuperview]; }
-- (void)setViews:(NSArray *)v inGravity:(NSStackViewGravity)g { for (NSView *x in [[_arranged copy] autorelease]) [x removeFromSuperview]; for (NSView *x in v) [self addArrangedSubview:x]; }
-- (NSArray *)viewsInGravity:(NSStackViewGravity)g { return [self arrangedSubviews]; }
-- (void)setCustomSpacing:(CGFloat)s afterView:(NSView *)v { [_custom setObject:@(s) forKey:v]; self.needsLayout = YES; }
+- (void)setViews:(NSArray *)v inGravity:(NSStackViewGravity)g { for (NSView *x in [self viewsInGravity:g]) if (![v containsObject:x]) [x removeFromSuperview]; else [self removeArrangedSubview:x]; for (NSView *x in v) [self addView:x inGravity:g]; }
+- (NSArray *)viewsInGravity:(NSStackViewGravity)g { NSMutableArray *a = [NSMutableArray array]; for (NSView *v in _arranged) if ([self _mwGravityOf:v] == g) [a addObject:v]; return a; }
+- (void)setCustomSpacing:(CGFloat)s afterView:(NSView *)v { if (s == FLT_MAX) [_custom removeObjectForKey:v]; else [_custom setObject:@(s) forKey:v]; self.needsLayout = YES; }   /* NSStackViewSpacingUseDefault */
 - (CGFloat)customSpacingAfterView:(NSView *)v { NSNumber *n = [_custom objectForKey:v]; return n ? [n doubleValue] : _spacing; }
-- (void)setHuggingPriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o { }
-- (void)setClippingResistancePriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o { }
-- (void)setVisibilityPriority:(float)p forView:(NSView *)v { }
+- (void)setHuggingPriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o { _hug[o & 1] = p; self.needsLayout = YES; }
+- (NSLayoutPriority)huggingPriorityForOrientation:(NSLayoutConstraintOrientation)o { return _hug[o & 1]; }
+- (void)setClippingResistancePriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o { _clip[o & 1] = p; self.needsLayout = YES; }
+- (NSLayoutPriority)clippingResistancePriorityForOrientation:(NSLayoutConstraintOrientation)o { return _clip[o & 1]; }
+/* ponytail: 0 (not visible) detaches the view; the priorities between do not drop views when there is no room */
+- (void)setVisibilityPriority:(float)p forView:(NSView *)v { [_visible setObject:@(p) forKey:v]; v.hidden = p <= 0; self.needsLayout = YES; }
+- (float)visibilityPriorityForView:(NSView *)v { NSNumber *n = [_visible objectForKey:v]; return n ? [n floatValue] : NSLayoutPriorityRequired; }
+- (NSArray *)_shown { NSMutableArray *a = [NSMutableArray array]; for (NSView *v in _arranged) if (!(v.isHidden && _detachesHiddenViews)) [a addObject:v]; return a; }
+@end
+
 static NSSize fit(NSView *v) {
     NSSize s = [v fittingSize];
     NSSize f = v.frame.size;
@@ -2178,50 +2247,6 @@ static NSSize fit(NSView *v) {
     if (s.height < 0 || (f.height > 0 && v.constraints.count)) s.height = f.height;
     return s;
 }
-- (NSSize)intrinsicContentSize { return [self fittingSize]; } /* AppKit's internal constraints size a stack to its views */
-- (NSArray *)_shown { NSMutableArray *a = [NSMutableArray array]; for (NSView *v in _arranged) if (!(v.isHidden && _detachesHiddenViews)) [a addObject:v]; return a; }
-- (NSSize)fittingSize {
-    BOOL h = _orientation == NSUserInterfaceLayoutOrientationHorizontal;
-    CGFloat main = 0, cross = 0;
-    NSArray *shown = [self _shown];
-    for (NSUInteger i = 0; i < [shown count]; i++) {
-        NSSize s = fit(shown[i]);
-        main += h ? s.width : s.height;
-        if (i + 1 < [shown count]) main += [self customSpacingAfterView:shown[i]];
-        cross = fmax(cross, h ? s.height : s.width);
-    }
-    return h ? NSMakeSize(main + _edgeInsets.left + _edgeInsets.right, cross + _edgeInsets.top + _edgeInsets.bottom)
-             : NSMakeSize(cross + _edgeInsets.left + _edgeInsets.right, main + _edgeInsets.top + _edgeInsets.bottom);
-}
-- (void)layout {
-    BOOL h = _orientation == NSUserInterfaceLayoutOrientationHorizontal;
-    NSArray *shown = [self _shown];
-    NSRect b = self.bounds;
-    CGFloat x = _edgeInsets.left, y = _edgeInsets.top;
-    CGFloat availMain = h ? b.size.width - _edgeInsets.left - _edgeInsets.right : b.size.height - _edgeInsets.top - _edgeInsets.bottom;
-    CGFloat availCross = h ? b.size.height - _edgeInsets.top - _edgeInsets.bottom : b.size.width - _edgeInsets.left - _edgeInsets.right;
-    CGFloat used = 0;
-    for (NSUInteger i = 0; i < [shown count]; i++) { NSSize s = fit(shown[i]); used += h ? s.width : s.height; if (i + 1 < [shown count]) used += [self customSpacingAfterView:shown[i]]; }
-    CGFloat extra = [shown count] && (_distribution == NSStackViewDistributionFillEqually || _distribution == NSStackViewDistributionEqualSpacing) ? (availMain - used) : 0;
-    for (NSUInteger i = 0; i < [shown count]; i++) {
-        NSView *v = shown[i];
-        NSSize s = fit(v);
-        CGFloat m = h ? s.width : s.height, c = h ? s.height : s.width;
-        if (_distribution == NSStackViewDistributionFillEqually) m += extra / [shown count];
-        if (_distribution == NSStackViewDistributionFill && i + 1 == [shown count] && availMain > used) m += availMain - used; /* the last one stretches */
-        BOOL fillCross = (h && (_alignment == NSLayoutAttributeTop || _alignment == NSLayoutAttributeBottom) && NO) || _alignment == NSLayoutAttributeWidth || _alignment == NSLayoutAttributeHeight;
-        if (fillCross) c = availCross;
-        CGFloat off = (_alignment == NSLayoutAttributeCenterX || _alignment == NSLayoutAttributeCenterY) ? (availCross - c) / 2
-                    : (_alignment == NSLayoutAttributeTrailing || _alignment == NSLayoutAttributeRight || _alignment == NSLayoutAttributeBottom) ? availCross - c : 0;
-        if (h) [v setFrame:NSMakeRect(x, _edgeInsets.top + off, m, c)];
-        else [v setFrame:NSMakeRect(_edgeInsets.left + off, y, c, m)];
-        CGFloat gap = i + 1 < [shown count] ? [self customSpacingAfterView:v] : 0;
-        if (_distribution == NSStackViewDistributionEqualSpacing && [shown count] > 1) gap += extra / ([shown count] - 1);
-        if (h) x += m + gap; else y += m + gap;
-    }
-}
-@end
-
 /* ---------------------------------------------------------------- NSGridView: rows x columns, sized to the cells' contents */
 @implementation NSGridCell
 @synthesize column = _column, row = _row;
