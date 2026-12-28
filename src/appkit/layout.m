@@ -189,19 +189,25 @@ static int by_priority(const void *a, const void *b) {
     return x->priority != y->priority ? (x->priority < y->priority ? 1 : -1) : x->order < y->order ? -1 : 1;
 }
 /* the terms, solved; x: the n variables. Required ones first, and only then what their priorities ask for */
-static void lp_solve(Sys *s, double *x, int n) {
+static void lp_solve_part(Sys *s, double *x, int n) {
     LP l = {.nx = n};
     for (int i = 0; i < n; i++) lp_sym(&l, EXTERNAL);
     qsort(s->t, s->nt, sizeof(Term), by_priority);
-    int level = -1; double last = NSLayoutPriorityRequired;
+    int level = -1; double last = NSLayoutPriorityRequired; BOOL staying = NO;
     for (size_t k = 0; k < s->nt; k++) {
         Term *t = &s->t[k];
         BOOL required = t->priority >= NSLayoutPriorityRequired;
+        if (t->priority < 1 && !staying) { staying = YES; lp_optimize(&l); }   /* what nothing decided: seen once the rest is settled */
         if (t->priority != last) { last = t->priority; if (level < LEVELS - 1) level++; }
         Row r = {.k = t->e.k};
         for (int i = 0; i < t->e.n; i++) {
             int v = t->e.v[i];
             if (l.rowOf[v] >= 0) row_addrow(&r, &l.row[l.rowOf[v]], t->e.c[i]); else row_add(&r, v, t->e.c[i]);
+        }
+        if (staying) {   /* a symbol that costs anything stays at 0: with no other one left, there is nothing to choose */
+            BOOL open = NO;
+            for (int i = 0; i < r.n && !open; i++) { int y = r.cell[i].sym; open = l.kind[y] != DUMMY; for (int v = 0; v < LEVELS; v++) if (fabs(l.cost[y][v]) > 1e-7) { open = NO; break; } }
+            if (!open) { free(r.cell); continue; }
         }
         int slack = -1, up = -1, down = -1;
         if (t->rel != NSLayoutRelationEqual) {   /* e + slack = 0 for <=, e - slack = 0 for >= */
@@ -228,6 +234,28 @@ static void lp_solve(Sys *s, double *x, int n) {
     for (int i = 0; i < n; i++) x[i] = l.rowOf[i] >= 0 ? l.row[l.rowOf[i]].k : 0;
     for (int i = 0; i < l.nrow; i++) free(l.row[i].cell);
     free(l.row); free(l.kind); free(l.rowOf); free(l.cost);
+}
+/* what no constraint ties together (widths and heights, mostly) is solved apart: a problem half as big takes a quarter of the time */
+static int part_of(int *up, int v) { while (up[v] != v) v = up[v] = up[up[v]]; return v; }
+static void lp_solve(Sys *s, double *x, int n) {
+    int *up = malloc((size_t)n * sizeof(int)), *to = malloc((size_t)n * sizeof(int));
+    double *y = malloc((size_t)n * sizeof(double));
+    for (int i = 0; i < n; i++) up[i] = i;
+    for (size_t k = 0; k < s->nt; k++) for (int i = 1; i < s->t[k].e.n; i++) up[part_of(up, s->t[k].e.v[i])] = part_of(up, s->t[k].e.v[0]);
+    Sys p = *s; p.t = malloc((s->nt + 1) * sizeof(Term));
+    for (int root = 0; root < n; root++) {
+        if (part_of(up, root) != root) continue;
+        int m = 0; p.nt = 0;
+        for (int i = 0; i < n; i++) if (part_of(up, i) == root) to[i] = m++;
+        for (size_t k = 0; k < s->nt; k++) {
+            if (part_of(up, s->t[k].e.v[0]) != root) continue;
+            Term *t = &p.t[p.nt++]; *t = s->t[k];
+            for (int i = 0; i < t->e.n; i++) t->e.v[i] = to[t->e.v[i]];
+        }
+        lp_solve_part(&p, y, m);
+        for (int i = 0; i < n; i++) if (part_of(up, i) == root) x[i] = y[to[i]];
+    }
+    free(p.t); free(up); free(to); free(y);
 }
 static void add(Expr *e, int var, double c) {
     for (int i = 0; i < e->n; i++) if (e->v[i] == var) { e->c[i] += c; if (NEAR0(e->c[i])) { e->n--; e->c[i] = e->c[e->n]; e->v[i] = e->v[e->n]; } return; }
@@ -397,8 +425,9 @@ static BOOL solve_once(NSView *root, BOOL *any, NSSize *rootSize, BOOL fit) {
             term(&s, e, NSLayoutRelationGreaterThanOrEqual, NSLayoutPriorityRequired); /* no negative sizes */
             if (size >= 0) {
                 e.k = -size;
-                termw(&s, e, NSLayoutRelationLessThanOrEqual, [v contentHuggingPriorityForOrientation:axis], w);
-                termw(&s, e, NSLayoutRelationGreaterThanOrEqual, [v contentCompressionResistancePriorityForOrientation:axis], w);
+                double hug = [v contentHuggingPriorityForOrientation:axis], keep = [v contentCompressionResistancePriorityForOrientation:axis];
+                termw(&s, e, hug == keep ? NSLayoutRelationEqual : NSLayoutRelationLessThanOrEqual, hug, w);
+                if (hug != keep) termw(&s, e, NSLayoutRelationGreaterThanOrEqual, keep, w);
             }
             /* the root of a window keeps its size at 500 (NSLayoutPriorityWindowSizeStayPut); of a fitting, it is as small as can be */
             BOOL sized = rootSize && i == 0;
