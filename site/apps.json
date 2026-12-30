@@ -61,7 +61,7 @@
   {"name": "MacPass", "state": "works", "note": "KeePass password manager. It does not type into other apps.", "id": "com.hicknhacksoftware.MacPass"},
   {"name": "TomatoBar", "state": "works", "note": "Pomodoro timer.", "id": "com.github.ivoronin.TomatoBar"},
   {"name": "Syntax Highlight", "state": "problems", "note": "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet.", "id": "org.sbarex.SourceCodeSyntaxHighlight"},
-  {"name": "Stats", "state": "no", "note": "It does not start yet, and it reads a Mac's sensors.", "id": "eu.exelban.Stats"},
+  {"name": "Stats", "state": "problems", "note": "Its icons and panels show. It reads no temperatures, fans or processes.", "id": "eu.exelban.Stats"},
   {"name": "MonitorControl", "state": "no", "note": "It does not start yet.", "id": "app.monitorcontrol.MonitorControl"},
   {"name": "KeyCastr", "state": "problems", "note": "It opens, but it does not see the keys pressed in other apps.", "id": "io.github.keycastr"},
   {"name": "Amethyst", "state": "no", "note": "It does not start yet, and it moves other Mac apps' windows.", "id": "com.amethyst.Amethyst"},

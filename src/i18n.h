@@ -97,6 +97,7 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"It opens a shell on Linux. On Windows it does not.", L"Abre una consola en Linux. En Windows no."},
         {L"It keeps text, not images or files.", L"Guarda texto, no imágenes ni archivos."},
         {L"It does not type passwords into other apps.", L"No escribe contraseñas en otras apps."},
+        {L"Its icons and panels show. It reads no temperatures, fans or processes.", L"Sus iconos y paneles salen. No lee temperaturas, ventiladores ni procesos."},
         {L"It edits with its colors. The preview shows on Linux with WebKitGTK; not yet on Windows.", L"Edita con sus colores. La vista previa sale en Linux con WebKitGTK; en Windows, todavía no."},
         {L"It opens, but it does not see the keys pressed in other apps.", L"Se abre, pero no ve las teclas que se pulsan en otras apps."},
         {L"It asks once for each folder it writes to, as on a Mac.", L"Pregunta una vez por cada carpeta en la que escribe, como en un Mac."},
