@@ -12,6 +12,7 @@
 - **Fixed: on Windows the local time was UTC**, and nowhere was there summer time. The time is the machine's now, time zones go by their names with their rules (`NSTimeZone`, `TZ`, `localtime`, `mktime`), and all of them are known.
 - **Windows: the menu bar and the menus are dark in dark mode**, and with the glass look the bar goes on with the window's color.
 - **Long lists open at once**: a table made of views makes those in sight, not all (NetNewsWire took seven seconds with four hundred articles). Long titles are cut with an ellipsis where their lines end, not written over what is below.
+- **Dates can be picked**: `NSDatePicker` and SwiftUI's `DatePicker`, as a field with its stepper, a calendar and a clock, in the order and the week of each place.
 - **Fixed**: views that an app places itself were sometimes given another size, and the pages of a wizard could be left empty (Stats' first one).
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.

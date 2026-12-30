@@ -790,7 +790,7 @@ static NSString *style_format(NSDateFormatterStyle ds, NSDateFormatterStyle ts) 
     if (us) { if (M) [date addObject:M]; if (d) [date addObject:d]; }
     else { if (d) [date addObject:d]; if (M) [date addObject:M]; }
     NSString *ds = [date componentsJoinedByString:(M && M.length <= 2 ? (us ? @"/" : @"/") : @" ")];
-    if (y) ds = ds.length ? [NSString stringWithFormat:(us && M.length > 2 ? @"%@, %@" : M.length <= 2 ? @"%@/%@" : @"%@ %@"), ds, y] : y;
+    if (y) ds = ds.length ? [NSString stringWithFormat:(us && M.length > 2 && (d || E) ? @"%@, %@" : M.length <= 2 ? @"%@/%@" : @"%@ %@"), ds, y] : y;
     if (E) ds = ds.length ? [NSString stringWithFormat:@"%@, %@", E, ds] : E;
     NSString *hour = tok[@"j"] ?: tok[@"h"] ?: tok[@"H"] ?: tok[@"k"] ?: tok[@"K"], *time = nil;
     if (hour) {

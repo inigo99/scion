@@ -1786,6 +1786,13 @@ enum { NSNoCellMask = 0, NSContentsCellMask = 1, NSPushInCellMask = 2, NSChangeG
 @property double minValue, maxValue, increment;
 @property BOOL valueWraps, autorepeat;
 @end
+@interface NSDatePicker : NSControl
+@property(copy) NSDate *dateValue; @property(nullable, copy) NSDate *minDate, *maxDate; @property NSTimeInterval timeInterval;
+@property NSInteger datePickerStyle, datePickerMode; @property NSUInteger datePickerElements;   /* style: 0 field and stepper, 1 clock and calendar, 2 field */
+@property(nullable, copy) NSCalendar *calendar; @property(nullable, copy) NSLocale *locale; @property(nullable, copy) NSTimeZone *timeZone;
+@property(copy) NSColor *textColor, *backgroundColor; @property BOOL drawsBackground, presentsCalendarOverlay; @property(getter=isBezeled) BOOL bezeled; @property(getter=isBordered) BOOL bordered;
+@property(nullable, assign) id delegate;
+@end
 @interface NSPopUpButton : NSButton
 - (instancetype)initWithFrame:(NSRect)r pullsDown:(BOOL)f;
 + (instancetype)popUpButtonWithMenu:(NSMenu *)m target:(nullable id)t action:(nullable SEL)a;

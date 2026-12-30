@@ -87,6 +87,7 @@ AppKit: run loop sources, paths, streams {arch} | PIECES OK | 0   | - | pieces_{
 AppKit: a program's own strings, threads, old archives {arch} | SUBCLASSES OK | 0 | - | subclasses_{arch}
 AppKit: images kept as PDF and SVG {arch} | VECTORS OK | 0 | - | vectors_{arch}
 AppKit: web pages {arch} | WEB OK | 0 | - | web_{arch}
+AppKit: dates to pick {arch}       | DATEPICKER OK        | 0   | - | datepicker_{arch}
 AppKit: glass {arch}               | GLASS OK             | 0   | SCION_GLASS=1 | glass_{arch}
 AppKit: glass, off {arch}          | GLASS OFF            | 0   | - | glass_{arch}
 AppKit: rule editor, search field {arch} | RULEEDITOR OK | 0   | - | ruleeditor_{arch}
