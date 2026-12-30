@@ -31,9 +31,11 @@ inline const App *find(const std::string &id) {
         {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet."},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
         {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},
-        {"com.coteditor.CotEditor", NO, not_yet}, {"com.jordanbaird.Ice", NO, not_yet}, {"com.objective-see.lulu.app", NO, not_yet},
+        {"com.coteditor.CotEditor", NO, not_yet}, {"com.objective-see.lulu.app", NO, not_yet},
         {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
         {"app.monitorcontrol.MonitorControl", NO, not_yet},
+        {"com.jordanbaird.Ice", PROBLEMS, "It opens and asks for permissions, but there is no Mac menu bar for it to tidy."},
+        {"app.cyan.markedit", PROBLEMS, "It edits, saves and its settings work on Linux with WebKitGTK; not yet on Windows."},
         {"eu.exelban.Stats", PROBLEMS, "Its icons and panels show. It reads no temperatures, fans or processes."},
     };
     for (auto &a : apps) if (id == a.id) return &a;
