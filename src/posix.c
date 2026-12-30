@@ -159,8 +159,8 @@ int symlinkat(const char *to, int fd, const char *p) { char b[PATH_MAX]; return 
 int chown(const char *p, uid_t u, gid_t g) { return access(p, F_OK); }   /* ponytail: owners are the host's */
 int fchownat(int fd, const char *p, uid_t u, gid_t g, int fl) { char b[PATH_MAX]; return (p = from(fd, p, b)) ? 0 : -1; }
 int creat(const char *p, mode_t m) { return open(p, O_WRONLY | O_CREAT | O_TRUNC, m); }
-int utime(const char *p, const struct utimbuf *t) { return access(p, F_OK); }   /* ponytail: times are not set, as in utimes */
-int lutimes(const char *p, const struct timeval t[2]) { return 0; }
+int utime(const char *p, const struct utimbuf *t) { struct timeval v[2] = {{0}}; if (t) { v[0].tv_sec = t->actime; v[1].tv_sec = t->modtime; } return utimes(p, t ? v : 0); }
+int lutimes(const char *p, const struct timeval t[2]) { struct stat s; return lstat(p, &s) ? -1 : S_ISLNK(s.st_mode) ? 0 : utimes(p, t); }   /* ponytail: a link's own times are left as they are */
 int setattrlist(const char *p, void *a, void *b, size_t n, uint32_t o) { return no(ENOTSUP); }
 int fsetattrlist(int fd, void *a, void *b, size_t n, uint32_t o) { return no(ENOTSUP); }
 int getattrlistbulk(int fd, void *a, void *b, size_t n, uint64_t o) { return no(ENOTSUP); }

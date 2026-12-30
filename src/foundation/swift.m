@@ -1004,7 +1004,12 @@ NSArray *NSSearchPathForDirectoriesInDomains(NSSearchPathDirectory d, NSSearchPa
 - (BOOL)removeItemAtURL:(NSURL *)u error:(NSError **)e { return [self removeItemAtPath:[u path] error:e]; }
 - (BOOL)moveItemAtURL:(NSURL *)a toURL:(NSURL *)b error:(NSError **)e { return [self moveItemAtPath:[a path] toPath:[b path] error:e]; }
 - (BOOL)copyItemAtURL:(NSURL *)a toURL:(NSURL *)b error:(NSError **)e { return [self copyItemAtPath:[a path] toPath:[b path] error:e]; }
-- (BOOL)setAttributes:(NSDictionary *)a ofItemAtPath:(NSString *)p error:(NSError **)e { return YES; } /* ponytail: attributes are not written */
+- (BOOL)setAttributes:(NSDictionary *)a ofItemAtPath:(NSString *)p error:(NSError **)e {   /* ponytail: the permissions and the time of writing; owners and flags are the host's */
+    extern int chmod(const char *, uint16_t), _scion_utimes(const char *, int64_t, int64_t); extern NSError *mw_posix_error(int, NSString *); const char *c = [p fileSystemRepresentation]; NSNumber *m = a[NSFilePosixPermissions]; NSDate *t = a[NSFileModificationDate];
+    if (![self attributesOfItemAtPath:p error:e]) return NO;
+    if ((m && chmod(c, (uint16_t)[m unsignedShortValue])) || (t && _scion_utimes(c, INT64_MIN, (int64_t)([t timeIntervalSince1970] * 1e9)))) { if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:513 userInfo:@{NSFilePathErrorKey: p, NSUnderlyingErrorKey: mw_posix_error(errno, p)}]; return NO; }
+    return YES;
+}
 - (NSURL *)temporaryDirectory { return [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]; }
 - (NSURL *)homeDirectoryForCurrentUser { return [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES]; }
 - (NSURL *)homeDirectoryForUser:(NSString *)u { return [NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES]; } /* (one user) */

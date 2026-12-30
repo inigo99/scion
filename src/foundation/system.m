@@ -364,7 +364,15 @@ NSString *const NSURLUbiquitousItemDownloadingStatusDownloaded = @"NSURLUbiquito
 NSString *const NSURLUbiquitousItemDownloadingStatusCurrent = @"NSURLUbiquitousItemDownloadingStatusCurrent";
 #define S_IFMT 0170000
 #define S_IFDIR 0040000
-static BOOL fail(NSError **e, NSString *p) { if (e) *e = mw_posix_error(errno, p); return NO; }
+/* Cocoa's errors, with the system's under them */
+static BOOL fail_as(NSError **e, NSString *p, BOOL reading) {
+    if (!e) return NO; int n = errno; NSError *u = mw_posix_error(n, p);
+    int c = reading ? (n == 2 ? 260 : n == 13 || n == 1 ? 257 : n == 63 ? 258 : 256) : n == 2 ? 4 : n == 17 ? 516 : n == 13 || n == 1 ? 513 : n == 28 ? 640 : n == 30 ? 642 : n == 63 ? 514 : 512;
+    *e = [NSError errorWithDomain:NSCocoaErrorDomain code:c userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"%@: %@", [p lastPathComponent] ?: @"", [u localizedDescription]], NSFilePathErrorKey: p ?: @"", NSUnderlyingErrorKey: u}]; return NO;
+}
+static BOOL fail(NSError **e, NSString *p) { return fail_as(e, p, NO); }
+int lstat(const char *, struct dstat *); int chmod(const char *, uint16_t); long readlink(const char *, char *, size_t); int symlink(const char *, const char *); int copyfile(const char *, const char *, void *, uint32_t); int _scion_utimes(const char *, int64_t, int64_t);
+static BOOL there(NSString *p) { struct dstat s; return p && !lstat([p fileSystemRepresentation], &s); }   /* a link that leads nowhere is there too */
 @implementation NSFileManager
 + (NSFileManager *)defaultManager { static NSFileManager *m; if (!m) m = [[NSFileManager alloc] init]; return m; }
 - (BOOL)fileExistsAtPath:(NSString *)p { return [self fileExistsAtPath:p isDirectory:0]; }
@@ -381,11 +389,11 @@ static BOOL fail(NSError **e, NSString *p) { if (e) *e = mw_posix_error(errno, p
         NSString *parent = [p stringByDeletingLastPathComponent];
         if ([parent length] && ![parent isEqualToString:p] && ![self createDirectoryAtPath:parent withIntermediateDirectories:YES attributes:a error:e]) return NO;
     }
-    return mkdir([p fileSystemRepresentation], 0755) == 0 || fail(e, p);
+    return (mkdir([p fileSystemRepresentation], 0755) == 0 && (!a || [self setAttributes:a ofItemAtPath:p error:NULL])) || fail(e, p);
 }
 - (NSArray *)contentsOfDirectoryAtPath:(NSString *)p error:(NSError **)e {
     DIR *d = opendir([p fileSystemRepresentation]);
-    if (!d) { fail(e, p); return nil; }
+    if (!d) { fail_as(e, p, YES); return nil; }
     NSMutableArray *a = [NSMutableArray array]; struct ddirent ent, *r;
     while (!readdir_r(d, &ent, &r) && r)
         if (strcmp(ent.name, ".") && strcmp(ent.name, "..")) [a addObject:[NSString stringWithUTF8String:ent.name]];
@@ -393,22 +401,35 @@ static BOOL fail(NSError **e, NSString *p) { if (e) *e = mw_posix_error(errno, p
     return a;
 }
 - (BOOL)removeItemAtPath:(NSString *)p error:(NSError **)e {
-    BOOL dir;
-    if (![self fileExistsAtPath:p isDirectory:&dir]) { errno = 2; return fail(e, p); }
-    if (!dir) return unlink([p fileSystemRepresentation]) == 0 || fail(e, p);
+    struct dstat st; if (!p || lstat([p fileSystemRepresentation], &st)) return fail(e, p);
+    if ((st.mode & S_IFMT) != S_IFDIR) return unlink([p fileSystemRepresentation]) == 0 || fail(e, p);
     for (NSString *c in [self contentsOfDirectoryAtPath:p error:e])
         if (![self removeItemAtPath:[p stringByAppendingPathComponent:c] error:e]) return NO;
     return rmdir([p fileSystemRepresentation]) == 0 || fail(e, p);
 }
-- (BOOL)moveItemAtPath:(NSString *)a toPath:(NSString *)b error:(NSError **)e { return rename([a fileSystemRepresentation], [b fileSystemRepresentation]) == 0 || fail(e, a); }
+- (BOOL)moveItemAtPath:(NSString *)a toPath:(NSString *)b error:(NSError **)e {
+    struct dstat x, y; const char *from = [a fileSystemRepresentation], *to = [b fileSystemRepresentation];
+    if (lstat(from, &x)) return fail(e, a);
+    if (!lstat(to, &y) && !(x.dev == y.dev && x.ino == y.ino)) { errno = 17; return fail(e, b); }   /* what is there is never replaced (a name that only changes its case is the same file) */
+    if (!rename(from, to)) return YES;
+    if (errno != 18) return fail(e, a);   /* EXDEV: to another volume */
+    return [self copyItemAtPath:a toPath:b error:e] && [self removeItemAtPath:a error:e];
+}
 - (BOOL)copyItemAtPath:(NSString *)a toPath:(NSString *)b error:(NSError **)e {
-    BOOL dir;
-    if (![self fileExistsAtPath:a isDirectory:&dir]) { errno = 2; return fail(e, a); }
-    if (!dir) { NSData *d = [NSData dataWithContentsOfFile:a]; return (d && [d writeToFile:b atomically:YES]) || fail(e, b); }
+    struct dstat st; const char *from = [a fileSystemRepresentation], *to = [b fileSystemRepresentation];
+    if (!a || lstat(from, &st)) return fail(e, a);
+    if (there(b)) { errno = 17; return fail(e, b); }
+    if ((st.mode & S_IFMT) == D_S_IFLNK) { char l[1025]; long n = readlink(from, l, 1024); if (n < 0) return fail(e, a); l[n] = 0;
+        if (!symlink(l, to)) return YES;
+        struct dstat x; NSString *said = [NSString stringWithUTF8String:l], *r = [[[said isAbsolutePath] ? said : [[a stringByDeletingLastPathComponent] stringByAppendingPathComponent:said] stringByStandardizingPath] stringByResolvingSymlinksInPath];   /* no links can be made here (Windows asks for a privilege): what it leads to, unless that holds the link */
+        if (errno == 17 || stat(from, &x) || [[[[a stringByDeletingLastPathComponent] stringByResolvingSymlinksInPath] stringByAppendingString:@"/"] hasPrefix:[r stringByAppendingString:@"/"]]) return fail(e, b);
+        return [self copyItemAtPath:r toPath:b error:e];
+    }
+    if ((st.mode & S_IFMT) != S_IFDIR) { if (copyfile(from, to, NULL, 2 | 4 | 8)) { fail(e, b); return NO; } _scion_utimes(to, INT64_MIN, st.mtime * 1000000000 + st.mtime_ns); return YES; }
     if (![self createDirectoryAtPath:b withIntermediateDirectories:NO attributes:nil error:e]) return NO;
     for (NSString *c in [self contentsOfDirectoryAtPath:a error:e])
         if (![self copyItemAtPath:[a stringByAppendingPathComponent:c] toPath:[b stringByAppendingPathComponent:c] error:e]) return NO;
-    return YES;
+    chmod(to, st.mode & 07777); _scion_utimes(to, INT64_MIN, st.mtime * 1000000000 + st.mtime_ns); return YES;
 }
 - (NSDictionary *)attributesOfFileSystemForPath:(NSString *)p error:(NSError **)e {
     struct statvfs s;
@@ -418,12 +439,13 @@ static BOOL fail(NSError **e, NSString *p) { if (e) *e = mw_posix_error(errno, p
 }
 - (NSDictionary *)attributesOfItemAtPath:(NSString *)p error:(NSError **)e {
     struct dstat st;
-    if (stat([p fileSystemRepresentation], &st)) { fail(e, p); return nil; }
-    return [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:st.size], NSFileSize,
-            (st.mode & S_IFMT) == S_IFDIR ? NSFileTypeDirectory : NSFileTypeRegular, NSFileType,
-            [NSDate dateWithTimeIntervalSince1970:(double)st.mtime + st.mtime_ns / 1e9], NSFileModificationDate, nil];
+    if (!p || lstat([p fileSystemRepresentation], &st)) { fail_as(e, p, YES); return nil; }
+    int kind = st.mode & S_IFMT; NSString *user = NSUserName(); extern NSString *const NSFileTypeSymbolicLink, *const NSFileTypeUnknown, *const NSFileCreationDate, *const NSFilePosixPermissions, *const NSFileReferenceCount, *const NSFileOwnerAccountID, *const NSFileGroupOwnerAccountID, *const NSFileOwnerAccountName, *const NSFileSystemNumber, *const NSFileSystemFileNumber;
+    return @{NSFileSize: @(st.size), NSFileType: kind == S_IFDIR ? NSFileTypeDirectory : kind == D_S_IFLNK ? NSFileTypeSymbolicLink : kind == D_S_IFREG ? NSFileTypeRegular : NSFileTypeUnknown,
+             NSFileModificationDate: [NSDate dateWithTimeIntervalSince1970:(double)st.mtime + st.mtime_ns / 1e9], NSFileCreationDate: st.btime ? [NSDate dateWithTimeIntervalSince1970:(double)st.btime + st.btime_ns / 1e9] : [NSDate dateWithTimeIntervalSince1970:(double)st.mtime + st.mtime_ns / 1e9],
+             NSFilePosixPermissions: @(st.mode & 07777), NSFileReferenceCount: @(st.nlink), NSFileOwnerAccountID: @(st.uid), NSFileGroupOwnerAccountID: @(st.gid), NSFileOwnerAccountName: user ?: @"", NSFileSystemNumber: @(st.dev), NSFileSystemFileNumber: @(st.ino)};
 }
-- (BOOL)createFileAtPath:(NSString *)p contents:(NSData *)d attributes:(NSDictionary *)a { return [d ? d : [NSData data] writeToFile:p atomically:YES]; }
+- (BOOL)createFileAtPath:(NSString *)p contents:(NSData *)d attributes:(NSDictionary *)a { return [d ? d : [NSData data] writeToFile:p atomically:YES] && (!a || [self setAttributes:a ofItemAtPath:p error:NULL]); }
 - (NSData *)contentsAtPath:(NSString *)p { return [NSData dataWithContentsOfFile:p]; }
 - (NSString *)currentDirectoryPath { char b[4096]; return getcwd(b, sizeof b) ? [NSString stringWithUTF8String:b] : nil; }
 - (BOOL)changeCurrentDirectoryPath:(NSString *)p { return chdir([p fileSystemRepresentation]) == 0; }

@@ -33,7 +33,8 @@ inline const App *find(const std::string &id) {
         {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},
         {"com.coteditor.CotEditor", NO, not_yet}, {"com.jordanbaird.Ice", NO, not_yet}, {"com.objective-see.lulu.app", NO, not_yet},
         {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
-        {"app.monitorcontrol.MonitorControl", NO, not_yet}, {"eu.exelban.Stats", NO, not_yet},
+        {"app.monitorcontrol.MonitorControl", NO, not_yet},
+        {"eu.exelban.Stats", PROBLEMS, "Its icons and panels show. It reads no temperatures, fans or processes."},
     };
     for (auto &a : apps) if (id == a.id) return &a;
     return nullptr;

@@ -121,6 +121,26 @@ CAFrameRateRange frame_rates(float a, float b, float p) { return CAFrameRateRang
 /* ---------------- IOKit, SystemConfiguration ---------------- */
 CFTypeRef IOPSCreateLimitedPowerNotification(void *cb, void *ctx) { return NULL; }   /* as IOPSNotificationCreateRunLoopSource */
 CFTypeRef SCDynamicStoreCopyValue(CFTypeRef s, CFStringRef k) { return NULL; }
+/* Disk Arbitration: a volume and what is known of it. ponytail: no notice of volumes that come and go */
+@interface _MWDisk : NSObject { @public NSURL *_at; char _bsd[32]; } @end
+@implementation _MWDisk - (void)dealloc { [_at release]; [super dealloc]; } @end
+CFTypeRef DASessionCreate(CFAllocatorRef a) { return (CFTypeRef)[[NSObject alloc] init]; }
+CFTypeRef DADiskCreateFromVolumePath(CFAllocatorRef a, CFTypeRef session, CFURLRef u) {
+    struct statfs fs; if (!u || statfs([(NSURL *)u fileSystemRepresentation], &fs)) return NULL;
+    _MWDisk *d = [[_MWDisk alloc] init]; d->_at = [[NSURL fileURLWithPath:@(fs.f_mntonname) isDirectory:YES] retain]; strlcpy(d->_bsd, strncmp(fs.f_mntfromname, "/dev/", 5) ? "disk1s1" : fs.f_mntfromname + 5, sizeof d->_bsd); return (CFTypeRef)d;
+}
+const char *DADiskGetBSDName(CFTypeRef d) { return d ? ((_MWDisk *)d)->_bsd : NULL; }
+CFDictionaryRef DADiskCopyDescription(CFTypeRef x) {
+    if (!x) return NULL; _MWDisk *d = (_MWDisk *)x; struct statfs fs; memset(&fs, 0, sizeof fs); statfs(d->_at.fileSystemRepresentation, &fs); BOOL root = [d->_at.path isEqualToString:@"/"];
+    return (CFDictionaryRef)[@{@"DAVolumePath": d->_at, @"DAVolumeName": root ? @"Macintosh HD" : d->_at.lastPathComponent, @"DAVolumeKind": @(fs.f_fstypename), @"DAMediaBSDName": @(d->_bsd), @"DAMediaSize": @((uint64_t)fs.f_blocks * fs.f_bsize),
+        @"DAMediaRemovable": @NO, @"DAMediaEjectable": @NO, @"DAMediaWhole": @NO, @"DAMediaWritable": @(!(fs.f_flags & 1)), @"DADeviceInternal": @(root), @"DAVolumeNetwork": @NO, @"DADeviceProtocol": @"PCI-Express"} retain];
+}
+/* the network's settings: none are listed. ponytail: getifaddrs gives the interfaces, for an app that needs them */
+#define KS(n, v) NSString *const n = @v;
+KS(kSCNetworkInterfaceTypeEthernet, "Ethernet") KS(kSCNetworkInterfaceTypeIEEE80211, "IEEE80211") KS(kSCNetworkInterfaceTypeBluetooth, "Bluetooth") KS(kSCNetworkInterfaceTypeWWAN, "WWAN") KS(kSCPropNetEthernetMediaSubType, "MediaSubType")
+CFTypeRef SCPreferencesCreate(CFAllocatorRef a, CFStringRef n, CFStringRef id) { return NULL; } CFArrayRef SCNetworkInterfaceCopyAll(void) { return (CFArrayRef)[@[] retain]; } CFArrayRef SCNetworkServiceCopyAll(CFTypeRef p) { return NULL; }
+CFStringRef SCNetworkInterfaceGetBSDName(CFTypeRef i) { return NULL; } CFStringRef SCNetworkInterfaceGetHardwareAddressString(CFTypeRef i) { return NULL; } CFStringRef SCNetworkInterfaceGetInterfaceType(CFTypeRef i) { return NULL; } CFStringRef SCNetworkInterfaceGetLocalizedDisplayName(CFTypeRef i) { return NULL; }
+unsigned char SCNetworkInterfaceCopyMediaOptions(CFTypeRef i, CFDictionaryRef *c, CFDictionaryRef *a, CFArrayRef *l, unsigned char f) { if (c) *c = NULL; if (a) *a = NULL; if (l) *l = NULL; return 0; } CFTypeRef SCNetworkServiceGetInterface(CFTypeRef s) { return NULL; } CFStringRef SCNetworkServiceGetServiceID(CFTypeRef s) { return NULL; }
 CFStringRef SCDynamicStoreCopyLocalHostName(CFTypeRef s) { return (CFStringRef)[[[[NSProcessInfo processInfo] hostName] componentsSeparatedByString:@"."][0] copy]; }
 
 /* ---------------- NSLayoutManager: where each glyph is. One glyph per UTF-16 unit, as the rest of scion counts them.
@@ -221,15 +241,25 @@ SYSTEM_FONT(titleBarFontOfSize, 13) SYSTEM_FONT(paletteFontOfSize, 12) SYSTEM_FO
 @end
 @implementation NSColorSpace (ScionModels) + (NSColorSpace *)genericGrayColorSpace { return [self deviceGrayColorSpace]; } - (NSInteger)colorSpaceModel { return self == [NSColorSpace deviceGrayColorSpace] || self == [NSColorSpace genericGamma22GrayColorSpace] ? 0 : self == [NSColorSpace deviceCMYKColorSpace] || self == [NSColorSpace genericCMYKColorSpace] ? 2 : 1; } - (NSInteger)numberOfColorComponents { NSInteger m = [self colorSpaceModel]; return m == 0 ? 1 : m == 2 ? 4 : 3; } - (NSData *)ICCProfileData { return nil; }
 - (instancetype)initWithCGColorSpace:(CGColorSpaceRef)s { [self release]; return [(CGColorSpaceGetNumberOfComponents(s) == 1 ? [NSColorSpace deviceGrayColorSpace] : [NSColorSpace sRGBColorSpace]) retain]; } @end
-@interface NSImageSymbolConfiguration : NSObject @end
-@implementation NSImageSymbolConfiguration   /* ponytail: symbols are drawn at the image's own size and color */
-+ (instancetype)configurationWithPointSize:(CGFloat)p weight:(CGFloat)w { return [[[self alloc] init] autorelease]; } + (instancetype)configurationWithPointSize:(CGFloat)p weight:(CGFloat)w scale:(NSInteger)s { return [[[self alloc] init] autorelease]; }
-+ (instancetype)configurationWithTextStyle:(NSString *)t { return [[[self alloc] init] autorelease]; } + (instancetype)configurationWithScale:(NSInteger)s { return [[[self alloc] init] autorelease]; }
-+ (instancetype)configurationWithHierarchicalColor:(NSColor *)c { return [[[self alloc] init] autorelease]; } + (instancetype)configurationWithPaletteColors:(NSArray *)c { return [[[self alloc] init] autorelease]; }
-+ (instancetype)configurationPreferringMulticolor { return [[[self alloc] init] autorelease]; } - (instancetype)configurationByApplyingConfiguration:(id)c { return self; } - (id)copyWithZone:(NSZone *)z { return [self retain]; }
+/* a symbol is 16 points wide for text of 13, and as much larger as the text it goes with. ponytail: no weights, and of several colors the first */
+@interface NSImageSymbolConfiguration : NSObject { @public CGFloat _points; NSInteger _scale; NSColor *_color; } @end
+@interface NSImage (ScionSymbolSize) - (NSImage *)_symbolOf:(CGFloat)k color:(NSColor *)c; @end
+@implementation NSImageSymbolConfiguration
+static id symbols(Class c, CGFloat p, NSInteger scale, NSColor *color) { NSImageSymbolConfiguration *s = [[[c alloc] init] autorelease]; s->_points = p; s->_scale = scale; s->_color = [color retain]; return s; }
+- (void)dealloc { [_color release]; [super dealloc]; }
++ (instancetype)configurationWithPointSize:(CGFloat)p weight:(CGFloat)w { return symbols(self, p, 0, nil); } + (instancetype)configurationWithPointSize:(CGFloat)p weight:(CGFloat)w scale:(NSInteger)s { return symbols(self, p, s, nil); }
++ (instancetype)configurationWithTextStyle:(NSString *)t { return [self configurationWithTextStyle:t scale:0]; } + (instancetype)configurationWithTextStyle:(NSString *)t scale:(NSInteger)s { return symbols(self, [NSFont preferredFontForTextStyle:t options:@{}].pointSize, s, nil); }
++ (instancetype)configurationWithScale:(NSInteger)s { return symbols(self, 0, s, nil); } + (instancetype)configurationWithHierarchicalColor:(NSColor *)c { return symbols(self, 0, 0, c); } + (instancetype)configurationWithPaletteColors:(NSArray *)c { return symbols(self, 0, 0, c.firstObject); }
++ (instancetype)configurationPreferringMulticolor { return symbols(self, 0, 0, nil); } + (instancetype)configurationPreferringMonochrome { return symbols(self, 0, 0, nil); } + (instancetype)configurationPreferringHierarchical { return symbols(self, 0, 0, nil); }
+- (instancetype)configurationByApplyingConfiguration:(NSImageSymbolConfiguration *)c { return c ? symbols([self class], c->_points > 0 ? c->_points : _points, c->_scale ?: _scale, c->_color ?: _color) : self; } - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 @end
-@implementation NSImage (ScionSymbols) - (NSImage *)imageWithSymbolConfiguration:(id)c { return self; } + (NSArray *)imageTypes { return @[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp", @"com.apple.icns", @"com.adobe.pdf", @"public.svg-image"]; }
+@implementation NSImage (ScionSymbols) - (NSImage *)imageWithSymbolConfiguration:(NSImageSymbolConfiguration *)c { return c ? [self _symbolOf:(c->_points > 0 ? c->_points / 13 : 1) * (c->_scale == 1 ? .8 : c->_scale == 3 ? 1.28 : 1) color:c->_color] : self; } + (NSArray *)imageTypes { return @[@"public.png", @"public.jpeg", @"public.tiff", @"com.compuserve.gif", @"com.microsoft.bmp", @"com.apple.icns", @"com.adobe.pdf", @"public.svg-image"]; }
 - (CGFloat)recommendedLayerContentsScale:(CGFloat)s { return s > 0 ? s : NSScreen.mainScreen.backingScaleFactor; } - (id)layerContentsForContentsScale:(CGFloat)s { return self; } @end
+
+@implementation NSImageView (ScionSymbols)   /* kept with the image it is for: a new one takes it too (setImage:) */
+- (NSImageSymbolConfiguration *)symbolConfiguration { return objc_getAssociatedObject(self, @selector(symbolConfiguration)); } - (void)setSymbolConfiguration:(NSImageSymbolConfiguration *)c { objc_setAssociatedObject(self, @selector(symbolConfiguration), c, OBJC_ASSOCIATION_RETAIN_NONATOMIC); [self invalidateIntrinsicContentSize]; self.needsDisplay = YES; }
+- (NSImage *)_drawn { NSImageSymbolConfiguration *c = self.symbolConfiguration; NSImage *i = self.image; return c && [i respondsToSelector:@selector(_mwSymbol)] && [(id)i _mwSymbol] ? [i imageWithSymbolConfiguration:c] : i; }
+@end
 
 /* ---------------- views, windows, menus ---------------- */
 @implementation NSView (ScionMore)

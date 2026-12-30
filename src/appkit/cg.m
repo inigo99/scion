@@ -154,6 +154,8 @@ CGDisplayModeRef CGDisplayCopyDisplayMode(CGDirectDisplayID d) {
 double CGDisplayModeGetRefreshRate(CGDisplayModeRef m) { return m ? ((_MWDisplayMode *)m)->_hz : 60; }
 size_t CGDisplayModeGetWidth(CGDisplayModeRef m) { return m ? ((_MWDisplayMode *)m)->_w : 0; }
 size_t CGDisplayModeGetHeight(CGDisplayModeRef m) { return m ? ((_MWDisplayMode *)m)->_h : 0; }
+size_t CGDisplayModeGetPixelWidth(CGDisplayModeRef m) { return (size_t)lround((double)CGDisplayModeGetWidth(m) * [NSScreen mainScreen].backingScaleFactor); } size_t CGDisplayModeGetPixelHeight(CGDisplayModeRef m) { return (size_t)lround((double)CGDisplayModeGetHeight(m) * [NSScreen mainScreen].backingScaleFactor); }
+CGSize CGDisplayScreenSize(CGDirectDisplayID d) { NSSize z = screen(d).frame.size; return CGSizeMake(z.width * 25.4 / 96, z.height * 25.4 / 96); }   /* millimetres. ponytail: as if of 96 points to the inch, which is what a monitor mostly is */
 void CGDisplayModeRelease(CGDisplayModeRef m) { if (m) [(id)m release]; }
 CGDisplayModeRef CGDisplayModeRetain(CGDisplayModeRef m) { return (CGDisplayModeRef)[(id)m retain]; }
 /* ponytail: a display is never taken over, faded or given another mode: a game's full screen is a window over all of it */

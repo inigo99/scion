@@ -85,6 +85,7 @@ int faccessat(int dirfd, const char *p, int mode, int flags) {
 int64_t _scion_metal(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(metal, op, a, b, c, d, e); } /* Metal.framework -> host */
 int64_t _scion_ui(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(ui, op, a, b, c, d, e); } /* AppKit, GameController, AudioToolbox -> host */
 int64_t _scion_stats(void *s) { return H(proc, PROC_STATS, s); } /* IOKit's power sources -> host */
+int _scion_volume(const char *p, uint64_t v[3]) { return (int)ret(H(proc, PROC_VOLUME, p, v)); } int _scion_utimes(const char *p, int64_t read, int64_t written) { return (int)ret(H(proc, PROC_UTIMES, p, read, written)); }
 int64_t _scion_location(void *l, int timeout_ms) { return H(proc, PROC_LOCATION, l, timeout_ms); } /* CoreLocation -> host */
 int64_t _scion_net(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(net, op, a, b, c, d, e); } /* Foundation's URLSession -> host */
 int fsync(int fd) { return 0; }   /* ponytail: writes go straight to the OS; no explicit flush */
@@ -285,7 +286,7 @@ int getrusage(int who, void *ru) {
     return 0;
 }
 
-enum { CTL_KERN = 1, CTL_HW = 6, KERN_OSRELEASE = 2, HW_NCPU = 3, HW_PAGESIZE = 7, HW_MEMSIZE = 24 };
+enum { CTL_KERN = 1, CTL_HW = 6 };
 #ifdef __x86_64__
 #define PAGE 4096
 #else
@@ -297,12 +298,14 @@ static int sysout(void *old, size_t *oldlen, const void *v, size_t n) {
     return 0;
 }
 int getpagesize(void) { return PAGE; }
+/* the names that have a number */
+static const struct { const char *s; int a, b; } mibs[] = {
+    {"kern.ostype", CTL_KERN, 1}, {"kern.osrelease", CTL_KERN, 2}, {"kern.version", CTL_KERN, 4}, {"kern.maxproc", CTL_KERN, 6}, {"kern.argmax", CTL_KERN, 8}, {"kern.hostname", CTL_KERN, 10},
+    {"kern.boottime", CTL_KERN, 21}, {"kern.osversion", CTL_KERN, 65}, {"hw.machine", CTL_HW, 1}, {"hw.model", CTL_HW, 2}, {"hw.ncpu", CTL_HW, 3}, {"hw.byteorder", CTL_HW, 4},
+    {"hw.pagesize", CTL_HW, 7}, {"hw.memsize", CTL_HW, 24}, {"hw.activecpu", CTL_HW, 25} };
+int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t nwlen);
 int sysctl(int *mib, unsigned n, void *old, size_t *oldlen, void *nw, size_t nwlen) {
-    int v;
-    if (n == 2 && mib[0] == CTL_HW && mib[1] == HW_NCPU) return v = (int)H(ncpu), sysout(old, oldlen, &v, 4);
-    if (n == 2 && mib[0] == CTL_HW && mib[1] == HW_PAGESIZE) return v = PAGE, sysout(old, oldlen, &v, 4);
-    if (n == 2 && mib[0] == CTL_HW && mib[1] == HW_MEMSIZE) { uint64_t q = host_stats().mem_total; return sysout(old, oldlen, &q, 8); }
-    if (n == 2 && mib[0] == CTL_KERN && mib[1] == KERN_OSRELEASE) return sysout(old, oldlen, "23.6.0", 7);
+    if (n == 2) for (size_t i = 0; i < sizeof mibs / sizeof *mibs; i++) if (mib[0] == mibs[i].a && mib[1] == mibs[i].b) return sysctlbyname(mibs[i].s, old, oldlen, nw, nwlen);
     return fail(D_ENOENT);
 }
 int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t nwlen) {
@@ -311,28 +314,35 @@ int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t n
     if (!strcmp(name, "hw.physicalcpu") || !strcmp(name, "hw.activecpu")) return v = (int)H(ncpu), sysout(old, oldlen, &v, 4);
     if (!strcmp(name, "kern.osrelease")) return sysout(old, oldlen, "23.6.0", 7);
     if (!strcmp(name, "hw.ncpu") || !strcmp(name, "hw.logicalcpu")) return v = (int)H(ncpu), sysout(old, oldlen, &v, 4);
+    if (!strcmp(name, "kern.boottime")) { static int64_t t[2]; if (!t[0]) { int64_t us = (H(clock, 0) - H(clock, 1)) / 1000; t[1] = us % 1000000; t[0] = us / 1000000; } return sysout(old, oldlen, t, 16); }
+    if (!strcmp(name, "machdep.cpu.brand_string")) {
+#if __x86_64__
+        uint32_t c[13] = {0}; for (uint32_t i = 0; i < 3; i++) __asm__ volatile("cpuid" : "=a"(c[i * 4]), "=b"(c[i * 4 + 1]), "=c"(c[i * 4 + 2]), "=d"(c[i * 4 + 3]) : "a"(0x80000002u + i), "c"(0));
+        const char *b = (const char *)c; while (*b == ' ') b++;
+#else
+        const char *b = "Apple processor";
+#endif
+        return sysout(old, oldlen, b, strlen(b) + 1);
+    }
     if (!strcmp(name, "hw.pagesize")) return v = PAGE, sysout(old, oldlen, &v, 4);
     if (!strcmp(name, "kern.hostname")) { extern int gethostname(char *, size_t); char h[256] = ""; gethostname(h, sizeof h - 1); return sysout(old, oldlen, h, strlen(h) + 1); }
     static const struct { const char *name, *s; int v; } is[] = {   /* what names the machine, as a Mac's virtual machine does */
-        {"hw.model", "VirtualMac2,1"}, {"kern.ostype", "Darwin"}, {"kern.osversion", "23G80"}, {"kern.osproductversion", "14.6"}, {"hw.byteorder", 0, 1234}, {"hw.cpu64bit_capable", 0, 1},
+        {"hw.model", "VirtualMac2,1"}, {"kern.ostype", "Darwin"}, {"kern.osversion", "23G80"}, {"kern.osproductversion", "14.6"}, {"hw.byteorder", 0, 1234}, {"kern.version", "Darwin Kernel Version 23.6.0"}, {"kern.maxproc", 0, 2000}, {"kern.argmax", 0, 1048576},
+        {"hw.packages", 0, 1}, {"kern.memorystatus_vm_pressure_level", 0, 1}, {"hw.cpu64bit_capable", 0, 1},
 #if __x86_64__
         {"hw.machine", "x86_64"}, {"hw.cputype", 0, 7}, {"hw.cpusubtype", 0, 8}, {"hw.cachelinesize", 0, 64},
 #else
         {"hw.machine", "arm64"}, {"hw.cputype", 0, 0x100000c}, {"hw.cpusubtype", 0, 2}, {"hw.cachelinesize", 0, 128}, {"hw.optional.arm64", 0, 1},
 #endif
-        {"hw.physicalcpu_max", 0, 0}, {"hw.logicalcpu_max", 0, 0} };
+        {"machdep.cpu.core_count", 0, 0}, {"machdep.cpu.thread_count", 0, 0}, {"hw.physicalcpu_max", 0, 0}, {"hw.logicalcpu_max", 0, 0} };
     for (unsigned i = 0; i < sizeof is / sizeof *is; i++) if (!strcmp(name, is[i].name)) return is[i].s ? sysout(old, oldlen, is[i].s, strlen(is[i].s) + 1) : (v = is[i].v ? is[i].v : (int)H(ncpu), sysout(old, oldlen, &v, 4));
     return fail(D_ENOENT);
 }
-/* the names sysctl() answers by number */
 int sysctlnametomib(const char *name, int *mib, size_t *n) {
-    static const struct { const char *s; int a, b; } t[] = {
-        {"hw.ncpu", CTL_HW, HW_NCPU}, {"hw.pagesize", CTL_HW, HW_PAGESIZE}, {"hw.memsize", CTL_HW, HW_MEMSIZE},
-        {"kern.osrelease", CTL_KERN, KERN_OSRELEASE} };
-    for (size_t i = 0; i < sizeof t / sizeof *t; i++)
-        if (!strcmp(name, t[i].s)) {
+    for (size_t i = 0; i < sizeof mibs / sizeof *mibs; i++)
+        if (!strcmp(name, mibs[i].s)) {
             if (*n < 2) return fail(D_ENOMEM);
-            mib[0] = t[i].a; mib[1] = t[i].b; *n = 2;
+            mib[0] = mibs[i].a; mib[1] = mibs[i].b; *n = 2;
             return 0;
         }
     return fail(D_ENOENT);

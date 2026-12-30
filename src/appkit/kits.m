@@ -243,3 +243,15 @@ NSString *const AVFileTypeWAVE = @"com.microsoft.waveform-audio", *const AVFileT
 - (NSTimeInterval)duration { return _sound.duration; }
 - (void)sound:(NSSound *)s didFinishPlaying:(BOOL)ok { if ([_delegate respondsToSelector:@selector(audioPlayerDidFinishPlaying:successfully:)]) ((void (*)(id, SEL, id, BOOL))objc_msgSend)(_delegate, @selector(audioPlayerDidFinishPlaying:successfully:), self, ok); }
 @end
+
+/* ======================================================================= LocalAuthentication: no finger, face or password can be asked for */
+NSString *const LAErrorDomain = @"com.apple.LocalAuthentication";
+@interface LAContext : NSObject @property (copy) NSString *localizedFallbackTitle, *localizedCancelTitle, *localizedReason; @property BOOL interactionNotAllowed; @property NSTimeInterval touchIDAuthenticationAllowableReuseDuration; @end
+@implementation LAContext
+@synthesize localizedFallbackTitle, localizedCancelTitle, localizedReason, interactionNotAllowed, touchIDAuthenticationAllowableReuseDuration;
+- (void)dealloc { self.localizedFallbackTitle = self.localizedCancelTitle = self.localizedReason = nil; [super dealloc]; }
+- (NSError *)_no { return [NSError errorWithDomain:LAErrorDomain code:-6 /* LAErrorBiometryNotAvailable */ userInfo:nil]; }
+- (BOOL)canEvaluatePolicy:(NSInteger)p error:(NSError **)e { if (e) *e = [self _no]; return NO; }
+- (void)evaluatePolicy:(NSInteger)p localizedReason:(NSString *)r reply:(void (^)(BOOL, NSError *))h { NSError *e = [self _no]; dispatch_async(dispatch_get_global_queue(0, 0), ^{ h(NO, e); }); }
+- (NSInteger)biometryType { return 0; } - (NSData *)evaluatedPolicyDomainState { return nil; } - (void)invalidate {}
+@end

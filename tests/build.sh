@@ -96,6 +96,7 @@ for t in foundation foundation2 defaults_kept stret_missing exceptions regex inv
 prog jsc jsc/jsc.m "$OBJC -fobjc-arc" "$L/JavaScriptCore.dylib $L/AppKit.dylib $L/Foundation.dylib $L/libobjc.A.dylib"
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
+prog filemanager objc/filemanager.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"
 prog popover objc/popover.m "$OBJC -fobjc-arc" "$FW"
 prog alert objc/alert.m "$OBJC -fobjc-arc" "$FW"

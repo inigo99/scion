@@ -40,6 +40,12 @@ CFTypeRef CGEventSourceCreate(int state) { return NULL; }
 double CGEventSourceSecondsSinceLastEventType(int state, uint32_t type) { return 0; }   /* the user is there */
 uint64_t CGEventSourceFlagsState(int state) { return [NSEvent modifierFlags]; }
 void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CFTypeRef s, uint32_t f, uint32_t st) { }
+int AXObserverCreateWithInfoCallback(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return AX_DISABLED; }
+int AXUIElementCopyAttributeNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
+int AXUIElementCopyParameterizedAttributeNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
+int AXUIElementCopyParameterizedAttributeValue(CFTypeRef e, CFStringRef a, CFTypeRef p, CFTypeRef *v) { if (v) *v = NULL; return AX_DISABLED; }
+bool CGEventTapIsEnabled(CFTypeRef t) { return false; }
+void CGEventSourceSetLocalEventsSuppressionInterval(CFTypeRef s, double t) { } double CGEventSourceGetLocalEventsSuppressionInterval(CFTypeRef s) { return .25; }
 bool CGPreflightPostEventAccess(void) { return false; }
 bool CGRequestPostEventAccess(void) { return false; }
 bool CGPreflightScreenCaptureAccess(void) { return false; }
@@ -52,6 +58,13 @@ CFStringRef SCDynamicStoreCopyConsoleUser(CFTypeRef store, uint32_t *uid, uint32
     if (uid) *uid = 501; if (gid) *gid = 20;
     return (CFStringRef)[NSUserName() copy];
 }
+CGImageRef CGWindowListCreateImageFromArray(CGRect r, CFArrayRef a, uint32_t o) { return NULL; }
+/* the window server's own calls, which utilities of the menu bar and of spaces use: one space, and no window of another app in it */
+uint64_t CGSGetActiveSpace(int c) { return 1; } int CGSSpaceGetType(int c, uint64_t space) { return 0; } CFArrayRef CGSCopySpacesForWindows(int c, int mask, CFArrayRef w) { return [(NSArray *)w count] ? (CFArrayRef)[@[@1] retain] : (CFArrayRef)[@[] retain]; }
+static int no_windows(int *n) { if (n) *n = 0; return 0; }
+int CGSGetWindowCount(int c, int of, int *n) { return no_windows(n); } int CGSGetOnScreenWindowCount(int c, int of, int *n) { return no_windows(n); }
+int CGSGetWindowList(int c, int of, int size, uint32_t *w, int *n) { return no_windows(n); } int CGSGetOnScreenWindowList(int c, int of, int size, uint32_t *w, int *n) { return no_windows(n); } int CGSGetProcessMenuBarWindowList(int c, int of, int size, uint32_t *w, int *n) { return no_windows(n); }
+int CGSGetScreenRectForWindow(int c, uint32_t w, CGRect *r) { if (r) *r = CGRectZero; return 1001; /* kCGErrorIllegalArgument */ } bool CGSEventIsAppUnresponsive(int c, const void *psn) { return false; } int CGSSetConnectionProperty(int c, int of, CFStringRef k, CFTypeRef v) { return 0; }
 bool CGDisplayIsMain(uint32_t d) { return d == CGMainDisplayID(); }
 bool CGDisplayIsBuiltin(uint32_t d) { return false; }
 uint32_t CGDisplayVendorNumber(uint32_t d) { return 0; }
@@ -67,6 +80,8 @@ KEY(kSecAttrAccessibleAfterFirstUnlock) KEY(kSecAttrAccessibleAfterFirstUnlockTh
 KEY(kSecValueData) KEY(kSecValueRef) KEY(kSecReturnData) KEY(kSecReturnRef) KEY(kSecReturnAttributes) KEY(kSecMatchLimit) KEY(kSecMatchLimitOne)
 /* nothing is found and nothing can be stored: an app must not believe that a password was kept.
  * ponytail: the host's credential store (Credential Manager, libsecret) if an app needs it */
+int SecKeychainItemCopyAccess(CFTypeRef i, CFTypeRef *a) { if (a) *a = NULL; return -25300; } unsigned long SecKeychainItemGetTypeID(void) { return 0x4b49; } int SecKeychainSetUserInteractionAllowed(unsigned char y) { return 0; }
+CFArrayRef SecAccessCopyMatchingACLList(CFTypeRef a, CFTypeRef tag) { return NULL; } int SecACLCopyContents(CFTypeRef acl, CFArrayRef *apps, CFStringRef *d, uint16_t *p) { if (apps) *apps = NULL; if (d) *d = NULL; return -25291; }
 int SecItemCopyMatching(CFDictionaryRef q, CFTypeRef *r) { if (r) *r = NULL; return -25300; }    /* errSecItemNotFound */
 int SecItemAdd(CFDictionaryRef q, CFTypeRef *r) { if (r) *r = NULL; return -25291; }             /* errSecNotAvailable */
 int SecItemUpdate(CFDictionaryRef q, CFDictionaryRef a) { return -25300; }
