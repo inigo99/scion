@@ -759,9 +759,19 @@ static A hc_rename(A, A, A, A, A, A); static A hc_realpath(A, A, A, A, A, A); st
 static A hc_math(A, A, A, A, A, A);
 static A hc_safecopy(A, A, A, A, A, A); static A hc_thread_ctl(A, A, A, A, A, A);
 
-static A hc_link(A sym, A from, A to, A, A, A) {
+static A hc_link(A sym, A from, A to, A a3, A, A) {
     if (sym > 2) return 0;   /* ponytail: Windows ACLs are not mapped to modes */
-    if (sym == 2) return GetFileAttributesW(darwin_to_win((const char *)from, -1).c_str()) == INVALID_FILE_ATTRIBUTES ? err_from_win() : -D_EINVAL;   /* ponytail: links are followed, never read */
+    if (sym == 2) {   /* what a link, or a junction, says: from, buffer, its size */
+        HANDLE h = CreateFileW(darwin_to_win((const char *)from, -1).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return err_from_win();
+        alignas(8) uint8_t b[16384]; DWORD n = 0; BOOL ok = DeviceIoControl(h, 0x900A8 /* FSCTL_GET_REPARSE_POINT */, nullptr, 0, b, sizeof b, &n, nullptr); CloseHandle(h);
+        uint32_t tag = 0; if (ok && n >= 20) memcpy(&tag, b, 4);
+        if (tag != IO_REPARSE_TAG_SYMLINK && tag != IO_REPARSE_TAG_MOUNT_POINT) return -D_EINVAL;
+        uint16_t w[4]; memcpy(w, b + 8, 8); size_t at = tag == IO_REPARSE_TAG_SYMLINK ? 20 : 16, off = at + w[0], len = w[1];   /* the name that Windows follows, then the one it shows */
+        if (off + len > n) return -D_EINVAL;
+        std::wstring t((const wchar_t *)(b + off), len / 2); if (!t.compare(0, 4, L"\\??\\")) t.erase(0, 4);
+        std::string s = win_to_darwin(narrow(t)); size_t k = (std::min)(s.size(), (size_t)a3); memcpy((void *)to, s.data(), k); return (A)k;
+    }
     std::wstring f = darwin_to_win((const char *)from, -1), t = darwin_to_win((const char *)to, -1);
     if (!sym) return CreateHardLinkW(t.c_str(), f.c_str(), nullptr) ? 0 : err_from_win();
     std::wstring probe = f; /* a relative target is relative to the link's directory */

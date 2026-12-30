@@ -419,7 +419,12 @@ static BOOL there(NSString *p) { struct dstat s; return p && !lstat([p fileSyste
     struct dstat st; const char *from = [a fileSystemRepresentation], *to = [b fileSystemRepresentation];
     if (!a || lstat(from, &st)) return fail(e, a);
     if (there(b)) { errno = 17; return fail(e, b); }
-    if ((st.mode & S_IFMT) == D_S_IFLNK) { char l[1025]; long n = readlink(from, l, 1024); if (n < 0) return fail(e, a); l[n] = 0; return !symlink(l, to) || fail(e, b); }
+    if ((st.mode & S_IFMT) == D_S_IFLNK) { char l[1025]; long n = readlink(from, l, 1024); if (n < 0) return fail(e, a); l[n] = 0;
+        if (!symlink(l, to)) return YES;
+        struct dstat x; NSString *said = [NSString stringWithUTF8String:l], *r = [[[said isAbsolutePath] ? said : [[a stringByDeletingLastPathComponent] stringByAppendingPathComponent:said] stringByStandardizingPath] stringByResolvingSymlinksInPath];   /* no links can be made here (Windows asks for a privilege): what it leads to, unless that holds the link */
+        if (errno == 17 || stat(from, &x) || [[[[a stringByDeletingLastPathComponent] stringByResolvingSymlinksInPath] stringByAppendingString:@"/"] hasPrefix:[r stringByAppendingString:@"/"]]) return fail(e, b);
+        return [self copyItemAtPath:r toPath:b error:e];
+    }
     if ((st.mode & S_IFMT) != S_IFDIR) { if (copyfile(from, to, NULL, 2 | 4 | 8)) { fail(e, b); return NO; } _scion_utimes(to, INT64_MIN, st.mtime * 1000000000 + st.mtime_ns); return YES; }
     if (![self createDirectoryAtPath:b withIntermediateDirectories:NO attributes:nil error:e]) return NO;
     for (NSString *c in [self contentsOfDirectoryAtPath:a error:e])
