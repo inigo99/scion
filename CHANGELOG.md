@@ -6,6 +6,10 @@
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
   `OSSignposter`. Apps built with today's Xcode ask for them as they start.
+- **Fixed, and important: removing a symbolic link to a folder removed what was in that folder** (`NSFileManager`), and copying or moving onto a file replaced it without a word. A link goes alone now, what is
+  there is kept and the app gets the error macOS gives. Copies keep links, permissions and times.
+- The free space that apps see is the disk's, and the times they set on files are kept.
+- **Stats** and **Dozer** start (#229): the measures of `NSUnit`, `CFSocket`, `CFHost`, Disk Arbitration, catalog images kept as runs. Sensors and other hardware that is not there are answered as such.
 - **Web pages, on Linux** (`WKWebView` and the older `WebView`): MacDown's preview, which follows the editor, and NetNewsWire's articles. They are WebKitGTK's, in a process of its own, and it is
   loaded only when an app shows one: without it (`libwebkit2gtk-4.1-0`, which the .deb and the .rpm recommend) their place stays empty. On Windows it does too, for now.
 - **Keka** compresses and extracts, and **NetNewsWire** reads its feeds and lists their articles.

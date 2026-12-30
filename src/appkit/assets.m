@@ -6,7 +6,7 @@
  * has the variant of the appearance there is when it is loaded.
  * An image, layout 1003, is usually a link (TLV 1010 'INLK': a rectangle, y up, and the key of a packed atlas, layout 1004);
  * the payload is 'MLEC': compression 11 is a 'dmp2' header and an LZFSE stream, decoded as deepmap2; 4 is LZFSE pixels, whole
- * or in 'KCBC' bands of rows; 0 is plain pixels. An image too large for an atlas (layout 12, or 1003 with a payload) carries
+ * or in 'KCBC' bands of rows; 1 is runs; 0 is plain pixels. An image too large for an atlas (layout 12, or 1003 with a payload) carries
  * its own. ponytail: no zip (2), palette (8), deepmap 1 (10) renditions.
  * A drawing kept as such (PDF or SVG, layout 9, or 1017 an app's own symbol) is in a 'RAWD' payload, whole or in LZFSE; where there are pixels too, those are used */
 #import "internal.h"
@@ -154,7 +154,7 @@ static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_
     if (end - c < 16 || memcmp(c, "MLEC", 4) || !w || !h || w > 16384 || h > 16384) return NULL;
     uint32_t comp = le32(c + 8);
     if (comp == 11) return end - c > 48 ? dmp2_bands(c + 32, (size_t)(end - c) - 32, h, ow, oh) : NULL;
-    if (comp != 0 && comp != 4) return NULL;
+    if (comp != 0 && comp != 1 && comp != 4) return NULL;
     for (; t + 12 <= c; t += 8 + le32(t + 4)) if (le32(t) == 1007) { if (t + 12 <= c) stride = le32(t + 8); break; }
     BOOL gray = !memcmp(v + 24, " 8AG", 4), argb = !memcmp(v + 24, "BGRA", 4); uint32_t bpp = gray ? 2 : 4;
     if (!gray && !argb) return NULL;
@@ -162,6 +162,15 @@ static uint8_t *payload_pixels(const uint8_t *v, size_t n, uint32_t *ow, uint32_
     size_t size = (size_t)stride * h, got = 0; uint8_t *raw = malloc(size);
     const uint8_t *d = c + 16;
     if (comp == 0) { if ((size_t)(end - d) >= size) { memcpy(raw, d, size); got = size; } }
+    else if (comp == 1) {   /* runs: a word, the width, the height, where each row starts, and in it a count (its top bit: of one pixel repeated) and pixels */
+        size_t n = (size_t)(end - d), y = 0;
+        if (n >= 12 + 4 * (size_t)h) for (; y < h; y++) {
+            size_t at = le32(d + 12 + 4 * y), x = 0; uint8_t *row = raw + y * stride;
+            while (x < w && at < n && n - at >= 4) { uint32_t k = le32(d + at), same = k >> 31; k &= 0x7fffffff; at += 4; if (!k || k > w - x || n - at < (size_t)(same ? 1 : k) * bpp) break; for (uint32_t i = 0; i < k; i++) memcpy(row + (x + i) * bpp, d + at + (same ? 0 : i * bpp), bpp); x += k; at += (size_t)(same ? 1 : k) * bpp; }
+            if (x < w) break;
+        }
+        if (y == h) got = size;
+    }
     else if (!memcmp(d, "KCBC", 4)) {   /* bands: tag, two words, rows, packed size */
         while (end - d >= 20 && !memcmp(d, "KCBC", 4) && got < size) {
             uint32_t k = le32(d + 16); if (k > (size_t)(end - d) - 20) break;
