@@ -32,6 +32,7 @@
     X(lock)       /* srwlock*, op (0 lock,1 unlock,2 trylock, 3 shared lock, 4 shared unlock, 5 shared trylock) */            \
     X(cond)       /* cv*, srwlock*, op(0 wait,1 signal,2 broadcast), timeout_ns (-1 inf) */ \
     X(clock)      /* kind 0 realtime, 1 monotonic -> ns */                  \
+    X(tz)         /* t (s since 1970), abbreviation char[16], zone's name char[64] (either may be 0) -> 2 x s east of GMT + 1 in summer time, in the machine's zone; the name is the IANA one, or Windows' own */ \
     X(random)     /* buf, n                           */                    \
     X(ncpu)       /*                                  */                    \
     X(kqueue)     /*                                  */                    \

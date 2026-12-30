@@ -287,6 +287,12 @@ NSSize mw_text_size_wrapped(NSString *s, NSFont *f, CGFloat maxw) {
     return NSMakeSize(ceil(w), ceil(line_height(f) * [lines count]));
 }
 NSSize mw_text_size(NSString *s, NSFont *f) { return mw_text_size_wrapped(s, f, 0); }
+/* s wrapped to w in at most `max` lines: the last one ends in an ellipsis when there is more */
+NSString *mw_cut_lines(NSString *s, NSFont *f, CGFloat w, NSUInteger max) {
+    f = font_or_default(f); NSArray *l = text_lines(s, f, w, YES, NSLineBreakByWordWrapping); if (!max || [l count] <= max) return s;
+    NSString *rest = [[l subarrayWithRange:NSMakeRange(max - 1, [l count] - max + 1)] componentsJoinedByString:@" "];
+    return [[[l subarrayWithRange:NSMakeRange(0, max - 1)] arrayByAddingObject:[text_lines(rest, f, w, NO, NSLineBreakByTruncatingTail) firstObject]] componentsJoinedByString:@"\n"];
+}
 static void free_data(void *info, const void *data, size_t size) { free((void *)data); }
 /* one line with its baseline's left end at p (user space), upright and on whole device pixels, in col (NULL: the
  * context's fill color) */

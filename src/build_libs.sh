@@ -13,9 +13,9 @@
 # libc++.1.dylib (build.sh, which runs this).
 set -e
 cd "$(dirname "$0")"
-cc1() {  # arch source object flags...: a source is compiled only when it is newer than its object
+cc1() {  # arch source object flags...: a source is compiled only when it, or this script, is newer than its object
   a=$1; s=$2; o=$3; shift 3; c=clang; case $s in *.cpp) c=clang++;; esac
-  [ -f "$o" ] && [ "$o" -nt "$s" ] || $c -target $a-apple-macos11 -isysroot ../sdk/darwin -O2 -fno-stack-protector -w "$@" -c "$s" -o "$o"
+  [ -f "$o" ] && [ "$o" -nt "$s" ] && [ "$o" -nt build_libs.sh ] || $c -target $a-apple-macos11 -isysroot ../sdk/darwin -O2 -fno-stack-protector -w "$@" -c "$s" -o "$o"
 }
 [ "$1" != cc1 ] || { shift; cc1 "$@"; exit; }
 # out/libs is kept between runs of CI without deps/libs: what the rest of the build needs is all there (quickjs.h too)
@@ -67,7 +67,8 @@ cat > $X/config.h <<C
 C
 CXX="-std=c++17 -nostdinc++ -isystem ../sdk/libcxx-config -isystem ${DEPS:-../deps}/llvm-runtimes/libcxx/include -fvisibility=hidden -fvisibility-inlines-hidden"
 # macOS exports ICU's C functions without the version in their names
-ICU="-DU_DISABLE_RENAMING=1 -DU_COMBINED_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_ATTRIBUTE_DEPRECATED= -I$I/common -I$I/i18n"
+# U_TZSET, U_TIMEZONE: libSystem's local time asks ICU for the rules of $TZ, so ICU must not ask it back while it looks for its default zone
+ICU="-DU_TZSET=getpid -DU_TIMEZONE=0 -DU_DISABLE_RENAMING=1 -DU_COMBINED_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_ATTRIBUTE_DEPRECATED= -I$I/common -I$I/i18n"
 SQL="-DSQLITE_THREADSAFE=1 -DSQLITE_USE_URI=1 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
   -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_LOCKING_STYLE=0 -DHAVE_USLEEP=1"
 for a in x86_64 arm64; do

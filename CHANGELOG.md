@@ -9,6 +9,10 @@
   their line of text, and the chosen row of a list is in white letters.
 - **Fixed: symbols were drawn mirrored** in most views (the magnifying glass, `sidebar.left`), and some fifty more are drawn instead of a dot.
 - **Fixed**: a popover that the app does not keep closed at once, an alert was not over its window, `NSBox` made in code had no title, and the titles of groups in a list were out of line with their triangles.
+- **Fixed: on Windows the local time was UTC**, and nowhere was there summer time. The time is the machine's now, time zones go by their names with their rules (`NSTimeZone`, `TZ`, `localtime`, `mktime`), and all of them are known.
+- **Windows: the menu bar and the menus are dark in dark mode**, and with the glass look the bar goes on with the window's color.
+- **Long lists open at once**: a table made of views makes those in sight, not all (NetNewsWire took seven seconds with four hundred articles). Long titles are cut with an ellipsis where their lines end, not written over what is below.
+- **Fixed**: views that an app places itself were sometimes given another size, and the pages of a wizard could be left empty (Stats' first one).
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.

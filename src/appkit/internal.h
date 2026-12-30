@@ -49,6 +49,7 @@ void _mwCGContextSetCTM(CGContextRef c, CGAffineTransform t);
 void _mwCGContextClipToRectAligned(CGContextRef c, CGRect r); /* clip box rounded to device pixels (cheap) */
 NSSize mw_text_size(NSString *s, NSFont *f);             /* points; one line per '\n' */
 NSSize mw_text_size_wrapped(NSString *s, NSFont *f, CGFloat maxWidth);
+NSString *mw_cut_lines(NSString *s, NSFont *f, CGFloat width, NSUInteger max);
 void mw_font_metrics(NSFont *f, CGFloat *ascent, CGFloat *descent);
 /* an alignment as archived (nibs) and as CoreText has it (1 right, 2 center) -> this architecture's NSTextAlignment */
 static inline NSTextAlignment mw_alignment(NSInteger v) { return v == 1 ? NSTextAlignmentRight : v == 2 ? NSTextAlignmentCenter : (NSTextAlignment)v; }

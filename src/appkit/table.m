@@ -23,6 +23,7 @@
     [self setBoundsOrigin:r.origin];
     self.needsDisplay = YES;
     [[NSNotificationCenter defaultCenter] postNotificationName:NSViewBoundsDidChangeNotification object:self];
+    NSView *d = self.documentView; if ([d respondsToSelector:@selector(_mwScrolled)]) [(NSTableView *)d _mwScrolled];
     NSScrollView *s = (NSScrollView *)self.superview;
     if ([s isKindOfClass:[NSScrollView class]]) [s reflectScrolledClipView:self];
 }
@@ -287,9 +288,9 @@ NSColor *mw_selected_color(NSColor *c) {
 
 @implementation NSTableView {
     NSMutableArray *_cols; NSMutableIndexSet *_sel; NSInteger _rows, _clickedRow, _clickedCol, _anchor; BOOL _rowsValid;
-    NSMutableArray *_rowViews;                 /* view-based: one NSTableRowView per row (index = row) */
+    NSMutableArray *_rowViews;                 /* view-based: an NSTableRowView per row (index = row), or NSNull: not made yet */
     NSMutableDictionary *_reuse, *_nibs;       /* identifier -> unused views / registered nib */
-    BOOL _viewsDirty, _laying;
+    BOOL _viewsDirty, _laying; NSInteger _wanted;   /* the row that rowViewAtRow: asks for */
     NSInteger _editRow, _editCol;              /* the cell under the field editor, or -1 */
     NSArray *_bound;                           /* the rows' objects, from a content binding */
 }
@@ -297,7 +298,7 @@ NSColor *mw_selected_color(NSColor *c) {
     if ((self = [super initWithFrame:r])) {
         _cols = [[NSMutableArray alloc] init]; _sel = [[NSMutableIndexSet alloc] init];
         _rowHeight = 17; _intercellSpacing = NSMakeSize(3, 2); _allowsEmptySelection = YES; _allowsColumnSelection = NO;
-        _clickedRow = _clickedCol = -1; _anchor = -1; _editRow = _editCol = -1;
+        _clickedRow = _clickedCol = -1; _anchor = _wanted = -1; _editRow = _editCol = -1;
         _headerView = [[NSTableHeaderView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, 23)]; _headerView.tableView = self;
     }
     return self;
@@ -430,6 +431,7 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 - (void)viewDidMoveToSuperview { [super viewDidMoveToSuperview]; [self tile]; }
 - (void)resizeWithOldSuperviewSize:(NSSize)s { [super resizeWithOldSuperviewSize:s]; [self tile]; }
+- (void)_mwScrolled { [self _mwLayoutViews]; }
 - (void)sizeLastColumnToFit { [self tile]; }
 - (void)sizeToFit { [self tile]; }
 - (void)reloadData {
@@ -668,7 +670,8 @@ NSColor *mw_selected_color(NSColor *c) {
 - (BOOL)becomeFirstResponder { self.needsDisplay = YES; return YES; }
 - (BOOL)resignFirstResponder { self.needsDisplay = YES; return YES; }
 /* ---- view-based tables: the delegate gives a view per cell (and maybe the row views); they are subviews of the table.
-   ponytail: every row gets its views at once (no recycling while scrolling); fine for hundreds of rows, not for 100k. */
+   A row gets its views when it comes near the visible part (NSNull until then). ponytail: it keeps them, so memory grows with what has been
+   scrolled over; recycling needs to know that a row's text is not being edited. */
 static char kColumn;
 - (BOOL)_mwViewBased { return [_nibs count] || [_delegate respondsToSelector:@selector(tableView:viewForTableColumn:row:)] || [_delegate respondsToSelector:@selector(tableView:rowViewForRow:)]; }
 - (NSView *)_mwViewForColumn:(NSTableColumn *)c row:(NSInteger)r {
@@ -696,7 +699,7 @@ static char kColumn;
     NSInteger n = [self numberOfRows];
     if (_viewsDirty || (NSInteger)[_rowViews count] > n) {
         for (NSInteger r = (NSInteger)[_rowViews count] - 1; r >= 0; r--) {
-            NSTableRowView *rv = _rowViews[(NSUInteger)r];
+            NSTableRowView *rv = _rowViews[(NSUInteger)r]; if ((id)rv == [NSNull null]) continue;
             if ([_delegate respondsToSelector:@selector(tableView:didRemoveRowView:forRow:)]) [_delegate tableView:self didRemoveRowView:rv forRow:r];
             for (NSView *v in [[rv.subviews copy] autorelease]) [self _mwRecycle:v];
             [self _mwRecycle:rv];
@@ -704,17 +707,20 @@ static char kColumn;
         [_rowViews removeAllObjects];
         _viewsDirty = NO;
     }
-    CGFloat sp = _intercellSpacing.height;
+    CGFloat sp = _intercellSpacing.height; NSRect near = NSInsetRect(self.visibleRect, 0, -MAX(self.visibleRect.size.height / 2, 100));
+    while ((NSInteger)[_rowViews count] < n) [_rowViews addObject:[NSNull null]];
+    BOOL each = [self _mwVariableHeights]; CGFloat y = 0, w = self.bounds.size.width;
     for (NSInteger r = 0; r < n; r++) {
-        NSTableRowView *rv;
+        NSRect rr = NSMakeRect(0, y, w, (each ? [self _mwHeightOfRow:r] : _rowHeight) + sp); y += rr.size.height;   /* rectOfRow:, without adding up again for each */
+        NSTableRowView *rv = _rowViews[(NSUInteger)r]; BOOL make = (id)rv == [NSNull null];
+        if (make && r != _wanted && (NSMaxY(rr) < NSMinY(near) || NSMinY(rr) > NSMaxY(near))) continue;
         BOOL group = [self _mwIsGroupRow:r];
-        if (r < (NSInteger)[_rowViews count]) rv = _rowViews[(NSUInteger)r];
-        else {
+        if (make) {
             rv = [self _mwRowViewForRow:r];
             if (!rv) rv = [[[NSTableRowView alloc] initWithFrame:NSZeroRect] autorelease];
             rv.groupRowStyle = group;
-            [_rowViews addObject:rv];
-            [rv setFrame:[self rectOfRow:r]];
+            _rowViews[(NSUInteger)r] = rv;
+            [rv setFrame:rr];
             [self addSubview:rv];
             for (NSInteger c = group ? -1 : 0; c < (group ? 0 : (NSInteger)[_cols count]); c++) {
                 NSTableColumn *col = c < 0 ? nil : _cols[(NSUInteger)c];
@@ -727,7 +733,6 @@ static char kColumn;
             }
             [self _mwAdded:rv row:r];
         }
-        NSRect rr = [self rectOfRow:r];
         if (!NSEqualRects(rv.frame, rr)) [rv setFrame:rr];
         for (NSView *v in rv.subviews) {
             NSNumber *c = objc_getAssociatedObject(v, &kColumn);
@@ -746,7 +751,7 @@ static char kColumn;
 }
 - (void)_mwUpdateSelectedRowViews {
     for (NSUInteger r = 0; r < [_rowViews count]; r++) {
-        NSTableRowView *rv = _rowViews[r];
+        NSTableRowView *rv = _rowViews[r]; if ((id)rv == [NSNull null]) continue;
         BOOL s = [_sel containsIndex:r];
         if (rv.isSelected != s) rv.selected = s;
         rv.previousRowSelected = r > 0 && [_sel containsIndex:r - 1];
@@ -770,8 +775,9 @@ static char kColumn;
 }
 - (NSDictionary *)registeredNibsByIdentifier { return [[_nibs copy] autorelease]; }
 - (id)rowViewAtRow:(NSInteger)r makeIfNecessary:(BOOL)m {
-    if (m && ![_rowViews count]) [self _mwLayoutViews];
-    return r >= 0 && r < (NSInteger)[_rowViews count] ? _rowViews[(NSUInteger)r] : nil;
+    id v = r >= 0 && r < (NSInteger)[_rowViews count] ? _rowViews[(NSUInteger)r] : nil;
+    if (m && (!v || v == [NSNull null])) { _wanted = r; [self _mwLayoutViews]; _wanted = -1; v = r >= 0 && r < (NSInteger)[_rowViews count] ? _rowViews[(NSUInteger)r] : nil; }
+    return v == [NSNull null] ? nil : v;
 }
 - (id)viewAtColumn:(NSInteger)c row:(NSInteger)r makeIfNecessary:(BOOL)m {
     NSTableRowView *rv = [self rowViewAtRow:r makeIfNecessary:m];
@@ -788,7 +794,7 @@ static char kColumn;
 }
 - (void)enumerateAvailableRowViewsUsingBlock:(void (^)(id, NSInteger))b {
     NSArray *a = [[_rowViews copy] autorelease];
-    for (NSUInteger r = 0; r < [a count]; r++) b(a[r], (NSInteger)r);
+    for (NSUInteger r = 0; r < [a count]; r++) if (a[r] != [NSNull null]) b(a[r], (NSInteger)r);
 }
 - (void)hideRowsAtIndexes:(NSIndexSet *)i withAnimation:(NSTableViewAnimationOptions)a {}
 - (void)unhideRowsAtIndexes:(NSIndexSet *)i withAnimation:(NSTableViewAnimationOptions)a {}

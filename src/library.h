@@ -356,13 +356,13 @@ inline void draw_hit(Pic &pic, const Hit &h) {
     switch (h.kind) {
     case SIDE_APP: {
         r = px_(12); const App &a = G.apps[(size_t)(h.act - APP)]; known::State s = state_of(a);
-        if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255);
+        if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? h.on ? 235 : 170 : 255);
         letter_or_icon(pic, a, h.x + px_(10), mid - px_(19), px_(38));
         text(pic, h.x + px_(59), mid, ellipsize(a.name, fs, h.w - px_(59 + 38), true), fs, C.ink, true);
         sprout(pic, h.x + h.w - px_(31), mid - px_(10), px_(20), s, color_of(s));
         break; }
     case SIDE: {
-        r = px_(12); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255);
+        r = px_(12); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? h.on ? 235 : 170 : 255);
         double k = px_(20) / 24.0, x = h.x + px_(12), y = mid - px_(10);
         stroke(pic, path(h.act == GET ? "M12 4V15M7 10.5L12 15.5L17 10.5M5 20H19" : h.act == ADD ? "M12 5V19M5 12H19" : h.act == RUN_FILE ? "M8 5L18 12L8 19Z" : h.act == SETTINGS ? "M4 7H13M19 7H20M4 17H5M11 17H20M13 7L14 5H18L19 7L18 9H14ZM5 17L6 15H10L11 17L10 19H6Z" : "M20 11C19 6.5 15.5 4 12 4C7.5 4 4 7.5 4 12C4 16.5 7.5 20 12 20C14.5 20 16.5 19 17.7 17.3M20 5V11H14", k, x, y), 2 * k, C.green);
         text(pic, h.x + px_(44), mid, ellipsize(h.label, fs, h.w - px_(h.act == UPDATES ? 84 : 52)), fs, C.ink);
@@ -374,7 +374,7 @@ inline void draw_hit(Pic &pic, const Hit &h) {
         for (int i = -1; i < 2; i++) pic.round(h.x + h.w / 2 + i * px_(7) - px_(2), mid - px_(2), px_(4), px_(4), px_(2), C.ink);
         break;
     case ROUND_TEXT: back(h, r, hot); centered(px_(15), C.ink, true); break;
-    case SEGMENT: r = px_(10); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255); centered(fs, C.ink, h.on); break;
+    case SEGMENT: r = px_(10); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? h.on ? 235 : 170 : 255); centered(fs, C.ink, h.on); break;
     case CHIP: if (GLASS) back(h, r, hot); else pic.round(h.x, h.y, h.w, h.h, r, hot ? C.side : C.bg, C.border); centered(fs, C.ink, false); break;
     case QUIET: if (hot) pic.round(h.x, h.y, h.w, h.h, r, 0xFF808080, 0, 40); centered(fs, C.ink, true); break;
     case LINK: r = px_(6); text(pic, h.x, mid, h.label, px_(15), C.ink); pic.rect(h.x, mid + px_(10), h.w, std::max(1, px_(hot ? 2 : 1)), C.ink); break;

@@ -14,9 +14,26 @@ static NSString *R(NSRect r) { return NSStringFromRect(r); }
 @end
 static NSView *box(NSView *parent) { NSView *v = [NSView new]; v.translatesAutoresizingMaskIntoConstraints = NO; [parent addSubview:v]; return v; }
 
+/* a row that lays its label out itself, in -layout: the label is wider than it, and stays as it was put */
+@interface Row : NSView { @public NSTextField *label; } @end
+@implementation Row - (void)layout { [super layout]; label.frame = NSMakeRect(5, 5, 80, 17); } @end
+static void own_layout(void) {
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)]; Row *r = [[Row alloc] initWithFrame:NSMakeRect(0, 0, 200, 40)]; [root addSubview:r];
+    r->label = [NSTextField wrappingLabelWithString:@"a label with much more text than fits in its eighty points"]; r->label.translatesAutoresizingMaskIntoConstraints = NO; [r addSubview:r->label]; box(root); NSView *x = root.subviews.lastObject; [x.widthAnchor constraintEqualToConstant:10].active = YES;
+    r.needsLayout = YES; [root layoutSubtreeIfNeeded]; root.needsLayout = YES; [root layoutSubtreeIfNeeded];
+    CHECK(NSEqualRects(r->label.frame, NSMakeRect(5, 5, 80, 17)), "a label placed by -layout: %s", NSStringFromRect(r->label.frame).UTF8String);
+}
+/* a page with no size of its own over a footer that has one: the page takes the rest, and what is in it is in sight */
+static void pages(void) {
+    NSStackView *k = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 700, 440)]; k.orientation = NSUserInterfaceLayoutOrientationVertical; k.spacing = 0;
+    NSView *page = [NSView new], *foot = [NSView new], *in = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 700, 380)]; NSButton *b = [NSButton buttonWithTitle:@"x" target:nil action:nil]; b.translatesAutoresizingMaskIntoConstraints = NO; [in addSubview:b]; [b.centerXAnchor constraintEqualToAnchor:in.centerXAnchor].active = YES;
+    [page addSubview:in]; [k addArrangedSubview:page]; [k addArrangedSubview:foot]; [foot.heightAnchor constraintEqualToConstant:60].active = YES; [foot.widthAnchor constraintEqualToConstant:100].active = YES; [k layoutSubtreeIfNeeded];
+    CHECK(NSEqualRects(page.frame, NSMakeRect(0, 60, 700, 380)) && NSEqualRects(foot.frame, NSMakeRect(300, 0, 100, 60)) && NSEqualRects(in.frame, NSMakeRect(0, 0, 700, 380)), "a page over a footer: %s, %s, %s", NSStringFromRect(page.frame).UTF8String, NSStringFromRect(foot.frame).UTF8String, NSStringFromRect(in.frame).UTF8String);
+}
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     @autoreleasepool {
+        own_layout(); pages();
         NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)];
         // 1. edges and a fixed height
         NSView *a = box(root);

@@ -1111,30 +1111,45 @@ struct tm *gmtime_r(const int64_t *t, struct tm *tm) {
     tm->isdst = 0; tm->gmtoff = 0; tm->zone = "UTC";
     return tm;
 }
-/* time zone: TZ in POSIX form ("CST-8", "<+0530>-5:30"); the standard part only, ponytail: no DST rules, no zoneinfo
- * names, and without TZ local time is UTC */
+/* local time: the machine's zone; or TZ, by the name of a zone (bsd.c asks ICU, which has their rules), or in the POSIX form ("CST-8", "<+0530>-5:30"), of which only the standard part counts */
+int64_t mw_zone_at(const char *name, int64_t t, char *abbr);   /* bsd.c: 2 x seconds east + 1 in summer time; INT64_MIN: no such zone */
 char *tzname[2] = {"UTC", "UTC"}; long timezone; int daylight;
-static char tz_name[16] = "UTC";
-void tzset(void) {
-    const char *z = getenv("TZ"); long off = 0; size_t n = 0;
-    if (z && *z == ':') z = 0;
-    if (z && *z) {
-        if (*z == '<') { z++; while (z[n] && z[n] != '>' && n < 15) n++; memcpy(tz_name, z, n); z += n + (z[n] == '>'); }
-        else { while (((z[n] | 32) >= 'a' && (z[n] | 32) <= 'z') && n < 15) n++; memcpy(tz_name, z, n); z += n; }
-        tz_name[n] = 0;
-        int sign = *z == '-' ? -1 : 1; if (*z == '-' || *z == '+') z++;
-        long h = 0, m = 0, sec = 0;
-        while (*z >= '0' && *z <= '9') h = h * 10 + *z++ - '0';
-        if (*z == ':') { z++; while (*z >= '0' && *z <= '9') m = m * 10 + *z++ - '0'; }
-        if (*z == ':') { z++; while (*z >= '0' && *z <= '9') sec = sec * 10 + *z++ - '0'; }
-        off = sign * (h * 3600 + m * 60 + sec); /* seconds west of UTC */
-    } else strcpy(tz_name, "UTC");
-    timezone = off; daylight = 0; tzname[0] = tzname[1] = tz_name;
+static int tz_posix(const char *z, long *west, char *abbr) {
+    size_t n = 0; long h = 0, m = 0, sec = 0;
+    if (*z == '<') { z++; while (z[n] && z[n] != '>' && n < 15) n++; memcpy(abbr, z, n); z += n + (z[n] == '>'); }
+    else { while (((z[n] | 32) >= 'a' && (z[n] | 32) <= 'z') && n < 15) n++; memcpy(abbr, z, n); z += n; }
+    abbr[n] = 0; int sign = *z == '-' ? -1 : 1; if (*z == '-' || *z == '+') z++;
+    if (!n || !(*z >= '0' && *z <= '9')) return 0;
+    while (*z >= '0' && *z <= '9') h = h * 10 + *z++ - '0';
+    if (*z == ':') { z++; while (*z >= '0' && *z <= '9') m = m * 10 + *z++ - '0'; }
+    if (*z == ':') { z++; while (*z >= '0' && *z <= '9') sec = sec * 10 + *z++ - '0'; }
+    *west = sign * (h * 3600 + m * 60 + sec); return 1;
 }
+static int64_t tz_at(int64_t t, char *abbr) {
+    const char *z = getenv("TZ"); long west; if (z && *z == ':') z++;
+    if (!z) return H(tz, t, (int64_t)abbr, 0);
+    if (!*z || !strcmp(z, "UTC") || !strcmp(z, "GMT")) { strcpy(abbr, *z == 'G' ? "GMT" : "UTC"); return 0; }
+    if (tz_posix(z, &west, abbr)) return -west * 2;
+    int64_t r = mw_zone_at(z, t, abbr); if (r != INT64_MIN) return r;
+    strcpy(abbr, "UTC"); return 0;
+}
+static const char *tz_keep(const char *a) {   /* tm_zone points to it for good */
+    static char seen[24][16]; static _Atomic int n; for (int i = 0; i < n; i++) if (!strcmp(seen[i], a)) return seen[i];
+    static int lock; while (__atomic_exchange_n(&lock, 1, __ATOMIC_ACQUIRE)) {}
+    int i = 0; while (i < n && strcmp(seen[i], a)) i++;
+    if (i == n && n < 24) { strcpy(seen[i], a); n++; }
+    __atomic_store_n(&lock, 0, __ATOMIC_RELEASE); return i < 24 ? seen[i] : "";
+}
+void tzset(void) {   /* the two halves of this year say which is summer's */
+    int64_t now = H(clock, 0) / 1000000000; char a[2][16] = {"", ""}; int64_t r[2] = {tz_at(now, a[0]), 0}; r[1] = r[0]; strcpy(a[1], a[0]);
+    for (int64_t t = now; t < now + 366 * 86400ll; t += 30 * 86400) { char b[16] = ""; int64_t q = tz_at(t, b); r[q & 1] = q; strcpy(a[q & 1], b); }
+    timezone = -(long)((r[0] & 1 ? r[1] : r[0]) >> 1); daylight = r[0] != r[1]; tzname[0] = (char *)tz_keep(a[0]); tzname[1] = (char *)tz_keep(a[1]);
+}
+void mw_system_zone(char *name) { const char *z = getenv("TZ"); long west; char a[16]; if (z && *z == ':') z++; if (z && *z && strlen(z) < 64 && !tz_posix(z, &west, a)) strcpy(name, z); else H(tz, 0, 0, (int64_t)name); }   /* for NSTimeZone: IANA's name, or Windows' */
 struct tm *localtime_r(const int64_t *t, struct tm *tm) {
-    tzset();
-    int64_t l = *t - timezone;
-    gmtime_r(&l, tm); tm->gmtoff = -timezone; tm->zone = tz_name;
+    static _Atomic int set; if (!set && !getenv("TZ")) { set = 1; tzset(); }   /* tzname, for ICU */
+    char abbr[16] = ""; int64_t r = tz_at(*t, abbr), l = *t + (r >> 1);
+    gmtime_r(&l, tm); tm->gmtoff = (long)(r >> 1); tm->isdst = (int)(r & 1); tm->zone = tz_keep(abbr);
     return tm;
 }
 int64_t timegm(struct tm *tm) { /* days_from_civil (H. Hinnant) */
@@ -1146,7 +1161,11 @@ int64_t timegm(struct tm *tm) { /* days_from_civil (H. Hinnant) */
 }
 struct tm *gmtime(const int64_t *t) { static struct tm tm; return gmtime_r(t, &tm); }
 struct tm *localtime(const int64_t *t) { static struct tm tm; return localtime_r(t, &tm); }
-int64_t mktime(struct tm *tm) { tzset(); int64_t t = timegm(tm) + timezone; localtime_r(&t, tm); return t; }
+int64_t mktime(struct tm *tm) {   /* an hour that comes twice is the first unless isdst says 0; one that does not come is an hour later */
+    char ab[16]; int64_t l = timegm(tm), day = 86400, before = tz_at(l - day, ab) >> 1, after = tz_at(l + day, ab) >> 1, t = l - before, u = l - after;
+    if (before != after) { int a = (tz_at(t, ab) >> 1) == before, b = (tz_at(u, ab) >> 1) == after; if (!a || (b && tm->isdst == 0)) t = b ? u : t; }
+    localtime_r(&t, tm); return t;
+}
 int getentropy(void *b, size_t n) { H(random, b, n); return 0; }
 int CCRandomGenerateBytes(void *b, size_t n) { H(random, b, n); return 0; }
 

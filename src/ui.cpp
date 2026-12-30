@@ -177,20 +177,72 @@ struct Win {
     int clicks = 0; uint64_t last_click = 0; int click_btn = -1, clickx = 0, clicky = 0;
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0; /* UI_PRESENT: what WM_PAINT shows */
     bool backdrop = false;    /* UI_W_BACKDROP */
+    uint32_t bar = 0;         /* the menu bar's color, when scion draws it (bar_color) */
     bool layered = false;     /* UI_W_TRANSPARENT: the pixels go to UpdateLayeredWindow instead */
 };
 static std::mutex g_wmu;
 static std::vector<Win *> g_wins;
 static HWND g_msgwnd;
 static HMENU g_menubar;
-/* with the glass look, the menu bar goes on with the color of the window under it (UI thread). ponytail: the open menus are Windows' own */
-static void tint_menubar(HWND h, const std::vector<uint32_t> &px, int pw) {
-    static const bool glass = [] { const char *e = getenv("SCION_GLASS"); return e && *e && strcmp(e, "0"); }();
-    static COLORREF now = CLR_INVALID; static HBRUSH brush; static HMENU of; if (!glass || !g_menubar || GetMenu(h) != g_menubar || pw < 1 || px.size() < (size_t)pw) return;
-    unsigned long r = 0, g = 0, b = 0, n = 0; for (int x = 0; x < pw; x += 4, n++) { uint32_t p = px[(size_t)x], a = p >> 24, back = 255 - a; r += std::min(255u, (p >> 16 & 255) + back); g += std::min(255u, (p >> 8 & 255) + back); b += std::min(255u, (p & 255) + back); }
-    r /= n; g /= n; b /= n; if (g < 140) { r = g = b = 240; }   /* its letters are dark, always */
-    COLORREF c = RGB(r, g, b); if (c == now && of == g_menubar) return;
-    of = g_menubar; HBRUSH was = brush; brush = CreateSolidBrush(now = c); MENUINFO mi{}; mi.cbSize = sizeof mi; mi.fMask = MIM_BACKGROUND; mi.hbrBack = brush; SetMenuInfo(g_menubar, &mi); DrawMenuBar(h); if (was) DeleteObject(was);
+/* the menu bar in a dark window, or with the glass look: Windows draws it light, always, so scion does. The messages are the ones that
+ * themes use inside Windows since Vista (WM_UAH...; not documented by Microsoft, known from several open-source programs); where
+ * they do not come, the bar is Windows' own. With glass it goes on with the color and the alpha of the content's first row */
+struct UahMenu { HMENU menu; HDC dc; DWORD flags; };
+struct UahItem { DRAWITEMSTRUCT dis; UahMenu um; int pos; };   /* and measures that nothing here needs */
+static bool system_dark();
+static bool glass_look() { static const bool g = [] { const char *e = getenv("SCION_GLASS"); return e && *e && strcmp(e, "0"); }(); return g; }
+static bool own_menubar() { return glass_look() || system_dark(); }
+static void bar_color(Win *w) {   /* w->pmu held: premultiplied, as the pixels */
+    uint32_t c = system_dark() ? 0xFF202020 : 0xFFF3F3F3;
+    if (glass_look() && w->pw > 0 && w->px.size() >= (size_t)w->pw) {
+        unsigned long v[4] = {}, n = 0; for (int x = 0; x < w->pw; x += 4, n++) for (int k = 0; k < 4; k++) v[k] += w->px[(size_t)x] >> k * 8 & 255;
+        c = 0; for (int k = 0; k < 4; k++) c |= (uint32_t)(v[k] / n) << k * 8;
+        if (!w->backdrop) c |= 0xFF000000;
+    }
+    if (c == w->bar) return;
+    w->bar = c; if (GetMenu(w->hwnd)) DrawMenuBar(w->hwnd);
+}
+/* r (window coordinates): the bar's color, `light` (0-255) of the letters' color over it, and the text */
+static void bar_fill(HDC dc, RECT r, uint32_t bar, unsigned light, const wchar_t *text, HFONT font, UINT fmt, unsigned strong) {
+    int cx = r.right - r.left, cy = r.bottom - r.top; if (cx < 1 || cy < 1) return;
+    BITMAPINFO bi{}; bi.bmiHeader = {sizeof bi.bmiHeader, cx, -cy, 1, 32, BI_RGB}; void *bits = nullptr;
+    HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); if (!bm) return;
+    HDC mem = CreateCompatibleDC(dc); HGDIOBJ old = SelectObject(mem, bm); memset(bits, 0, (size_t)cx * cy * 4);
+    if (text) {   /* white on black: how much of each pixel is letter */
+        HGDIOBJ f = SelectObject(mem, font); SetBkMode(mem, TRANSPARENT); SetTextColor(mem, RGB(255, 255, 255)); RECT t{0, 0, cx, cy};
+        DrawTextW(mem, text, -1, &t, DT_CENTER | DT_VCENTER | DT_SINGLELINE | fmt); SelectObject(mem, f); GdiFlush();
+    }
+    unsigned ink = system_dark() ? 255 : 0;
+    for (uint32_t *p = (uint32_t *)bits, *e = p + (size_t)cx * cy; p < e; p++) {
+        unsigned a = (*p >> 8 & 255) * strong / 255; a = a + light * (255 - a) / 255; uint32_t o = 0;
+        for (int k = 0; k < 4; k++) o |= (uint32_t)(((k == 3 ? 255 : ink) * a + (bar >> k * 8 & 255) * (255 - a)) / 255) << k * 8;
+        *p = o;
+    }
+    BitBlt(dc, r.left, r.top, cx, cy, mem, 0, 0, SRCCOPY); SelectObject(mem, old); DeleteDC(mem); DeleteObject(bm);
+}
+static HFONT menu_font(UINT dpi) {
+    static UINT of; static HFONT f; if (f && of == dpi) return f;
+    static auto spi = (BOOL(WINAPI *)(UINT, UINT, PVOID, UINT, UINT))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SystemParametersInfoForDpi");
+    NONCLIENTMETRICSW m{}; m.cbSize = sizeof m; if (!spi || !spi(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0, dpi)) SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0);
+    m.lfMenuFont.lfQuality = ANTIALIASED_QUALITY; if (f) DeleteObject(f);
+    of = dpi; return f = CreateFontIndirectW(&m.lfMenuFont);
+}
+static void bar_draw(Win *w, UahMenu *m, UahItem *it) {
+    MENUBARINFO b{}; b.cbSize = sizeof b; RECT win; GetWindowRect(w->hwnd, &win);
+    if (!it) { if (!GetMenuBarInfo(w->hwnd, OBJID_MENU, 0, &b)) return; OffsetRect(&b.rcBar, -win.left, -win.top); bar_fill(m->dc, b.rcBar, w->bar, 0, nullptr, nullptr, 0, 0); return; }
+    wchar_t t[256] = L""; MENUITEMINFOW mi{}; mi.cbSize = sizeof mi; mi.fMask = MIIM_STRING; mi.dwTypeData = t; mi.cch = 255; GetMenuItemInfoW(it->um.menu, (UINT)it->pos, TRUE, &mi);
+    UINT s = it->dis.itemState; bool off = s & (ODS_GRAYED | ODS_DISABLED | ODS_INACTIVE);
+    bar_fill(it->um.dc, it->dis.rcItem, w->bar, s & ODS_SELECTED ? 36 : s & ODS_HOTLIGHT ? 22 : 0, t, menu_font(GetDeviceCaps(it->um.dc, LOGPIXELSY)), s & ODS_NOACCEL ? DT_HIDEPREFIX : 0, off ? 120 : 235);
+}
+static void bar_line(Win *w) {   /* the light line that Windows leaves under the bar */
+    RECT win, c; GetWindowRect(w->hwnd, &win); GetClientRect(w->hwnd, &c); MapWindowPoints(w->hwnd, nullptr, (POINT *)&c, 2); OffsetRect(&c, -win.left, -win.top);
+    c.bottom = c.top; c.top--; HDC dc = GetWindowDC(w->hwnd); bar_fill(dc, c, w->bar, 0, nullptr, nullptr, 0, 0); ReleaseDC(w->hwnd, dc);
+}
+static void dark_menus(bool dark) {   /* the menus that open: uxtheme's SetPreferredAppMode and FlushMenuThemes, by number (Windows 10 1903 on) */
+    OSVERSIONINFOW os{}; os.dwOSVersionInfoSize = sizeof os; auto ver = (LONG(WINAPI *)(OSVERSIONINFOW *))GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+    if (!ver || ver(&os) || os.dwBuildNumber < 18362 || GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) return;
+    HMODULE ux = LoadLibraryW(L"uxtheme.dll"); auto mode = ux ? (int(WINAPI *)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135)) : nullptr; auto flush = ux ? (void(WINAPI *)())GetProcAddress(ux, MAKEINTRESOURCEA(136)) : nullptr;
+    if (mode && flush) { mode(dark ? 2 : 3); flush(); }
 }
 static std::vector<std::pair<HMENU, int>> g_menu_items; /* (menu, id) for state updates */
 static std::mutex g_menu_mu;
@@ -243,7 +295,8 @@ static bool system_dark() {
 bool mw_system_dark() { return system_dark(); }
 static void appearance_changed() {
     static int last = -1; int d = system_dark(); if (d == last) return;   /* every window hears of it */
-    last = d; MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)d; push(m);
+    dark_menus(d); if (last >= 0) { std::lock_guard<std::mutex> l(g_wmu); for (Win *w : g_wins) if (w->hwnd) { BOOL on = d; DwmSetWindowAttribute(w->hwnd, 20, &on, sizeof on); w->bar = 0; if (GetMenu(w->hwnd)) DrawMenuBar(w->hwnd); } }
+    bool first = last < 0; last = d; if (first) return; MwEvent m{}; m.type = UI_EV_APPEARANCE; m.a = (uint32_t)d; push(m);
 }
 void mw_ax_request(uint32_t win, uint32_t what, uint64_t id, const std::string *text) {
     if (text) { std::lock_guard<std::mutex> l(g_dropmu); g_ax_texts.push_back(*text); }
@@ -518,8 +571,17 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
             memcpy(bits, w->px.data(), w->px.size() * 4); HDC mem = CreateCompatibleDC(dc); HGDIOBJ old = SelectObject(mem, bm);
             BitBlt(dc, 0, 0, w->pw, w->ph, mem, 0, 0, SRCCOPY); SelectObject(mem, old); DeleteDC(mem); DeleteObject(bm);
         } else SetDIBitsToDevice(dc, 0, 0, w->pw, w->ph, 0, 0, 0, w->ph, w->px.data(), &bi, DIB_RGB_COLORS);
-        EndPaint(h, &ps); tint_menubar(h, w->px, w->pw);
+        EndPaint(h, &ps); if (own_menubar()) bar_color(w);
         return 0;
+    }
+    case 0x91: case 0x92:   /* WM_UAHDRAWMENU, WM_UAHDRAWMENUITEM */
+        if (!own_menubar()) break;
+        if (!w->bar) w->bar = system_dark() ? 0xFF202020 : 0xFFF3F3F3;
+        if (m == 0x91) bar_draw(w, (UahMenu *)l, nullptr); else bar_draw(w, nullptr, (UahItem *)l);
+        return TRUE;
+    case WM_NCPAINT: case WM_NCACTIVATE: {
+        LRESULT r = DefWindowProcW(h, m, wp, l); if (w->bar && own_menubar() && GetMenu(h)) bar_line(w);
+        return r;
     }
     case WM_ENTERMENULOOP: g_in_menu = true; break;
     case WM_EXITMENULOOP:
@@ -742,7 +804,7 @@ static void ui_start() {
     static std::once_flag once;
     std::call_once(once, [] {
         g_qev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        g_menu_ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        g_menu_ev = CreateEventW(nullptr, TRUE, FALSE, nullptr); appearance_changed();
         typedef UINT(WINAPI * tbp_t)(UINT);
         if (HMODULE wm = LoadLibraryW(L"winmm.dll")) if (auto tbp = (tbp_t)GetProcAddress(wm, "timeBeginPeriod")) tbp(1); /* precise timers for games */
         HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
