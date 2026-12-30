@@ -224,6 +224,10 @@ extern NSString *const NSAttachmentAttributeName;
 - (id)attachmentCell { if (!_cell && _image) { _cell = [[NSTextAttachmentCell alloc] initImageCell:_image]; [_cell setAttachment:self]; } return _cell; }
 - (void)setAttachmentCell:(id)c { [_cell autorelease]; _cell = [c retain]; if (FIRST(c, setAttachment:)) [c setAttachment:self]; }
 @end
+@implementation NSAttributedString (ScionFormat)
+- (NSDictionary *)fontAttributesInRange:(NSRange)r { NSMutableDictionary *d = r.length && r.location < self.length ? [[[self attributesAtIndex:r.location effectiveRange:NULL] mutableCopy] autorelease] : [NSMutableDictionary dictionary]; [d removeObjectForKey:NSParagraphStyleAttributeName]; [d removeObjectForKey:NSAttachmentAttributeName]; return d; }
+- (NSDictionary *)rulerAttributesInRange:(NSRange)r { id p = r.length && r.location < self.length ? [self attribute:NSParagraphStyleAttributeName atIndex:r.location effectiveRange:NULL] : nil; return p ? @{NSParagraphStyleAttributeName: p} : @{}; }
+@end
 @implementation NSAttributedString (ScionAttachment) + (NSAttributedString *)attributedStringWithAttachment:(NSTextAttachment *)a { unichar c = 0xFFFC; return [[[self alloc] initWithString:[NSString stringWithCharacters:&c length:1] attributes:@{@"NSAttachment": a}] autorelease]; } @end
 @interface NSTextBlock : NSObject <NSCopying, NSCoding> { NSMutableDictionary *_v; } @property (retain) NSColor *backgroundColor; @property NSUInteger verticalAlignment; @end
 @implementation NSTextBlock   /* kept as set. ponytail: cells are laid out as paragraphs */
@@ -364,7 +368,6 @@ KEPT(NSSearchField, BOOL, sendsSearchStringImmediately, setSendsSearchStringImme
 @implementation NSImage (ScionApps) - (NSUInteger)cacheMode { return 0; } - (void)setCacheMode:(NSUInteger)m {} - (instancetype)initWithIconRef:(void *)i { return [self initWithSize:NSMakeSize(32, 32)]; } @end
 @implementation NSSavePanel (ScionApps) - (void)setNameFieldLabel:(NSString *)s {} @end
 @implementation NSMenuItem (ScionApps) - (NSString *)identifier { return objc_getAssociatedObject(self, "scion_ident"); } - (void)setIdentifier:(NSString *)s { objc_setAssociatedObject(self, "scion_ident", s, OBJC_ASSOCIATION_COPY_NONATOMIC); } - (void)setMixedStateImage:(NSImage *)i {} - (void)setOnStateImage:(NSImage *)i {} - (void)setOffStateImage:(NSImage *)i {} @end
-@implementation WebView (ScionApps) + (void)registerURLSchemeAsLocal:(NSString *)s {} - (double)estimatedProgress { return 1; } @end
 /* accessibility: constants read by drawing code, and the element nearest above */
 NSRect NSAccessibilityFrameInView(NSView *v, NSRect r) { return [v.window convertRectToScreen:[v convertRect:r toView:nil]]; }
 NSString *NSAccessibilityActionDescription(NSString *a) { return [a hasPrefix:@"AX"] ? [[a substringFromIndex:2] lowercaseString] : a; }

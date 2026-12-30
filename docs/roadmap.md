@@ -40,7 +40,8 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - Child processes: `fork` where it can be had (Linux); signals delivered to children's handlers on Windows.
 - Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods;
   undo and rich-text editing commands in `NSTextView`; showing what an input method is composing. CoreText layout and styled text are there.
-- **Web pages** (`WKWebView`, on the system's own engine: WebView2 on Windows, WebKitGTK on Linux): many apps show help, previews and articles in one. Its classes are there, without an engine.
+- **Web pages on Windows** (`WKWebView`, with WebView2): many apps show help, previews and articles in one. On Linux they are there, with WebKitGTK.
+- XPC services inside an app (`Contents/XPCServices`): Syntax Highlight keeps its settings in one.
 - CoreAnimation layers beyond Metal presentation; Core Data; other apps' windows (`AXUIElement`, `CGWindowList`).
 - AVFoundation playback; audio input.
 - More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; blur, shadows and the drawing order of `zIndex`; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; more async Foundation APIs; other processes' info (only this process is visible); Charts' bar, area and other marks; gradient fills, resizable split views; table sorting, more

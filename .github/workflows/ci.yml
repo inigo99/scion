@@ -147,7 +147,7 @@ jobs:
       - name: Install packages
         run: |
           scripts/ci-packages.sh xvfb mesa-vulkan-drivers libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16t64 libcurl4t64 \
-            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 xdotool x11-xkb-utils at-spi2-core python3-gi gir1.2-atspi-2.0 ${{ matrix.host == 'wine' && 'wine64' || '' }}
+            libjpeg-turbo8 libvulkan1 libllvm20 libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 xdotool x11-xkb-utils at-spi2-core python3-gi gir1.2-atspi-2.0 ${{ matrix.host == 'wine' && 'wine64' || 'libwebkit2gtk-4.1-0' }}
       - uses: actions/download-artifact@v8
         with:
           name: scion-build
@@ -182,7 +182,7 @@ jobs:
         run: |
           scripts/ci-packages.sh g++ cmake ninja-build libboost-dev xvfb libsdl2-dev libfreetype-dev libfontconfig-dev \
             libpng-dev libjpeg-turbo8-dev libcurl4-openssl-dev libx11-dev llvm-20-dev libvulkan-dev libzstd-dev mesa-vulkan-drivers \
-            libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0
+            libxtst6 dbus libglib2.0-0t64 libegl1 libopengl0 libwebkit2gtk-4.1-0
       - name: Cache dynarmic (arm64 backend)
         uses: actions/cache@v6
         with:

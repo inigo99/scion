@@ -6,7 +6,9 @@
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
   `OSSignposter`. Apps built with today's Xcode ask for them as they start.
-- **Keka** compresses and extracts, and **NetNewsWire** reads its feeds and lists their articles (an article itself is a web page, which Scion does not show yet).
+- **Web pages, on Linux** (`WKWebView` and the older `WebView`): MacDown's preview, which follows the editor, and NetNewsWire's articles. They are WebKitGTK's, in a process of its own, and it is
+  loaded only when an app shows one: without it (`libwebkit2gtk-4.1-0`, which the .deb and the .rpm recommend) their place stays empty. On Windows it does too, for now.
+- **Keka** compresses and extracts, and **NetNewsWire** reads its feeds and lists their articles.
 - **Sequel Ace** works: it connects to MySQL and MariaDB, shows the tables and what is in them, and runs queries.
 - **Images kept as drawings are drawn**: PDF and SVG, loose or in an asset catalog, an app's own symbols too. Many apps have all their icons so (IINA, MacPass, Boop, CotEditor), and showed dots.
   `CGPDFDocument` and `NSPDFImageRep` are there; text in a PDF is not drawn yet.

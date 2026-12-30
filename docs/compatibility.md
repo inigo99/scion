@@ -24,18 +24,18 @@ architectures unless noted.
 | [PureMac](https://github.com/momenbasel/PureMac) 3.4.0 | SwiftUI (macOS 13), Charts, CryptoKit, x86_64 and arm64 | opens its main window |
 | [Alacritty](https://alacritty.org/) 0.15.1 | winit (Rust), OpenGL 3.3, a pseudo-terminal | on Linux: a shell, typing, colors, a new size, `exit`. On Windows it stops when it opens the shell |
 | [iTerm2](https://iterm2.com/) 3.7.10 | Objective-C and Swift, Metal, a helper program of its own, x86_64 | on Linux, by hand: a shell, typing, colors, Unicode, tabs, split panes. Its web browser, AI, password manager and video do not work. Windows has no pseudo-terminals for Mac programs yet: it cannot open a shell there |
-| [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; no HTML output windows (WebKit) |
+| [TextMate](https://macromates.com/) 2.0.23 | Objective-C++, x86_64 | on Linux, by hand: opens a file, edits, undoes, saves, menus. The line numbers are cut; its HTML output windows are not tested |
 | [CalendarX](https://github.com/ZzzM/CalendarX) 2.3.7 | SwiftUI, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the calendar with its lunar dates, other months, a day, its settings. Its widget has no desktop to be on |
 | [FancyTool](https://github.com/FancyTool/FancyToolApp) 1.1.0 | SwiftUI (Xcode 26), Charts, menu bar, x86_64 and arm64 | on Linux and Windows 11, by hand: the animated icon, its menu, its settings. Screenshots, screen recording and the Wi-Fi part do not work |
 | [MacPass](https://github.com/MacPass/MacPass) 0.8.2 | AppKit, bindings, KeePassKit | opens a KDBX 4 database (Argon2, AES) with its password; groups, entries, the inspector, toolbar. No autotype into other apps |
 | [Clocker](https://github.com/n0shake/Clocker) 26.13 | AppKit in Swift, menu bar | its setup, the status icon and its panel: the calendar, the places and their times, the slider. Some details of a row are out of place |
-| [MacDown](https://github.com/MacDownApp/macdown) 0.7.3 | AppKit, documents, x86_64 | on Linux, by hand: opens a file, edits it with its colors, saves it, its preferences. No preview (WebKit) |
+| [MacDown](https://github.com/MacDownApp/macdown) 0.7.3 | AppKit, documents, x86_64 | on Linux, by hand: opens a file, edits it with its colors, saves it, its preferences; the preview, which follows the editor (with WebKitGTK; none on Windows yet) |
 | [KeyCastr](https://github.com/keycastr/keycastr) 0.11.1 | AppKit, menu bar | its icon and its menu. It does not see the keys pressed in other apps |
 | [Boop](https://github.com/IvanMathy/Boop) 1.4.0 | AppKit in Swift, storyboard | edits and colors text, and its 72 scripts run (on JavaScriptCore) |
 | [Keka](https://www.keka.io/) | AppKit, Objective-C | compresses and extracts with its own tools; asks once for each folder it writes to, as a sandboxed app does on a Mac |
 | [Sequel Ace](https://sequel-ace.com/) 6.1.0 | AppKit, Objective-C and Swift, SwiftUI, the MySQL client | on Linux, by hand, with a MariaDB server: connects, lists tables, shows their structure and contents, runs queries with the SQL in colors. No SSH tunnel tried; each tab is a window |
-| [NetNewsWire](https://github.com/Ranchero-Software/NetNewsWire) | AppKit in Swift, frameworks, SQLite | refreshes its feeds; smart feeds, the list of articles and what is read. The article itself stays empty (WebKit) |
-| [Syntax Highlight](https://github.com/sbarex/SourceCodeSyntaxHighlight) 2.1.24 | AppKit in Swift, storyboard | its settings window. No preview (WebKit) |
+| [NetNewsWire](https://github.com/Ranchero-Software/NetNewsWire) | AppKit in Swift, frameworks, SQLite | refreshes its feeds; smart feeds, the list of articles and what is read. The article itself, with WebKitGTK (Linux; not on Windows yet) |
+| [Syntax Highlight](https://github.com/sbarex/SourceCodeSyntaxHighlight) 2.1.24 | AppKit in Swift, storyboard | its settings window, empty: its settings come from an XPC service inside the app, which Scion does not start |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |
 

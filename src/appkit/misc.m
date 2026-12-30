@@ -352,14 +352,6 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 - (void)revertToInitialValues:(id)s { for (NSString *k in _initial) [_values setValue:_initial[k] forKey:k]; }
 - (BOOL)hasUnappliedChanges { return NO; }
 @end
-/* ======================================================================= WebView (legacy WebKit): an empty view */
-@implementation WebView
-- (id)mainFrame { return nil; }
-- (void)setFrameLoadDelegate:(id)d {} - (void)setPolicyDelegate:(id)d {} - (void)setEditingDelegate:(id)d {} - (void)setUIDelegate:(id)d {} - (void)setResourceLoadDelegate:(id)d {}
-- (void)setDrawsBackground:(BOOL)d {} - (void)setMainFrameURL:(NSString *)u {}
-- (void)drawRect:(NSRect)r { mw_draw_text_in(@"Web content is not available in scion.", self.bounds, [NSFont systemFontOfSize:12], [NSColor secondaryLabelColor], NSTextAlignmentCenter, NSLineBreakByWordWrapping, YES, YES); }
-@end
-
 /* ======================================================================= segmented controls from nibs */
 @interface NSSegmentItem : NSObject { @public NSString *label; NSImage *image; NSInteger tag; CGFloat width; BOOL selected, disabled; } @end
 @implementation NSSegmentItem
@@ -406,7 +398,7 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 - (NSString *)title { return _title ?: @""; }
 @end
 @implementation NSWindow (MWMore)
-- (void)disableFlushWindow {} - (void)enableFlushWindow {}
+- (void)disableFlushWindow {} - (void)enableFlushWindow {} - (BOOL)isFlushWindowDisabled { return NO; }
 - (void)setContentBorderThickness:(CGFloat)t forEdge:(NSRectEdge)e {} - (CGFloat)contentBorderThicknessForEdge:(NSRectEdge)e { return 0; }
 - (void)setAutorecalculatesContentBorderThickness:(BOOL)f forEdge:(NSRectEdge)e {}
 /* ponytail: no tab bars, each tab is a window of its own; what a program says of its tab is kept, and its title names the window */
@@ -474,7 +466,6 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 @implementation NSTextView (MWFind) - (void)performFindPanelAction:(id)s {} @end
 @implementation NSSavePanel (MWMore) - (void)setTreatsFilePackagesAsDirectories:(BOOL)f {} - (BOOL)treatsFilePackagesAsDirectories { return NO; } @end
 @implementation NSOpenPanel (MWMore) - (void)setAccessoryViewDisclosed:(BOOL)f {} - (BOOL)isAccessoryViewDisclosed { return YES; } @end
-@implementation WebView (MWPrefs) - (id)preferences { return nil; } - (void)setPreferences:(id)p {} - (void)stopLoading:(id)s {} @end
 
 NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPlaceholder", *const NSNoSelectionPlaceholderBindingOption = @"NSNoSelectionPlaceholder",
     *const NSNotApplicablePlaceholderBindingOption = @"NSNotApplicablePlaceholder";

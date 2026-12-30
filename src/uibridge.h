@@ -71,6 +71,7 @@ enum {
     UI_LOGIN_ITEM,       /* the app opens when the user logs in: 0 ask, 1 yes, 2 no -> 1 it does, 0 it does not, -1 it cannot (not an App.app) */
     UI_AX,               /* what a screen reader is told of window a: UTF-8 text b, a line for each thing it shows (UI_AX_*, below), sent when
                             it changes and only after UI_EV_AX asked for it; a = 0: say b */
+    UI_WEB,              /* web pages: op (web.h), a, b */
     UI_OP_COUNT
 };
 

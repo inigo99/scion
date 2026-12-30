@@ -37,6 +37,10 @@ int main(void) {
         NSArray *a = [NSUnarchiver unarchiveObjectWithData:[NSData dataWithBytes:raw length:sizeof raw - 1]]; OK([a isEqual:(@[@"uno", @{@"a": @2}, @"uno"])]);
         for (NSUInteger n = 13; n < sizeof raw - 1; n++) OK([NSUnarchiver unarchiveObjectWithData:[NSData dataWithBytes:raw length:n]] == nil);   // cut short: nothing, and no crash
         OK([[NSUnarchiver unarchiveObjectWithData:[NSArchiver archivedDataWithRootObject:@[@1]]] isEqual:@[@1]]);
+        // a class that the program does not have, with the one to use instead in the archive
+        NSMutableDictionary *pl = [NSPropertyListSerialization propertyListWithData:[NSKeyedArchiver archivedDataWithRootObject:[@"hint" mutableCopy] requiringSecureCoding:NO error:nil] options:NSPropertyListMutableContainers format:NULL error:NULL];
+        for (id o in pl[@"$objects"]) if ([o isKindOfClass:NSDictionary.class] && o[@"$classname"]) { o[@"$classname"] = @"NotHere"; o[@"$classhints"] = @[@"AlsoNotHere", @"NSString"]; }
+        OK([[NSKeyedUnarchiver unarchiveObjectWithData:[NSPropertyListSerialization dataWithPropertyList:pl format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL]] isEqual:@"hint"]);
         NSTreeNode *root = [NSTreeNode treeNodeWithRepresentedObject:@"root"]; NSMutableArray *kids = root.mutableChildNodes; for (NSString *s in @[@"b", @"a", @"c"]) [kids addObject:[NSTreeNode treeNodeWithRepresentedObject:s]];
         NSMutableArray *sorted = [root.mutableChildNodes mutableCopy]; [sorted sortUsingComparator:^(NSTreeNode *x, NSTreeNode *y) { return [x.representedObject compare:y.representedObject]; }]; [root.mutableChildNodes setArray:sorted];
         OK([[root.childNodes valueForKey:@"representedObject"] isEqual:(@[@"a", @"b", @"c"])] && [root.childNodes[2] parentNode] == root); [root.mutableChildNodes removeAllObjects]; OK(root.childNodes.count == 0);

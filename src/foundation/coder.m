@@ -109,6 +109,7 @@ static void add_val(mwobj *o, mwval v) { o->v = realloc(o->v, (o->nv + 1) * size
         NSUInteger ci = uid(e[@"$class"]);
         NSDictionary *cd = ci < [objs count] ? objs[ci] : nil;
         o->cls = [cd isKindOfClass:[NSDictionary class]] && [cd[@"$classname"] isKindOfClass:[NSString class]] ? [cd[@"$classname"] copy] : [@"NSObject" copy];
+        if ([cd isKindOfClass:[NSDictionary class]] && [cd[@"$classhints"] isKindOfClass:[NSArray class]] && !NSClassFromString(o->cls)) for (NSString *h in cd[@"$classhints"]) if ([h isKindOfClass:[NSString class]] && NSClassFromString(h)) { [o->cls release]; o->cls = [h copy]; break; }   /* what the archive says to use when its class is unknown */
         for (NSString *k in e) {
             if ([k isEqualToString:@"$class"]) continue;
             id v = e[k]; mwval mv = {[k copy]};
