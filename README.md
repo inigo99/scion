@@ -63,6 +63,11 @@ does not work**, which runs the app for 20 seconds, notes what it asks for and S
 form. Scion's windows and errors are in English, or in Spanish when your
 system is (`SCION_LANG=es` or `en` forces one).
 
+**The glass look** of macOS 26, for any app: turn it on in **Settings**, or for one app in its menu. Buttons, bars and side panels are made of glass, and on Windows 11 (22H2 or newer) the desktop shows through
+the windows.
+
+<p align="center"><img src="docs/images/glass.png" alt="Scion's window and NetNewsWire with the glass look, on Linux" width="760"><br><sub>Scion's window and NetNewsWire with the glass look, on Linux</sub></p>
+
 **Global shortcuts.** Command is the Windows (Super) key in them: Maccy's is Win+Shift+C. On Windows, when another program has the shortcut, Scion uses Ctrl+Alt in
 place of the Windows key (Ctrl+Alt+Shift+C) and tells you.
 
