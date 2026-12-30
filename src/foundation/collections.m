@@ -534,7 +534,7 @@ BOOL mw_number_is_real(NSNumber *n) { char t = [n _mwType]; return t == 'd' || t
     for (NSUInteger i = r.location; m && i + m <= NSMaxRange(r); i++) if (!memcmp(b_ + i, [d bytes], m)) return NSMakeRange(i, m);
     return NSMakeRange(NSNotFound, 0);
 }
-extern int stat(const char *, struct dstat *), access(const char *, int), mkstemp(char *), unlink(const char *), chmod(const char *, uint16_t), rename(const char *, const char *); extern char *realpath(const char *, char *);
+extern int stat(const char *, struct dstat *), access(const char *, int), mkstemp(char *), unlink(const char *), chmod(const char *, uint16_t), rename(const char *, const char *); extern int lstat(const char *, struct dstat *); extern long readlink(const char *, char *, size_t);
 static BOOL put(int fd, const unsigned char *b, NSUInteger n) { while (n) { long w = write(fd, b, n); if (w <= 0) { if (!w) errno = 28; return NO; } b += w; n -= (NSUInteger)w; } return YES; }
 - (BOOL)writeToFile:(NSString *)p atomically:(BOOL)a { return [self writeToFile:p options:a ? 1 : 0 error:NULL]; }
 /* atomically: all of it in a file beside, which then takes the place of the one there (what a link leads to, not the link); a folder that lets nothing be made in it gets it written in place */
@@ -543,7 +543,11 @@ static BOOL put(int fd, const unsigned char *b, NSUInteger n) { while (n) { long
     if (!at) { errno = 2; goto end; }
     old = !stat(at, &st);
     if ((o & 1) && !(o & 2) && (!old || (st.mode & 0170000) == D_S_IFREG)) {
-        if (old && realpath(at, real)) at = real;
+        struct dstat l; for (int i = 0; i < 16 && !lstat(at, &l) && (l.mode & 0170000) == 0120000; i++) {   /* a link: what it says, beside it if it is not a whole path (realpath leaves links as they are on Windows) */
+            char to[1025], next[1025]; long k = readlink(at, to, 1024); if (k <= 0) break; to[k] = 0;
+            const char *cut = to[0] == '/' ? NULL : strrchr(at, '/'); if (snprintf(next, sizeof next, "%.*s%s", cut ? (int)(cut - at + 1) : 0, at, to) >= (int)sizeof next) break;
+            memcpy(real, next, sizeof real); at = real;
+        }
         if (!old || !access(at, 2 /* W_OK */)) { snprintf(beside, sizeof beside, "%s.XXXXXX", at); fd = mkstemp(beside); }
         if (fd >= 0) {
             ok = put(fd, b_, n_); int why = errno; if (close(fd)) { if (ok) why = errno; ok = NO; }
