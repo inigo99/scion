@@ -243,3 +243,21 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
     self.needsDisplay = YES;
 }
 @end
+
+/* ======================================================================= the tabs of a settings window as items of its toolbar (NSTabViewController, session.m) */
+@interface NSTabViewController : NSViewController @property (copy) NSArray *tabViewItems; @property NSInteger selectedTabViewItemIndex; @end
+@interface NSTabViewItem (ScionImage) @property (retain) NSImage *image; @property (retain) NSViewController *viewController; @end
+@implementation NSTabViewController (ScionToolbar)
+- (void)_toolbar:(NSArray *)names {
+    NSWindow *w = self.view.window; if (!w) return; NSToolbar *t = w.toolbar;
+    if (t.delegate != (id)self || t.items.count != names.count) { t = [[[NSToolbar alloc] initWithIdentifier:@"NSTabViewController"] autorelease]; t.delegate = (id)self; t.displayMode = 1; t.allowsUserCustomization = NO; w.toolbar = t; }
+    t.selectedItemIdentifier = [NSString stringWithFormat:@"%ld", (long)self.selectedTabViewItemIndex];
+}
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)t { NSMutableArray *a = [NSMutableArray array]; for (NSUInteger i = 0; i < self.tabViewItems.count; i++) [a addObject:[NSString stringWithFormat:@"%lu", (unsigned long)i]]; return a; }
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)t { return [self toolbarDefaultItemIdentifiers:t]; } - (NSArray *)toolbarSelectableItemIdentifiers:(NSToolbar *)t { return [self toolbarDefaultItemIdentifiers:t]; }
+- (NSToolbarItem *)toolbar:(NSToolbar *)t itemForItemIdentifier:(NSString *)n willBeInsertedIntoToolbar:(BOOL)f {
+    NSUInteger k = (NSUInteger)n.integerValue; if (k >= self.tabViewItems.count) return nil; NSTabViewItem *i = self.tabViewItems[k]; NSToolbarItem *b = [[[NSToolbarItem alloc] initWithItemIdentifier:n] autorelease];
+    b.label = i.label.length ? i.label : i.viewController.title ?: @""; b.image = i.image; b.target = self; b.action = @selector(_pickItem:); return b;
+}
+- (void)_pickItem:(NSToolbarItem *)b { self.selectedTabViewItemIndex = b.itemIdentifier.integerValue; }
+@end

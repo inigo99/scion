@@ -343,7 +343,8 @@ public struct DismissWindowAction {
 private struct _MWDismissWindowKey: EnvironmentKey { static var defaultValue: DismissWindowAction { DismissWindowAction(window: {}) } }
 /// a scene that has windows
 final class _MWWindowScene {
-    let title: String, id: String?, single: Bool, type: Any.Type?, make: (AnyHashable?) -> AnyView
+    let title: String, id: String?, single: Bool, type: Any.Type?
+    var make: (AnyHashable?) -> AnyView
     var size: CGSize?
     var open: [(window: NSWindow, value: AnyHashable?)] = []
     init(title: String, id: String?, single: Bool = false, type: Any.Type? = nil, make: @escaping (AnyHashable?) -> AnyView) { self.title = title; self.id = id; self.single = single; self.type = type; self.make = make }

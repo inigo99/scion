@@ -82,4 +82,32 @@ ok(failed, "a failure inside flatMap")
 var counts: [Int] = []; ["a", "bcd"].publisher.map(\.count).sink { counts.append($0) }.store(in: &bag); Result<Int, Never>.success(7).publisher.sink { counts.append($0) }.store(in: &bag)
 ok(counts == [1, 3, 7], "map of a key path, a result's publisher")
 
+// the operators of Operators.swift
+struct Broken: Error, Equatable {}
+func all<P: Publisher>(_ p: P) -> ([P.Output], Bool) { var o: [P.Output] = [], fine = false; p.sink(receiveCompletion: { if case .finished = $0 { fine = true } }, receiveValue: { o.append($0) }).store(in: &bag); return (o, fine) }
+let nums = [3, 1, 4, 1, 5].publisher
+ok(all(nums.collect()).0 == [[3, 1, 4, 1, 5]] && all(nums.collect(2)).0 == [[3, 1], [4, 1], [5]], "collect")
+ok(all(nums.scan(0, +)).0 == [3, 4, 8, 9, 14] && all(nums.reduce(0, +)) == ([14], true), "scan, reduce")
+ok(all(nums.max()).0 == [5] && all(nums.min()).0 == [1] && all(nums.count()).0 == [5] && all(nums.last()).0 == [5], "max, min, count, last")
+ok(all(nums.contains(4)) == ([true], true) && all(nums.contains(9)) == ([false], true) && all(nums.allSatisfy { $0 > 0 }) == ([true], true), "contains, allSatisfy")
+ok(all(nums.prefix(2)) == ([3, 1], true) && all(nums.output(in: 1...2)) == ([1, 4], true) && all(nums.prefix(0)) == ([], true), "prefix, output(in:)")
+ok(all(nums.drop { $0 != 4 }).0 == [4, 1, 5] && all(nums.prefix { $0 != 4 }) == ([3, 1], true) && all(nums.first { $0 > 3 }) == ([4], true), "drop, prefix, first(where:)")
+let bad = nums.tryMap { v -> Int in if v == 4 { throw Broken() }; return v }
+ok(all(bad) == ([3, 1], false) && all(bad.replaceError(with: 0)) == ([3, 1, 0], true) && all(bad.catch { _ in [7, 8].publisher.setFailureType(to: Never.self) }) == ([3, 1, 7, 8], true), "tryMap, replaceError, catch")
+var tries = 0
+ok(all(Deferred { () -> AnyPublisher<Int, Broken> in tries += 1; return tries < 3 ? Fail(error: Broken()).eraseToAnyPublisher() : Just(9).setFailureType(to: Broken.self).eraseToAnyPublisher() }.retry(2)) == ([9], true) && tries == 3, "retry")
+ok(all(nums.zip(["a", "b"].publisher).map { "\($0)\($1)" }) == (["3a", "1b"], true), "zip")
+ok(all(Empty<Int, Never>().replaceEmpty(with: 2)) == ([2], true) && all([1, nil].publisher.replaceNil(with: 0)).0 == [1, 0], "replaceEmpty, replaceNil")
+let outer = PassthroughSubject<PassthroughSubject<Int, Never>, Never>(), in1 = PassthroughSubject<Int, Never>(), in2 = PassthroughSubject<Int, Never>(); var latest: [Int] = []
+outer.switchToLatest().sink { latest.append($0) }.store(in: &bag); outer.send(in1); in1.send(1); outer.send(in2); in1.send(2); in2.send(3)
+ok(latest == [1, 3], "switchToLatest")
+var made = 0; let src = PassthroughSubject<Int, Never>(), shared = src.handleEvents(receiveOutput: { _ in made += 1 }).share(); var g1: [Int] = [], g2: [Int] = []
+shared.sink { g1.append($0) }.store(in: &bag); shared.sink { g2.append($0) }.store(in: &bag); src.send(5); src.send(6)
+ok(made == 2 && g1 == [5, 6] && g2 == [5, 6], "share")
+struct Item: Codable, Equatable { var a: Int }
+ok(all([Item(a: 1)].publisher.encode(encoder: JSONEncoder()).decode(type: Item.self, decoder: JSONDecoder())) == ([Item(a: 1)], true), "encode, decode")
+ok(all(Just(Data("no".utf8)).decode(type: Item.self, decoder: JSONDecoder())).1 == false, "decode of what is not JSON")
+let quick = PassthroughSubject<Int, Never>(); var slow: [Int] = []; quick.throttle(for: .milliseconds(100), scheduler: RunLoop.main, latest: true).sink { slow.append($0) }.store(in: &bag)
+quick.send(1); quick.send(2); quick.send(3); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)); ok(slow == [1, 3], "throttle \(slow)")
+
 print(failures == 0 ? "COMBINE OK" : "COMBINE: \(failures) FAILURES")

@@ -500,7 +500,7 @@ extension Picker: _MWResolvable {
         let options = _mwResolve(content, c.child("o"))
         let sel = selection
         let p = _MWPickerNode(options: options, kind: c.env._mwPickerKind,
-                              selected: options.firstIndex { $0.tag == AnyHashable(sel.wrappedValue) } ?? -1,
+                              selected: options.firstIndex { _mwTag($0, sel.wrappedValue) } ?? -1,
                               choose: { i in if let t = options[i].tag?.base as? SelectionValue { sel.wrappedValue = t } })
         p.enabled = c.env.isEnabled
         if c.env._mwLabelsHidden { return [p] }
@@ -509,6 +509,8 @@ extension Picker: _MWResolvable {
         return [_MWStackNode(.horizontal, spacing: 8, cross: Alignment(horizontal: .center, vertical: .firstTextBaseline), l + [p])]
     }
 }
+/// whether a node is that of a value: tags are written as optionals by apps built with newer SDKs, and values may be
+func _mwTag<V: Hashable>(_ n: _MWNode, _ v: V) -> Bool { n.tag.map { $0 == AnyHashable(v) || ($0.base as? V) == v } ?? false }
 final class _MWPickerNode: _MWTapNode {
     let options: [_MWNode], kind: Int, selectedIndex: Int
     let chooseIndex: (Int) -> Void
@@ -1018,7 +1020,7 @@ extension TabView: _MWResolvable {
         let key = c.path + "#tab"
         let sel = selection
         var index = 0
-        if let s = sel { index = pages.firstIndex { $0.tag == AnyHashable(s.wrappedValue) } ?? 0 } else { index = c.host.store[key] as? Int ?? 0 }
+        if let s = sel { index = pages.firstIndex { _mwTag($0, s.wrappedValue) } ?? 0 } else { index = c.host.store[key] as? Int ?? 0 }
         index = min(index, pages.count - 1)
         let host = c.host
         let titles = pages.enumerated().map { i, p in _MWOption(text: p.traits["tabItem"] as? String ?? "\(i + 1)") }
@@ -1159,6 +1161,8 @@ public struct _EndedGesture<Content>: Gesture, _MWGesture where Content: Gesture
         let a = action
         if Content.self == DragGesture.self {
             let prev = t.onDrag; t.onDrag = { s, p, end in prev?(s, p, end); if end { a(DragGesture.Value(time: Date(), location: p, startLocation: s) as! Content.Value) } }
+        } else if Content.self == SpatialTapGesture.self {
+            t.onTap = { [unowned t] _ in a(SpatialTapGesture.Value(location: CGPoint(x: t.start.x - t.frame.minX, y: t.start.y - t.frame.minY)) as! Content.Value) }
         } else if Content.Value.self == Void.self {
             t.onTap = { _ in a(() as! Content.Value) }
         }

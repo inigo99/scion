@@ -1234,6 +1234,7 @@ static void render_window(NSWindow *w) {
     /* with a Metal view the other views go over its image (transparent background); otherwise the window's background */
     if (!find_metal(root)) {
         NSColor *bg = w.backgroundColor ? w.backgroundColor : [NSColor windowBackgroundColor];
+        if (bg.alphaComponent < 1 && (w.styleMask & NSWindowStyleMaskTitled)) { CGContextSetFillColorWithColor(c, [NSColor windowBackgroundColor].CGColor); CGContextFillRect(c, root.frame); }   /* the host's windows with a title are not seen through: what shows on a Mac is the material of its bar */
         CGContextSetFillColorWithColor(c, bg.CGColor);
         CGContextFillRect(c, root.frame);
     }

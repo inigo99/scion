@@ -178,6 +178,7 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
     if (a == @selector(clearRecentDocuments:)) return [_recent count] > 0;
     return YES;
 }
+- (NSURL *)autosavedContentsFileURL { return nil; } - (void)setAutosavedContentsFileURL:(NSURL *)u {}
 - (NSTimeInterval)autosavingDelay { return 0; } - (void)setAutosavingDelay:(NSTimeInterval)t {}
 - (BOOL)allowsAutomaticShareMenu { return NO; }
 @end
@@ -424,10 +425,10 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
     p.nameFieldStringValue = name;
     if (_fileURL) p.directoryURL = [_fileURL URLByDeletingLastPathComponent];
     if (![self prepareSavePanel:p] || [p runModal] != NSModalResponseOK || !p.URL) return;
-    [self saveToURL:p.URL ofType:[self fileTypeFromLastRunSavePanel] forSaveOperation:op completionHandler:nil];
+    [self saveToURL:p.URL ofType:[self fileTypeFromLastRunSavePanel] forSaveOperation:op completionHandler:^(NSError *why) {}];
 }
 - (void)saveDocument:(id)s {
-    if (_fileURL) [self saveToURL:_fileURL ofType:_fileType forSaveOperation:NSSaveOperation completionHandler:nil];
+    if (_fileURL) [self saveToURL:_fileURL ofType:_fileType forSaveOperation:NSSaveOperation completionHandler:^(NSError *why) {}];
     else [self _mwRunSavePanel:NSSaveAsOperation];
 }
 - (void)saveDocumentAs:(id)s { [self _mwRunSavePanel:NSSaveAsOperation]; }
@@ -499,11 +500,13 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
 /* ======================================================================= launch: files from the command line, or an untitled document */
 BOOL mw_open_files(NSArray *files) {
     id dl = [NSApp delegate];
-    if ([dl respondsToSelector:@selector(application:openURLs:)]) {
-        NSMutableArray *u = [NSMutableArray array]; for (NSString *f in files) [u addObject:[NSURL fileURLWithPath:f]];
-        [dl application:NSApp openURLs:u]; return YES;
+    if ([dl respondsToSelector:@selector(application:openURLs:)]) {   /* those of a type with a class of document go to that; the rest, to the delegate */
+        NSMutableArray *u = [NSMutableArray array], *docs = [NSMutableArray array]; NSDocumentController *dc = [NSDocumentController sharedDocumentController];
+        for (NSString *f in files) { NSURL *at = [NSURL fileURLWithPath:f]; NSString *t = [dc typeForContentsOfURL:at error:NULL]; if (t && [dc documentClassForType:t]) [docs addObject:f]; else [u addObject:at]; }
+        if (u.count) [dl application:NSApp openURLs:u];
+        if (!docs.count) return YES; files = docs;
     }
-    if ([dl respondsToSelector:@selector(application:openFiles:)]) { [dl application:NSApp openFiles:files]; return YES; }
+    else if ([dl respondsToSelector:@selector(application:openFiles:)]) { [dl application:NSApp openFiles:files]; return YES; }
     if ([dl respondsToSelector:@selector(application:openFile:)]) { for (NSString *f in files) [dl application:NSApp openFile:f]; return YES; }
     NSDocumentController *dc = [NSDocumentController sharedDocumentController];
     if (![dc defaultType]) return NO;

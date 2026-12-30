@@ -35,3 +35,8 @@ module AppKit [system] [extern_c] {
   export *
   link "AppKit"
 }
+module WebKit [system] [extern_c] {
+  header "WebKit/WebKit.h"
+  export *
+  link "AppKit"
+}

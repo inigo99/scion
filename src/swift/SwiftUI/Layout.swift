@@ -6,8 +6,14 @@ import Combine
 
 // MARK: - variadic views (the stacks' storage)
 
-public protocol _VariadicView_Root {}
-public protocol _VariadicView_ViewRoot: _VariadicView_Root {}
+public protocol _VariadicView_Root { static var _viewListOptions: Int { get } }
+public protocol _VariadicView_ViewRoot: _VariadicView_Root {   // the methods with an underscore are never called: programs that lay out their children have them (Children.swift)
+    static func _makeView(root: _GraphValue<Self>, inputs: _ViewInputs, body: (_Graph, _ViewInputs) -> _ViewListOutputs) -> _ViewOutputs
+    static func _makeViewList(root: _GraphValue<Self>, inputs: _ViewListInputs, body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs) -> _ViewListOutputs
+    static func _viewListCount(inputs: _ViewListCountInputs, body: (_ViewListCountInputs) -> Int?) -> Int?
+    associatedtype Body: View
+    @ViewBuilder func body(children: _VariadicView_Children) -> Self.Body
+}
 public protocol _VariadicView_UnaryViewRoot: _VariadicView_ViewRoot {}
 public protocol _VariadicView_MultiViewRoot: _VariadicView_ViewRoot {}
 public enum _VariadicView {

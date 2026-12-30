@@ -744,6 +744,60 @@ extension Publishers {
         }
     }
 
+    public struct Merge4<A: Publisher, B: Publisher, C: Publisher, D: Publisher>: Publisher where A.Failure == B.Failure, A.Output == B.Output, B.Failure == C.Failure, B.Output == C.Output, C.Failure == D.Failure, C.Output == D.Output {
+        public typealias Output = A.Output
+        public typealias Failure = A.Failure
+        public let a: A
+        public let b: B
+        public let c: C
+        public let d: D
+        public init(_ a: A, _ b: B, _ c: C, _ d: D) { self.a = a; self.b = b; self.c = c; self.d = d }
+        public func receive<S>(subscriber: S) where S: Subscriber, D.Failure == S.Failure, D.Output == S.Input {
+            let f = _Fan(subscriber, count: 4)
+            subscriber.receive(subscription: f)
+            f.attach(a, 0) { f.emit($0) }; f.attach(b, 1) { f.emit($0) }; f.attach(c, 2) { f.emit($0) }; f.attach(d, 3) { f.emit($0) }
+        }
+    }
+
+    /// what a publisher sends, in an encoder's form
+    public struct Encode<Upstream: Publisher, Coder: TopLevelEncoder>: Publisher where Upstream.Output: Encodable {
+        public typealias Failure = Error
+        public typealias Output = Coder.Output
+        public let upstream: Upstream
+        private let encoder: Coder
+        public init(upstream: Upstream, encoder: Coder) { self.upstream = upstream; self.encoder = encoder }
+        public func receive<S>(subscriber: S) where S: Subscriber, Coder.Output == S.Input, S.Failure == Error {
+            let e = encoder; upstream.tryMap { try e.encode($0) }.receive(subscriber: subscriber)
+        }
+    }
+
+    /// one value in each interval: the first that comes at once, then the latest (or the first) of each
+    public struct Throttle<Upstream: Publisher, Context: Scheduler>: Publisher {
+        public typealias Output = Upstream.Output
+        public typealias Failure = Upstream.Failure
+        public let upstream: Upstream
+        public let interval: Context.SchedulerTimeType.Stride
+        public let scheduler: Context
+        public let latest: Bool
+        public init(upstream: Upstream, interval: Context.SchedulerTimeType.Stride, scheduler: Context, latest: Bool) { self.upstream = upstream; self.interval = interval; self.scheduler = scheduler; self.latest = latest }
+        public func receive<S>(subscriber: S) where S: Subscriber, Upstream.Failure == S.Failure, Upstream.Output == S.Input {
+            let p = _Pipe<Output, Failure, S>(subscriber); let sch = scheduler, every = interval, latest = latest, lock = _Lock()
+            var next: Context.SchedulerTimeType?, waiting: Output?
+            p.body = { p, v in
+                let (now, at): (Bool, Context.SchedulerTimeType?) = lock.run {
+                    let t = sch.now
+                    if waiting != nil { if latest { waiting = v }; return (false, nil) }
+                    if let n = next, t < n { waiting = v; return (false, n) }
+                    next = t.advanced(by: every); return (true, nil)
+                }
+                if now { p.emit(v) }
+                if let at { sch.schedule(after: at, tolerance: sch.minimumTolerance, options: nil) { if let v: Output = lock.run({ defer { waiting = nil; next = sch.now.advanced(by: every) }; return waiting }) { p.emit(v) } } }
+                return true
+            }
+            upstream.receive(subscriber: p)
+        }
+    }
+
     /// everything of one publisher, then of another
     public struct Concatenate<Prefix: Publisher, Suffix: Publisher>: Publisher where Prefix.Failure == Suffix.Failure, Prefix.Output == Suffix.Output {
         public typealias Output = Suffix.Output
@@ -1049,6 +1103,13 @@ public struct ImmediateScheduler: Scheduler {
 public protocol TopLevelDecoder { associatedtype Input; func decode<T: Decodable>(_ type: T.Type, from: Input) throws -> T }
 public protocol TopLevelEncoder { associatedtype Output; func encode<T: Encodable>(_ value: T) throws -> Output }
 
+extension Publisher where Output: Encodable {
+    public func encode<Coder>(encoder: Coder) -> Publishers.Encode<Self, Coder> where Coder: TopLevelEncoder { .init(upstream: self, encoder: encoder) }
+}
+extension Publisher {
+    public func throttle<S>(for interval: S.SchedulerTimeType.Stride, scheduler: S, latest: Bool) -> Publishers.Throttle<Self, S> where S: Scheduler { .init(upstream: self, interval: interval, scheduler: scheduler, latest: latest) }
+    public func merge<B, C, D>(with b: B, _ c: C, _ d: D) -> Publishers.Merge4<Self, B, C, D> where B: Publisher, C: Publisher, D: Publisher, Failure == B.Failure, Output == B.Output, B.Failure == C.Failure, B.Output == C.Output, C.Failure == D.Failure, C.Output == D.Output { Publishers.Merge4(self, b, c, d) }
+}
 extension Publisher {
     public func merge<B, C>(with b: B, _ c: C) -> Publishers.Merge3<Self, B, C> where B: Publisher, C: Publisher, Failure == B.Failure, Output == B.Output, B.Failure == C.Failure, B.Output == C.Output {
         Publishers.Merge3(self, b, c)
