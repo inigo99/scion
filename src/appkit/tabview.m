@@ -53,6 +53,7 @@
     NSRect b = self.bounds; NSSize s = _bar.frame.size;
     [_bar setFrameOrigin:NSMakePoint(floor((b.size.width - s.width) / 2), self.isFlipped ? 2 : b.size.height - s.height - 2)];
 }
+- (void)drawRect:(NSRect)r { if (!mw_glass_on() || ![self _hasTabs] || !_items.count) return; NSRect b = self.bounds; b.size.height -= 13; if (self.isFlipped) b.origin.y += 13; mw_glass_panel(b, 12); }   /* the page's pane, with the tabs astride its top edge */
 - (void)_pick:(NSSegmentedControl *)s { [self selectTabViewItemAtIndex:s.selectedSegment]; if (_chosen) s.selectedSegment = [self indexOfTabViewItem:_chosen]; }
 - (BOOL)_mwBound:(NSString *)b value:(id)v {   /* bindings: the page chosen, by index or label */
     if ([b isEqualToString:@"selectedIndex"]) { NSInteger i = [v integerValue]; if (v && i >= 0 && i < [self numberOfTabViewItems]) [self selectTabViewItemAtIndex:i]; return YES; }

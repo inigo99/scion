@@ -5,6 +5,7 @@
  *   <config>/shims.conf                  the user's shims for every program
  *   <scion>/profiles/<bundle id>.conf    profiles shipped with Scion (also <scion>/../share/scion/profiles/)
  * where <config> is $SCION_CONFIG_DIR, else %APPDATA%\scion on Windows and $XDG_CONFIG_HOME/scion (~/.config/scion) elsewhere.
+ * <config>/glass says who gets the glass look: lines `<bundle id> 1` or `0`, and `* 1` for every app without one (`glass`, `set_glass`).
  * A file holds lines (blank lines and # comments are ignored):
  *   env SCION_NAME=value                 sets that variable unless the environment already has it (SCION_* only)
  *   shim -[Class selector] = value       what an Objective-C message nothing implements returns (the runtime reads these)
@@ -19,7 +20,9 @@
 #include <string>
 #include <vector>
 #ifdef _WIN32
-#include <stdlib.h>
+#include <direct.h>
+#else
+#include <sys/stat.h>
 #endif
 
 namespace profile {
@@ -89,6 +92,31 @@ inline void read_file(const std::string &path, std::vector<std::string> &shim_fi
     if (has_shim) shim_files.push_back(path);
 }
 
+inline void make_dirs(const std::string &p) {   /* those that lead to the file p */
+    for (size_t i = 1; i < p.size(); i++) if (p[i] == '/' || p[i] == '\\') {
+#ifdef _WIN32
+        _mkdir(p.substr(0, i).c_str());
+#else
+        mkdir(p.substr(0, i).c_str(), 0755);
+#endif
+    }
+}
+/* the glass look of an app (id) or of all ("*"): 1, 0, or -1 when nothing has been said of it */
+inline int glass(const std::string &id) {
+    int v = -1, n; char name[512]; FILE *f = fopen((config_dir() + "/glass").c_str(), "rb"); if (!f) return v;
+    while (fscanf(f, "%511s %d", name, &n) == 2) if (id == name) v = n != 0;
+    fclose(f); return v;
+}
+inline bool glass_for(const std::string &id) { int v = id.empty() ? -1 : glass(id); return (v < 0 ? glass("*") : v) == 1; }
+inline bool set_glass(const std::string &id, bool on) {
+    std::string all, path = config_dir() + "/glass"; int n; char name[512];
+    if (FILE *f = fopen(path.c_str(), "rb")) { while (fscanf(f, "%511s %d", name, &n) == 2) if (id != name) all += std::string(name) + (n ? " 1\n" : " 0\n"); fclose(f); }
+    if (id == "*" || on != (glass("*") == 1)) all += id + (on ? " 1\n" : " 0\n");   /* an app that is as all the others needs no line */
+    make_dirs(path);
+    FILE *f = fopen(path.c_str(), "wb"); if (!f) return false;
+    bool ok = fwrite(all.data(), 1, all.size(), f) == all.size(); return fclose(f) == 0 && ok;
+}
+
 /* id: the bundle identifier of the program being run ("" for a plain executable); exe_dir: where scion lives */
 inline void apply(const std::string &id, const std::string &exe_dir) {
     std::vector<std::string> files;
@@ -104,6 +132,7 @@ inline void apply(const std::string &id, const std::string &exe_dir) {
         if (getenv("SCION_TRACE")) fprintf(stderr, "[scion] profile: %s\n", f.c_str());
         read_file(f, shim_files, plugins);
     }
+    if (glass_for(id)) set_default("SCION_GLASS", "1");
     set_list("SCION_SHIMS", shim_files);
     set_list("SCION_PLUGINS", plugins);
 }

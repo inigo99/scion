@@ -37,7 +37,8 @@ inline const std::map<std::wstring, std::wstring> &table() {
     static const std::map<std::wstring, std::wstring> t = {
         {L" - your macOS apps", L" - tus apps de macOS"},
         /* the window of apps (library.h) */
-        {L"Add an app", L"Añadir una app"}, {L"Run a file once", L"Ejecutar un archivo una vez"}, {L"Updates", L"Actualizaciones"}, {L"More", L"Más"}, {L"(selected)", L"(seleccionado)"},
+        {L"Add an app", L"Añadir una app"}, {L"Run a file once", L"Ejecutar un archivo una vez"}, {L"Updates", L"Actualizaciones"}, {L"Settings", L"Ajustes"}, {L"Glass look", L"Aspecto de cristal"}, {L"Buttons, bars and side panels like glass, in every app", L"Botones, barras y paneles laterales de cristal, en todas las apps"},
+        {L"With the glass look", L"Con aspecto de cristal"}, {L"Without the glass look", L"Sin aspecto de cristal"}, {L"More", L"Más"}, {L"(selected)", L"(seleccionado)"},
         {L"Version %s", L"Versión %s"}, {L"Version that opens", L"Versión que se abre"}, {L"Automatic", L"Automática"}, {L"Not tried yet", L"Sin probar"},
         {L"Nobody has said yet how it goes with Scion. Open it and see.", L"Nadie ha contado aún qué tal va con Scion. Ábrela y verás."},
         {L"There is no problem with it that we know of.", L"No le conocemos ningún problema."},

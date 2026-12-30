@@ -14,6 +14,7 @@
 #include "web.h"
 #include "scion.h"
 #include "uibridge.h"
+#include "glass.h"
 #include "pixelcopy.h"
 #include "fontnames.h"
 #include "i18n.h"
@@ -285,6 +286,19 @@ static std::string key_text(uint32_t window) {
     return n.text.text;
 }
 static void draw_bar(Win *w, SDL_Surface *s);
+static bool glass_on() { static const bool on = [] { const char *e = getenv("SCION_GLASS"); return e && *e && strcmp(e, "0"); }(); return on; }
+/* round corners for a window without a frame, cut by the X server. ponytail: not on a native Wayland window, and with hard edges */
+static bool round_corners(Display *d, Window x, int w, int h, int r) {
+    static void *lib = dlopen("libXext.so.6", RTLD_NOW | RTLD_LOCAL);
+    static auto cut = lib ? (void (*)(Display *, Window, int, int, int, XRectangle *, int, int, int))dlsym(lib, "XShapeCombineRectangles") : nullptr;
+    if (!cut || !d || !x) return false;
+    std::vector<XRectangle> rows;
+    for (int y = 0; y < h; y++) {
+        int in = y < r ? r - y : y >= h - r ? y - (h - r) + 1 : 0, cutx = in ? r - (int)lround(sqrt(std::max(0.0, (double)r * r - (in - 0.5) * (in - 0.5)))) : 0;
+        rows.push_back({(short)cutx, (short)y, (unsigned short)std::max(1, w - 2 * cutx), 1});
+    }
+    cut(d, x, 0 /* ShapeBounding */, 0, 0, rows.data(), (int)rows.size(), 0 /* ShapeSet */, 0); return true;
+}
 static void redraw(Win *w) {   /* UI thread: the presented pixels into the window, under the menu bar */
     if (!w || !w->sw) return;
     std::lock_guard<std::mutex> l(w->pmu);
@@ -740,6 +754,10 @@ static A ui_thread_op(Req *q) {
             return 0;
         case UI_W_CURSOR_HIDDEN: w->cursor_hidden = q->c != 0; return 0;
         case UI_W_DARK: w->dark = g_menus_dark = q->c != 0; if (w->mb) redraw(w); return 0;   /* (the title bar is the desktop's) */
+        case UI_W_ROUND: {
+            SDL_SysWMinfo i; SDL_VERSION(&i.version); int ww = 0, wh = 0; SDL_GetWindowSize(w->sw, &ww, &wh);
+            return SDL_GetWindowWMInfo(w->sw, &i) && i.subsystem == SDL_SYSWM_X11 && round_corners(i.info.x11.display, i.info.x11.window, ww, wh, (int)q->c);
+        }
         case UI_W_TRANSPARENT: return 0;   /* ponytail: opaque */
         }
         return -1;
@@ -1191,6 +1209,13 @@ struct Canvas {
         d = r;
     }
 };
+/* glass (glass.h) over what the canvas has; dye 0: none */
+static void glass_over(Canvas &c, int x, int y, int w, int h, int r, uint32_t dye) {
+    long X, Y, n, o; float k[4] = {(float)(dye >> 16 & 255) / 255, (float)(dye >> 8 & 255) / 255, (float)(dye & 255) / 255, 1};
+    uint32_t *g = glass_make((const uint8_t *)c.px.data(), c.w, c.h, c.w * 4L, (float)x, (float)y, (float)w, (float)h, (float)r, (float)px(100) / 100, g_menus_dark, dye ? k : nullptr, 0, &X, &Y, &n, &o); if (!g) return;
+    for (long j = 0; j < o; j++) for (long i = 0; i < n; i++) if (uint32_t p = g[j * n + i], a = p >> 24; a) { if (a < 255) { uint32_t s = 0; for (int b = 0; b < 24; b += 8) s |= std::min(255u, (p >> b & 255) * 255 / a) << b; p = s; } c.blend((int)(X + i), (int)(Y + j), p, (int)a); }
+    free(g);
+}
 /* draws s left-aligned at x, centered in the band top..top+bh (c may be null: measures); returns the width */
 static int menu_text(Canvas *c, int x, int top, int bh, const std::string &s, uint32_t color, bool bold) {
     std::lock_guard<std::mutex> l(g_tmu);
@@ -1238,12 +1263,21 @@ static void draw_bar(Win *w, SDL_Surface *s) {   /* UI thread */
     PxScale sc(w->dpi);
     bar_layout(w); menu_colors(w->dark);
     Canvas c(s->w, w->mb, M_BAR);
-    c.fill(0, w->mb - 1, c.w, 1, M_LINE);
+    if (!glass_on()) c.fill(0, w->mb - 1, c.w, 1, M_LINE);
+    else if (w->pw && w->ph && !w->px.empty()) {   /* the window goes on behind it: the color of its top edge, blurred along (its lock is the caller's) */
+        const int n = std::min(c.w, w->pw), far = px(24); long r = 0, g = 0, b = 0, k = 0;
+        auto add = [&](int x, int s) { if (x >= 0 && x < n) { uint32_t p = w->px[(size_t)x]; r += s * (long)(p >> 16 & 255); g += s * (long)(p >> 8 & 255); b += s * (long)(p & 255); k += s; } };
+        for (int x = 0; x < far; x++) add(x, 1);
+        for (int x = 0; x < n; x++) { add(x + far, 1); add(x - far - 1, -1); if (k > 0) c.fill(x, 0, 1, c.h, 0xFF000000 | (uint32_t)(r / k) << 16 | (uint32_t)(g / k) << 8 | (uint32_t)(b / k)); }
+        long light = 0; for (int x = 0; x < n; x += 8) { uint32_t p = c.px[(size_t)x]; light += (long)(p >> 8 & 255); }
+        if (n > 8) menu_colors(light / ((n + 7) / 8) < 110);   /* an app with a dark window of its own */
+    }
     int wx = 0, wy = 0; SDL_GetWindowPosition(w->sw, &wx, &wy);
     std::lock_guard<std::mutex> l(g_geom_mu);
     for (size_t k = 0; k < w->bar_top.size(); k++) {
         bool open = (int)k == w->bar_open, hot = (int)k == w->bar_hot;
-        if (open || hot) c.fill(w->bar_x[k], px(2), w->bar_w[k], w->mb - px(4), open ? M_SEL : M_LINE);
+        if (glass_on() && (open || hot)) glass_over(c, w->bar_x[k], px(2), w->bar_w[k], w->mb - px(4), (w->mb - px(4)) / 2, open ? M_SEL : 0);
+        else if (open || hot) c.fill(w->bar_x[k], px(2), w->bar_w[k], w->mb - px(4), open ? M_SEL : M_LINE);
         menu_text(&c, w->bar_x[k] + px(9), 0, w->mb, g_mbar[w->bar_top[k]].title, open ? M_WHITE : M_TEXT, k == 0);
         g_geom[g_mbar[w->bar_top[k]].id] = SDL_Rect{wx + w->bar_x[k], wy, w->bar_w[k], w->mb};
     }
@@ -1269,7 +1303,7 @@ struct Pop { Window xw = 0; int x = 0, y = 0, w = 0, h = 0, hot = -1; std::vecto
 static bool selectable(const MItem &m) { return !(m.flags & (UI_MI_SEPARATOR | UI_MI_DISABLED)); }
 static int row_h(const MItem &m) { return m.flags & UI_MI_SEPARATOR ? SEP_H : ROW_H; }
 static void pop_layout(Pop &p, const std::vector<MItem> &it) {
-    int tw = 0, kw = 0, y = px(4);
+    int tw = 0, kw = 0, edge = px(glass_on() ? 6 : 4), y = edge;
     p.ry.clear();
     for (int r : p.rows) {
         p.ry.push_back(y); y += row_h(it[r]);
@@ -1277,17 +1311,25 @@ static void pop_layout(Pop &p, const std::vector<MItem> &it) {
         tw = std::max(tw, menu_text(nullptr, 0, 0, 0, it[r].title, 0, false));
         kw = std::max(kw, menu_text(nullptr, 0, 0, 0, key_label(it[r]), 0, false));
     }
-    p.w = std::max(px(160), px(26) + tw + (kw ? px(32) + kw : 0) + px(26)); p.h = y + px(4);
+    p.w = std::max(px(160), px(26) + tw + (kw ? px(32) + kw : 0) + px(26)); p.h = y + edge;
 }
 static void pop_paint(Pop &p, const std::vector<MItem> &it) {
-    menu_colors(g_menus_dark); Canvas c(p.w, p.h, M_LINE);
-    c.fill(1, 1, p.w - 2, p.h - 2, M_BG);
+    menu_colors(g_menus_dark); Canvas c(p.w, p.h, M_LINE); const bool glass = glass_on();
+    if (glass) {   /* over our own windows. ponytail: what other programs have under it is not asked for, and is plain */
+        c.fill(0, 0, p.w, p.h, M_BG); std::vector<Win *> all; { std::lock_guard<std::mutex> l(g_wmu); all = g_wins; }
+        for (Win *w : all) {
+            if (!w || !w->sw || !(SDL_GetWindowFlags(w->sw) & SDL_WINDOW_SHOWN)) continue;
+            int wx, wy; SDL_GetWindowPosition(w->sw, &wx, &wy); wy += w->mb; std::lock_guard<std::mutex> l(w->pmu); if (w->px.empty()) continue;
+            for (int j = std::max(0, wy - p.y); j < std::min(p.h, wy + w->ph - p.y); j++) for (int i = std::max(0, wx - p.x); i < std::min(p.w, wx + w->pw - p.x); i++) c.blend(i, j, w->px[(size_t)(p.y + j - wy) * (size_t)w->pw + (size_t)(p.x + i - wx)], 150);
+        }
+        glass_over(c, 0, 0, p.w, p.h, px(10), 0);
+    } else c.fill(1, 1, p.w - 2, p.h - 2, M_BG);
     for (size_t i = 0; i < p.rows.size(); i++) {
         const MItem &m = it[p.rows[i]]; int y = p.ry[i];
-        if (m.flags & UI_MI_SEPARATOR) { c.fill(px(8), y + SEP_H / 2, p.w - px(16), px(1), M_LINE); continue; }
+        if (m.flags & UI_MI_SEPARATOR) { if (glass) for (int k = px(14); k < p.w - px(14); k++) c.blend(k, y + SEP_H / 2, M_TEXT, 34); else c.fill(px(8), y + SEP_H / 2, p.w - px(16), px(1), M_LINE); continue; }
         bool hot = (int)i == p.hot && selectable(m);
         uint32_t col = m.flags & UI_MI_DISABLED ? M_DIS : hot ? M_WHITE : M_TEXT;
-        if (hot) c.fill(px(4), y, p.w - px(8), ROW_H, M_SEL);
+        if (hot && glass) glass_over(c, px(5), y, p.w - px(10), ROW_H, px(7), M_SEL); else if (hot) c.fill(px(4), y, p.w - px(8), ROW_H, M_SEL);
         if (m.flags & UI_MI_CHECKED)   /* a check mark: two strokes */
             for (int k = 0; k < px(9); k++) { int cx = px(9) + k, cy = k < px(3) ? y + px(11) + k : y + px(13) - (k - px(3)); c.fill(cx, cy, 1, px(2), col); }
         menu_text(&c, px(26), y, ROW_H, m.title, col, false);
@@ -1314,6 +1356,7 @@ static void pop_open(Pop &p, const std::vector<MItem> &it, int x, int y, int alt
     p.xw = XCreateWindow(d, RootWindow(d, sc), p.x, p.y, (unsigned)p.w, (unsigned)p.h, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect | CWEventMask | CWSaveUnder, &a);
     Atom type = XInternAtom(d, "_NET_WM_WINDOW_TYPE", False), popup = XInternAtom(d, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
     XChangeProperty(d, p.xw, type, XA_ATOM, 32, PropModeReplace, (unsigned char *)&popup, 1);
+    if (glass_on()) round_corners(d, p.xw, p.w, p.h, px(10));
     XMapRaised(d, p.xw);
 }
 static void pop_close(Pop &p, const std::vector<MItem> &it) {

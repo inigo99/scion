@@ -436,7 +436,7 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 - (void)performClose:(id)s { NSButton *b = [_alert _mwCancel]; if (b) [b performClick:s]; else NSBeep(); }
 - (void)cancelOperation:(id)s { [self performClose:s]; }
 @end
-@implementation NSAlert { NSMutableArray *_btns; MWAlertPanel *_panel; NSButton *_never; }
+@implementation NSAlert { NSMutableArray *_btns; NSWindow *_over; MWAlertPanel *_panel; NSButton *_never; }
 @synthesize delegate = _mwDelegate, helpAnchor = _mwHelpAnchor;
 + (NSAlert *)alertWithError:(NSError *)e {
     NSAlert *a = [[[self alloc] init] autorelease];
@@ -493,13 +493,14 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 - (NSModalResponse)runModal {
     if (![NSThread isMainThread]) { __block NSModalResponse r; dispatch_sync(dispatch_get_main_queue(), ^{ r = [self runModal]; }); return r; }
     [NSApplication sharedApplication]; [self layout]; [_panel center];
+    if (_over.isVisible) { NSRect p = _over.frame, f = _panel.frame; [_panel setFrameOrigin:NSMakePoint(round(NSMidX(p) - f.size.width / 2), round(NSMaxY(p) - f.size.height - 40))]; }   /* as a sheet: over its window */
     NSView *first = _accessoryView.acceptsFirstResponder ? _accessoryView : nil;
     for (NSView *v in _accessoryView.subviews) if (!first && [v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable]) first = v;
     if (first) [_panel makeFirstResponder:first];
     [self retain]; NSModalResponse r = [NSApp runModalForWindow:_panel]; [_panel orderOut:nil]; [self autorelease];
     return r;
 }
-- (void)beginSheetModalForWindow:(NSWindow *)w completionHandler:(void (^)(NSModalResponse))h { NSModalResponse r = [self runModal]; if (h) h(r); }
+- (void)beginSheetModalForWindow:(NSWindow *)w completionHandler:(void (^)(NSModalResponse))h { _over = w; NSModalResponse r = [self runModal]; _over = nil; if (h) h(r); }
 @end
 /* the Windows file dialogs (IFileOpenDialog / IFileSaveDialog), modal on the host */
 @interface NSObject (MWUTType) - (NSString *)preferredFilenameExtension; @end
@@ -1085,11 +1086,11 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
         BOOL filled = on || _state == NSControlStateValueMixed;
         if (_type == NSButtonTypeRadio) {
             NSBezierPath *o = [NSBezierPath bezierPathWithOvalInRect:box];
-            [(filled ? [NSColor controlAccentColor] : W(self.isHighlighted ? 0.3 : 0.15)) setFill]; [o fill];
+            [(filled ? [NSColor controlAccentColor] : (mw_glass_on() || !mw_dark()) && !self.isHighlighted ? mw_glass_paper() : W(self.isHighlighted ? 0.3 : 0.15)) setFill]; [o fill];
             if (!filled) { [W(0.3) setStroke]; o.lineWidth = 1; [o stroke]; }
             else { [[NSColor whiteColor] setFill]; [[NSBezierPath bezierPathWithOvalInRect:center_rect(box, 6, 6)] fill]; }
         } else {
-            mw_fill_round(box, 3.5, filled ? [NSColor controlAccentColor] : W(self.isHighlighted ? 0.3 : 0.15));
+            mw_fill_round(box, 3.5, filled ? [NSColor controlAccentColor] : (mw_glass_on() || !mw_dark()) && !self.isHighlighted ? mw_glass_paper() : W(self.isHighlighted ? 0.3 : 0.15));
             if (!filled) mw_stroke_round(box, 3.5, 1, W(0.3));
             [[NSColor whiteColor] setStroke];
             NSBezierPath *p = [NSBezierPath bezierPath];
@@ -1112,7 +1113,7 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
         return;
     }
     if (_bezelStyle == NSBezelStyleRoundedDisclosure) {
-        mw_fill_round(center_rect(b, fmin(b.size.width, 21), fmin(b.size.height, 21)), 5, W(self.isHighlighted ? 0.32 : 0.2));
+        mw_bezel(center_rect(b, fmin(b.size.width, 21), fmin(b.size.height, 21)), 5, W(0.2), NO, self.isHighlighted);
         mw_draw_image([NSImage imageWithSystemSymbolName:on ? @"chevron.up" : @"chevron.down" accessibilityDescription:nil], center_rect(b, 11, 11), text, 1);
         return;
     }
@@ -1122,8 +1123,8 @@ SET_VAL(ImagePosition, _imagePosition, NSInteger)
         BOOL deflt = [_keyEquivalent isEqualToString:@"\r"];
         BOOL toggled = on && (_type == NSButtonTypePushOnPushOff || _type == NSButtonTypeToggle || _type == NSButtonTypeOnOff);
         NSColor *fill = deflt ? [NSColor controlAccentColor] : _bezelColor ? _bezelColor : W(toggled ? 0.32 : 0.2);
-        mw_fill_round(bezel, fmin(5, ch / 2), en ? fill : W(0.1));
-        if (self.isHighlighted) mw_fill_round(bezel, fmin(5, ch / 2), W(0.15));
+        if (mw_in_pill(self)) { if (toggled || self.isHighlighted) mw_fill_round(center_rect(b, fmax(b.size.width, 26), 26), 13, W(0.12)); }   /* the toolbar draws its glass */
+        else mw_bezel(bezel, fmin(5, ch / 2), en ? fill : W(0.1), en && (deflt || _bezelColor || toggled), self.isHighlighted);
         if (deflt && en) text = [NSColor whiteColor];   /* on the accent color */
     } else if (self.isHighlighted) text = [text colorWithAlphaComponent:text.alphaComponent * 0.6];
     NSColor *content = _contentTintColor ? (en ? _contentTintColor : [_contentTintColor colorWithAlphaComponent:0.3]) : text;
@@ -1353,9 +1354,10 @@ BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
     NSRect b = self.bounds;
     BOOL en = self.isEnabled, field = _bezeled || _bordered;
     if (field) {
-        mw_fill_round(b, _bezeled ? 4 : 0, _drawsBackground ? (_backgroundColor ? _backgroundColor : [NSColor textBackgroundColor]) : W(0.05));
+        CGFloat q = !_bezeled ? 0 : !mw_glass_on() ? 4 : [self isKindOfClass:[NSSearchField class]] ? fmin(b.size.height, 30) / 2 : 7;
+        mw_fill_round(b, q, _drawsBackground ? (_backgroundColor ? _backgroundColor : [NSColor textBackgroundColor]) : mw_glass_on() || !mw_dark() ? mw_glass_paper() : W(0.05));
         BOOL focus = _editor && _editable;
-        mw_stroke_round(b, _bezeled ? 4 : 0, focus ? 2 : 1, focus ? [NSColor keyboardFocusIndicatorColor] : W(0.2));
+        mw_stroke_round(b, q, focus ? 2 : 1, focus ? [NSColor keyboardFocusIndicatorColor] : W(0.2));
     } else if (_drawsBackground && _backgroundColor) mw_fill_round(b, 0, _backgroundColor);
     NSString *s = [self _mwShownString];
     if (_editor && [s length]) return;   /* the field editor, over it, draws the text */
@@ -1500,15 +1502,15 @@ SET_OBJ(SelectedSegmentBezelColor, _selectedSegmentBezelColor, NSColor *)
     NSRect b = self.bounds;
     CGFloat h = fmin(b.size.height, [self intrinsicContentSize].height), w[_segmentCount > 0 ? _segmentCount : 1];
     NSRect track = center_rect(b, b.size.width, h);
-    mw_fill_round(track, 6, W(0.1));
     [self _mwWidths:w];
+    if (mw_glass_on()) { CGFloat all = 2; for (NSInteger i = 0; i < _segmentCount; i++) all += w[i]; mw_bezel(NSMakeRect(track.origin.x, track.origin.y, fmin(all, track.size.width), h), 6, nil, NO, NO); } else mw_fill_round(track, 6, W(0.1));
     NSFont *f = cfont(self);
     CGFloat x = track.origin.x + 1;
     for (NSInteger i = 0; i < _segmentCount; i++) {
         NSRect seg = NSMakeRect(x, track.origin.y, w[i], h);
         BOOL sel = [self isSelectedForSegment:i], en = self.isEnabled && [self isEnabledForSegment:i];
-        if (sel) mw_fill_round(NSInsetRect(seg, 1, 2), 5, en ? (_selectedSegmentBezelColor ? _selectedSegmentBezelColor : W(0.32)) : W(0.15));
-        if (_pressed == i) mw_fill_round(NSInsetRect(seg, 1, 2), 5, W(0.12));
+        if (sel) mw_fill_round(NSInsetRect(seg, 1, 2), mw_glass_on() ? h / 2 - 2 : 5, en ? (_selectedSegmentBezelColor ? _selectedSegmentBezelColor : mw_glass_on() || mw_dark() ? W(0.32) : [NSColor whiteColor]) : W(0.15));
+        if (_pressed == i) mw_fill_round(NSInsetRect(seg, 1, 2), mw_glass_on() ? h / 2 - 2 : 5, W(0.12));
         if (i > 0 && !sel && ![self isSelectedForSegment:i - 1]) mw_fill_round(NSMakeRect(x - 0.5, seg.origin.y + h * 0.25, 1, h * 0.5), 0, W(0.15));
         NSColor *c = en ? [NSColor labelColor] : [NSColor tertiaryLabelColor];
         NSImage *img = [self imageForSegment:i];
@@ -1533,6 +1535,11 @@ SET_OBJ(SelectedSegmentBezelColor, _selectedSegmentBezelColor, NSColor *)
     mw_fill_round(track, h / 2, on ? (self.isEnabled ? [NSColor controlAccentColor] : W(0.3)) : W(self.isHighlighted ? 0.3 : 0.2));
     CGFloat k = h - 3;
     NSRect knob = NSMakeRect(on ? NSMaxX(track) - 1.5 - k : track.origin.x + 1.5, track.origin.y + 1.5, k, k);
+    if (mw_glass_on()) {   /* a wide one, that shows the color under it while it is held */
+        knob.size.width = k * 1.45; if (on) knob.origin.x = NSMaxX(track) - 1.5 - knob.size.width;
+        if (self.isHighlighted) { mw_glass(NSInsetRect(knob, -2, -2), k, nil, 1); return; }
+        mw_fill_round(knob, k / 2, [NSColor colorWithWhite:1 alpha:self.isEnabled ? 1 : 0.5]); return;
+    }
     [[NSColor colorWithWhite:mw_dark() ? 0.95 : 1 alpha:self.isEnabled ? 1 : 0.5] setFill];
     [[NSBezierPath bezierPathWithOvalInRect:knob] fill];
 }
@@ -1599,6 +1606,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
         mw_fill_round(NSMakeRect(track.origin.x, track.origin.y, x - track.origin.x, 4), 2, fill);
         c = NSMakePoint(x, NSMidY(b));
     }
+    if (mw_glass_on() && self.isHighlighted) { mw_glass(NSMakeRect(c.x - k, c.y - k, 2 * k, 2 * k), k, nil, 1); return; }
     [[NSColor colorWithWhite:self.isHighlighted ? 0.85 : 0.95 alpha:self.isEnabled ? 1 : 0.5] setFill];
     [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - k, c.y - k, 2 * k, 2 * k)] fill];
     if (!mw_dark()) { [W(0.3) setStroke]; [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(c.x - k + 0.5, c.y - k + 0.5, 2 * k - 1, 2 * k - 1)] stroke]; }   /* white on a light window */
@@ -1618,7 +1626,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 }
 - (void)drawRect:(NSRect)r {
     NSRect b = center_rect(self.bounds, fmin(self.bounds.size.width, 15), fmin(self.bounds.size.height, 22));
-    mw_fill_round(b, 4, W(0.2));
+    if (mw_glass_on()) mw_glass(b, 7, nil, 0); else mw_bezel(b, 4, W(0.2), NO, NO);
     NSImage *u = [NSImage imageWithSystemSymbolName:@"chevron.up" accessibilityDescription:nil], *d = [NSImage imageWithSystemSymbolName:@"chevron.down" accessibilityDescription:nil];
     CGFloat h = b.size.height / 2;
     BOOL fl = self.isFlipped;
@@ -1712,13 +1720,13 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 - (void)mouseUp:(NSEvent *)e { }
 - (void)drawRect:(NSRect)r {
     NSRect b = self.bounds, bezel = NSInsetRect(center_rect(b, b.size.width, fmin(b.size.height, 22)), 1, 0);
-    mw_fill_round(bezel, 5, W(self.isHighlighted ? 0.3 : 0.2));
+    mw_bezel(bezel, 5, W(0.2), NO, self.isHighlighted);
     NSColor *c = self.isEnabled ? [NSColor labelColor] : [NSColor disabledControlTextColor];
     mw_draw_text_in(_pullsDown ? self.title : (self.titleOfSelectedItem ? self.titleOfSelectedItem : @""), NSMakeRect(bezel.origin.x + 8, bezel.origin.y, bezel.size.width - 30, bezel.size.height),
                     cfont(self), c, NSTextAlignmentLeft, NSLineBreakByTruncatingTail, NO, YES);
     NSRect arrow = NSMakeRect(NSMaxX(bezel) - 19, bezel.origin.y + (bezel.size.height - 16) / 2, 16, 16);
-    mw_fill_round(arrow, 4, self.isEnabled ? [NSColor controlAccentColor] : W(0.2));
-    mw_draw_image([NSImage imageWithSystemSymbolName:_pullsDown ? @"chevron.down" : @"chevron.up.chevron.down" accessibilityDescription:nil], NSInsetRect(arrow, 2, 2), [NSColor whiteColor], 1);
+    if (!mw_glass_on()) mw_fill_round(arrow, 4, self.isEnabled ? [NSColor controlAccentColor] : W(0.2));
+    mw_draw_image([NSImage imageWithSystemSymbolName:_pullsDown ? @"chevron.down" : @"chevron.up.chevron.down" accessibilityDescription:nil], NSInsetRect(arrow, 2, 2), mw_glass_on() ? c : [NSColor whiteColor], 1);
 }
 @end
 @implementation NSColorWell
@@ -1751,6 +1759,7 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 - (void)viewWillMoveToWindow:(NSWindow *)w { if (!w) [self deactivate]; [super viewWillMoveToWindow:w]; }
 - (void)mouseDown:(NSEvent *)e { if (!self.isEnabled) return; if (_active) [self deactivate]; else [self activate:!(e.modifierFlags & NSEventModifierFlagShift)]; }
 - (void)drawRect:(NSRect)r {
+    if (mw_glass_on()) { NSRect b = self.bounds; CGFloat q = fmin(b.size.width, b.size.height) / 2; mw_glass(b, q, _active ? [NSColor controlAccentColor] : nil, 0); mw_fill_round(NSInsetRect(b, 4, 4), q - 4, _color ? _color : [NSColor blackColor]); return; }
     mw_fill_round(self.bounds, 4, _active ? [NSColor controlAccentColor] : W(0.2));
     mw_fill_round(NSInsetRect(self.bounds, 3, 3), 2, _color ? _color : [NSColor blackColor]);
 }
@@ -1840,7 +1849,7 @@ SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
 }
 @end
 @implementation NSBox
-- (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _borderWidth = 1; NSView *c = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, r.size.height)]; c.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; self.contentView = c; [c release]; } return self; }
+- (instancetype)initWithFrame:(NSRect)r { if ((self = [super initWithFrame:r])) { _borderWidth = 1; _titlePosition = NSAtTop; NSView *c = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, r.size.height)]; c.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; self.contentView = c; [c release]; } return self; }
 - (void)dealloc { [_title release]; [_fillColor release]; [_borderColor release]; [_contentView release]; [super dealloc]; }
 /* one that is in it already (a nib's) stays: taken out, it would lose the constraints that name it */
 - (void)setContentView:(NSView *)v { if (v == _contentView) return; [_contentView removeFromSuperview]; [v retain]; [_contentView release]; _contentView = v; if (v && v.superview != self) [self addSubview:v]; }
@@ -1869,14 +1878,18 @@ SET_VAL(Transparent, _transparent, BOOL)
             mw_draw_text_in(_title, NSMakeRect(b.origin.x + 6, fl ? b.origin.y : NSMaxY(b) - h, b.size.width - 12, h - 2), f, [NSColor labelColor], NSTextAlignmentLeft, NSLineBreakByTruncatingTail, NO, YES);
             b.size.height -= h; if (fl) b.origin.y += h;
         }
-        mw_fill_round(b, 5, W(0.04)); mw_stroke_round(b, 5, 1, W(0.1));
+        if (mw_glass_on()) mw_glass_panel(b, 10); else { mw_fill_round(b, 5, W(0.04)); mw_stroke_round(b, 5, 1, W(0.1)); }
     }
 }
 @end
 @implementation NSVisualEffectView
 - (void)dealloc { [_maskImage release]; [super dealloc]; }
 /* no blur behind windows: a translucent material */
-- (void)drawRect:(NSRect)r { mw_fill_round(self.bounds, self.layer ? self.layer.cornerRadius : 0, [NSColor colorWithWhite:mw_dark() ? 0.14 : 0.95 alpha:0.94]); }
+- (void)drawRect:(NSRect)r {
+    CGFloat q = self.layer ? self.layer.cornerRadius : 0; NSRect b = self.bounds;
+    if (!mw_glass_on()) { mw_fill_round(b, q, [NSColor colorWithWhite:mw_dark() ? 0.14 : 0.95 alpha:0.94]); return; }
+    if (_material == NSVisualEffectMaterialSidebar && b.size.width > 80 && b.size.height > 80) mw_glass(NSInsetRect(b, 6, 6), 14, nil, 0); else mw_glass(b, q, nil, 0);   /* a sidebar floats */
+}
 @end
 @implementation NSClipView
 - (void)dealloc { [_documentView release]; [_backgroundColor release]; [super dealloc]; }
@@ -1886,6 +1899,7 @@ SET_VAL(Transparent, _transparent, BOOL)
 @interface NSScroller (MWOverlay) - (void)_mwOver:(NSScrollView *)s; @end
 /* the scrollers lie over the right and bottom edges, as thin bars that can be dragged, and only while there is something to
  * scroll to: they take no room (as macOS's overlay scrollers) */
+@interface NSTableView (MWFloats) - (BOOL)_mwFloats; @end
 @implementation NSScrollView { NSScroller *_v, *_h; NSClipView *_head; BOOL _tiling; }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
@@ -1920,16 +1934,24 @@ SET_VAL(Transparent, _transparent, BOOL)
         _head.frame = NSMakeRect(0, self.isFlipped ? 0 : b.size.height - h, b.size.width, h);
         [_contentView setFrame:NSMakeRect(0, self.isFlipped ? h : 0, b.size.width, fmax(0, b.size.height - h))];
     }
+    if (!hv && [self _mwFloating]) [_contentView setFrame:NSInsetRect(b, 8, 10)];   /* inside its pane of glass */
     _tiling = NO;
     [self _mwShowScrollers];
 }
+- (BOOL)_mwFloating { return [self.documentView isKindOfClass:[NSTableView class]] && [(NSTableView *)self.documentView _mwFloats]; }
 - (NSScroller *)_mwMake:(NSRect)r { NSScroller *s = [[NSScroller alloc] initWithFrame:r]; [s _mwOver:self]; s.hidden = YES; return s; }
 - (NSScroller *)verticalScroller { if (!_v && _hasVerticalScroller) _v = [self _mwMake:NSMakeRect(0, 0, 11, 100)]; return _v; }
 - (NSScroller *)horizontalScroller { if (!_h && _hasHorizontalScroller) _h = [self _mwMake:NSMakeRect(0, 0, 100, 11)]; return _h; }
 - (void)setVerticalScroller:(NSScroller *)s { [_v removeFromSuperview]; [s retain]; [_v release]; _v = s; [s _mwOver:self]; [self _mwShowScrollers]; }
 - (void)setHorizontalScroller:(NSScroller *)s { [_h removeFromSuperview]; [s retain]; [_h release]; _h = s; [s _mwOver:self]; [self _mwShowScrollers]; }
+- (void)drawRect:(NSRect)r {
+    if (![self _mwFloating]) return;
+    if (!_head.documentView && !NSEqualRects(_contentView.frame, NSInsetRect(self.bounds, 8, 10))) dispatch_async(dispatch_get_main_queue(), ^{ [self tile]; });   /* the app has said since that it is such a list */
+    for (NSView *v = self.superview; v; v = v.superview) if ([v isKindOfClass:[NSVisualEffectView class]]) return;   /* it is on one already */
+    mw_glass(NSInsetRect(self.bounds, 5, 5), 14, nil, 0);
+}
 - (void)_mwShowScrollers {
-    NSView *doc = self.documentView; NSRect c = _contentView.frame, d = doc.frame, b = _contentView.bounds;
+    NSView *doc = self.documentView; NSRect c = _contentView.frame, d = doc.frame, b = _contentView.bounds; if ([self _mwFloating]) c.size.width += 3;
     BOOL v = _hasVerticalScroller && doc && d.size.height > b.size.height + 1, h = _hasHorizontalScroller && doc && d.size.width > b.size.width + 1;
     if (v || _v) {
         NSScroller *s = self.verticalScroller; s.hidden = !v;

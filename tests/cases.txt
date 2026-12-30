@@ -86,6 +86,8 @@ AppKit: run loop sources, paths, streams {arch} | PIECES OK | 0   | - | pieces_{
 AppKit: a program's own strings, threads, old archives {arch} | SUBCLASSES OK | 0 | - | subclasses_{arch}
 AppKit: images kept as PDF and SVG {arch} | VECTORS OK | 0 | - | vectors_{arch}
 AppKit: web pages {arch} | WEB OK | 0 | - | web_{arch}
+AppKit: glass {arch}               | GLASS OK             | 0   | SCION_GLASS=1 | glass_{arch}
+AppKit: glass, off {arch}          | GLASS OFF            | 0   | - | glass_{arch}
 AppKit: rule editor, search field {arch} | RULEEDITOR OK | 0   | - | ruleeditor_{arch}
 JavaScriptCore {arch} | JSC OK     | 0   | - | jsc_{arch}
 Bindings, tables, toolbars {arch} | BINDINGS OK          | 0   | - | bindings_{arch}
@@ -119,7 +121,7 @@ SwiftUI custom layouts {arch}      | LAYOUT OK            | 0   | - | swift_layo
 SwiftUI toolbars {arch}            | TOOLBAR OK           | 0   | - | swift_toolbar_{arch}
 SwiftUI forms {arch}               | FORMS OK             | 0   | - | swift_forms_{arch}
 SwiftUI tables, formats {arch}     | TABLES OK            | 0   | - | swift_tables_{arch}
-SwiftUI desktop views {arch}       | DESKTOP OK           | 0   | - | swift_desktop_{arch}
+SwiftUI desktop views {arch}       | DESKTOP OK           | 0   | SCION_MACOS=26.0 | swift_desktop_{arch}
 Swift Charts {arch}                | CHARTS OK            | 0   | - | swift_charts_{arch}
 SwiftUI phases, keyframes {arch}   | KEYFRAMES OK         | 0   | - | swift_keyframes_{arch}
 SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_transitions_{arch}

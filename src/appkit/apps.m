@@ -202,7 +202,7 @@ extern NSString *const NSComboBoxWillPopUpNotification, *const NSComboBoxWillDis
 }
 - (void)mouseDown:(NSEvent *)e { if (self.isEnabled && [self convertPoint:e.locationInWindow fromView:nil].x >= [self _arrow].origin.x) [self popUp:nil]; else [super mouseDown:e]; }
 - (NSRect)_mwEditorFrame { NSRect r = [super _mwEditorFrame]; r.size.width -= 18; return r; }
-- (void)drawRect:(NSRect)r { [super drawRect:r]; NSRect a = [self _arrow]; mw_fill_round(a, 4, self.isEnabled ? [NSColor controlAccentColor] : [NSColor disabledControlTextColor]); mw_draw_text_in(@"⌄", NSOffsetRect(a, 0, -2), [NSFont boldSystemFontOfSize:12], [NSColor whiteColor], NSTextAlignmentCenter, NSLineBreakByClipping, NO, YES); }
+- (void)drawRect:(NSRect)r { [super drawRect:r]; NSRect a = [self _arrow]; if (mw_glass_on()) { mw_draw_image([NSImage imageWithSystemSymbolName:@"chevron.down" accessibilityDescription:nil], NSOffsetRect(NSInsetRect(a, 2, 2), -2, 0), [NSColor secondaryLabelColor], 1); return; } mw_fill_round(a, 4, self.isEnabled ? [NSColor controlAccentColor] : [NSColor disabledControlTextColor]); mw_draw_text_in(@"⌄", NSOffsetRect(a, 0, -2), [NSFont boldSystemFontOfSize:12], [NSColor whiteColor], NSTextAlignmentCenter, NSLineBreakByClipping, NO, YES); }
 @end
 @interface NSTokenField : NSTextField @property (copy) NSCharacterSet *tokenizingCharacterSet; @property NSUInteger tokenStyle; @property NSTimeInterval completionDelay; @end
 @implementation NSTokenField   /* the tokens are text between commas */

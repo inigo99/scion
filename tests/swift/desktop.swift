@@ -94,6 +94,11 @@ struct Newer: View {
             _VariadicView.Tree(Between()) { ForEach(["x", "y"], id: \.self) { Text("item \($0)") } }
             Picker("P", selection: $pick) { Text("first").tag(Optional("a")); Text("second").tag(Optional("b")) }   // (as newer SDKs write .tag)
             Text("seen").badge(3)
+            if #available(macOS 26.0, *) {
+                GlassEffectContainer(spacing: 8) { Text("on glass").padding().glassEffect(.regular.tint(.blue).interactive(), in: RoundedRectangle(cornerRadius: 8)); Text("clear glass").glassEffect(.clear) }
+                Button("glass button") {}.buttonStyle(.glass)
+                Button("main glass button") {}.buttonStyle(.glassProminent)
+            }
         }
     }
 }
@@ -172,7 +177,7 @@ enum Test {
 
         let nw = NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false), nv = NSHostingView(rootView: Newer())
         nw.contentView = nv; nw.makeKeyAndOrderFront(nil); pause(); let nt = _mwTestDump(nv)
-        ok(nt.contains("then x") && !nt.contains("then y") && nt.contains("item y"), "a view's children one by one"); ok(nt.contains("second"), "a picker whose tags are optionals"); ok(nt.contains("\"3\""), "badge")
+        ok(nt.contains("then x") && !nt.contains("then y") && nt.contains("item y"), "a view's children one by one"); ok(nt.contains("second"), "a picker whose tags are optionals"); ok(["on glass", "clear glass", "glass button", "main glass button"].allSatisfy(nt.contains), "glass"); ok(nt.contains("\"3\""), "badge")
         nw.orderOut(nil)
 
         let doc = Doc()

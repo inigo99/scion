@@ -109,6 +109,8 @@ enum {
     UI_W_CURSOR_HIDDEN, /* 1 hides the cursor over this window's content */
     UI_W_DARK,          /* 1: what the host draws around the content (title bar, menus) is dark */
     UI_W_TRANSPARENT,   /* 1: per-pixel alpha (what UI_PRESENT shows is blended over the desktop; clear pixels let clicks through) */
+    UI_W_ROUND,         /* the corners' radius in pixels, of a window without a frame -> 1 when they are */
+    UI_W_BACKDROP,      /* 1: the desktop, blurred by the system, shows through what UI_PRESENT leaves clear -> 1; 0 when this system has none (Windows 11 22H2 does) */
 };
 
 typedef struct {

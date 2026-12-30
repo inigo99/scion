@@ -176,12 +176,22 @@ struct Win {
     int lastx = INT32_MIN, lasty = INT32_MIN;
     int clicks = 0; uint64_t last_click = 0; int click_btn = -1, clickx = 0, clicky = 0;
     std::mutex pmu; std::vector<uint32_t> px; int pw = 0, ph = 0; /* UI_PRESENT: what WM_PAINT shows */
+    bool backdrop = false;    /* UI_W_BACKDROP */
     bool layered = false;     /* UI_W_TRANSPARENT: the pixels go to UpdateLayeredWindow instead */
 };
 static std::mutex g_wmu;
 static std::vector<Win *> g_wins;
 static HWND g_msgwnd;
 static HMENU g_menubar;
+/* with the glass look, the menu bar goes on with the color of the window under it (UI thread). ponytail: the open menus are Windows' own */
+static void tint_menubar(HWND h, const std::vector<uint32_t> &px, int pw) {
+    static const bool glass = [] { const char *e = getenv("SCION_GLASS"); return e && *e && strcmp(e, "0"); }();
+    static COLORREF now = CLR_INVALID; static HBRUSH brush; static HMENU of; if (!glass || !g_menubar || GetMenu(h) != g_menubar || pw < 1 || px.size() < (size_t)pw) return;
+    unsigned long r = 0, g = 0, b = 0, n = 0; for (int x = 0; x < pw; x += 4, n++) { uint32_t p = px[(size_t)x], a = p >> 24, back = 255 - a; r += std::min(255u, (p >> 16 & 255) + back); g += std::min(255u, (p >> 8 & 255) + back); b += std::min(255u, (p & 255) + back); }
+    r /= n; g /= n; b /= n; if (g < 140) { r = g = b = 240; }   /* its letters are dark, always */
+    COLORREF c = RGB(r, g, b); if (c == now && of == g_menubar) return;
+    of = g_menubar; HBRUSH was = brush; brush = CreateSolidBrush(now = c); MENUINFO mi{}; mi.cbSize = sizeof mi; mi.fMask = MIM_BACKGROUND; mi.hbrBack = brush; SetMenuInfo(g_menubar, &mi); DrawMenuBar(h); if (was) DeleteObject(was);
+}
 static std::vector<std::pair<HMENU, int>> g_menu_items; /* (menu, id) for state updates */
 static std::mutex g_menu_mu;
 static std::vector<MwMenuItem> g_menu_pending;
@@ -503,8 +513,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
         if (!w->pw) break;
         PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
         BITMAPINFO bi{}; bi.bmiHeader = {sizeof bi.bmiHeader, w->pw, -w->ph, 1, 32, BI_RGB};
-        SetDIBitsToDevice(dc, 0, 0, w->pw, w->ph, 0, 0, 0, w->ph, w->px.data(), &bi, DIB_RGB_COLORS);
-        EndPaint(h, &ps);
+        void *bits = nullptr; HBITMAP bm = w->backdrop ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+        if (bm) {   /* over the system's backdrop the alpha counts, and only a copy between bitmaps keeps it */
+            memcpy(bits, w->px.data(), w->px.size() * 4); HDC mem = CreateCompatibleDC(dc); HGDIOBJ old = SelectObject(mem, bm);
+            BitBlt(dc, 0, 0, w->pw, w->ph, mem, 0, 0, SRCCOPY); SelectObject(mem, old); DeleteDC(mem); DeleteObject(bm);
+        } else SetDIBitsToDevice(dc, 0, 0, w->pw, w->ph, 0, 0, 0, w->ph, w->px.data(), &bi, DIB_RGB_COLORS);
+        EndPaint(h, &ps); tint_menubar(h, w->px, w->pw);
         return 0;
     }
     case WM_ENTERMENULOOP: g_in_menu = true; break;
@@ -1020,6 +1034,13 @@ static A ui_thread_op(Req *q) {
             SetWindowPos(w->hwnd, nullptr, o.x + r.left, o.y + r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
             keep_content_height(w->hwnd, cr.bottom);
             return 0;
+        }
+        case UI_W_ROUND: { int round = q->c ? 2 : 0 /* DWMWCP_ROUND, DWMWCP_DEFAULT */; return SUCCEEDED(DwmSetWindowAttribute(w->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE (Windows 11) */, &round, sizeof round)); }
+        case UI_W_BACKDROP: {
+            int kind = q->c ? 3 : 1; MARGINS all{-1, -1, -1, -1}, none{};   /* DWMSBT_TRANSIENTWINDOW, the acrylic; DWMSBT_NONE */
+            OSVERSIONINFOW os{sizeof os}; if (auto f = (LONG(WINAPI *)(OSVERSIONINFOW *))(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")) f(&os);
+            bool ok = os.dwBuildNumber >= 22621 && SUCCEEDED(DwmSetWindowAttribute(w->hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &kind, sizeof kind)) && SUCCEEDED(DwmExtendFrameIntoClientArea(w->hwnd, q->c ? &all : &none));
+            w->backdrop = ok && q->c; return w->backdrop;
         }
         case UI_W_CURSOR_HIDDEN: w->cursor_hidden = q->c != 0; return 0;
         case UI_W_DARK: { BOOL d = q->c != 0; DwmSetWindowAttribute(w->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d); return 0; }   /* ponytail: the menus stay light */

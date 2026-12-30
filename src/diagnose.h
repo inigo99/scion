@@ -74,13 +74,7 @@ inline bool has_fixes(const std::string &bundle_id) {   /* ours, not the user's 
 inline std::string write_fixes(const std::string &bundle_id, const Result &r) {
     std::string p = fixes_path(bundle_id), old;
     if (p.empty() || r.sels.empty() || (profile::readable(p) && !has_fixes(bundle_id))) return "";
-    for (size_t i = 1; i < p.size(); i++) if (p[i] == '/' || p[i] == '\\') {
-#ifdef _WIN32
-        _mkdir(p.substr(0, i).c_str());
-#else
-        mkdir(p.substr(0, i).c_str(), 0755);
-#endif
-    }
+    profile::make_dirs(p);
     if (FILE *f = fopen(p.c_str(), "rb")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) old.append(b, n); fclose(f); }
     if (old.empty()) old = fixes_mark();
     for (auto &s : r.sels) { std::string l = "shim " + s.first + " = 0\n"; if (old.find(l) == std::string::npos) old += l; }   /* each try may get the app further, to new ones */

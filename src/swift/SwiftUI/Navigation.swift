@@ -433,11 +433,11 @@ func _mwSplit(_ c: _MWContext, visibility: NavigationSplitViewVisibility, sideba
     }
     var row: [_MWNode] = []
     for col in columns {
-        let f = _MWFrameNode(_mwOne(col.nodes, axis: .vertical), alignment: .topLeading)
+        let inside = _mwOne(col.nodes, axis: .vertical), f = _MWFrameNode(_mwGlassOn() ? _MWPaddingNode(EdgeInsets(top: 12, leading: 8, bottom: 12, trailing: 8), inside) : inside, alignment: .topLeading)
         f.fixedW = col.width; f.maxH = .infinity
-        let shade = _MWDrawNode(ideal: nil) { g, r in CGContextSetFillColorWithColor(g, NSColor(white: 0.5, alpha: 0.08).cgColor); CGContextFillRect(g, r) }
+        let shade = _MWDrawNode(ideal: nil) { g, r in if _mwGlassOn() { return _mwGlass(r.insetBy(dx: 6, dy: 6), 14) }; CGContextSetFillColorWithColor(g, NSColor(white: 0.5, alpha: 0.08).cgColor); CGContextFillRect(g, r) }
         row.append(_MWDecorNode(f, below: [shade], above: [], alignment: .center))
-        let d = _MWDividerNode(); row.append(d)
+        if !_mwGlassOn() { row.append(_MWDividerNode()) }
     }
     let main = _MWFrameNode(_mwOne(detailNodes, axis: .vertical), alignment: .center)
     main.maxW = .infinity; main.maxH = .infinity

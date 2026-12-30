@@ -400,6 +400,7 @@ void app_menu(int x, int y) {
 #endif
     if (diagnose::has_fixes(a.id)) add("Remove the fixes", [a] { remove_fixes(a.id); });
     add("Try with fixes...", [a] { report_app(a.path); });
+    add(profile::glass_for(a.id) ? "Without the glass look" : "With the glass look", [a] { profile::set_glass(a.id, !profile::glass_for(a.id)); });
     add("Show its log", [a] { show_log(a.path); });
     add("Open its folder", [a] { SDL_OpenURL(("file://" + a.path.substr(0, a.path.find_last_of('/'))).c_str()); });
     if (const char *h = getenv("HOME")) if (std::string p = std::string(h) + "/Library/Preferences/" + a.id + ".plist"; !access(p.c_str(), W_OK))
@@ -444,23 +445,27 @@ std::vector<Btn> dlg_buttons(int W, int H) {
 bool inside(const Btn &b, int mx, int my) { return mx >= b.x && my >= b.y && mx < b.x + b.w && my < b.y + b.h; }
 void button(Pic &pic, const Btn &b, bool hot, bool primary) {
     int fs = px_(14); std::string l = ellipsize(b.label, fs, b.w - px_(12), primary);
-    pic.round(b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : hot ? C.hover : C.bg, primary ? 0 : C.border);
+    if (GLASS) glass(pic, b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : 0, hot && !primary);
+    else pic.round(b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : hot ? C.hover : C.bg, primary ? 0 : C.border);
     text(pic, b.x + (b.w - text_width(l, fs, primary)) / 2, b.y + b.h / 2, l, fs, primary ? C.on_primary : C.ink, primary);
+}
+void pane(Pic &pic, int x, int y, int w, int h, int r) {   /* of a menu or a question, over the window */
+    if (GLASS) { pic.round(x, y, w, h, r, C.bg, 0, 150); glass(pic, x, y, w, h, r); } else pic.round(x, y, w, h, r, C.bg, C.border);
 }
 void draw_all(Pic &pic) {
     view::draw(pic); int W = pic.w, H = pic.h;
     if (g_dlg && g_dlg->mx >= 0) {
         auto db = dlg_buttons(W, H); if (db.empty()) return;
-        pic.round(db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(12), C.bg, C.border);
+        pane(pic, db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(12));
         for (int i = 0; i < (int)db.size(); i++) {
             bool on = g_hover_btn >= 0 ? i == g_hover_btn : i == g_dlg->def;
-            if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(8), C.side);
+            if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(8), C.side, 0, GLASS ? 170 : 255);
             text(pic, db[i].x + px_(12), db[i].y + db[i].h / 2, db[i].label, px_(14), C.ink);
         }
     } else if (g_dlg) {
         for (size_t i = 0; i < (size_t)W * H; i++) { uint32_t &p = pic.px[i], r = (p >> 16 & 255) * 3 / 5, g = (p >> 8 & 255) * 3 / 5, b = (p & 255) * 3 / 5; p = 0xFF000000 | r << 16 | g << 8 | b; }
         int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
-        pic.round(x, y, w, h, px_(18), C.bg, C.border);
+        pane(pic, x, y, w, h, px_(18));
         int ty = y + px_(34); for (auto &l : lines) { text(pic, x + px_(24), ty, l, px_(14), C.ink); ty += px_(21); }
         auto db = dlg_buttons(W, H);
         for (int i = 0; i < (int)db.size(); i++) button(pic, db[i], i == g_hover_btn, i == g_dlg->def);
@@ -496,6 +501,8 @@ void act(int a, int W, int H) {   /* a click on something of the window, or Ente
     case ADD: on_add(); break;
     case RUN_FILE: on_file(); break;
     case UPDATES: on_update(); break;
+    case SETTINGS: G.page = SETTINGS_PAGE; break;
+    case SET_GLASS: view::set_glass(); break;
     case UPD_OK: if (auto f = g_upd_ok) f(); break;
     case UPD_CLOSE: G.page = view::AN_APP; break;
     case COMPAT: SDL_OpenURL("https://github.com/inigo99/scion/blob/main/docs/compatibility.md"); break;
@@ -516,7 +523,7 @@ int mw_library_window(const std::string &add) {
     S = std::max(1.0, std::min(3.0, std::round((double)ddpi / 96 * 4) / 4));
     if (const char *e = getenv("SCION_SCALE"); e && atof(e) >= 1 && atof(e) <= 4) S = atof(e);
     const char *shot = getenv("SCION_LIBRARY_SHOT");
-    if (mw_system_dark()) C = DARK;   /* ponytail: as it is when the window opens */
+    view::GLASS = profile::glass("*") == 1; if (mw_system_dark()) C = DARK;   /* ponytail: as it is when the window opens */
     refresh();
     std::string title = std::string("Scion ") + SCION_VERSION + T(" - your macOS apps");
     SDL_Window *win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, px_(1000), px_(640), SDL_WINDOW_RESIZABLE | (shot ? SDL_WINDOW_HIDDEN : 0));

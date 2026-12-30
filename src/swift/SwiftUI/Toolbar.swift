@@ -282,6 +282,18 @@ struct _MWNodesView: View, _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] { nodes }
 }
 
+/// with the glass look, the buttons that are together share a pill of it
+func _mwPills(_ nodes: [_MWNode]) -> [_MWNode] {
+    guard _mwGlassOn() else { return nodes }
+    var out: [_MWNode] = [], run: [_MWNode] = []
+    func flush() {
+        guard !run.isEmpty else { return }
+        let pill = _MWDrawNode(ideal: nil) { _, r in _mwGlass(r, r.height / 2) }, row = _MWStackNode(.horizontal, spacing: 0, cross: .center, run)
+        out.append(_MWDecorNode(_MWPaddingNode(EdgeInsets(top: 4, leading: 3, bottom: 4, trailing: 3), row), below: [pill], above: [], alignment: .center)); run = []
+    }
+    for n in nodes { if let b = n as? _MWButtonNode, b.kind == .bordered { b.bare = true; run.append(b) } else { flush(); out.append(n) } }
+    flush(); return out
+}
 /// the tree under the bar of the toolbars in it (if any)
 func _mwWithToolbar(_ root: _MWNode, _ c: _MWContext) -> _MWNode {
     var items: [_MWToolbarItem] = []
@@ -291,15 +303,15 @@ func _mwWithToolbar(_ root: _MWNode, _ c: _MWContext) -> _MWNode {
     let lead = at([2]), middle = at([1, 5]), trail = items.filter { ![1, 2, 5].contains($0.placement) }.flatMap { $0.nodes }
     let view = VStack(spacing: 0) {
         HStack(spacing: 8) {
-            _MWNodesView(nodes: lead)
+            _MWNodesView(nodes: _mwPills(lead))
             Spacer(minLength: 8)
-            _MWNodesView(nodes: middle)
+            _MWNodesView(nodes: _mwPills(middle))
             Spacer(minLength: 8)
-            _MWNodesView(nodes: trail)
+            _MWNodesView(nodes: _mwPills(trail))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        Divider()
+        if !_mwGlassOn() { Divider() }
         _MWNodesView(nodes: [root])
     }
     let nodes = _mwResolve(view, c.child("#toolbar"))

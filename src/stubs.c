@@ -230,10 +230,11 @@ int FSCopyObjectSync(const void *src, const void *dst, const void *name, void *t
 void FSEventStreamSetDispatchQueue(void *s, void *q) {}
 
 /* ---------------- @available checks (compiler-rt's __isPlatformVersionAtLeast): scion is macOS 14.6 ---------------- */
+uint32_t mw_macos(void);   /* libsystem.c */
 _Bool _availability_version_check(uint32_t count, const void *versions) {
     const struct { uint32_t platform, version; } *v = versions;   /* version = major << 16 | minor << 8 | patch */
     for (uint32_t i = 0; i < count; i++)
-        if (v[i].platform == 1 /* macOS */) return v[i].version <= 0x000E0600;
+        if (v[i].platform == 1 /* macOS */) return v[i].version <= mw_macos();
     return 1;   /* other platforms (iOS apps): answer as the newest */
 }
 

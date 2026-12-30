@@ -184,7 +184,7 @@
 - (void)drawRect:(NSRect)r {
     NSTableView *t = _tableView;
     NSRect b = self.bounds;
-    [[NSColor controlBackgroundColor] set]; NSRectFill(b);
+    if (mw_glass_on()) { [mw_glass_paper() set]; NSRectFillUsingOperation(b, NSCompositingOperationSourceOver); } else { [[NSColor controlBackgroundColor] set]; NSRectFill(b); }
     [[NSColor separatorColor] set]; NSRectFill(NSMakeRect(b.origin.x, NSMaxY(b) - 1, b.size.width, 1));
     NSInteger n = (NSInteger)[t.tableColumns count];
     for (NSInteger i = 0; i < n; i++) {
@@ -222,6 +222,7 @@
 @implementation _NSCornerView - (void)drawRect:(NSRect)r { [[NSColor controlBackgroundColor] set]; NSRectFill(self.bounds); } @end
 
 /* ======================================================================= NSTableView */
+@interface NSTableView (MWFloats) - (BOOL)_mwFloats; @end
 @implementation NSTableRowView {
     NSColor *_backgroundColor;
 }
@@ -243,12 +244,12 @@
 - (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; _emphasized = YES; }
 - (void)drawBackgroundInRect:(NSRect)r {
     NSColor *c = _backgroundColor;
-    if (!c && _groupRowStyle) c = [NSColor controlBackgroundColor];
+    if (!c && _groupRowStyle && !([self.superview isKindOfClass:[NSTableView class]] && [(NSTableView *)self.superview _mwFloats])) c = [NSColor controlBackgroundColor];
     if (c) { [c set]; NSRectFill(r); }
 }
 - (void)drawSelectionInRect:(NSRect)r {
     if (_selectionHighlightStyle == NSTableViewSelectionHighlightStyleNone) return;
-    mw_fill_round(NSInsetRect(self.bounds, 5, 0), 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
+    mw_fill_round(NSInsetRect(self.bounds, [self.superview isKindOfClass:[NSTableView class]] && [(NSTableView *)self.superview _mwFloats] ? 3 : 5, 0), mw_glass_on() ? 8 : 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
 }
 - (void)drawSeparatorInRect:(NSRect)r { }
 - (void)drawDraggingDestinationFeedbackInRect:(NSRect)r { }
@@ -303,6 +304,8 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
+    if ([c containsValueForKey:@"NSTableViewSelectionHighlightStyle"]) _selectionHighlightStyle = [c decodeIntegerForKey:@"NSTableViewSelectionHighlightStyle"];
+    if ([c containsValueForKey:@"NSTableViewStyle"]) _style = (NSTableViewStyle)[c decodeIntegerForKey:@"NSTableViewStyle"];
     for (NSTableColumn *col in [c decodeObjectForKey:@"NSTableColumns"]) if ([col isKindOfClass:[NSTableColumn class]]) [self addTableColumn:col];
     if ([c containsValueForKey:@"NSRowHeight"]) _rowHeight = [c decodeDoubleForKey:@"NSRowHeight"];
     if ([c containsValueForKey:@"NSIntercellSpacingWidth"]) _intercellSpacing = NSMakeSize([c decodeDoubleForKey:@"NSIntercellSpacingWidth"], [c decodeDoubleForKey:@"NSIntercellSpacingHeight"]);
@@ -536,7 +539,10 @@ NSColor *mw_selected_color(NSColor *c) {
     if ([v isKindOfClass:[NSAttributedString class]]) return [v string];
     return [v isKindOfClass:[NSString class]] ? v : [v description];
 }
+/* a list at the side of a window, which floats on glass (the scroll view draws it) */
+- (BOOL)_mwFloats { return mw_glass_on() && self.enclosingScrollView && (_style == NSTableViewStyleSourceList || _selectionHighlightStyle == NSTableViewSelectionHighlightStyleSourceList); }
 - (void)drawBackgroundInClipRect:(NSRect)clip {
+    if ([self _mwFloats]) return;
     NSColor *bg = _backgroundColor ?: [NSColor controlBackgroundColor];
     [bg set]; NSRectFill(clip);
     if (!_usesAlternatingRowBackgroundColors) return;
@@ -731,6 +737,8 @@ static char kColumn;
             NSRect f = NSMakeRect(cr.origin.x + ind + _intercellSpacing.width / 2, sp / 2, cr.size.width - ind - _intercellSpacing.width, rr.size.height - sp);
             if ([c integerValue] < 0) f = NSMakeRect(ind, 0, rr.size.width - ind, rr.size.height);   /* after its triangle */
             if (!NSEqualRects(v.frame, f)) [v setFrame:f];
+            NSTextField *t = group && [v isMemberOfClass:[NSTableCellView class]] ? [(NSTableCellView *)v textField] : nil;   /* a group's title is laid out by the table: in line with its triangle */
+            if (t.translatesAutoresizingMaskIntoConstraints && t.superview == v) [t setFrameOrigin:NSMakePoint(t.frame.origin.x, round((f.size.height - t.frame.size.height) / 2))];
         }
     }
     [self _mwUpdateSelectedRowViews];
