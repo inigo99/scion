@@ -85,6 +85,7 @@ int faccessat(int dirfd, const char *p, int mode, int flags) {
 int64_t _scion_metal(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(metal, op, a, b, c, d, e); } /* Metal.framework -> host */
 int64_t _scion_ui(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(ui, op, a, b, c, d, e); } /* AppKit, GameController, AudioToolbox -> host */
 int64_t _scion_stats(void *s) { return H(proc, PROC_STATS, s); } /* IOKit's power sources -> host */
+int _scion_volume(const char *p, uint64_t v[3]) { return (int)ret(H(proc, PROC_VOLUME, p, v)); } int _scion_utimes(const char *p, int64_t read, int64_t written) { return (int)ret(H(proc, PROC_UTIMES, p, read, written)); }
 int64_t _scion_location(void *l, int timeout_ms) { return H(proc, PROC_LOCATION, l, timeout_ms); } /* CoreLocation -> host */
 int64_t _scion_net(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return H(net, op, a, b, c, d, e); } /* Foundation's URLSession -> host */
 int fsync(int fd) { return 0; }   /* ponytail: writes go straight to the OS; no explicit flush */

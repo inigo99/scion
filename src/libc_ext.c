@@ -232,12 +232,20 @@ int truncate(const char *p, off_t n) { int fd = open(p, O_WRONLY); if (fd < 0) r
 int fchmodat(int fd, const char *p, mode_t m, int flag) {   /* ponytail: under a directory descriptor other than the current one, not done */
     return fd == AT_FDCWD || *p == '/' ? chmod(p, m) : 0;
 }
-int utimensat(int fd, const char *p, const struct timespec t[2], int flag) { return 0; } /* ponytail: timestamps are not set */
-int futimens(int fd, const struct timespec t[2]) { return 0; }
-int utimes(const char *p, const struct timeval t[2]) { return 0; }
+int _scion_utimes(const char *p, int64_t read, int64_t written); int _scion_volume(const char *p, uint64_t v[3]);
+static int64_t when(const struct timespec *t) { struct timespec n; if (t && t->tv_nsec == -2 /* UTIME_OMIT */) return INT64_MIN; if (!t || t->tv_nsec == -1 /* UTIME_NOW */) { clock_gettime(CLOCK_REALTIME, &n); t = &n; } return (int64_t)t->tv_sec * 1000000000 + t->tv_nsec; }
+int utimensat(int fd, const char *p, const struct timespec t[2], int flag) {   /* ponytail: a link's own times (AT_SYMLINK_NOFOLLOW) are left as they are */
+    char b[2 * 1024]; if (flag & AT_SYMLINK_NOFOLLOW) { struct stat s; if (!fstatat(fd, p, &s, flag) && S_ISLNK(s.st_mode)) return 0; }
+    if (fd != AT_FDCWD && *p != '/') { if (fcntl(fd, F_GETPATH, b)) return -1; strlcat(b, "/", sizeof b); strlcat(b, p, sizeof b); p = b; }
+    return _scion_utimes(p, when(t), when(t ? t + 1 : 0));
+}
+int futimens(int fd, const struct timespec t[2]) { char b[1024]; return fcntl(fd, F_GETPATH, b) ? -1 : utimensat(AT_FDCWD, b, t, 0); }
+int utimes(const char *p, const struct timeval t[2]) { struct timespec s[2]; for (int i = 0; t && i < 2; i++) { s[i].tv_sec = t[i].tv_sec; s[i].tv_nsec = t[i].tv_usec * 1000; } return utimensat(AT_FDCWD, p, t ? s : 0, 0); }
 int statvfs(const char *p, struct statvfs *s) {
     memset(s, 0, sizeof *s);
-    s->f_bsize = s->f_frsize = 4096; s->f_blocks = 1ull << 28; s->f_bfree = s->f_bavail = 1ull << 27; /* ponytail: fixed 1 TiB / 512 GiB free */
+    uint64_t v[3]; if (_scion_volume(p, v)) return -1;
+    unsigned long k = 4096; while (v[0] / k > UINT32_MAX) k *= 2;   /* (Darwin counts blocks in 32 bits here) */
+    s->f_bsize = s->f_frsize = k; s->f_blocks = (fsblkcnt_t)(v[0] / k); s->f_bfree = (fsblkcnt_t)(v[1] / k); s->f_bavail = (fsblkcnt_t)(v[2] / k);
     s->f_files = s->f_ffree = s->f_favail = 1u << 30; s->f_namemax = 255;
     return 0;
 }

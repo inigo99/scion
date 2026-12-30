@@ -41,7 +41,8 @@ struct Fd {
 };
 static std::vector<Fd> g_fds;
 
-static int64_t err_from_win(DWORD e = GetLastError()) {
+int64_t err_from_win(DWORD e = GetLastError());
+int64_t err_from_win(DWORD e) {
     switch (e) {
     case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_NAME: case ERROR_BAD_NETPATH: case ERROR_INVALID_DRIVE: return -D_ENOENT;
     case ERROR_ACCESS_DENIED: case ERROR_SHARING_VIOLATION: return -D_EACCES;
@@ -322,6 +323,15 @@ static A hc_stat(A dirfd, A path, A stp, A flags, A, A) {
     TRACE("stat %s\n", (const char *)path);
     WIN32_FILE_ATTRIBUTE_DATA ad;
     if (!GetFileAttributesExW(wp.c_str(), GetFileExInfoStandard, &ad)) return err_from_win();
+    if (ad.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {   /* a link, or a junction, is itself for lstat and what it leads to for stat (a file of OneDrive is neither) */
+        WIN32_FIND_DATAW fdw; HANDLE fh = FindFirstFileW(wp.c_str(), &fdw); if (fh != INVALID_HANDLE_VALUE) FindClose(fh);
+        if (fh != INVALID_HANDLE_VALUE && (fdw.dwReserved0 == IO_REPARSE_TAG_SYMLINK || fdw.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT)) {
+            if (flags & D_AT_SYMLINK_NOFOLLOW) { fill_stat(st, 0, ad.ftCreationTime, ad.ftLastAccessTime, ad.ftLastWriteTime, 0, path_ino(wp)); st->mode = D_S_IFLNK | 0755; return 0; }
+            HANDLE h = CreateFileW(wp.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr); if (h == INVALID_HANDLE_VALUE) return err_from_win();
+            BY_HANDLE_FILE_INFORMATION bi; bool ok = GetFileInformationByHandle(h, &bi); A r = ok ? 0 : err_from_win(); CloseHandle(h); if (!ok) return r;
+            fill_stat(st, bi.dwFileAttributes, bi.ftCreationTime, bi.ftLastAccessTime, bi.ftLastWriteTime, (uint64_t)bi.nFileSizeHigh << 32 | bi.nFileSizeLow, path_ino(wp)); return 0;
+        }
+    }
     fill_stat(st, ad.dwFileAttributes, ad.ftCreationTime, ad.ftLastAccessTime, ad.ftLastWriteTime,
               (uint64_t)ad.nFileSizeHigh << 32 | ad.nFileSizeLow, path_ino(wp));
     return 0;

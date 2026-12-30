@@ -1812,6 +1812,7 @@ SET_VAL(Style, _style, NSProgressIndicatorStyle)
     if (t > 0) mw_fill_round(NSMakeRect(track.origin.x, track.origin.y, fmax(h, track.size.width * t), h), h / 2, [NSColor controlAccentColor]);
 }
 @end
+@interface NSImageView (ScionSymbols) - (NSImage *)_drawn; @end
 @implementation NSImageView
 + (instancetype)imageViewWithImage:(NSImage *)i { NSImageView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, i.size.width, i.size.height)] autorelease]; v.image = i; return v; }
 - (void)dealloc { [_image release]; [_contentTintColor release]; [super dealloc]; }
@@ -1819,13 +1820,13 @@ SET_OBJ(Image, _image, NSImage *)
 SET_OBJ(ContentTintColor, _contentTintColor, NSColor *)
 SET_VAL(ImageScaling, _imageScaling, NSImageScaling)
 SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
-- (NSSize)intrinsicContentSize { return _image ? _image.size : NSMakeSize(-1, -1); }
+- (NSSize)intrinsicContentSize { return _image ? [self _drawn].size : NSMakeSize(-1, -1); }
 - (void)mouseDown:(NSEvent *)e { if (!self.isEditable && !self.action) [self.nextResponder mouseDown:e]; }
 - (void)mouseUp:(NSEvent *)e { }
 - (void)drawRect:(NSRect)r {
     if (!_image) return;
     NSRect b = self.bounds;
-    NSSize s = _image.size;
+    NSImage *im = [self _drawn]; NSSize s = im.size;
     if (s.width <= 0 || s.height <= 0) s = b.size;
     CGFloat k = fmin(b.size.width / s.width, b.size.height / s.height);
     if (_imageScaling == NSImageScaleAxesIndependently) s = b.size;
@@ -1835,7 +1836,7 @@ SET_VAL(ImageAlignment, _imageAlignment, NSImageAlignment)
     if (a == NSImageAlignTopLeft || a == NSImageAlignLeft || a == NSImageAlignBottomLeft) at.origin.x = b.origin.x;
     else if (a == NSImageAlignTopRight || a == NSImageAlignRight || a == NSImageAlignBottomRight) at.origin.x = NSMaxX(b) - s.width;
     if (top || bottom) at.origin.y = top == self.isFlipped ? b.origin.y : NSMaxY(b) - s.height;
-    mw_draw_image(_image, at, !_contentTintColor && mw_on_selection(self) ? [NSColor alternateSelectedControlTextColor] : _contentTintColor, self.isEnabled ? 1 : 0.5);
+    mw_draw_image(im, at, !_contentTintColor && mw_on_selection(self) ? [NSColor alternateSelectedControlTextColor] : _contentTintColor, self.isEnabled ? 1 : 0.5);
 }
 @end
 @implementation NSBox

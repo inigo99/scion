@@ -328,7 +328,7 @@ CFTypeRef CGEventCreateScrollWheelEvent2(CFTypeRef s, uint32_t unit, uint32_t n,
 void CGEventPostToPid(int pid, CFTypeRef e) { }
 void CGEventPost(uint32_t tap, CFTypeRef e) { }   /* no events for other programs */
 uint32_t CGEventGetType(CFTypeRef e) { return e ? EV(e)->_type : 0; } void CGEventSetType(CFTypeRef e, uint32_t t) { if (e) EV(e)->_type = t; } uint64_t CGEventGetFlags(CFTypeRef e) { return e ? EV(e)->_flags : 0; } void CGEventSetFlags(CFTypeRef e, uint64_t f) { if (e) EV(e)->_flags = f; }
-uint64_t CGEventGetTimestamp(CFTypeRef e) { return e ? EV(e)->_time : 0; } CGPoint CGEventGetLocation(CFTypeRef e) { return e ? EV(e)->_at : CGPointZero; } void CGEventSetLocation(CFTypeRef e, CGPoint p) { if (e) EV(e)->_at = p; }
+uint64_t CGEventGetTimestamp(CFTypeRef e) { return e ? EV(e)->_time : 0; } CGPoint CGEventGetUnflippedLocation(CFTypeRef e) { CGPoint p = e ? EV(e)->_at : CGPointZero; return CGPointMake(p.x, NSMaxY([NSScreen screens].firstObject.frame) - p.y); } CGPoint CGEventGetLocation(CFTypeRef e) { return e ? EV(e)->_at : CGPointZero; } void CGEventSetLocation(CFTypeRef e, CGPoint p) { if (e) EV(e)->_at = p; }
 int64_t CGEventGetIntegerValueField(CFTypeRef e, uint32_t f) { return e ? [EV(e)->_f[@(f)] longLongValue] : 0; } double CGEventGetDoubleValueField(CFTypeRef e, uint32_t f) { return e ? [EV(e)->_f[@(f)] doubleValue] : 0; }
 void CGEventSetIntegerValueField(CFTypeRef e, uint32_t f, int64_t v) { if (e) EV(e)->_f[@(f)] = @(v); } void CGEventSetDoubleValueField(CFTypeRef e, uint32_t f, double v) { if (e) EV(e)->_f[@(f)] = @(v); }
 void CGEventKeyboardSetUnicodeString(CFTypeRef e, unsigned long n, const uint16_t *s) { if (e) { [EV(e)->_text release]; EV(e)->_text = [[NSString alloc] initWithCharacters:s length:n]; } }

@@ -98,7 +98,7 @@ NSArray *mw_menu_items(NSMenu *m, MwMenuItem **items);  /* menu.m: m's visible i
 - (CGContextRef)_mwNewCGContext;                          /* draws into the pixels; CTM in points */
 @end
 @interface NSImage (MWInternal)
-- (NSString *)_mwSymbol; - (BOOL)_mwDrawsItself;
+- (NSString *)_mwSymbol; - (NSColor *)_mwSymbolColor; - (BOOL)_mwDrawsItself;
 @end
 @interface NSWindow (MWInternal)
 - (uint32_t)_mwId;

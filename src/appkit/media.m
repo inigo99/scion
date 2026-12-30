@@ -87,6 +87,10 @@ SWIFT int32_t mw_io_error(void) { return (int32_t)0xe00002bc; }
 /* ======================================================================= CoreWLAN: no Wi-Fi interface */
 @interface CWNetwork : NSObject @end
 @implementation CWNetwork @end
+@interface CWChannel : NSObject @end
+@implementation CWChannel @end
+@interface CWInterface : NSObject @end
+@implementation CWInterface @end
 @interface CWNetworkProfile : NSObject @end
 @implementation CWNetworkProfile @end
 @interface CWWiFiClient : NSObject @property (assign) id delegate; @end

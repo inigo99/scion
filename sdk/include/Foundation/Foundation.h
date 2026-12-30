@@ -1438,6 +1438,66 @@ NS_SWIFT_NAME(UnitInformationStorage)
 @interface NSUnitInformationStorage : NSDimension
 @property (class, readonly, copy) NSUnitInformationStorage *bits, *bytes, *nibbles, *kilobits, *kilobytes, *megabits, *megabytes, *gigabits, *gigabytes, *terabits, *terabytes, *petabits, *petabytes, *exabits, *exabytes, *zettabits, *zettabytes, *yottabits, *yottabytes, *kibibits, *kibibytes, *mebibits, *mebibytes, *gibibits, *gibibytes, *tebibits, *tebibytes, *pebibits, *pebibytes, *exbibits, *exbibytes, *zebibits, *zebibytes, *yobibits, *yobibytes;
 @end
+@interface NSUnitTemperature : NSDimension
+@property (class, readonly, copy) NSUnitTemperature *kelvin, *celsius, *fahrenheit;
+@end
+@interface NSUnitLength : NSDimension
+@property (class, readonly, copy) NSUnitLength *megameters, *kilometers, *hectometers, *decameters, *meters, *decimeters, *centimeters, *millimeters, *micrometers, *nanometers, *picometers, *inches, *feet, *yards, *miles, *scandinavianMiles, *lightyears, *nauticalMiles, *fathoms, *furlongs, *astronomicalUnits, *parsecs;
+@end
+@interface NSUnitArea : NSDimension
+@property (class, readonly, copy) NSUnitArea *squareMegameters, *squareKilometers, *squareMeters, *squareCentimeters, *squareMillimeters, *squareMicrometers, *squareNanometers, *squareInches, *squareFeet, *squareYards, *squareMiles, *acres, *ares, *hectares;
+@end
+@interface NSUnitVolume : NSDimension
+@property (class, readonly, copy) NSUnitVolume *megaliters, *kiloliters, *liters, *deciliters, *centiliters, *milliliters, *cubicKilometers, *cubicMeters, *cubicDecimeters, *cubicCentimeters, *cubicMillimeters, *cubicInches, *cubicFeet, *cubicYards, *cubicMiles, *acreFeet, *bushels, *teaspoons, *tablespoons, *fluidOunces, *cups, *pints, *quarts, *gallons, *imperialTeaspoons, *imperialTablespoons, *imperialFluidOunces, *imperialPints, *imperialQuarts, *imperialGallons, *metricCups;
+@end
+@interface NSUnitMass : NSDimension
+@property (class, readonly, copy) NSUnitMass *kilograms, *grams, *decigrams, *centigrams, *milligrams, *micrograms, *nanograms, *picograms, *ounces, *poundsMass, *stones, *metricTons, *shortTons, *carats, *ouncesTroy, *slugs;
+@end
+@interface NSUnitSpeed : NSDimension
+@property (class, readonly, copy) NSUnitSpeed *metersPerSecond, *kilometersPerHour, *milesPerHour, *knots;
+@end
+@interface NSUnitAcceleration : NSDimension
+@property (class, readonly, copy) NSUnitAcceleration *metersPerSecondSquared, *gravity;
+@end
+@interface NSUnitDuration : NSDimension
+@property (class, readonly, copy) NSUnitDuration *hours, *minutes, *seconds, *milliseconds, *microseconds, *nanoseconds, *picoseconds;
+@end
+@interface NSUnitAngle : NSDimension
+@property (class, readonly, copy) NSUnitAngle *degrees, *arcMinutes, *arcSeconds, *radians, *gradians, *revolutions;
+@end
+@interface NSUnitFrequency : NSDimension
+@property (class, readonly, copy) NSUnitFrequency *terahertz, *gigahertz, *megahertz, *kilohertz, *hertz, *millihertz, *microhertz, *nanohertz, *framesPerSecond;
+@end
+@interface NSUnitPower : NSDimension
+@property (class, readonly, copy) NSUnitPower *terawatts, *gigawatts, *megawatts, *kilowatts, *watts, *milliwatts, *microwatts, *nanowatts, *picowatts, *femtowatts, *horsepower;
+@end
+@interface NSUnitEnergy : NSDimension
+@property (class, readonly, copy) NSUnitEnergy *kilojoules, *joules, *kilocalories, *calories, *kilowattHours;
+@end
+@interface NSUnitPressure : NSDimension
+@property (class, readonly, copy) NSUnitPressure *newtonsPerMetersSquared, *gigapascals, *megapascals, *kilopascals, *hectopascals, *inchesOfMercury, *bars, *millibars, *millimetersOfMercury, *poundsForcePerSquareInch;
+@end
+@interface NSUnitElectricCurrent : NSDimension
+@property (class, readonly, copy) NSUnitElectricCurrent *megaamperes, *kiloamperes, *amperes, *milliamperes, *microamperes;
+@end
+@interface NSUnitElectricPotentialDifference : NSDimension
+@property (class, readonly, copy) NSUnitElectricPotentialDifference *megavolts, *kilovolts, *volts, *millivolts, *microvolts;
+@end
+@interface NSUnitElectricResistance : NSDimension
+@property (class, readonly, copy) NSUnitElectricResistance *megaohms, *kiloohms, *ohms, *milliohms, *microohms;
+@end
+@interface NSUnitElectricCharge : NSDimension
+@property (class, readonly, copy) NSUnitElectricCharge *coulombs, *megaampereHours, *kiloampereHours, *ampereHours, *milliampereHours, *microampereHours;
+@end
+@interface NSUnitIlluminance : NSDimension
+@property (class, readonly, copy) NSUnitIlluminance *lux;
+@end
+@interface NSUnitConcentrationMass : NSDimension
+@property (class, readonly, copy) NSUnitConcentrationMass *gramsPerLiter, *milligramsPerDeciliter;
+@end
+@interface NSUnitDispersion : NSDimension
+@property (class, readonly, copy) NSUnitDispersion *partsPerMillion;
+@end
 @interface NSMeasurement : NSObject <NSCopying>
 @property (readonly, copy) NSUnit *unit; @property (readonly) double doubleValue;
 - (instancetype)initWithDoubleValue:(double)doubleValue unit:(NSUnit *)unit;

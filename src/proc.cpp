@@ -13,9 +13,12 @@
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+int64_t err_from_win(DWORD e = GetLastError());   /* host.cpp */
 #else
 #include <stdio.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -666,6 +669,30 @@ HCABI A hc_proc(A op, A a, A b, A c, A, A) {
         CloseHandle(h); return r ? r : 1;   /* (started from outside Wine: none) */
 #else
         return getppid();
+#endif
+    }
+    case PROC_VOLUME: {
+        uint64_t *v = GP<uint64_t>(b); const char *p = GP<const char>(a); if (!v || !p) return -D_EINVAL;
+#ifdef _WIN32
+        std::wstring w = darwin_to_win(p, D_AT_FDCWD); DWORD at = GetFileAttributesW(w.c_str()); if (at == INVALID_FILE_ATTRIBUTES) return err_from_win();
+        if (!(at & FILE_ATTRIBUTE_DIRECTORY)) w = w.substr(0, w.find_last_of(L"\\/") + 1);
+        ULARGE_INTEGER mine, all, left; if (!GetDiskFreeSpaceExW(w.c_str(), &mine, &all, &left)) return err_from_win();
+        v[0] = all.QuadPart; v[1] = left.QuadPart; v[2] = mine.QuadPart;
+#else
+        struct statvfs s; if (::statvfs(p, &s)) return -errno;
+        v[0] = (uint64_t)s.f_blocks * s.f_frsize; v[1] = (uint64_t)s.f_bfree * s.f_frsize; v[2] = (uint64_t)s.f_bavail * s.f_frsize;
+#endif
+        return 0;
+    }
+    case PROC_UTIMES: {
+        const char *p = GP<const char>(a); if (!p) return -D_EINVAL;
+#ifdef _WIN32
+        HANDLE h = CreateFileW(darwin_to_win(p, D_AT_FDCWD).c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr); if (h == INVALID_HANDLE_VALUE) return err_from_win();
+        FILETIME t[2]; A ns[2] = {b, c}; for (int i = 0; i < 2; i++) { uint64_t v = (uint64_t)(ns[i] / 100 + 116444736000000000ll); t[i].dwLowDateTime = (DWORD)v; t[i].dwHighDateTime = (DWORD)(v >> 32); }
+        BOOL ok = SetFileTime(h, nullptr, b == INT64_MIN ? nullptr : &t[0], c == INT64_MIN ? nullptr : &t[1]); A r = ok ? 0 : err_from_win(); CloseHandle(h); return r;
+#else
+        struct timespec t[2]; A ns[2] = {b, c}; for (int i = 0; i < 2; i++) { int64_t s = ns[i] / 1000000000, r = ns[i] % 1000000000; if (r < 0) { r += 1000000000; s--; } t[i].tv_sec = s; t[i].tv_nsec = ns[i] == INT64_MIN ? UTIME_OMIT : r; }
+        return ::utimensat(AT_FDCWD, p, t, 0) ? -errno : 0;
 #endif
     }
     case PROC_STATS: { dstats *s = GP<dstats>(a); if (!s) return -D_EINVAL; *s = dstats{}; return proc_stats(s); }

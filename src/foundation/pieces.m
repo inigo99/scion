@@ -46,6 +46,63 @@ void *CFFileDescriptorCreateRunLoopSource(CFAllocatorRef a, void *f, CFIndex ord
     if (!FD->_source) FD->_source = CFRunLoopSourceCreate(NULL, order, &c); return (void *)CFRetain(FD->_source);
 }
 
+/* ---------------- CFSocket: a socket whose callback runs on a run loop, over a CFFileDescriptor ----------------
+ * ponytail: "can be written" and "is connected" are told once, as when the program asks for them again after each */
+typedef void (*sock_call)(void *, CFOptionFlags, CFDataRef, const void *, void *);
+extern int socket(int, int, int), accept(int, void *, uint32_t *), bind(int, const void *, uint32_t), listen(int, int), connect(int, const void *, uint32_t), getsockname(int, void *, uint32_t *), getpeername(int, void *, uint32_t *), fcntl(int, int, ...); extern long recvfrom(int, void *, size_t, int, void *, uint32_t *), send(int, const void *, size_t, int), sendto(int, const void *, size_t, int, const void *, uint32_t);
+@interface _MWSocket : NSObject { @public int _fd; void *_f; CFOptionFlags _types, _flags; sock_call _call; fd_context _c; } @end
+@implementation _MWSocket - (void)dealloc { if (_f) { CFFileDescriptorInvalidate(_f); CFRelease(_f); } [super dealloc]; } @end
+#define SOCK ((_MWSocket *)s)
+static CFOptionFlags sock_wants(_MWSocket *s) { return (s->_types & 3 ? 1 : 0) | (s->_types & 12 ? 2 : 0); }
+static CFDataRef sock_name(int fd, BOOL peer) { uint8_t b[128]; uint32_t n = sizeof b; if (peer ? getpeername(fd, b, &n) : getsockname(fd, b, &n)) return NULL; return (CFDataRef)[[NSData alloc] initWithBytes:b length:n]; }
+static void sock_ready(void *f, CFOptionFlags r, void *info) {
+    _MWSocket *s = [(_MWSocket *)info retain]; CFOptionFlags kind = s->_types & 3;
+    if ((r & 1) && kind == 1) s->_call(s, 1, NULL, NULL, s->_c.info);
+    else if (r & 1) {   /* accept: the new descriptor; data: what came, empty at the end */
+        uint8_t from[128]; uint32_t n = sizeof from; if (kind == 2) { int c = accept(s->_fd, from, &n); if (c >= 0) { NSData *a = [NSData dataWithBytes:from length:n]; s->_call(s, 2, (CFDataRef)a, &c, s->_c.info); } }
+        else { NSMutableData *d = [NSMutableData dataWithLength:65536]; long k = recvfrom(s->_fd, d.mutableBytes, d.length, 0, from, &n); d.length = k > 0 ? (NSUInteger)k : 0; NSData *a = [NSData dataWithBytes:from length:k >= 0 && n <= sizeof from ? n : 0]; s->_call(s, 3, (CFDataRef)a, d, s->_c.info); if (k <= 0) s->_types &= ~3ul; }
+    }
+    if ((r & 2) && s->_f) { if (s->_types & 4) { s->_types &= ~4ul; s->_call(s, 4, NULL, NULL, s->_c.info); } else if (s->_types & 8) { if (!(s->_flags & 0x80)) s->_types &= ~8ul; s->_call(s, 8, NULL, NULL, s->_c.info); } }
+    if (s->_f && CFFileDescriptorIsValid(s->_f)) CFFileDescriptorEnableCallBacks(s->_f, sock_wants(s));
+    [s release];
+}
+CFTypeID CFSocketGetTypeID(void) { return 62; }
+void *CFSocketCreateWithNative(CFAllocatorRef a, int fd, CFOptionFlags types, sock_call call, const fd_context *c) {
+    if (fd < 0) return NULL; _MWSocket *s = [[_MWSocket alloc] init]; s->_fd = fd; s->_types = types; s->_flags = 0x81; s->_call = call; if (c) { s->_c = *c; if (c->retain && c->info) s->_c.info = c->retain(c->info); }
+    fd_context own = {.info = s}; s->_f = CFFileDescriptorCreate(NULL, fd, true, sock_ready, &own); if (call) CFFileDescriptorEnableCallBacks(s->_f, sock_wants(s)); return s;
+}
+void *CFSocketCreate(CFAllocatorRef a, int32_t family, int32_t type, int32_t proto, CFOptionFlags types, sock_call call, const fd_context *c) { return CFSocketCreateWithNative(a, socket(family > 0 ? family : 2, type > 0 ? type : 1, proto > 0 ? proto : 0), types, call, c); }
+int CFSocketGetNative(void *s) { return s && SOCK->_f && CFFileDescriptorIsValid(SOCK->_f) ? SOCK->_fd : -1; }
+Boolean CFSocketIsValid(void *s) { return CFSocketGetNative(s) >= 0; } void CFSocketGetContext(void *s, fd_context *c) { *c = SOCK->_c; }
+void CFSocketInvalidate(void *s) { if (!s || !CFSocketIsValid(s)) return; CFFileDescriptorInvalidate(SOCK->_f); if (SOCK->_c.release && SOCK->_c.info) SOCK->_c.release(SOCK->_c.info); }
+CFOptionFlags CFSocketGetSocketFlags(void *s) { return SOCK->_flags; } void CFSocketSetSocketFlags(void *s, CFOptionFlags f) { SOCK->_flags = f; }
+void CFSocketEnableCallBacks(void *s, CFOptionFlags t) { if (!CFSocketIsValid(s)) return; SOCK->_types |= t; CFFileDescriptorEnableCallBacks(SOCK->_f, sock_wants(SOCK)); } void CFSocketDisableCallBacks(void *s, CFOptionFlags t) { SOCK->_types &= ~t; }
+void *CFSocketCreateRunLoopSource(CFAllocatorRef a, void *s, CFIndex order) { return CFSocketIsValid(s) ? CFFileDescriptorCreateRunLoopSource(a, SOCK->_f, order) : NULL; }
+CFDataRef CFSocketCopyAddress(void *s) { return sock_name(CFSocketGetNative(s), NO); } CFDataRef CFSocketCopyPeerAddress(void *s) { return sock_name(CFSocketGetNative(s), YES); }
+CFIndex CFSocketSetAddress(void *s, CFDataRef a) { NSData *d = (NSData *)a; int fd = CFSocketGetNative(s); return fd < 0 || bind(fd, d.bytes, (uint32_t)d.length) ? -1 : (listen(fd, 256), 0); }
+CFIndex CFSocketConnectToAddress(void *s, CFDataRef a, CFTimeInterval t) { NSData *d = (NSData *)a; int fd = CFSocketGetNative(s); if (t < 0 && fd >= 0) fcntl(fd, 4 /* F_SETFL */, 4 /* O_NONBLOCK */); return fd < 0 || (connect(fd, d.bytes, (uint32_t)d.length) && t >= 0) ? -1 : 0; }
+CFIndex CFSocketSendData(void *s, CFDataRef a, CFDataRef data, CFTimeInterval t) { NSData *d = (NSData *)data, *to = (NSData *)a; int fd = CFSocketGetNative(s); long n = fd < 0 ? -1 : to ? sendto(fd, d.bytes, d.length, 0, to.bytes, (uint32_t)to.length) : send(fd, d.bytes, d.length, 0); return n == (long)d.length ? 0 : -1; }
+
+CFDictionaryRef CFNetworkCopySystemProxySettings(void) { return (CFDictionaryRef)[[NSDictionary alloc] init]; }   /* ponytail: the environment's proxies are used without being told here */
+
+/* ---------------- CFHost: a name's addresses ---------------- */
+struct mw_addrinfo { int flags, family, socktype, protocol; uint32_t len; char *name; void *addr; struct mw_addrinfo *next; }; extern int getaddrinfo(const char *, const char *, const void *, struct mw_addrinfo **); extern void freeaddrinfo(struct mw_addrinfo *);
+@interface _MWHost : NSObject { @public NSString *_name; NSArray *_found; } @end
+@implementation _MWHost - (void)dealloc { [_name release]; [_found release]; [super dealloc]; } @end
+#define HOST ((_MWHost *)h)
+void *CFHostCreateWithName(CFAllocatorRef a, CFStringRef n) { _MWHost *h = [[_MWHost alloc] init]; h->_name = [(NSString *)n copy]; return h; }
+/* ponytail: with a client it is looked up at once too, and told before this returns */
+typedef void (*host_call)(void *, int, const void *, void *); static const char HOST_CLIENT = 0;
+Boolean CFHostSetClient(void *h, host_call call, fd_context *c) { objc_setAssociatedObject(HOST, &HOST_CLIENT, call ? @[[NSValue valueWithPointer:(void *)call], [NSValue valueWithPointer:c ? c->info : NULL]] : nil, OBJC_ASSOCIATION_RETAIN); return true; }
+void CFHostScheduleWithRunLoop(void *h, CFRunLoopRef r, CFRunLoopMode m) {} void CFHostUnscheduleFromRunLoop(void *h, CFRunLoopRef r, CFRunLoopMode m) {} void CFHostCancelInfoResolution(void *h, int what) {}
+Boolean CFHostStartInfoResolution(void *h, int what, void *error) {
+    if (what) return false; NSMutableArray *a = [NSMutableArray array]; struct mw_addrinfo want = {.socktype = 1}, *r = NULL; int e = getaddrinfo([HOST->_name UTF8String], NULL, &want, &r);
+    if (!e) { for (struct mw_addrinfo *i = r; i; i = i->next) [a addObject:[NSData dataWithBytes:i->addr length:i->len]]; freeaddrinfo(r); [HOST->_found release]; HOST->_found = [a copy]; }
+    struct { long domain; int32_t code; } why = {e ? 12 /* kCFStreamErrorDomainNetDB */ : 0, e}; if (error) memcpy(error, &why, sizeof why);
+    NSArray *c = objc_getAssociatedObject(HOST, &HOST_CLIENT); if (c) { ((host_call)[c[0] pointerValue])(h, what, &why, [c[1] pointerValue]); return true; } return !e;
+}
+CFArrayRef CFHostGetAddressing(void *h, Boolean *done) { if (done) *done = HOST->_found != nil; return (CFArrayRef)HOST->_found; } CFArrayRef CFHostGetNames(void *h, Boolean *done) { if (done) *done = true; return (CFArrayRef)@[HOST->_name]; }
+
 /* ---------------- CoreFoundation ---------------- */
 CFNullRef kCFNull; __attribute__((constructor)) static void null_ready(void) { @autoreleasepool { kCFNull = (CFNullRef)[NSNull null]; } }
 CFTypeID CFNullGetTypeID(void) { return 16; } CFTypeID CFUUIDGetTypeID(void) { return 58; }

@@ -55,7 +55,8 @@ void *OSAtomicDequeue(mw_queue *q, size_t off) {
 /* ---------------- file system ---------------- */
 int statfs(const char *p, struct statfs *s) {   /* the SDK names it statfs$INODE64 on x86_64 */
     memset(s, 0, sizeof *s);
-    s->f_bsize = 4096; s->f_iosize = 1 << 20; s->f_blocks = 1ull << 28; s->f_bfree = s->f_bavail = 1ull << 27; /* as statvfs */
+    extern int _scion_volume(const char *p, uint64_t v[3]); uint64_t v[3]; if (_scion_volume(p, v)) return -1;
+    s->f_bsize = 4096; s->f_iosize = 1 << 20; s->f_blocks = v[0] / 4096; s->f_bfree = v[1] / 4096; s->f_bavail = v[2] / 4096;
     s->f_files = s->f_ffree = 1u << 30; s->f_flags = MNT_LOCAL;
     strcpy(s->f_fstypename, "apfs"); strcpy(s->f_mntonname, "/"); strcpy(s->f_mntfromname, "/dev/disk1s1");
     return 0;
@@ -78,7 +79,8 @@ int fts_close(void *f) { return 0; }
 int fchown(int fd, uid_t u, gid_t g) { return 0; }   /* Windows ownership is not mapped */
 int lchown(const char *p, uid_t u, gid_t g) { return 0; }
 int lchmod(const char *p, mode_t m) { return chmod(p, m); }
-int futimes(int fd, const struct timeval t[2]) { return 0; }
+extern int fcntl(int, int, ...);
+int futimes(int fd, const struct timeval t[2]) { char b[1024]; return fcntl(fd, 50 /* F_GETPATH */, b) ? -1 : utimes(b, t); }
 char *devname_r(dev_t d, mode_t t, char *buf, int n) { return 0; }
 int fileport_makefd(unsigned port) { errno = ENOSYS; return -1; }
 
@@ -197,14 +199,12 @@ void Tcl_LimitTypeSet(void *i, int t) {}
 void Tcl_SetErrno(int e) { errno = e; }
 
 /* ---------------- Disk Arbitration, Authorization, Service Management, Security, Carbon File Manager ---------------- */
-void *DASessionCreate(const void *alloc) { return 0; } void *DADiskCreateFromVolumePath(const void *alloc, const void *session, const void *url) { return 0; }
 void DASessionScheduleWithRunLoop(void *s, void *rl, const void *mode) {}
 void DASessionUnscheduleFromRunLoop(void *s, void *rl, const void *mode) {}
 void DARegisterDiskAppearedCallback(void *s, const void *m, void *cb, void *ctx) {}
 void DARegisterDiskDisappearedCallback(void *s, const void *m, void *cb, void *ctx) {}
 void DAUnregisterCallback(void *s, void *cb, void *ctx) {}
-const void *DADiskCopyDescription(void *d) { return 0; }
-const char *DADiskGetBSDName(void *d) { return 0; }
+uint32_t DADiskCopyIOMedia(void *d) { return 0; } long CSDiskSpaceGetRecoveryEstimate(const void *url) { return 0; }
 enum { errAuthorizationDenied = -60005, errSecUnimplemented = -4, fnfErr = -43 };
 int AuthorizationCreate(const void *r, const void *e, uint32_t f, void **a) { if (a) *a = 0; return errAuthorizationDenied; }
 int AuthorizationFree(void *a, uint32_t f) { return 0; }

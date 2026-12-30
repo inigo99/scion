@@ -861,7 +861,7 @@ static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) 
     CGContextRestoreGState(c);
 }
 
-@implementation NSImage { NSMutableArray *_reps; BOOL (^_handler)(NSRect); BOOL _hflipped; NSString *_symbol; }
+@implementation NSImage { NSMutableArray *_reps; BOOL (^_handler)(NSRect); BOOL _hflipped; NSString *_symbol; NSColor *_symbolColor; }
 static NSMutableDictionary *g_named;
 /* AppKit's own images (NSImageNameActionTemplate...), "Template" left out, drawn as the symbol that replaced each */
 static NSImage *system_image(NSString *n) {
@@ -901,6 +901,11 @@ static NSImage *system_image(NSString *n) {
     i->_symbol = [n copy]; i.template = YES; i.accessibilityDescription = d;
     return i;
 }
+- (NSColor *)_mwSymbolColor { return _symbolColor; }
+- (NSImage *)_symbolOf:(CGFloat)k color:(NSColor *)c {   /* it at the size of a text, and in a color of its own (more.m) */
+    if (!_symbol) return self; NSImage *i = [NSImage imageWithSystemSymbolName:_symbol accessibilityDescription:self.accessibilityDescription];
+    i->_size = NSMakeSize(_size.width * k, _size.height * k); i.template = self.isTemplate; i->_symbolColor = [c ?: _symbolColor retain]; return i;
+}
 + (NSImage *)imageWithSize:(NSSize)s flipped:(BOOL)f drawingHandler:(BOOL (^)(NSRect))h {
     NSImage *i = [[[self alloc] initWithSize:s] autorelease];
     i->_handler = [h copy]; i->_hflipped = f;
@@ -937,7 +942,7 @@ static NSData *icns_png(NSData *d) {
     if ((self = [self initWithSize:s])) [_reps addObject:r];
     return self;
 }
-- (void)dealloc { [_reps release]; [_accessibilityDescription release]; [_handler release]; [_symbol release]; [super dealloc]; }
+- (void)dealloc { [_reps release]; [_accessibilityDescription release]; [_handler release]; [_symbolColor release]; [_symbol release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 - (NSString *)_mwSymbol { return _symbol; } - (BOOL)_mwDrawsItself { return _handler != nil; }
 - (NSArray *)representations { return [[_reps copy] autorelease]; }
@@ -1046,7 +1051,7 @@ void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha) {
     CGContextRef c = mw_cg();
     if (!c || !i || r.size.width <= 0 || r.size.height <= 0) return;
     BOOL flipped = [[NSGraphicsContext currentContext] isFlipped];
-    NSColor *t = tint ? tint : [NSColor labelColor];
+    NSColor *t = [i _mwSymbolColor] ?: tint ?: [NSColor labelColor];
     CGContextSaveGState(c);
     CGContextSetAlpha(c, alpha);
     NSString *sym = [i _mwSymbol];

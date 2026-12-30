@@ -209,6 +209,8 @@ enum {
     PROC_CHILD, /* waits until a child ends or stops (SIGCHLD); -ENOSYS where there is no such signal */
     PROC_LOCATION, /* struct dlocation *, timeout ms -> 0, -D_EACCES (no location service or it refused), -60 (no fix in time) */
     PROC_PPID,  /* -> the parent's pid */
+    PROC_VOLUME, /* path, uint64_t[3] *: the bytes of the volume it is on, those free, those free for this user */
+    PROC_UTIMES, /* path, ns since 1970 it was read, ns it was written (INT64_MIN: as it is); a link is followed */
 };
 /* PROC_LOCATION: where the machine is. SCION_LOCATION="lat,lon[,accuracy m[,altitude m]]" sets it ("off": none); else
  * the host's service (GeoClue on Linux). Unknown values are -1 (accuracies, speed, course) or 0 */
