@@ -198,9 +198,14 @@ public struct GroupBox<Label, Content>: View where Label: View, Content: View {
             VStack(alignment: .leading, spacing: 6) { content }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                .background { _MWPanelView() }
         }
     }
+}
+struct _MWPanelView: View, _MWResolvable {
+    typealias Body = Never
+    var body: Never { _primitive("panel") }
+    func _mwNodes(_ c: _MWContext) -> [_MWNode] { [_MWDrawNode(ideal: nil) { g, r in _mwPanel(g, r, 8) }] }
 }
 extension GroupBox {
     public init(label: Label, @ViewBuilder content: () -> Content) { self.label = label; self.content = content() }

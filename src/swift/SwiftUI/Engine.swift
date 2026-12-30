@@ -215,6 +215,7 @@ class _MWNode {
     var focus: _MWFocus?            // .focused
     var ax: _MWAX?                  // .accessibilityLabel and the like
     var isHidden = false
+    var onSelection = false         // in the chosen row of a list: letters and symbols are white
     var menu: (() -> [_MWNode])?    // .contextMenu
     var rowMenu: (([AnyHashable]) -> [_MWNode])?, rowAction: (([AnyHashable]) -> Void)?   // .contextMenu(forSelectionType:)
     var traits: [String: Any] = [:]  // tabItem, listRowInsets...
@@ -373,6 +374,9 @@ extension _MWNode {
     /// baseline for a size the node was given (before placing)
     func measuredBaseline(_ s: CGSize) -> CGFloat? {
         if let t = self as? _MWTextNode { return t.font.ascender + 1 }
+        if let p = self as? _MWPaddingNode { return p.children[0].measuredBaseline(CGSize(width: s.width - p.insets.leading - p.insets.trailing, height: s.height - p.insets.top - p.insets.bottom)).map { $0 + p.insets.top } }
+        if let v = (self as? _MWAppKitNode)?.view as? NSTextField { let f: NSFont = v.font; return ((s.height - f.ascender + f.descender) / 2).rounded() + f.ascender + 1 }
+        if self is _MWButtonNode || self is _MWMenuNode { let k = children[0].size(_MWProposal(s)); return children[0].measuredBaseline(k).map { $0 + (s.height - k.height) / 2 } }
         for ch in children where !ch.isHidden { if let b = ch.measuredBaseline(s) { return b } }   // (a checkbox's mark has none, its title does)
         return nil
     }
@@ -545,6 +549,7 @@ final class _MWAppKitNode: _MWNode {
     override func draw(_ g: CGContext) {
         guard let m = material else { return super.draw(g) }
         let r = min(m.layer?.cornerRadius ?? 0, min(frame.width, frame.height) / 2)
+        if _mwGlassOn() { return _mwGlass(frame, r) }
         _mwGray(0.14, 0.95, 0.94).setFill()
         NSBezierPath(roundedRect: frame, xRadius: r, yRadius: r).fill()
     }

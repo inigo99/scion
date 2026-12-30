@@ -78,7 +78,17 @@ public struct LabeledContent<Label, Content> {
 }
 extension LabeledContent: View where Label: View, Content: View {
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) { self.content = content(); self.label = label() }
-    public var body: some View { HStack { label; Spacer(); content } }
+    public var body: some View { _MWLabeledContent(label: label, content: content) }
+}
+struct _MWLabeledContent<Label: View, Content: View>: View, _MWResolvable {
+    let label: Label, content: Content
+    typealias Body = Never
+    var body: Never { _primitive("LabeledContent") }
+    func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        var e = c.env; if e._mwForm == 2 { e.foregroundColor = .secondary }
+        if e._mwForm != 0, let row = _mwLabeled(c, _mwResolve(label, c.child("l")), _mwOne(_mwResolve(content, c.child("c").with(env: e)))) { return row }
+        return _mwResolve(HStack { label; Spacer(); content }, c)
+    }
 }
 extension LabeledContent where Label == Text, Content: View {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) { self.init(content: content, label: { Text(titleKey) }) }

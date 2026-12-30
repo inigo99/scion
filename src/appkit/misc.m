@@ -122,7 +122,7 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
 @implementation MWPopoverWindow
 - (void)cancelOperation:(id)s { [(NSPopover *)objc_getAssociatedObject(self.contentViewController, "mw_popover") performClose:s]; }
 @end
-@implementation NSPopover { NSWindow *_win; NSTimeInterval _left; }
+@implementation NSPopover { NSWindow *_win; NSTimeInterval _left; BOOL _held; }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_contentViewController) objc_setAssociatedObject(_contentViewController, "mw_popover", nil, OBJC_ASSOCIATION_ASSIGN); [_contentViewController release]; [_win close]; [_win release]; [super dealloc]; }
 /* a click on its status item takes the focus from it first: it still says it is shown for a moment, as on a Mac while it fades, so that the
    item's action closes it and does not open it again */
@@ -161,6 +161,7 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
     }
     _win.contentViewController = _contentViewController;   /* (this sizes the window to the view: the frame comes after) */
     [_win setFrame:[_win frameRectForContentRect:f] display:NO];
+    if (!_held) { _held = YES; [self retain]; }   /* while it shows, whether the app keeps it or not */
     [_win makeKeyAndOrderFront:nil];
     if ([(id)_delegate respondsToSelector:@selector(popoverDidShow:)]) [_delegate popoverDidShow:[NSNotification notificationWithName:NSPopoverDidShowNotification object:self]];
     [nc postNotificationName:NSPopoverDidShowNotification object:self];
@@ -169,6 +170,7 @@ NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNoti
     NSNotification *n = [NSNotification notificationWithName:NSPopoverDidCloseNotification object:self];
     if ([(id)_delegate respondsToSelector:@selector(popoverDidClose:)]) [_delegate popoverDidClose:n];
     [[NSNotificationCenter defaultCenter] postNotification:n];
+    if (_held) { _held = NO; [self autorelease]; }
 }
 - (void)performClose:(id)s { if (![(id)_delegate respondsToSelector:@selector(popoverShouldClose:)] || [_delegate popoverShouldClose:self]) [self close]; }
 @end

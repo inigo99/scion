@@ -528,6 +528,8 @@ final class _MWTextNode: _MWNode {
     }
     override func draw(_ g: CGContext) {
         guard !isHidden else { return }
+        var string = self.string
+        if onSelection { let m = NSMutableAttributedString(attributedString: string); m.addAttribute(.foregroundColor, value: NSColor.white, range: NSRange(location: 0, length: m.length)); string = m }
         if lineLimit == 1 || frame.height < single.height * 1.5 {   // one line: it never wraps, and ends in "..." where it does not fit
             if frame.width >= single.width - 1 { return string.draw(at: frame.origin) }
             let m = NSMutableAttributedString(attributedString: string), all = NSRange(location: 0, length: m.length)
@@ -596,10 +598,11 @@ extension Image: View, _MWResolvable {
         let natural = b.symbol ? CGSize(width: ceil(fontSize * 1.25), height: ceil(fontSize * 1.25)) : b.image.size
         let tint = env.isEnabled ? (env.foregroundColor?.nsColor ?? .labelColor) : .disabledControlTextColor
         let img = (b.template || b.symbol) ? _mwTinted(b.image, tint, natural) : b.image
+        weak var me: _MWNode?
         let n = _MWDrawNode(ideal: b.resizable ? nil : natural) { _, r in
-            img.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            (me?.onSelection == true && (b.template || b.symbol) ? _mwTinted(b.image, .white, natural) : img).draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
+        me = n; n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
         return [n]
     }
 }

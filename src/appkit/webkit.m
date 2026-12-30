@@ -66,6 +66,7 @@ static NSString *handler_key(NSString *n, WKContentWorld *w) { return w == [WKCo
 @interface WKPDFConfiguration : NSObject @property CGRect rect; @end @implementation WKPDFConfiguration @end
 @implementation WKFindConfiguration - (instancetype)init { if ((self = [super init])) _wraps = YES; return self; } @end
 @implementation WKFindResult { @public BOOL _found; } - (BOOL)matchFound { return _found; } @end
+static BOOL mw_is_dark(NSView *v) { return [v.effectiveAppearance.name rangeOfString:@"Dark"].location != NSNotFound; }
 @implementation WKWebViewConfiguration { @public NSMutableDictionary *_schemes, *_more; } - (BOOL)allowsInlinePredictions { return NO; } - (void)setAllowsInlinePredictions:(BOOL)f {}
 @synthesize defaultWebpagePreferences = _page; - (void)setDefaultWebpagePreferences:(WKWebpagePreferences *)p { [p retain]; [_page release]; _page = p; }
 - (instancetype)init { if ((self = [super init])) { _userContentController = [[WKUserContentController alloc] init]; _preferences = [[WKPreferences alloc] init]; _websiteDataStore = [[WKWebsiteDataStore defaultDataStore] retain]; _processPool = [[WKProcessPool alloc] init]; _page = [[WKWebpagePreferences alloc] init]; } return self; }
@@ -144,7 +145,7 @@ static NSString *to_json(id o) { if (!o || ![NSJSONSerialization isValidJSONObje
 - (BOOL)_make {
     if (_id) return YES; if (!has_web()) return NO; static int ids; _id = ++ids; g_webs[@(_id)] = [NSValue valueWithNonretainedObject:self]; CGFloat s = self._scale; _w = MAX(1, (int)lround(self.bounds.size.width * s)); _h = MAX(1, (int)lround(self.bounds.size.height * s)); NSString *dir = @"";
     if (_configuration.websiteDataStore.persistent) { dir = [NSHomeDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/WebKit/%@/WebsiteData", [NSBundle mainBundle].bundleIdentifier ?: [NSProcessInfo processInfo].processName]]; if (![[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL]) dir = @""; }
-    NSMutableArray *m = [NSMutableArray arrayWithArray:@[@"new", @(_id), @(_w), @(_h), self._zoom, dir, _clear ? @"1" : @"0", _customUserAgent ?: @"", _configuration.applicationNameForUserAgent ?: @""]]; for (NSString *k in _configuration->_schemes) [m addObject:k]; tell(m); [self _content];
+    NSMutableArray *m = [NSMutableArray arrayWithArray:@[@"new", @(_id), @(_w), @(_h), self._zoom, dir, @((_clear ? 1 : 0) | (mw_is_dark(self) ? 2 : 0)), _customUserAgent ?: @"", _configuration.applicationNameForUserAgent ?: @""]]; for (NSString *k in _configuration->_schemes) [m addObject:k]; tell(m); [self _content];
     if (self.window.firstResponder == self) tell(@[@"focus", @(_id), @"1"]); return YES;
 }
 - (void)_content {
@@ -158,6 +159,7 @@ static void changed(WKUserContentController *c) { for (NSValue *v in g_webs.allV
 - (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self _fit]; } - (void)viewDidChangeBackingProperties { [super viewDidChangeBackingProperties]; [self _fit]; }
 - (void)setPageZoom:(CGFloat)z { _pageZoom = z > 0 ? z : 1; [self _fit]; } - (void)setMagnification:(CGFloat)z { _magnification = z > 0 ? z : 1; [self _fit]; } - (void)setMagnification:(CGFloat)m centeredAtPoint:(CGPoint)p { self.magnification = m; }
 - (void)setCustomUserAgent:(NSString *)a { if (a == _customUserAgent) return; [_customUserAgent release]; _customUserAgent = [a copy]; if (_id) tell(@[@"agent", @(_id), a ?: @""]); }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; if (_id) tell(@[@"dark", @(_id), @(mw_is_dark(self))]); }
 - (void)setValue:(id)v forKey:(NSString *)k { if (![k isEqualToString:@"drawsBackground"]) { [super setValue:v forKey:k]; return; } _clear = ![v boolValue]; if (_id) tell(@[@"clear", @(_id), _clear ? @"1" : @"0"]); }
 - (id)valueForKey:(NSString *)k { return [k isEqualToString:@"drawsBackground"] ? (id)@(!_clear) : [super valueForKey:k]; } - (void)_setDrawsBackground:(BOOL)f { [self setValue:@(f) forKey:@"drawsBackground"]; } - (BOOL)_drawsBackground { return !_clear; }
 

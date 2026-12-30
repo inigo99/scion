@@ -131,12 +131,11 @@ extension Stepper: _MWResolvable {
             Button { f?() } label: { Image(systemName: up ? "chevron.up" : "chevron.down").resizable().frame(width: 7, height: 7).frame(width: 15, height: 11).contentShape(Rectangle()) }
                 .buttonStyle(.plain).disabled(f == nil).accessibilityLabel(up ? "Increment" : "Decrement")
         }
-        return _mwResolve(HStack(spacing: 6) {
-            label
-            VStack(spacing: 0) { half(true, inc); half(false, dec) }
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: _mwGray(0.36, 1))))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: _mwGray(0.25, 0.78)), lineWidth: 1).allowsHitTesting(false))
-        }, c)
+        let arrows = VStack(spacing: 0) { half(true, inc); half(false, dec) }
+                .background { if _mwGlassOn() { _MWGlassView(shape: RoundedRectangle(cornerRadius: 7), glass: .regular) } else { RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: _mwGray(0.36, 1))) } }
+                .overlay { if !_mwGlassOn() { RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: _mwGray(0.25, 0.78)), lineWidth: 1).allowsHitTesting(false) } }
+        if c.env._mwForm != 0, let row = _mwLabeled(c, _mwResolve(label, c.child("l")), _mwOne(_mwResolve(arrows, c.child("a")))) { return row }
+        return _mwResolve(HStack(spacing: 6) { label; arrows }, c)
     }
 }
 

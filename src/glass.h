@@ -32,10 +32,11 @@ static inline glass_px glass_at(const glass_px *p, int w, int h, float x, float 
     return glass_rgb(a->r * e + b.r * f + c.r * g + d.r * z, a->g * e + b.g * f + c.g * g + d.g * z, a->b * e + b.b * f + c.b * g + d.b * z);
 }
 
-/* the glass over the rectangle x0 y0 w h (from the top left) of the W x H picture at data (BGRA, premultiplied), with corners of rad; s: pixels per point; dye: red green blue alpha, 0 to 1, or NULL;
+/* the glass over the rectangle x0 y0 w h (from the top left) of the W x H picture at data (BGRA, premultiplied; RGBA with a row below zero, which is then -row), with corners of rad; s: pixels per point; dye: red green blue alpha, 0 to 1, or NULL;
  * look: 0 the usual one, 1 clear (hardly blurred or dyed), 2 held down. -> its pixels, premultiplied, of the *n x *o at *X, *Y, to be freed; NULL when none is in sight */
 static inline uint32_t *glass_make(const uint8_t *data, long W, long H, long row, float x0, float y0, float w, float h, float rad, float s, int dark, const float *dye, int look, long *pX, long *pY, long *pn, long *po) {
     long X = (long)floorf(x0), Y = (long)floorf(y0), n = (long)ceilf(x0 + w) - X, o = (long)ceilf(y0 + h) - Y; if (n < 1 || o < 1 || X >= W || Y >= H || X + n <= 0 || Y + o <= 0 || n > 16384 || o > 16384) return NULL;
+    int blue = 0; if (row < 0) { row = -row; blue = 2; }
     float back = dark ? 38 : 236; int q = (int)lroundf(s * (look == 1 ? 1 : 3)), soft = look == 1 ? 1 : 3; if (q < 1) q = 1; long pad = (soft * 3 + 1) * q; rad = glass_min(rad, glass_min(w, h) / 2);
     /* what is under it and around, smaller */
     int bw = (int)((n + 2 * pad) / q) + 1, bh = (int)((o + 2 * pad) / q) + 1; glass_px *b = (glass_px *)malloc(sizeof(glass_px) * (size_t)bw * (size_t)bh), *t = (glass_px *)malloc(sizeof(glass_px) * (size_t)(bw > bh ? bw : bh)); uint32_t *out = (uint32_t *)calloc((size_t)n * (size_t)o, 4);
@@ -43,7 +44,7 @@ static inline uint32_t *glass_make(const uint8_t *data, long W, long H, long row
     for (int j = 0; j < bh; j++) for (int i = 0; i < bw; i++) {
         float sr = 0, sg = 0, sb = 0; int k = 0;
         for (int v = 0; v < q; v += q > 2 ? 2 : 1) for (int u = 0; u < q; u += q > 2 ? 2 : 1) {
-            long sx = glass_in(X - pad + i * q + u, 0, W - 1), sy = glass_in(Y - pad + j * q + v, 0, H - 1); const uint8_t *p = data + sy * row + sx * 4; float under = (255 - p[3]) * back / 255.f; sb += p[0] + under; sg += p[1] + under; sr += p[2] + under; k++;   /* over the desktop: as if it was plain */
+            long sx = glass_in(X - pad + i * q + u, 0, W - 1), sy = glass_in(Y - pad + j * q + v, 0, H - 1); const uint8_t *p = data + sy * row + sx * 4; float under = (255 - p[3]) * back / 255.f; sb += p[blue] + under; sg += p[1] + under; sr += p[2 - blue] + under; k++;   /* over the desktop: as if it was plain */
         }
         b[j * bw + i] = glass_rgb(sr / (float)k, sg / (float)k, sb / (float)k);
     }

@@ -44,7 +44,7 @@ int64_t web_op(int op, uint64_t a, uint64_t b) {
 /* ======================================================================= WebKitGTK's functions */
 typedef void *P; typedef const char *S; typedef void (*Fn)(void); struct Err { uint32_t domain; int code; char *message; }; struct Rgba { double r, g, b, a; };
 #define ALL(X) \
-    X(int, gtk_init_check, (int *, char ***)) X(void, gtk_main, (void)) X(P, gtk_offscreen_window_new, (void)) X(P, gtk_offscreen_window_get_surface, (P)) X(void, gtk_container_add, (P, P)) X(void, gtk_widget_show_all, (P)) \
+    X(int, gtk_init_check, (int *, char ***)) X(void, gtk_main, (void)) X(P, gtk_offscreen_window_new, (void)) X(P, gtk_settings_get_default, ()) X(P, gtk_offscreen_window_get_surface, (P)) X(void, gtk_container_add, (P, P)) X(void, gtk_widget_show_all, (P)) \
     X(void, gtk_widget_set_size_request, (P, int, int)) X(void, gtk_window_resize, (P, int, int)) X(void, gtk_window_set_default_size, (P, int, int)) X(void, gtk_widget_destroy, (P)) X(void, gtk_widget_grab_focus, (P)) X(P, gtk_widget_get_window, (P)) X(int, gtk_widget_event, (P, P)) X(void, gtk_widget_queue_draw, (P)) \
     X(void, gtk_widget_set_app_paintable, (P, int)) X(void, gtk_widget_set_visual, (P, P)) X(P, gdk_screen_get_default, (void)) X(P, gdk_screen_get_rgba_visual, (P)) \
     X(P, gdk_event_new, (int)) X(void, gdk_event_free, (P)) X(void, gdk_event_set_device, (P, P)) X(P, gdk_display_get_default, (void)) X(P, gdk_display_get_default_seat, (P)) X(P, gdk_seat_get_pointer, (P)) X(P, gdk_seat_get_keyboard, (P)) X(P, gdk_keymap_get_for_display, (P)) X(int, gdk_keymap_get_entries_for_keyval, (P, unsigned, P *, int *)) X(unsigned, gdk_unicode_to_keyval, (uint32_t)) \
@@ -145,7 +145,9 @@ static void content(View *v, const Msg &m) {
     v->handlers = now;
 }
 static void backdrop(View *v, bool clear) { Rgba c = {1, 1, 1, clear ? 0. : 1.}; if (clear) c = {0, 0, 0, 0}; webkit_web_view_set_background_color(v->web, &c); gtk_widget_queue_draw(v->web); }
-/* "new" id w h zoom directory("": nothing is kept) clear(0, 1) agent appname, then the schemes that the program answers */
+/* what pages ask with prefers-color-scheme: GTK's own setting, for every view of the program */
+static void prefer_dark(bool on) { g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", on ? 1 : 0, nullptr); }
+/* "new" id w h zoom directory("": nothing is kept) look(1 clear, 2 dark) agent appname, then the schemes that the program answers */
 static void make(const Msg &m) {
     if (m.size() < 9) return; View *v = new View; v->id = atoi(m[1].c_str()); v->w = std::max(1, atoi(m[2].c_str())); v->h = std::max(1, atoi(m[3].c_str())); v->zoom = atof(m[4].c_str()); const std::string &dir = m[5];
     P &c = g_contexts[dir]; if (!c) { P dm = dir.empty() ? webkit_website_data_manager_new_ephemeral() : webkit_website_data_manager_new("base-data-directory", dir.c_str(), "base-cache-directory", (dir + "/Cache").c_str(), nullptr); c = webkit_web_context_new_with_website_data_manager(dm); if (!dir.empty()) webkit_cookie_manager_set_persistent_storage(webkit_web_context_get_cookie_manager(c), (dir + "/cookies.sqlite").c_str(), 1); }
@@ -153,7 +155,7 @@ static void make(const Msg &m) {
     v->ctx = c; v->ucm = webkit_user_content_manager_new(); v->web = g_object_new(webkit_web_view_get_type(), "web-context", c, "user-content-manager", v->ucm, nullptr); v->win = gtk_offscreen_window_new();
     P s = webkit_web_view_get_settings(v->web); g_object_set(s, "enable-developer-extras", 0, "allow-file-access-from-file-urls", 1, "allow-universal-access-from-file-urls", 1, "hardware-acceleration-policy", 2, "javascript-can-access-clipboard", 1, nullptr);
     if (!m[7].empty()) webkit_settings_set_user_agent(s, m[7].c_str()); else if (!m[8].empty()) { size_t k = m[8].find('/'); std::string n = m[8].substr(0, k), ver = k == std::string::npos ? "" : m[8].substr(k + 1); webkit_settings_set_user_agent_with_application_details(s, n.c_str(), or_null(ver)); }
-    P vis = gdk_screen_get_rgba_visual(gdk_screen_get_default()); if (vis) gtk_widget_set_visual(v->win, vis); gtk_widget_set_app_paintable(v->win, 1); if (m[6] == "1") backdrop(v, true);
+    P vis = gdk_screen_get_rgba_visual(gdk_screen_get_default()); if (vis) gtk_widget_set_visual(v->win, vis); gtk_widget_set_app_paintable(v->win, 1); if (atoi(m[6].c_str()) & 1) backdrop(v, true); prefer_dark(atoi(m[6].c_str()) & 2);
     webkit_web_view_set_zoom_level(v->web, v->zoom); gtk_window_set_default_size(v->win, v->w, v->h); gtk_widget_set_size_request(v->web, v->w, v->h); gtk_container_add(v->win, v->web);
     on(v->win, "damage-event", (void *)damaged, v); on(v->web, "load-changed", (void *)loaded, v); on(v->web, "load-failed", (void *)failed, v); on(v->web, "decide-policy", (void *)policy, v); on(v->web, "create", (void *)none, v); on(v->web, "context-menu", (void *)context, v); on(v->web, "mouse-target-changed", (void *)target, v); on(v->web, "script-dialog", (void *)dialog, v); on(v->web, "show-option-menu", (void *)options, v); on(v->web, "close", (void *)closed, v); on(v->web, "web-process-terminated", (void *)crashed, v);
     for (S k : {"notify::title", "notify::uri", "notify::estimated-load-progress"}) on(v->web, k, (void *)changed, v); P fc = webkit_web_view_get_find_controller(v->web); on(fc, "found-text", (void *)found, v); on(fc, "failed-to-find-text", (void *)lost, v);
@@ -210,6 +212,7 @@ static void command(const Msg &m) {
     else if (op == "edit") webkit_web_view_execute_editing_command(v->web, s(2).c_str());
     else if (op == "agent") { P t = webkit_web_view_get_settings(v->web); webkit_settings_set_user_agent(t, or_null(s(2))); }
     else if (op == "clear") backdrop(v, d(2) != 0);
+    else if (op == "dark") prefer_dark(d(2) != 0);
     else if (op == "find") { P f = webkit_web_view_get_find_controller(v->web); if (s(2).empty()) webkit_find_controller_search_finish(f); else webkit_find_controller_search(f, s(2).c_str(), (uint32_t)d(3), 1000); }
     else if (op == "end") {
         for (auto i = g_asks.begin(); i != g_asks.end();) { int k = i->first; bool mine = i->second.v == v; ++i; if (mine) answer({"answer", num(k), "0", "its view is gone"}); }

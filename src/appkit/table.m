@@ -184,7 +184,7 @@
 - (void)drawRect:(NSRect)r {
     NSTableView *t = _tableView;
     NSRect b = self.bounds;
-    [[NSColor controlBackgroundColor] set]; NSRectFill(b);
+    if (mw_glass_on()) { [mw_glass_paper() set]; NSRectFillUsingOperation(b, NSCompositingOperationSourceOver); } else { [[NSColor controlBackgroundColor] set]; NSRectFill(b); }
     [[NSColor separatorColor] set]; NSRectFill(NSMakeRect(b.origin.x, NSMaxY(b) - 1, b.size.width, 1));
     NSInteger n = (NSInteger)[t.tableColumns count];
     for (NSInteger i = 0; i < n; i++) {
@@ -249,7 +249,7 @@
 }
 - (void)drawSelectionInRect:(NSRect)r {
     if (_selectionHighlightStyle == NSTableViewSelectionHighlightStyleNone) return;
-    mw_fill_round(NSInsetRect(self.bounds, mw_glass_on() ? 10 : 5, 0), mw_glass_on() ? 8 : 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
+    mw_fill_round(NSInsetRect(self.bounds, [self.superview isKindOfClass:[NSTableView class]] && [(NSTableView *)self.superview _mwFloats] ? 3 : 5, 0), mw_glass_on() ? 8 : 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
 }
 - (void)drawSeparatorInRect:(NSRect)r { }
 - (void)drawDraggingDestinationFeedbackInRect:(NSRect)r { }
@@ -737,6 +737,8 @@ static char kColumn;
             NSRect f = NSMakeRect(cr.origin.x + ind + _intercellSpacing.width / 2, sp / 2, cr.size.width - ind - _intercellSpacing.width, rr.size.height - sp);
             if ([c integerValue] < 0) f = NSMakeRect(ind, 0, rr.size.width - ind, rr.size.height);   /* after its triangle */
             if (!NSEqualRects(v.frame, f)) [v setFrame:f];
+            NSTextField *t = group && [v isMemberOfClass:[NSTableCellView class]] ? [(NSTableCellView *)v textField] : nil;   /* a group's title is laid out by the table: in line with its triangle */
+            if (t.translatesAutoresizingMaskIntoConstraints && t.superview == v) [t setFrameOrigin:NSMakePoint(t.frame.origin.x, round((f.size.height - t.frame.size.height) / 2))];
         }
     }
     [self _mwUpdateSelectedRowViews];

@@ -2,9 +2,14 @@
 
 ## Unreleased
 
-- **The glass look of macOS 26, for any app.** Turn it on in Scion's window, in **Settings**, or for one app in its menu: its buttons, menus' buttons, bars and side panels are made of glass that blurs and
+- **The glass look of macOS 26, for any app.** Turn it on in Scion's window, in **Settings**, or for one app in its menu: its buttons, fields, tabs, menus, bars, side panels and popovers are made of glass that blurs and
   bends what is behind, and so is Scion's own window. On Windows 11 (22H2 or newer) the desktop shows through the windows. It is off by default. The glass that apps draw
   themselves (`NSGlassEffectView`, SwiftUI's `glassEffect` and `.glass` buttons) is real too, on or off; most ask first whether this is macOS 26, and Scion says 14.6: `SCION_MACOS=26.0` tells them it is.
+- **Settings of SwiftUI apps are laid out as on a Mac**: a grouped form has a box for each section, with labels at the left and controls at the right, and the other one lines its labels up. Labels and controls share
+  their line of text, and the chosen row of a list is in white letters.
+- **Fixed: symbols were drawn mirrored** in most views (the magnifying glass, `sidebar.left`), and some fifty more are drawn instead of a dot.
+- **Fixed**: a popover that the app does not keep closed at once, an alert was not over its window, `NSBox` made in code had no title, and the titles of groups in a list were out of line with their triangles.
+- In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,

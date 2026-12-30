@@ -179,6 +179,7 @@ final class _MWButtonNode: _MWTapNode {
     let kind: _MWButtonKind
     let action: () -> Void
     var role: ButtonRole?
+    var bare = false   // on a pill it shares
     var shortcut: (KeyEquivalent, EventModifiers)?
     init(_ label: _MWNode, kind: _MWButtonKind, action: @escaping () -> Void) {
         self.kind = kind; self.action = action
@@ -194,6 +195,7 @@ final class _MWButtonNode: _MWTapNode {
     override func draw(_ g: CGContext) {
         guard !isHidden else { return }
         switch kind {
+        case .bordered where bare: if pressed { _mwRounded(g, frame, frame.height / 2, fill: _mwGray(1, 0, 0.12)) }
         case .bordered:
             _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? _mwGray(0.45, 0.88) : _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78), held: pressed)
         case .prominent:
@@ -256,7 +258,7 @@ extension EnvironmentValues {
 extension View {
     public func toggleStyle<S>(_ style: S) -> some View where S: ToggleStyle {
         let b = style as? _MWBuiltinToggle
-        return environment(\._mwSwitch, b?.isSwitch ?? false).environment(\._mwToggleStyle, b != nil ? nil : { _mwResolve(style.makeBody(configuration: $0), $1) })
+        return environment(\._mwSwitch, b?.isSwitch ?? false).environment(\._mwToggleChosen, !(style is DefaultToggleStyle)).environment(\._mwToggleStyle, b != nil ? nil : { _mwResolve(style.makeBody(configuration: $0), $1) })
     }
     public func labelsHidden() -> some View { environment(\._mwLabelsHidden, true) }
 }
@@ -280,8 +282,10 @@ extension Toggle: _MWResolvable {
             return f(ToggleStyleConfiguration(label: .init(make: make), isOn: b), c.child("st"))
         }
         let labelNodes = c.env._mwLabelsHidden ? [] : _mwResolve(label, c.child("l"))
-        let mark = _MWToggleMark(on: b.wrappedValue, isSwitch: c.env._mwSwitch, enabled: c.env.isEnabled)
-        let row = c.env._mwSwitch ? _MWStackNode(.horizontal, spacing: 8, cross: .center, labelNodes + [mark])
+        let grouped = c.env._mwForm == 2, isSwitch = c.env._mwSwitch || (grouped && !c.env._mwToggleChosen)   // (a grouped form's are switches)
+        let mark = _MWToggleMark(on: b.wrappedValue, isSwitch: isSwitch, enabled: c.env.isEnabled)
+        if grouped || isSwitch { let t = _MWToggleNode([mark], binding: b); t.enabled = c.env.isEnabled; if let row = _mwLabeled(c, labelNodes, t) { return row } }
+        let row = isSwitch ? _MWStackNode(.horizontal, spacing: 8, cross: .center, labelNodes + [mark])
                                   : _MWStackNode(.horizontal, spacing: 6, cross: .center, [mark] + labelNodes)
         let t = _MWToggleNode([row], binding: b)
         t.enabled = c.env.isEnabled
@@ -302,9 +306,9 @@ final class _MWToggleMark: _MWNode {
         let accent = enabled ? NSColor.controlAccentColor : _mwGray(0.4, 0.75)
         if isSwitch {
             _mwRounded(g, frame, frame.height / 2, fill: on ? accent : _mwGray(0.3, 0.8))
-            let d = frame.height - 4
+            let d = frame.height - 4, w = _mwGlassOn() ? d * 1.35 : d
             CGContextSetFillColorWithColor(g, NSColor.white.cgColor)
-            CGContextFillEllipseInRect(g, CGRect(x: on ? frame.maxX - d - 2 : frame.minX + 2, y: frame.minY + 2, width: d, height: d))
+            CGContextAddPath(g, Path(roundedRect: CGRect(x: on ? frame.maxX - w - 2 : frame.minX + 2, y: frame.minY + 2, width: w, height: d), cornerRadius: d / 2).cgPath); CGContextFillPath(g)
         } else {
             _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 3, fill: on ? accent : _mwGray(0.25, 1), stroke: on ? nil : _mwGray(0.45, 0.72))
             if on {
@@ -443,7 +447,7 @@ final class _MWMenuNode: _MWTapNode {
         _mwMenu(items).popUp(positioning: nil, at: NSPoint(x: frame.minX, y: frame.maxY + 2), in: v)
     }
 }
-func _mwChevron(_ g: CGContext, _ c: CGPoint, down: Bool, both: Bool = false) {
+func _mwChevron(_ g: CGContext, _ c: CGPoint, down: Bool, both: Bool = false, color: NSColor? = nil) {
     var p = Path()
     if both {
         p.move(to: CGPoint(x: c.x - 3, y: c.y - 2)); p.addLine(to: CGPoint(x: c.x, y: c.y - 5)); p.addLine(to: CGPoint(x: c.x + 3, y: c.y - 2))
@@ -451,7 +455,7 @@ func _mwChevron(_ g: CGContext, _ c: CGPoint, down: Bool, both: Bool = false) {
     } else {
         p.move(to: CGPoint(x: c.x - 3.5, y: c.y - 1.5)); p.addLine(to: CGPoint(x: c.x, y: c.y + 2)); p.addLine(to: CGPoint(x: c.x + 3.5, y: c.y - 1.5))
     }
-    _mwStroke(g, p, _mwGray(0.9, 0.25), StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+    _mwStroke(g, p, color ?? _mwGray(0.9, 0.25), StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 }
 
 // MARK: - pickers
@@ -507,7 +511,7 @@ extension Picker: _MWResolvable {
         if c.env._mwLabelsHidden { return [p] }
         let l = _mwResolve(label, c.child("l"))
         if l.isEmpty || (l.first?.text ?? "").isEmpty { return [p] }
-        return [_MWStackNode(.horizontal, spacing: 8, cross: Alignment(horizontal: .center, vertical: .firstTextBaseline), l + [p])]
+        return _mwLabeled(c, l, p) ?? [_MWStackNode(.horizontal, spacing: 8, cross: Alignment(horizontal: .center, vertical: .firstTextBaseline), l + [p])]
     }
 }
 /// whether a node is that of a value: tags are written as optionals by apps built with newer SDKs, and values may be
@@ -550,7 +554,7 @@ final class _MWPickerNode: _MWTapNode {
         case 0:
             _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
             if !_mwGlassOn() { _mwRounded(g, CGRect(x: frame.maxX - 19, y: frame.minY + 3, width: 16, height: frame.height - 6), 4, fill: .controlAccentColor) }
-            _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true, both: true)
+            _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true, both: true, color: _mwGlassOn() ? nil : .white)
         case 1:
             _mwBezel(g, children[0].frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.3, 0.8), stroke: _mwGray(0.22, 0.76))
             if selectedIndex >= 0 { _mwRounded(g, children[0].children[selectedIndex].frame.insetBy(dx: 1, dy: 1), _mwGlassOn() ? children[0].frame.height / 2 - 1 : 4, fill: _mwGlassOn() ? _mwGray(0.45, 0.72) : _mwGray(0.45, 1)) }
@@ -620,12 +624,15 @@ extension TextField: _MWResolvable {
         let submit = c.env._mwOnSubmit, commit = onCommit
         delegate.field = f; delegate.binding = text; delegate.onCommit = { commit(); submit?() }
         if f.stringValue != text.wrappedValue { f.stringValue = text.wrappedValue }
-        f.placeholderString = prompt
+        let l = c.env._mwForm != 0 && !c.env._mwLabelsHidden ? _mwResolve(label, c.child("l")) : [], named = !((l.first?.text ?? "").isEmpty)
+        f.placeholderString = named && prompt == l.first?.text ? "" : prompt
+        if named && c.env._mwForm == 2 { f.isBezeled = false; f.isBordered = false; f.drawsBackground = false; f.alignment = .right }
         if c.env._mwPlainField { f.isBezeled = false; f.isBordered = false; f.drawsBackground = false }
         f.isEnabled = c.env.isEnabled
         if let font = c.env.font { f.font = font.nsFont }
         let n = _MWAppKitNode(f)
         n.sizer = { p in CGSize(width: _mwFinite(p.width, 100), height: max(22, f.intrinsicContentSize.height)) }
+        if named, let row = _mwLabeled(c, l, n) { return row }
         return [n]
     }
 }
@@ -634,6 +641,7 @@ extension TextField: _MWResolvable {
 
 public struct Slider<Label, ValueLabel>: View where Label: View, ValueLabel: View {
     let value: Binding<Double>, range: ClosedRange<Double>, step: Double?, onEditingChanged: (Bool) -> Void
+    var title: AnyView? = nil
     public typealias Body = Never
     public var body: Never { _primitive("Slider") }
 }
@@ -655,7 +663,8 @@ extension Slider: _MWResolvable {
             _mwRounded(g, CGRect(x: f.minX, y: f.midY - 2, width: f.width, height: 4), 2, fill: _mwGray(0.35, 0.78))
             _mwRounded(g, CGRect(x: f.minX, y: f.midY - 2, width: f.width * frac, height: 4), 2, fill: .controlAccentColor)
             CGContextSetFillColorWithColor(g, _mwGray(0.85, 0.98).cgColor)
-            CGContextFillEllipseInRect(g, CGRect(x: f.minX + (f.width - 16) * frac, y: f.midY - 8, width: 16, height: 16))
+            let k = CGRect(x: f.minX + (f.width - 16) * frac, y: f.midY - 8, width: 16, height: 16); CGContextFillEllipseInRect(g, k)
+            if !_mwIsDark { CGContextSetStrokeColorWithColor(g, _mwGray(0, 0, 0.22).cgColor); CGContextSetLineWidth(g, 1); CGContextStrokeEllipseInRect(g, k.insetBy(dx: 0.5, dy: 0.5)) }   // white on a light window
         }
         let t = _MWTapNode([knob])
         t.range = (v.wrappedValue, r.lowerBound, r.upperBound, { n in v.wrappedValue = min(max(n, r.lowerBound), r.upperBound); changed(false) })
@@ -669,7 +678,8 @@ extension Slider: _MWResolvable {
         }
         let f = _MWFrameNode(t, alignment: .center)
         f.minW = 60; f.idealW = 160; f.maxW = .infinity; f.fixedH = 20
-        return [f]
+        guard let l = title.map({ _mwResolve($0, c.child("l")) }), !l.isEmpty, !c.env._mwLabelsHidden else { return [f] }
+        return _mwLabeled(c, l, f) ?? [_MWStackNode(.horizontal, spacing: 8, cross: .center, l + [f])]
     }
 }
 
@@ -876,7 +886,7 @@ extension List {
 }
 extension List: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
-        var e = c.env; e._mwInList = true   // (navigation links draw as rows)
+        var e = c.env; e._mwInList = true; e._mwForm = 0   // (navigation links draw as rows)
         let rows = _mwResolve(content, c.child("rows").with(env: e)).map { n -> _MWNode in
             let insets = (n.traits["ListRowInsetsTraitKey"] as? EdgeInsets?) ?? nil
             let f = _MWFrameNode(_MWPaddingNode(insets ?? EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8), n), alignment: .leading)
@@ -896,6 +906,7 @@ extension List: _MWResolvable {
             }
         }
         if let m = multi { for r in rows { if let t = r.tag?.base as? SelectionValue, m.wrappedValue.contains(t) { r.traits["selected"] = true } } }
+        for r in rows where r.traits["selected"] as? Bool == true { r.all { $0.onSelection = true } }
         let scroll = _MWScrollNode(stack, axes: .vertical, key: c.path, host: c.host)
         let anchor = c.path + "#anchor", host = c.host
         let list = _MWListNode([scroll], selection: { row, keys in
@@ -939,15 +950,9 @@ public struct Form<Content>: View where Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("Form") }
 }
-extension Form: _MWResolvable {
-    func _mwNodes(_ c: _MWContext) -> [_MWNode] {
-        [_MWStackNode(.vertical, spacing: 10, cross: Alignment(horizontal: .leading, vertical: .center), _mwResolve(content, c.child("f")))]
-    }
-}
 public protocol FormStyle {}
 public struct GroupedFormStyle: FormStyle { public init() {} }
 public struct ColumnsFormStyle: FormStyle { public init() {} }
-extension View { public func formStyle<S>(_ style: S) -> some View where S: FormStyle { self } }
 
 public struct Section<Parent, Content, Footer> {
     let header: Parent, content: Content, footer: Footer
@@ -984,13 +989,16 @@ extension Section where Parent == Text, Content: View, Footer == EmptyView {
 }
 extension Section: _MWResolvable where Parent: View, Content: View, Footer: View {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
-        var e = c.env; e.foregroundColor = .secondary; e.font = .system(size: 11, weight: .bold)
+        var e = c.env; e._mwForm = 0; if c.env._mwForm == 2 { e.font = .system(size: 13, weight: .bold) } else { e.foregroundColor = .secondary; e.font = .system(size: 11, weight: .bold) }
         var h = _mwResolve(header, c.child("h").with(env: e))
         if let b = isExpanded, !h.isEmpty {
             h = _mwResolve(Button { b.wrappedValue.toggle() } label: { HStack(spacing: 4) { Text(verbatim: b.wrappedValue ? "▾" : "▸"); header } }.buttonStyle(.plain), c.child("h").with(env: e))
         }
-        if isExpanded?.wrappedValue == false { return h }
-        return h + _mwResolve(content, c.child("c")) + _mwResolve(footer, c.child("f").with(env: e))
+        if isExpanded?.wrappedValue == false { return c.env._mwForm == 2 ? [_MWFormGroupNode(head: _mwOne(h), rows: [], foot: nil)] : h }
+        let f = _mwResolve(footer, c.child("f").with(env: e)), rows = _mwResolve(content, c.child("c"))
+        if c.env._mwForm == 2 { return [_MWFormGroupNode(head: h.isEmpty ? nil : _mwOne(h), rows: rows, foot: f.isEmpty ? nil : _mwOne(f))] }
+        for n in h + f { n.traits["formHeader"] = true }
+        return h + rows + f
     }
 }
 
@@ -1029,7 +1037,7 @@ extension TabView: _MWResolvable {
             if let s = sel, let t = pages[i].tag?.base as? SelectionValue { s.wrappedValue = t } else { host.store[key] = i; host.setNeedsUpdate() }
         }
         let page = _MWFrameNode(pages[index], alignment: .top); page.maxW = .infinity; page.maxH = .infinity
-        return [_MWStackNode(.vertical, spacing: 10, cross: .center, [bar, page])]
+        return [_MWStackNode(.vertical, spacing: 10, cross: .center, [_MWPaddingNode(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0), bar), page])]
     }
 }
 final class _MWOption: _MWNode {

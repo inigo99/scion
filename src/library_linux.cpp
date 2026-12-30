@@ -445,23 +445,27 @@ std::vector<Btn> dlg_buttons(int W, int H) {
 bool inside(const Btn &b, int mx, int my) { return mx >= b.x && my >= b.y && mx < b.x + b.w && my < b.y + b.h; }
 void button(Pic &pic, const Btn &b, bool hot, bool primary) {
     int fs = px_(14); std::string l = ellipsize(b.label, fs, b.w - px_(12), primary);
-    pic.round(b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : hot ? C.hover : C.bg, primary ? 0 : C.border);
+    if (GLASS) glass(pic, b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : 0, hot && !primary);
+    else pic.round(b.x, b.y, b.w, b.h, b.h / 2, primary ? (hot ? mix(C.primary, C.green, 0.45) : C.primary) : hot ? C.hover : C.bg, primary ? 0 : C.border);
     text(pic, b.x + (b.w - text_width(l, fs, primary)) / 2, b.y + b.h / 2, l, fs, primary ? C.on_primary : C.ink, primary);
+}
+void pane(Pic &pic, int x, int y, int w, int h, int r) {   /* of a menu or a question, over the window */
+    if (GLASS) { pic.round(x, y, w, h, r, C.bg, 0, 150); glass(pic, x, y, w, h, r); } else pic.round(x, y, w, h, r, C.bg, C.border);
 }
 void draw_all(Pic &pic) {
     view::draw(pic); int W = pic.w, H = pic.h;
     if (g_dlg && g_dlg->mx >= 0) {
         auto db = dlg_buttons(W, H); if (db.empty()) return;
-        pic.round(db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(12), C.bg, C.border);
+        pane(pic, db[0].x - px_(5), db[0].y - px_(5), db[0].w + px_(10), (int)db.size() * db[0].h + px_(10), px_(12));
         for (int i = 0; i < (int)db.size(); i++) {
             bool on = g_hover_btn >= 0 ? i == g_hover_btn : i == g_dlg->def;
-            if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(8), C.side);
+            if (on) pic.round(db[i].x, db[i].y, db[i].w, db[i].h, px_(8), C.side, 0, GLASS ? 170 : 255);
             text(pic, db[i].x + px_(12), db[i].y + db[i].h / 2, db[i].label, px_(14), C.ink);
         }
     } else if (g_dlg) {
         for (size_t i = 0; i < (size_t)W * H; i++) { uint32_t &p = pic.px[i], r = (p >> 16 & 255) * 3 / 5, g = (p >> 8 & 255) * 3 / 5, b = (p & 255) * 3 / 5; p = 0xFF000000 | r << 16 | g << 8 | b; }
         int x, y, w, h; std::vector<std::string> lines; dlg_geometry(W, H, x, y, w, h, lines);
-        pic.round(x, y, w, h, px_(18), C.bg, C.border);
+        pane(pic, x, y, w, h, px_(18));
         int ty = y + px_(34); for (auto &l : lines) { text(pic, x + px_(24), ty, l, px_(14), C.ink); ty += px_(21); }
         auto db = dlg_buttons(W, H);
         for (int i = 0; i < (int)db.size(); i++) button(pic, db[i], i == g_hover_btn, i == g_dlg->def);

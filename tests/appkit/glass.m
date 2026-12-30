@@ -26,8 +26,17 @@ int main(void) {
         g.style = 0; g.tintColor = NSColor.blueColor; draw(s); OK(blue(80, 60) > .8 && red(80, 60) < .4);
         NSBox *back = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 200, 120)]; back.boxType = NSBoxCustom; back.borderWidth = 0; back.fillColor = [NSColor colorWithRed:1 green:0 blue:0 alpha:1]; back.contentView = nil;
         NSButton *b = [NSButton buttonWithTitle:@"" target:nil action:nil]; b.frame = NSMakeRect(40, 40, 100, 24); [back addSubview:b]; draw(back);
-        BOOL on = blue(41, 41) < .05 && [rep colorAtX:90 y:68].greenComponent > .2;   /* a pill: the corner is the box's */
+        BOOL on = blue(41, 41) < .05 && [rep colorAtX:90 y:68].greenComponent > .2 && red(90, 68) - [rep colorAtX:90 y:68].greenComponent > .1;   /* a pill: the corner is the box's */
         const char *want = getenv("SCION_GLASS"); OK(on == (want && *want == '1'));
+        /* a symbol in a flipped view is not mirrored: the panel of sidebar.left is at the left */
+        NSImageRep *(^sym)(BOOL) = ^NSImageRep *(BOOL f) { NSBitmapImageRep *k = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:40 pixelsHigh:40 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+            NSGraphicsContext *was = NSGraphicsContext.currentContext, *g = [NSGraphicsContext graphicsContextWithBitmapImageRep:k]; if (f) g = [NSGraphicsContext graphicsContextWithCGContext:g.CGContext flipped:YES]; [NSGraphicsContext setCurrentContext:g];
+            [[NSImage imageWithSystemSymbolName:@"sidebar.left" accessibilityDescription:nil] drawInRect:NSMakeRect(0, 0, 40, 40) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil]; [NSGraphicsContext setCurrentContext:was]; return k; };
+        for (int f = 0; f < 2; f++) { NSBitmapImageRep *k = (NSBitmapImageRep *)sym(f); OK([k colorAtX:9 y:20].alphaComponent > .5 && [k colorAtX:27 y:20].alphaComponent < .1); }
+        /* a popover shows until it is closed, though nobody keeps it */
+        NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 200, 300, 200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO]; [w makeKeyAndOrderFront:nil]; __weak NSPopover *seen;
+        @autoreleasepool { NSPopover *p = [NSPopover new]; NSViewController *c = [NSViewController new]; c.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40)]; p.contentViewController = c; p.contentSize = NSMakeSize(80, 40); [p showRelativeToRect:NSMakeRect(0, 0, 10, 10) ofView:w.contentView preferredEdge:1]; seen = p; }
+        OK(seen.isShown); @autoreleasepool { [seen close]; } OK(!seen);
         puts(bad ? "GLASS: FAILED" : on ? "GLASS OK" : "GLASS OFF"); return bad != 0;
     }
 }

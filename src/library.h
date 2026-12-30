@@ -277,6 +277,11 @@ inline const App *have(const catalog::Item &i) { for (auto &a : G.apps) if (a.id
 inline int offers_y(int W, int H) { Geo g = geo(W, H); return px_(94) + (int)wrap(T(OFFERS_TEXT), px_(15), g.w).size() * px_(23) + px_(16); }
 inline int offers_shown(int W, int H) { return std::min((int)catalog::all().size(), std::max(1, (H - px_(76) - offers_y(W, H)) / px_(76))); }
 
+/* the clear pixels at the left of an icon drawn at a size */
+inline int clear_left(const Icon &ic, int size) {
+    for (int x = 0; x < ic.w / 4; x++) for (int y = ic.h / 4; y < ic.h * 3 / 4; y++) if ((ic.px[(size_t)y * (size_t)ic.w + (size_t)x] >> 24) > 128) return x * size / ic.w;
+    return 0;
+}
 /* everything that can be clicked, in the order Tab goes */
 inline std::vector<Hit> hits(int W, int H) {
     std::vector<Hit> out; Geo g = geo(W, H); const int fs = px_(14);
@@ -374,8 +379,8 @@ inline void draw_hit(Pic &pic, const Hit &h) {
     case QUIET: if (hot) pic.round(h.x, h.y, h.w, h.h, r, 0xFF808080, 0, 40); centered(fs, C.ink, true); break;
     case LINK: r = px_(6); text(pic, h.x, mid, h.label, px_(15), C.ink); pic.rect(h.x, mid + px_(10), h.w, std::max(1, px_(hot ? 2 : 1)), C.ink); break;
     case SWITCH: {
-        r = px_(12); int w = px_(50), t = px_(28), x = h.x + h.w - w - px_(6), y = mid - t / 2; pic.rect(h.x, h.y, h.w, 1, C.line); if (hot) pic.round(h.x, h.y + px_(4), h.w, h.h - px_(8), r, C.side, 0, GLASS ? 150 : 255);
-        text(pic, h.x + px_(8), mid - px_(13), h.label, px_(16), C.ink, true); text(pic, h.x + px_(8), mid + px_(13), ellipsize(T("Buttons, bars and side panels like glass, in every app"), fs, h.w - w - px_(30)), fs, C.soft);
+        r = px_(12); int w = px_(50), t = px_(28), x = h.x + h.w - w - px_(20), y = mid - t / 2; if (GLASS) glass(pic, h.x, h.y, h.w, h.h, r = px_(16)); else pic.round(h.x, h.y, h.w, h.h, r = px_(16), hot ? C.hover : C.side);
+        text(pic, h.x + px_(20), mid - px_(13), h.label, px_(16), C.ink, true); text(pic, h.x + px_(20), mid + px_(13), ellipsize(T("Buttons, bars and side panels like glass, in every app"), fs, h.w - w - px_(56)), fs, C.soft);
         pic.round(x, y, w, t, t / 2, h.on ? C.green : C.border); pic.round(h.on ? x + w - t + px_(3) : x + px_(3), y + px_(3), t - px_(6), t - px_(6), t / 2, h.on ? C.bg : 0xFFFFFFFF);
         break; }
     case TICK: {
@@ -433,7 +438,7 @@ inline void draw(Pic &pic) {
         text(pic, g.x, px_(62), T("Settings"), px_(32), C.ink, true);
     } else if (a) {
         if (!GLASS) pic.rect(g.side, 0, W - g.side, g.head, a->color ? a->color : tint(a->icon));
-        letter_or_icon(pic, *a, g.x, (g.head - g.icon) / 2, g.icon);
+        int gone = clear_left(a->icon, g.icon); letter_or_icon(pic, *a, g.x - gone, (g.head - g.icon) / 2, g.icon);   /* what is seen of it starts where the text under it does */
         int x = g.x + g.icon + px_(34), room = W - g.pad - x, big = px_(40); while (big > px_(24) && text_width(a->name, big, true) > room) big -= px_(4);
         text(pic, x, g.head / 2 - px_(38), ellipsize(a->name, big, room, true), big, C.ink, true);
         if (!a->version.empty()) text(pic, x, g.head / 2 - px_(2), Tf("Version %s", {a->version}), px_(15), mix(C.ink, C.soft, 0.4));

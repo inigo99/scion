@@ -194,9 +194,11 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
 - (void)performClick:(id)s { if (self.isEnabled) { [[self retain] autorelease]; [item _mwSend]; } }
 - (NSString *)stringValue { return item.label; }
 @end
+/* a button of the app's in a toolbar of glass, on the pill it shares with those next to it */
+BOOL mw_in_pill(NSView *v) { return mw_glass_on() && [v isKindOfClass:[NSButton class]] && [v.superview isKindOfClass:[_MWToolbarView class]] && [(NSButton *)v isBordered] && ![_MWToolbarView labelsIn:[(_MWToolbarView *)v.superview _mwBar]]; }
 @implementation _MWToolbarView { NSToolbar *_bar; }
 - (BOOL)isFlipped { return YES; }
-- (void)dealloc { [_bar release]; [super dealloc]; }
+- (void)dealloc { [_bar release]; [super dealloc]; } - (NSToolbar *)_mwBar { return _bar; }
 + (BOOL)labelsIn:(NSToolbar *)t { return t.displayMode == 1 || t.displayMode == 3 || (t.displayMode == 0 && [[t _mwSelectable] count]); }
 + (CGFloat)heightFor:(NSToolbar *)t { return t && t.isVisible && [[t items] count] ? [self labelsIn:t] ? 58 : 40 : 0; }
 - (void)show:(NSToolbar *)t { [t retain]; [_bar release]; _bar = t; [self arrange]; }
@@ -205,8 +207,8 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
 - (void)_mwGlass {
     NSRect run = NSZeroRect; NSArray *all = [self.subviews sortedArrayUsingComparator:^NSComparisonResult(NSView *a, NSView *b) { return a.frame.origin.x < b.frame.origin.x ? -1 : a.frame.origin.x > b.frame.origin.x; }];
     for (NSUInteger i = 0; i <= all.count; i++) {
-        NSView *v = i < all.count ? all[i] : nil; BOOL mine = [v isKindOfClass:[_MWToolbarButton class]] && !v.isHidden; NSRect f = mine ? v.frame : NSZeroRect;
-        if (run.size.width > 0 && (!mine || f.origin.x > NSMaxX(run) + 6)) { mw_glass(NSInsetRect(run, -1, 4), 16, nil, 0); run = NSZeroRect; }
+        NSView *v = i < all.count ? all[i] : nil; BOOL mine = !v.isHidden && ([v isKindOfClass:[_MWToolbarButton class]] || mw_in_pill(v)); NSRect f = mine ? v.frame : NSZeroRect;
+        if (run.size.width > 0 && (!mine || f.origin.x > NSMaxX(run) + 9)) { CGFloat w = fmax(run.size.width + 6, 34), h = 32; mw_glass(NSMakeRect(round(NSMidX(run) - w / 2), round((self.bounds.size.height - 1 - h) / 2), w, h), h / 2, nil, 0); run = NSZeroRect; }
         if (mine) run = run.size.width > 0 ? NSUnionRect(run, f) : f;
     }
 }

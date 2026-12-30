@@ -76,7 +76,7 @@ void mw_draw_image(NSImage *i, NSRect r, NSColor *tint, CGFloat alpha); /* uprig
 BOOL mw_gl_render_window(NSWindow *w, NSView *root, CGFloat scale);
 void mw_render_window(NSWindow *w);                      /* composites the views, presents (or overlays a CAMetalLayer) */
 void mw_fill_round(NSRect r, CGFloat radius, NSColor *c);
-BOOL mw_glass_on(void); void mw_glass(NSRect r, CGFloat radius, NSColor *tint, int look), mw_bezel(NSRect r, CGFloat radius, NSColor *fill, BOOL dyed, BOOL held), mw_glass_backdrop(CGContextRef c, NSRect r, CGFloat alpha);   /* glass.m */
+BOOL mw_glass_on(void); NSColor *mw_glass_paper(void); BOOL mw_in_pill(NSView *v); void mw_glass_panel(NSRect r, CGFloat radius); void mw_glass(NSRect r, CGFloat radius, NSColor *tint, int look), mw_bezel(NSRect r, CGFloat radius, NSColor *fill, BOOL dyed, BOOL held), mw_glass_backdrop(CGContextRef c, NSRect r, CGFloat alpha);   /* glass.m */
 void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
 @interface NSGridCell (MWLayout) - (NSGridCell *)_mwMergeHead; - (void)_mwMergeInto:(NSGridCell *)h; @end
 @interface NSGridView (MWLayout) - (NSArray *)_mwCells; - (void)_mwLinesHidden; - (NSLayoutGuide *)_mwGuide:(id)line; @end

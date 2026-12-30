@@ -665,6 +665,33 @@ static void sym_fill(CGContextRef c, const CGFloat *p, int n) {
  * L polyline, F filled polygon, G polygon, E circle in a box, O ellipse, D disc, S rounded box (x y w h radius), R the same, B the same, A arc
  * (center, radius, degrees), W line width. G, O and R are filled in the ".fill" variant and outlined else; F, D and B always filled. */
 static const struct { const char *name, *d; } SYMS[] = {
+    {"arrowshape.turn.up.left", "W7 G44 82 10 52 44 22 44 40 70 36 90 14 84 52 44 64"},
+    {"arrowshape.turn.up.right", "W7 G56 82 90 52 56 22 56 40 30 36 10 14 16 52 56 64"},
+    {"arrow.turn.down.right", "W8 L20 86 20 34 84 34 L64 54 84 34 64 14"},
+    {"arrow.turn.up.left", "W8 L80 14 80 66 16 66 L36 86 16 66 36 46"},
+    {"hourglass", "W7 L22 92 78 92 L22 8 78 8 L30 92 30 74 50 50 30 26 30 8 L70 92 70 74 50 50 70 26 70 8"},
+    {"quote.bubble", "W7 S10 28 80 58 14 L30 28 24 10 46 28 L32 66 68 66 L32 48 56 48"},
+    {"creditcard", "W7 S8 18 84 64 8 B8 56 84 12 1 L20 36 40 36"},
+    {"rectangle.portrait.and.arrow.right", "W7 L56 72 56 90 16 90 16 10 56 10 56 28 L36 50 92 50 L76 66 92 50 76 34"},
+    {"forward.end", "F16 82 16 18 68 50 W9 L78 80 78 20"},
+    {"backward.end", "F84 82 84 18 32 50 W9 L22 80 22 20"},
+    {"bold", "W11 L32 14 32 86 52 86 L32 50 56 50 A52 68 18 -90 90 L32 14 56 14 A56 32 18 -90 90"}, {"italic", "W8 L44 86 74 86 L26 14 56 14 L59 86 41 14"}, {"underline", "W8 L28 88 28 50 A50 50 22 180 360 L72 50 72 88 L24 12 76 12"},
+    {"strikethrough", "W8 L12 50 88 50 L68 76 56 86 42 86 32 76 34 62 L30 26 42 14 58 14 69 26 66 38"}, {"text.page", "W7 L20 8 20 92 58 92 80 70 80 8 20 8 L58 92 58 70 80 70 L34 52 66 52 L34 38 66 38 L34 24 54 24"}, {"document", "W7 L20 8 20 92 58 92 80 70 80 8 20 8 L58 92 58 70 80 70"},
+    {"document.on.document", "W7 S12 8 52 64 7 L34 84 34 92 88 92 88 28 74 28"}, {"text", "W8 L12 80 88 80 L12 60 88 60 L12 40 88 40 L12 20 60 20"}, {"viewfinder", "W8 L12 66 12 88 34 88 L66 88 88 88 88 66 L88 34 88 12 66 12 L34 12 12 12 12 34"},
+    {"shippingbox", "W7 L50 92 14 74 14 28 50 8 86 28 86 74 50 92 L14 74 50 54 86 74 L50 54 50 8 L32 83 68 64"}, {"cube", "W7 L50 92 14 74 14 28 50 8 86 28 86 74 50 92 L14 74 50 54 86 74 L50 54 50 8"}, {"curlybraces", "W8 L36 90 26 84 26 60 14 50 26 40 26 16 36 10 L64 90 74 84 74 60 86 50 74 40 74 16 64 10"},
+    {"icloud", "W8 L28 30 74 30 A74 44 14 -90 90 A52 56 22 20 170 A28 45 15 90 270"}, {"icloud.and.arrow.down", "W8 L28 30 74 30 A74 44 14 -90 90 A52 56 22 20 170 A28 45 15 90 270 L50 50 50 6 L38 18 50 6 62 18"}, {"icloud.and.arrow.up", "W8 L28 30 74 30 A74 44 14 -90 90 A52 56 22 20 170 A28 45 15 90 270 L50 6 50 50 L38 38 50 50 62 38"},
+    {"rotate.right", "W8 A50 42 30 100 400 L32 78 48 72 40 58"}, {"rotate.left", "W8 A50 42 30 80 -220 L68 78 52 72 60 58"}, {"puzzlepiece", "W8 L14 14 14 40 A20 50 10 -120 120 L14 60 14 78 38 78 A50 84 11 210 -30 L62 78 82 78 82 14 14 14"},
+    {"plusminus", "W8 L50 90 50 50 L30 70 70 70 L30 26 70 26"}, {"dollarsign", "W8 L50 94 50 6 L70 70 58 80 42 80 31 68 40 55 60 46 69 33 58 20 42 20 30 30"}, {"forward", "F12 82 12 18 52 50 F48 82 48 18 88 50"},
+    {"backward", "F88 82 88 18 48 50 F52 82 52 18 12 50"}, {"delete.left", "W7 L34 82 90 82 90 18 34 18 8 50 34 82 L50 62 74 38 L74 62 50 38"}, {"phone", "W9 L28 86 18 74 24 46 46 24 74 18 86 28 70 40 60 34 34 60 40 70 28 86"},
+    {"computermouse", "W7 S28 8 44 84 22 L50 92 50 62"}, {"magicmouse", "W7 S28 8 44 84 22 L50 80 50 64"}, {"gift", "W7 S16 10 68 46 4 S10 56 80 18 4 L50 10 50 74 L50 74 34 92 26 82 50 74 74 82 66 92 50 74"},
+    {"cup.and.saucer", "W7 L18 76 18 44 30 28 58 28 70 44 70 76 18 76 A70 58 12 -90 90 L12 14 80 14"}, {"door.left.hand.open", "W7 L8 10 92 10 L24 10 24 90 60 90 60 10 L60 84 78 84 78 10 D50 47 7 7"}, {"door.left.hand.closed", "W7 L8 10 92 10 S24 10 52 80 4 D34 47 7 7"},
+    {"megaphone", "W7 L14 58 14 42 30 42 82 20 82 80 30 58 14 58 L34 42 42 14 54 14 48 36"}, {"mail", "W7 S8 20 84 60 7 L10 76 50 44 90 76"}, {"filemenu.and.selection", "W7 S10 16 80 68 8 L10 66 90 66 L22 50 60 50 L22 34 50 34"},
+    {"contextualmenu.and.cursorarrow", "W7 S10 16 80 68 8 L22 66 60 66 L22 48 60 48 F62 44 62 8 72 18 86 16"}, {"dot.radiowaves.left.and.right", "W8 D43 43 14 14 A50 50 24 -45 45 A50 50 24 135 225 A50 50 40 -45 45 A50 50 40 135 225"}, {"apple.terminal", "W7 S10 16 80 68 8 L24 66 40 52 24 38 L48 34 68 34"},
+    {"character.textbox", "W7 S10 16 80 68 8 L38 36 50 66 62 36 L42 46 58 46"}, {"capsule", "W7 S8 28 84 44 22 "}, {"location.north", "G50 90 80 14 50 30 20 14"},
+    {"sunglasses", "W7 O10 32 34 32 O56 32 34 32 L44 52 56 52 L10 52 4 66 L90 52 96 66"}, {"paragraphsign", "W8 L78 88 42 88 A42 68 20 90 270 L52 88 52 10 L70 88 70 10"}, {"chevron.left.slash.chevron.right", "W8 L28 74 6 50 28 26 L72 74 94 50 72 26 L42 18 58 82"},
+    {"applescript", "W7 L20 8 20 92 58 92 80 70 80 8 20 8 L58 92 58 70 80 70 L34 24 46 52 58 24 L38 34 54 34"}, {"inset.filled.topthird.middlethird.bottomthird.rectangle", "W7 S10 16 80 68 8 L10 62 90 62 L10 38 90 38"}, {"inset.filled.bottomthird.rectangle", "W7 S10 16 80 68 8 B18 24 64 18 3"},
+    {"inset.filled.topleft.rectangle", "W7 S10 16 80 68 8 B18 52 32 24 3"}, {"inset.filled.leadinghalf.rectangle", "W7 S10 16 80 68 8 B18 24 30 52 3"}, {"inset.filled.trailinghalf.rectangle", "W7 S10 16 80 68 8 B52 24 30 52 3"},
+    {"microphone", "W8 R36 40 28 50 14 A50 50 28 180 360 L50 22 50 8 L34 8 66 8"},
     {"alert", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"}, {"exclamationmark.triangle", "W8 G50 88 10 14 90 14 L50 62 50 40 D46 22 8 8"},
     {"antenna.radiowaves.left.and.right", "W8 D43 53 14 14 L50 50 50 10 A50 60 22 -40 40 A50 60 22 140 220 A50 60 38 -40 40 A50 60 38 140 220"},
     {"arrow.up.left.and.arrow.down.right", "W9 L12 88 42 58 L12 60 12 88 40 88 L88 12 58 42 L88 40 88 12 60 12"}, {"arrow.down.right.and.arrow.up.left", "W9 L10 90 42 58 L42 84 42 58 16 58 L90 10 58 42 L58 16 58 42 84 42"},
@@ -742,10 +769,10 @@ static void sym_strokes(CGContextRef c, const char *d, BOOL fill) {
     }
 }
 static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) {
-    CGFloat side = fmin(r.size.width, r.size.height);
+    CGFloat side = fmin(r.size.width, fabs(r.size.height)), up = r.size.height < 0 ? -side : side;   /* a height below zero: upside down, in a flipped view */
     CGContextSaveGState(c);
-    CGContextTranslateCTM(c, r.origin.x + (r.size.width - side) / 2, r.origin.y + (r.size.height - side) / 2);
-    CGContextScaleCTM(c, side, side);
+    CGContextTranslateCTM(c, r.origin.x + (r.size.width - side) / 2, r.origin.y + (r.size.height - up) / 2);
+    CGContextScaleCTM(c, side, up);
     CGContextSetFillColorWithColor(c, col.CGColor); CGContextSetStrokeColorWithColor(c, col.CGColor);
     CGContextSetLineWidth(c, 0.1); CGContextSetLineCap(c, kCGLineCapRound); CGContextSetLineJoin(c, kCGLineJoinRound);
     BOOL fill = [name hasSuffix:@".fill"];
@@ -857,7 +884,7 @@ static void draw_symbol(CGContextRef c, NSString *name, CGRect r, NSColor *col) 
         CGFloat ang = [base hasPrefix:@"arrow.down"] ? M_PI : [base hasPrefix:@"arrow.left"] ? M_PI / 2 : [base hasPrefix:@"arrow.right"] ? -M_PI / 2 : 0;
         CGContextTranslateCTM(c, 0.5, 0.5); CGContextRotateCTM(c, ang); CGContextTranslateCTM(c, -0.5, -0.5);
         sym_line(c, a, 2); sym_line(c, h, 3);
-    } else CGContextFillEllipseInRect(c, CGRectMake(0.35, 0.35, 0.3, 0.3)); /* anything else: a dot */
+    } else { if (getenv("SCION_TRACE_SYMBOLS")) fprintf(stderr, "[scion] no drawing of the symbol %s\n", base.UTF8String); CGContextFillEllipseInRect(c, CGRectMake(0.35, 0.35, 0.3, 0.3)); } /* anything else: a dot */
     CGContextRestoreGState(c);
 }
 
@@ -1233,13 +1260,15 @@ static void render_window(NSWindow *w) {
     CAMetalLayer *metal = nil;
     /* with a Metal view the other views go over its image (transparent background); otherwise the window's background */
     if (!find_metal(root)) {
+        BOOL pop = [w isKindOfClass:NSClassFromString(@"MWPopoverWindow")];
         NSColor *bg = w.backgroundColor ? w.backgroundColor : [NSColor windowBackgroundColor];
         if (bg.alphaComponent < 1 && (w.styleMask & NSWindowStyleMaskTitled)) { CGContextSetFillColorWithColor(c, [NSColor windowBackgroundColor].CGColor); CGContextFillRect(c, root.frame); }   /* the host's windows with a title are not seen through: what shows on a Mac is the material of its bar */
-        if (mw_glass_on() && (w.styleMask & NSWindowStyleMaskTitled) && (!w.backgroundColor || [w.backgroundColor isEqual:[NSColor windowBackgroundColor]]))
+        if (mw_glass_on() && ((w.styleMask & NSWindowStyleMaskTitled) || pop) && (!w.backgroundColor || [w.backgroundColor isEqual:[NSColor windowBackgroundColor]]))
 {
             static char key; NSNumber *through = objc_getAssociatedObject(w, &key);
             if (!through) { through = @(ui(UI_WINDOW_SET, [w _mwId], UI_W_BACKDROP, 1, 0, 0) == 1); objc_setAssociatedObject(w, &key, through, OBJC_ASSOCIATION_RETAIN); }
             mw_glass_backdrop(c, root.frame, through.boolValue ? .55 : 1);
+            if (pop) { ui(UI_WINDOW_SET, [w _mwId], UI_W_ROUND, lround(12 * s), 0, 0); mw_glass(root.frame, 12, nil, 0); }
         }
         else { CGContextSetFillColorWithColor(c, bg.CGColor); CGContextFillRect(c, root.frame); }
     }
