@@ -24,10 +24,16 @@ out=$(SCION_TRACE=1 scion "$A" 2>&1 || true); echo "$out" | grep -q 'profile: .*
 echo "# mine" > "$P"; if scion diagnose --fix "$A" >/dev/null 2>&1; then echo "FAIL diagnose: --fix over the user's profile"; exit 1; fi
 [ "$(cat "$P")" = "# mine" ] || { echo "FAIL diagnose: --fix changed the user's profile"; exit 1; }
 echo "OK   scion diagnose"
+# the glass look: for every app, but for one
+cp glass_"$([ "$(uname -m)" = x86_64 ] && echo x86_64 || echo arm64)" "$A/Contents/MacOS/Thing"
+for t in "* 1:OK" "* 0:OFF" "* 1\norg.scion.thing 0:OFF" "org.scion.thing 1:OK"; do
+    printf "${t%:*}\n" > "$T/config/glass"; out=$(scion "$A" 2>&1 || true); echo "$out" | grep -q "GLASS ${t##*:}" || { echo "FAIL glass: ${t%:*}"; echo "$out"; exit 1; }
+done
+echo "OK   the glass look, by app"
 # the Linux window: an app added to it is Scion's copy, which goes away with it; the original stays
 case $S in *.exe) exit 0 ;; esac
 export XDG_DATA_HOME="$T/data" SDL_VIDEODRIVER=dummy SCION_LIBRARY_SHOT="$T/w.bmp"; C="$T/data/scion-apps/app-org.scion.thing/Thing.app"
-ln -s Thing "$A/Contents/MacOS/link"
+cp plugins_app_"$([ "$(uname -m)" = x86_64 ] && echo x86_64 || echo arm64)" "$A/Contents/MacOS/Thing"; ln -s Thing "$A/Contents/MacOS/link"
 scion library --add "$A" >/dev/null 2>&1 || true
 [ -x "$C/Contents/MacOS/Thing" ] && [ -L "$C/Contents/MacOS/link" ] && grep -q "X-Scion-Path=$C" "$T"/data/applications/*.desktop || { echo "FAIL library: no copy of the app"; exit 1; }
 scion uninstall org.scion.thing >/dev/null 2>&1

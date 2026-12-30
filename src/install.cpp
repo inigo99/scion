@@ -786,14 +786,14 @@ static void remove_fixes(const LibEntry &e) { remove(diagnose::fixes_path(utf8(e
 static void app_menu(HWND w, int x, int y) {
     int i = selected(); if (i < 0 || i >= (int)apps.size()) return;
     LibEntry e = apps[i]; std::string id = utf8(e.id); HMENU m = CreatePopupMenu();
-    enum { RUN = 1, INTEL, ARM, UNFIX, FIX, LOG, FOLDER, RESET, BACK, REMOVE };
+    enum { RUN = 1, INTEL, ARM, UNFIX, FIX, GLASS, LOG, FOLDER, RESET, BACK, REMOVE };
     const wchar_t *home = _wgetenv(L"USERPROFILE"); std::wstring prefs = (home ? home : L"") + (L"\\Library\\Preferences\\" + e.id + L".plist");
     auto add = [&](UINT_PTR n, const wchar_t *t) { AppendMenuW(m, MF_STRING, n, tr(t).c_str()); };
     add(RUN, L"Open"); SetMenuDefaultItem(m, RUN, FALSE);
     if (mw_is_universal(mw_bundle_executable(utf8(e.path)))) { add(INTEL, L"Open the Intel version"); add(ARM, L"Open the Apple Silicon version"); }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (diagnose::has_fixes(id)) add(UNFIX, L"Remove the fixes");
-    add(FIX, L"Try with fixes..."); add(LOG, L"Show its log"); add(FOLDER, L"Open its folder");
+    add(FIX, L"Try with fixes..."); add(GLASS, L"Glass look"); if (profile::glass_for(id)) CheckMenuItem(m, GLASS, MF_CHECKED); add(LOG, L"Show its log"); add(FOLDER, L"Open its folder");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (GetFileAttributesW(prefs.c_str()) != INVALID_FILE_ATTRIBUTES) add(RESET, L"Reset its settings...");
     if (!e.previous.empty()) AppendMenuW(m, MF_STRING, BACK, trf(L"Go back to %s", {e.previous_version}).c_str());
@@ -806,6 +806,7 @@ static void app_menu(HWND w, int x, int y) {
     case ARM: run(e.path, L"arm64"); break;
     case UNFIX: remove_fixes(e); break;
     case FIX: on_diagnose(w, e); break;
+    case GLASS: profile::set_glass(id, !profile::glass_for(id)); break;
     case LOG: show_log(w, e); break;
     case FOLDER: ShellExecuteW(w, nullptr, L"explorer.exe", (L"/select,\"" + e.path + L"\"").c_str(), nullptr, SW_SHOWNORMAL); break;
     case RESET:
@@ -834,6 +835,8 @@ static void act(HWND w, int a) {   /* a click on something of the window */
     case view::ADD: on_add(w); break;
     case view::RUN_FILE: { std::wstring p = browse(w, tr(L"Choose a macOS program or App.app to run once").c_str(), true); if (!p.empty()) run(p); break; }
     case view::UPDATES: on_update(w); break;
+    case view::SETTINGS: G.page = view::SETTINGS_PAGE; show(); break;
+    case view::SET_GLASS: view::set_glass(); show(); break;
     case view::UPD_OK: if (auto f = upd_ok) f(); break;
     case view::UPD_CLOSE: G.page = view::AN_APP; show(); break;
     case view::COMPAT: ShellExecuteW(w, L"open", L"https://github.com/inigo99/scion/blob/main/docs/compatibility.md", nullptr, nullptr, SW_SHOWNORMAL); break;
@@ -855,7 +858,7 @@ static bool key(HWND w, const MSG &m) {
     return true;
 }
 static void dress(HWND w) {   /* light or dark, as Windows is */
-    view::C = mw_system_dark() ? view::DARK : view::LIGHT; BOOL d = view::is_dark(); DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d);
+    view::GLASS = profile::glass("*") == 1; view::C = mw_system_dark() ? view::DARK : view::LIGHT; BOOL d = view::is_dark(); DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d);
     for (auto &a : G.apps) a.color = view::tint(a.icon);
 }
 enum { ADD_MAGIC = 0x5343414C };

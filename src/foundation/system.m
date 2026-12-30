@@ -348,9 +348,9 @@ NSString *const NSProcessInfoThermalStateDidChangeNotification = @"NSProcessInfo
 - (NSUInteger)activeProcessorCount { return (NSUInteger)sysconf(58); }
 - (unsigned long long)physicalMemory { uint64_t m = 0; size_t n = 8; if (sysctlbyname("hw.memsize", &m, &n, 0, 0) || !m) m = 8ull << 30; return m; }
 - (NSTimeInterval)systemUptime { struct timespec t; clock_gettime(6, &t); return (double)t.tv_sec + t.tv_nsec / 1e9; }
-- (NSOperatingSystemVersion)operatingSystemVersion { NSOperatingSystemVersion v = {14, 6, 0}; return v; }
-- (NSString *)operatingSystemVersionString { return @"Version 14.6 (scion)"; }
-- (BOOL)isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion)v { return v.majorVersion < 14 || (v.majorVersion == 14 && v.minorVersion <= 6); }
+- (NSOperatingSystemVersion)operatingSystemVersion { extern uint32_t mw_macos(void); NSOperatingSystemVersion v = {mw_macos() >> 16, mw_macos() >> 8 & 255, 0}; return v; }
+- (NSString *)operatingSystemVersionString { NSOperatingSystemVersion v = self.operatingSystemVersion; return [NSString stringWithFormat:@"Version %ld.%ld (scion)", (long)v.majorVersion, (long)v.minorVersion]; }
+- (BOOL)isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion)v { NSOperatingSystemVersion o = self.operatingSystemVersion; return v.majorVersion < o.majorVersion || (v.majorVersion == o.majorVersion && v.minorVersion <= o.minorVersion); }
 @end
 
 /* ================================================================ NSFileManager */

@@ -123,12 +123,73 @@ extension MutableCollection {
 
 // MARK: - glass (macOS 26): the material behind, in the shape
 
+@_silgen_name("mw_glass_on") func _mwGlassOn() -> Bool   // appkit/glass.m: the person wants it in every program
+@_silgen_name("mw_glass_at") private func _mwGlassAt(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ radius: Double, _ tint: UnsafeRawPointer?, _ look: Int)
+func _mwGlass(_ r: CGRect, _ radius: CGFloat, tint: NSColor? = nil, look: Int = 0) {
+    withExtendedLifetime(tint) { _mwGlassAt(r.minX, r.minY, r.width, r.height, radius, tint.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }, look) }
+}
+/// what a control is drawn on: a pill of glass, or the flat one
+func _mwBezel(_ g: CGContext, _ r: CGRect, _ radius: CGFloat, fill: NSColor, stroke: NSColor? = nil, dyed: Bool = false, held: Bool = false) {
+    if _mwGlassOn() { _mwGlass(r, min(r.width, r.height) / 2, tint: dyed ? fill : nil, look: held ? 2 : 0) } else { _mwRounded(g, r, radius, fill: fill, stroke: stroke) }
+}
+
 public struct Glass: Equatable, Sendable {
+    var look = 0, dye: Color?   // look: 0 regular, 1 clear, -1 none
     public static var regular: Glass { Glass() }
+    public static var clear: Glass { Glass(look: 1) }
+    public static var identity: Glass { Glass(look: -1) }
+    public func tint(_ color: Color?) -> Glass { var g = self; g.dye = color; return g }
+    public func interactive(_ isEnabled: Bool = true) -> Glass { self }   // ponytail: it does not swell under the pointer
+}
+public struct DefaultGlassEffectShape: Shape {
+    public init() {}
+    public func path(in rect: CGRect) -> Path { Capsule().path(in: rect) }
+}
+struct _MWGlassView<S: Shape>: View, _MWResolvable {
+    let shape: S, glass: Glass
+    typealias Body = Never
+    var body: Never { _primitive("glass") }
+    func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        let look = glass.look, tint = glass.dye.map { _mwColor($0, c.env) }
+        return [_MWShapeNode(shape) { g, r, s in
+            guard look >= 0 else { return }
+            let path = s.path(in: r), box = path.boundingRect, half = min(box.width, box.height) / 2
+            if let q = s as? RoundedRectangle { return _mwGlass(box, min(q.cornerSize.width, half), tint: tint, look: look) }
+            if s is DefaultGlassEffectShape || s is Capsule || s is Circle { return _mwGlass(box, half, tint: tint, look: look) }
+            CGContextSaveGState(g); CGContextAddPath(g, path.cgPath); CGContextClip(g)   // ponytail: the rim follows the box of any other shape, not its outline
+            _mwGlass(box, 0, tint: tint, look: look); CGContextRestoreGState(g)
+        }]
+    }
 }
 extension View {
-    public func glassEffect(_ glass: Glass = .regular, in shape: some Shape = Capsule()) -> some View { background(shape.fill(Material.regular)) }
+    public func glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape()) -> some View { background(_MWGlassView(shape: shape, glass: glass)) }
+    public func glassEffectID(_ id: (some Hashable & Sendable)?, in namespace: Namespace.ID) -> some View { self }                  // ponytail: pieces of glass
+    public func glassEffectUnion(id: (some Hashable & Sendable)?, namespace: Namespace.ID) -> some View { self }                   // do not melt into each other
+    public func glassEffectTransition(_ transition: GlassEffectTransition) -> some View { self }
+    public func backgroundExtensionEffect() -> some View { self }
 }
+public struct GlassEffectTransition: Sendable {
+    public static var matchedGeometry: GlassEffectTransition { GlassEffectTransition() }
+    public static var materialize: GlassEffectTransition { GlassEffectTransition() }
+    public static var identity: GlassEffectTransition { GlassEffectTransition() }
+}
+public struct GlassEffectContainer<Content>: View where Content: View {
+    let content: Content
+    public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) { self.content = content() }
+    public var body: some View { content }
+}
+public struct GlassButtonStyle: PrimitiveButtonStyle, _MWBuiltinButton {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+    var kind: _MWButtonKind { .glass }
+}
+public struct GlassProminentButtonStyle: PrimitiveButtonStyle, _MWBuiltinButton {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+    var kind: _MWButtonKind { .glassProminent }
+}
+extension PrimitiveButtonStyle where Self == GlassButtonStyle { public static var glass: GlassButtonStyle { GlassButtonStyle() } }
+extension PrimitiveButtonStyle where Self == GlassProminentButtonStyle { public static var glassProminent: GlassProminentButtonStyle { GlassProminentButtonStyle() } }
 
 /// a stroke inside the edge of a shape, above a background (laid out as programs build it: the shape already inset and stroked)
 @frozen public struct StrokeBorderShapeView<Content, Style, Background>: View where Content: InsettableShape, Style: ShapeStyle, Background: View {

@@ -400,6 +400,7 @@ void app_menu(int x, int y) {
 #endif
     if (diagnose::has_fixes(a.id)) add("Remove the fixes", [a] { remove_fixes(a.id); });
     add("Try with fixes...", [a] { report_app(a.path); });
+    add(profile::glass_for(a.id) ? "Without the glass look" : "With the glass look", [a] { profile::set_glass(a.id, !profile::glass_for(a.id)); });
     add("Show its log", [a] { show_log(a.path); });
     add("Open its folder", [a] { SDL_OpenURL(("file://" + a.path.substr(0, a.path.find_last_of('/'))).c_str()); });
     if (const char *h = getenv("HOME")) if (std::string p = std::string(h) + "/Library/Preferences/" + a.id + ".plist"; !access(p.c_str(), W_OK))
@@ -496,6 +497,8 @@ void act(int a, int W, int H) {   /* a click on something of the window, or Ente
     case ADD: on_add(); break;
     case RUN_FILE: on_file(); break;
     case UPDATES: on_update(); break;
+    case SETTINGS: G.page = SETTINGS_PAGE; break;
+    case SET_GLASS: view::set_glass(); break;
     case UPD_OK: if (auto f = g_upd_ok) f(); break;
     case UPD_CLOSE: G.page = view::AN_APP; break;
     case COMPAT: SDL_OpenURL("https://github.com/inigo99/scion/blob/main/docs/compatibility.md"); break;
@@ -516,7 +519,7 @@ int mw_library_window(const std::string &add) {
     S = std::max(1.0, std::min(3.0, std::round((double)ddpi / 96 * 4) / 4));
     if (const char *e = getenv("SCION_SCALE"); e && atof(e) >= 1 && atof(e) <= 4) S = atof(e);
     const char *shot = getenv("SCION_LIBRARY_SHOT");
-    if (mw_system_dark()) C = DARK;   /* ponytail: as it is when the window opens */
+    view::GLASS = profile::glass("*") == 1; if (mw_system_dark()) C = DARK;   /* ponytail: as it is when the window opens */
     refresh();
     std::string title = std::string("Scion ") + SCION_VERSION + T(" - your macOS apps");
     SDL_Window *win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, px_(1000), px_(640), SDL_WINDOW_RESIZABLE | (shot ? SDL_WINDOW_HIDDEN : 0));

@@ -11,8 +11,10 @@
 #include <string>
 #include <vector>
 #include "catalog.h"
+#include "glass.h"
 #include "i18n.h"
 #include "known.h"
+#include "profile.h"
 
 namespace view {
 
@@ -52,6 +54,18 @@ struct Pic {
         }
     }
 };
+
+/* the glass look (glass.h), in this window too: the person's setting for every app */
+inline bool GLASS = false;
+inline void glass(Pic &pic, int x, int y, int w, int h, int r, uint32_t dye = 0, bool held = false) {
+    long X, Y, n, o; float k[4] = {(float)(dye >> 16 & 255) / 255, (float)(dye >> 8 & 255) / 255, (float)(dye & 255) / 255, 1};
+    uint32_t *g = glass_make((const uint8_t *)pic.px, pic.w, pic.h, pic.w * 4L, (float)x, (float)y, (float)w, (float)h, (float)r, (float)S, is_dark(), dye ? k : nullptr, held ? 2 : 0, &X, &Y, &n, &o); if (!g) return;
+    for (long j = 0; j < o; j++) for (long i = 0; i < n; i++) if (uint32_t c = g[j * n + i], a = c >> 24; a && X + i >= 0 && Y + j >= 0 && X + i < pic.w && Y + j < pic.h) {   /* premultiplied */
+        uint32_t &d = pic.px[(size_t)(Y + j) * (size_t)pic.w + (size_t)(X + i)], q = 255 - a;
+        d = 0xFF000000 | ((c >> 16 & 255) + (d >> 16 & 255) * q / 255) << 16 | ((c >> 8 & 255) + (d >> 8 & 255) * q / 255) << 8 | ((c & 255) + (d & 255) * q / 255);
+    }
+    free(g);
+}
 
 /* the platform's: a line of UTF-8, `px` high; text() has its left edge at x and its middle line at y */
 int text_width(const std::string &s, int px, bool bold = false);
@@ -222,11 +236,11 @@ inline uint32_t tint(const Icon &ic) {
 struct App { std::string id, name, version; Icon icon; bool universal = false, fixes = false; int arch = 0; uint32_t color = 0; };   /* arch: 0 as it comes, 1 Intel, 2 Apple Silicon */
 struct Row { std::string text, note; bool on, can; std::string id; };   /* a new version to tick; can: false, it only says so; id: the app's, "" Scion's */
 struct Updates { std::string title, text, ok, close; std::vector<Row> rows; int top = 0, percent = -1; };
-enum Page { AN_APP, NEW_VERSIONS, GET_APPS };
+enum Page { AN_APP, NEW_VERSIONS, GET_APPS, SETTINGS_PAGE };
 struct State { std::vector<App> apps; int sel = 0, top = 0, hover = 0, focus = 0; Page page = AN_APP; Updates upd; int get_top = 0, getting = -1, got = 0; };   /* top, get_top: the first in sight; hover, focus: an act; getting: the one of catalog.h that is on its way, got: how much, in % */
 inline State G;
-enum Act { OPEN = 10, MORE, ARCH, ARCH_LAST = ARCH + 2, FIX, LOG, REPORT, GET, ADD, RUN_FILE, UPDATES, UPD_OK, UPD_CLOSE, COMPAT, ROW = 1000, OFFER_ = 2000, APP = 5000 };
-enum Kind { SIDE_APP, SIDE, PRIMARY, ROUND_, SEGMENT, CHIP, QUIET, LINK, TICK, OFFER, ROUND_TEXT };
+enum Act { OPEN = 10, MORE, ARCH, ARCH_LAST = ARCH + 2, FIX, LOG, REPORT, GET, ADD, RUN_FILE, UPDATES, UPD_OK, UPD_CLOSE, COMPAT, SETTINGS, SET_GLASS, ROW = 1000, OFFER_ = 2000, APP = 5000 };
+enum Kind { SIDE_APP, SIDE, PRIMARY, ROUND_, SEGMENT, CHIP, QUIET, LINK, TICK, OFFER, ROUND_TEXT, SWITCH };
 struct Hit { int act, x, y, w, h; std::string label; Kind kind; bool on = false; std::string say = ""; };   /* say: for a screen reader, when the label is not enough */
 
 inline std::string T(const char *en) { return i18n::tr8(en); }
@@ -246,7 +260,7 @@ struct Geo { int side, x, w, pad, head, icon, list, rows; };
 inline Geo geo(int W, int H) {
     Geo g; g.side = px_(264); g.pad = W < px_(920) ? px_(28) : px_(44); g.x = g.side + g.pad; g.w = W - g.x - g.pad;
     g.head = std::max(px_(176), std::min(px_(286), H * 45 / 100)); g.icon = g.head * 55 / 100;
-    g.list = px_(70); g.rows = std::max(1, (H - g.list - px_(201)) / px_(56));
+    g.list = px_(70); g.rows = std::max(1, (H - g.list - px_(245)) / px_(56));
     return g;
 }
 inline const char OFFERS_TEXT[] = "They work with Scion. Each one comes from its author, in the version that was tried, and is checked before it is added.";
@@ -272,7 +286,7 @@ inline std::vector<Hit> hits(int W, int H) {
         out.push_back({ADD, x, y, w2, px_(50), T("Choose a file"), ROUND_TEXT}); x += w2 + px_(24);
         out.push_back({RUN_FILE, x, y + px_(3), w3, px_(44), T("Run a file once"), LINK});
         int r = W - px_(24);
-        for (auto [act, en] : {std::pair<int, const char *>{REPORT, "Report a problem"}, {UPDATES, "Updates"}}) { int w = text_width(T(en), fs, true) + px_(32); r -= w; out.push_back({act, r, px_(18), w, px_(44), T(en), QUIET}); }
+        for (auto [act, en] : {std::pair<int, const char *>{REPORT, "Report a problem"}, {UPDATES, "Updates"}, {SETTINGS, "Settings"}}) { int w = text_width(T(en), fs, true) + px_(32); r -= w; out.push_back({act, r, px_(18), w, px_(44), T(en), QUIET}); }
         return out;
     }
     G.top = std::max(0, std::min(G.top, (int)G.apps.size() - g.rows));
@@ -280,8 +294,8 @@ inline std::vector<Hit> hits(int W, int H) {
         const App &a = G.apps[(size_t)i];
         out.push_back({APP + i, px_(12), g.list + (i - G.top) * px_(56), g.side - px_(24), px_(54), a.name, SIDE_APP, i == G.sel && G.page == AN_APP, a.name + ", " + label_of(state_of(a))});
     }
-    int sy = H - px_(191);
-    for (auto [act, en] : {std::pair<int, const char *>{GET, "Get apps"}, {ADD, "Add an app"}, {RUN_FILE, "Run a file once"}, {UPDATES, "Updates"}}) { out.push_back({act, px_(12), sy, g.side - px_(24), px_(44), T(en), SIDE, (act == UPDATES && G.page == NEW_VERSIONS) || (act == GET && G.page == GET_APPS)}); sy += px_(45); }
+    int sy = H - px_(235);
+    for (auto [act, en] : {std::pair<int, const char *>{GET, "Get apps"}, {ADD, "Add an app"}, {RUN_FILE, "Run a file once"}, {UPDATES, "Updates"}, {SETTINGS, "Settings"}}) { out.push_back({act, px_(12), sy, g.side - px_(24), px_(44), T(en), SIDE, (act == UPDATES && G.page == NEW_VERSIONS) || (act == SETTINGS && G.page == SETTINGS_PAGE) || (act == GET && G.page == GET_APPS)}); sy += px_(45); }
     if (G.page == NEW_VERSIONS) {
         if (!G.upd.rows.empty()) {
             int n = rows_shown(W, H), y = rows_y(W, H); G.upd.top = std::max(0, std::min(G.upd.top, (int)G.upd.rows.size() - n));
@@ -301,6 +315,7 @@ inline std::vector<Hit> hits(int W, int H) {
         out.push_back({COMPAT, g.x, H - px_(60), text_width(T("See which apps work"), px_(15)), px_(44), T("See which apps work"), LINK});
         return out;
     }
+    if (G.page == SETTINGS_PAGE) { out.push_back({SET_GLASS, g.x, px_(104), g.w, px_(84), T("Glass look"), SWITCH, GLASS}); return out; }
     const App *a = chosen(); if (!a) return out;
     int x = g.x + g.icon + px_(34), y = g.head / 2 + px_(24), w = text_width(T("Open"), px_(16), true) + px_(76);
     out.push_back({OPEN, x, y, w, px_(48), T("Open"), PRIMARY}); out.push_back({MORE, x + w + px_(12), y, px_(48), px_(48), T("More"), ROUND_});
@@ -332,31 +347,37 @@ inline void letter_or_icon(Pic &pic, const App &a, int x, int y, int size, uint3
 inline void draw_hit(Pic &pic, const Hit &h) {
     const bool hot = h.act == G.hover; const int fs = px_(14), mid = h.y + h.h / 2; int r = h.h / 2;
     auto centered = [&](int px, uint32_t c, bool bold) { std::string l = ellipsize(h.label, px, h.w - px_(12), bold); text(pic, h.x + (h.w - text_width(l, px, bold)) / 2, mid, l, px, c, bold); };
+    auto back = [&](const Hit &b, int radius, bool lit) { if (GLASS) glass(pic, b.x, b.y, b.w, b.h, radius, 0, lit); else pic.round(b.x, b.y, b.w, b.h, radius, 0xFFFFFFFF, 0, is_dark() ? (lit ? 70 : 36) : (lit ? 230 : 150)); };
     switch (h.kind) {
     case SIDE_APP: {
         r = px_(12); const App &a = G.apps[(size_t)(h.act - APP)]; known::State s = state_of(a);
-        if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover);
+        if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255);
         letter_or_icon(pic, a, h.x + px_(10), mid - px_(19), px_(38));
         text(pic, h.x + px_(59), mid, ellipsize(a.name, fs, h.w - px_(59 + 38), true), fs, C.ink, true);
         sprout(pic, h.x + h.w - px_(31), mid - px_(10), px_(20), s, color_of(s));
         break; }
     case SIDE: {
-        r = px_(12); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover);
+        r = px_(12); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255);
         double k = px_(20) / 24.0, x = h.x + px_(12), y = mid - px_(10);
-        stroke(pic, path(h.act == GET ? "M12 4V15M7 10.5L12 15.5L17 10.5M5 20H19" : h.act == ADD ? "M12 5V19M5 12H19" : h.act == RUN_FILE ? "M8 5L18 12L8 19Z" : "M20 11C19 6.5 15.5 4 12 4C7.5 4 4 7.5 4 12C4 16.5 7.5 20 12 20C14.5 20 16.5 19 17.7 17.3M20 5V11H14", k, x, y), 2 * k, C.green);
+        stroke(pic, path(h.act == GET ? "M12 4V15M7 10.5L12 15.5L17 10.5M5 20H19" : h.act == ADD ? "M12 5V19M5 12H19" : h.act == RUN_FILE ? "M8 5L18 12L8 19Z" : h.act == SETTINGS ? "M4 7H13M19 7H20M4 17H5M11 17H20M13 7L14 5H18L19 7L18 9H14ZM5 17L6 15H10L11 17L10 19H6Z" : "M20 11C19 6.5 15.5 4 12 4C7.5 4 4 7.5 4 12C4 16.5 7.5 20 12 20C14.5 20 16.5 19 17.7 17.3M20 5V11H14", k, x, y), 2 * k, C.green);
         text(pic, h.x + px_(44), mid, ellipsize(h.label, fs, h.w - px_(h.act == UPDATES ? 84 : 52)), fs, C.ink);
         if (size_t n = G.upd.rows.size(); h.act == UPDATES && n && G.upd.percent < 0) { std::string t = std::to_string(n); int w = std::max(px_(24), text_width(t, px_(13), true) + px_(12)); pic.round(h.x + h.w - w - px_(9), mid - px_(12), w, px_(24), px_(12), C.green); text(pic, h.x + h.w - px_(9) - (w + text_width(t, px_(13), true)) / 2, mid, t, px_(13), C.bg, true); }
         break; }
-    case PRIMARY: pic.round(h.x, h.y, h.w, h.h, r, hot ? mix(C.primary, C.green, 0.45) : C.primary); centered(px_(16), C.on_primary, true); break;
+    case PRIMARY: if (GLASS) glass(pic, h.x, h.y, h.w, h.h, r, hot ? mix(C.primary, C.green, 0.45) : C.primary); else pic.round(h.x, h.y, h.w, h.h, r, hot ? mix(C.primary, C.green, 0.45) : C.primary); centered(px_(16), C.on_primary, true); break;
     case ROUND_:
-        pic.round(h.x, h.y, h.w, h.h, r, 0xFFFFFFFF, 0, is_dark() ? (hot ? 70 : 36) : (hot ? 230 : 150));
+        back(h, r, hot);
         for (int i = -1; i < 2; i++) pic.round(h.x + h.w / 2 + i * px_(7) - px_(2), mid - px_(2), px_(4), px_(4), px_(2), C.ink);
         break;
-    case ROUND_TEXT: pic.round(h.x, h.y, h.w, h.h, r, 0xFFFFFFFF, 0, is_dark() ? (hot ? 70 : 36) : (hot ? 230 : 150)); centered(px_(15), C.ink, true); break;
-    case SEGMENT: r = px_(10); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover); centered(fs, C.ink, h.on); break;
-    case CHIP: pic.round(h.x, h.y, h.w, h.h, r, hot ? C.side : C.bg, C.border); centered(fs, C.ink, false); break;
+    case ROUND_TEXT: back(h, r, hot); centered(px_(15), C.ink, true); break;
+    case SEGMENT: r = px_(10); if (h.on || hot) pic.round(h.x, h.y, h.w, h.h, r, h.on ? C.sel : C.hover, 0, GLASS ? 170 : 255); centered(fs, C.ink, h.on); break;
+    case CHIP: if (GLASS) back(h, r, hot); else pic.round(h.x, h.y, h.w, h.h, r, hot ? C.side : C.bg, C.border); centered(fs, C.ink, false); break;
     case QUIET: if (hot) pic.round(h.x, h.y, h.w, h.h, r, 0xFF808080, 0, 40); centered(fs, C.ink, true); break;
     case LINK: r = px_(6); text(pic, h.x, mid, h.label, px_(15), C.ink); pic.rect(h.x, mid + px_(10), h.w, std::max(1, px_(hot ? 2 : 1)), C.ink); break;
+    case SWITCH: {
+        r = px_(12); int w = px_(50), t = px_(28), x = h.x + h.w - w - px_(6), y = mid - t / 2; pic.rect(h.x, h.y, h.w, 1, C.line); if (hot) pic.round(h.x, h.y + px_(4), h.w, h.h - px_(8), r, C.side, 0, GLASS ? 150 : 255);
+        text(pic, h.x + px_(8), mid - px_(13), h.label, px_(16), C.ink, true); text(pic, h.x + px_(8), mid + px_(13), ellipsize(T("Buttons, bars and side panels like glass, in every app"), fs, h.w - w - px_(30)), fs, C.soft);
+        pic.round(x, y, w, t, t / 2, h.on ? C.green : C.border); pic.round(h.on ? x + w - t + px_(3) : x + px_(3), y + px_(3), t - px_(6), t - px_(6), t / 2, h.on ? C.bg : 0xFFFFFFFF);
+        break; }
     case TICK: {
         r = px_(12); const Row &w = G.upd.rows[(size_t)(h.act - ROW)]; int is = px_(48), tx = h.x + is + px_(18), room = h.x + h.w - px_(52) - tx, b = px_(24), bx = h.x + h.w - px_(10) - b, by = mid - b / 2;
         pic.rect(h.x, h.y, h.w, 1, C.line); if (hot && w.can) pic.round(h.x, h.y + px_(4), h.w, h.h - px_(8), r, C.side);
@@ -389,7 +410,12 @@ inline void draw(Pic &pic) {
         for (auto &l : say) { text(pic, px_(84), y + px_(8), l, px_(17), C.on_mint); y += px_(26); }
         if (plant) sprout(pic, W - px_(350), H / 2 - px_(110), px_(270), known::WORKS, C.green);
     } else {
-        pic.rect(0, 0, g.side, H, C.side); logo(pic, px_(20), px_(21), px_(30));
+        if (GLASS) {   /* the color of the page comes down behind everything, and the list of apps floats over it */
+            const uint32_t c = G.page == AN_APP && chosen() ? (chosen()->color ? chosen()->color : tint(chosen()->icon)) : C.mint;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) pic.px[(size_t)y * (size_t)W + (size_t)x] = 0xFF000000 | mix(c, C.bg, std::min(0.78, std::max(0.0, (y + x * 0.25) / (H * 1.05) - 0.12)));
+            glass(pic, px_(6), px_(6), g.side - px_(12), H - px_(12), px_(18));
+        } else pic.rect(0, 0, g.side, H, C.side);
+        logo(pic, px_(20), px_(21), px_(30));
         if (int n = (int)G.apps.size(); n > g.rows) { int all = g.rows * px_(56); pic.round(g.side - px_(8), g.list + all * G.top / n, px_(4), all * g.rows / n, px_(2), C.border); }
     }
     const App *a = chosen();
@@ -403,8 +429,10 @@ inline void draw(Pic &pic) {
         text(pic, g.x, px_(62), ellipsize(T("Get apps"), px_(32), g.w, true), px_(32), C.ink, true);
         int y = px_(104); for (auto &l : wrap(T(OFFERS_TEXT), px_(15), g.w)) { text(pic, g.x, y, l, px_(15), C.soft); y += px_(23); }
         if (int n = (int)catalog::all().size(), v = offers_shown(W, H); v < n) { int all = v * px_(76); pic.round(W - px_(12), offers_y(W, H) + all * G.get_top / n, px_(4), all * v / n, px_(2), C.border); }
+    } else if (G.page == SETTINGS_PAGE) {
+        text(pic, g.x, px_(62), T("Settings"), px_(32), C.ink, true);
     } else if (a) {
-        pic.rect(g.side, 0, W - g.side, g.head, a->color ? a->color : tint(a->icon));
+        if (!GLASS) pic.rect(g.side, 0, W - g.side, g.head, a->color ? a->color : tint(a->icon));
         letter_or_icon(pic, *a, g.x, (g.head - g.icon) / 2, g.icon);
         int x = g.x + g.icon + px_(34), room = W - g.pad - x, big = px_(40); while (big > px_(24) && text_width(a->name, big, true) > room) big -= px_(4);
         text(pic, x, g.head / 2 - px_(38), ellipsize(a->name, big, room, true), big, C.ink, true);
@@ -415,7 +443,7 @@ inline void draw(Pic &pic) {
         if (a->universal) {
             y += px_(H < px_(600) ? 14 : 22) - px_(10); pic.rect(g.x, y, g.w, 1, C.line);
             int x0 = 0, x1 = 0, yy = 0; for (auto &h : hits(W, H)) if (h.kind == SEGMENT) { if (!x0) x0 = h.x; x1 = h.x + h.w; yy = h.y; }
-            pic.round(x0 - px_(4), yy - px_(4), x1 - x0 + px_(8), px_(50), px_(14), C.side); text(pic, g.x, yy + px_(21), ellipsize(T("Version that opens"), px_(15), x0 - g.x - px_(16)), px_(15), C.ink);
+            if (GLASS) glass(pic, x0 - px_(4), yy - px_(4), x1 - x0 + px_(8), px_(50), px_(14)); else pic.round(x0 - px_(4), yy - px_(4), x1 - x0 + px_(8), px_(50), px_(14), C.side); text(pic, g.x, yy + px_(21), ellipsize(T("Version that opens"), px_(15), x0 - g.x - px_(16)), px_(15), C.ink);
         }
     }
     for (auto &h : hits(W, H)) draw_hit(pic, h);
@@ -433,6 +461,7 @@ inline int shot(Pic &pic, const char *file) {
     if (!saved || ink < 1000) { fprintf(stderr, "scion: the library window was not drawn (saved %d, %zu pixels)\n", (int)saved, ink); return 1; }
     printf("LIBRARY WINDOW OK %zu app%s, %dx%d\n", G.apps.size(), G.apps.size() == 1 ? "" : "s", pic.w, pic.h); return 0;
 }
+inline void set_glass() { profile::set_glass("*", !GLASS); GLASS = profile::glass("*") == 1; }
 inline void pick_app(int i) { G.page = AN_APP; if (!G.apps.empty()) G.sel = std::max(0, std::min((int)G.apps.size() - 1, i)); }
 inline void tick(int i) { if (i >= 0 && i < (int)G.upd.rows.size() && G.upd.rows[(size_t)i].can) G.upd.rows[(size_t)i].on ^= 1; }
 

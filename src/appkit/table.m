@@ -222,6 +222,7 @@
 @implementation _NSCornerView - (void)drawRect:(NSRect)r { [[NSColor controlBackgroundColor] set]; NSRectFill(self.bounds); } @end
 
 /* ======================================================================= NSTableView */
+@interface NSTableView (MWFloats) - (BOOL)_mwFloats; @end
 @implementation NSTableRowView {
     NSColor *_backgroundColor;
 }
@@ -243,12 +244,12 @@
 - (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; _emphasized = YES; }
 - (void)drawBackgroundInRect:(NSRect)r {
     NSColor *c = _backgroundColor;
-    if (!c && _groupRowStyle) c = [NSColor controlBackgroundColor];
+    if (!c && _groupRowStyle && !([self.superview isKindOfClass:[NSTableView class]] && [(NSTableView *)self.superview _mwFloats])) c = [NSColor controlBackgroundColor];
     if (c) { [c set]; NSRectFill(r); }
 }
 - (void)drawSelectionInRect:(NSRect)r {
     if (_selectionHighlightStyle == NSTableViewSelectionHighlightStyleNone) return;
-    mw_fill_round(NSInsetRect(self.bounds, 5, 0), 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
+    mw_fill_round(NSInsetRect(self.bounds, mw_glass_on() ? 10 : 5, 0), mw_glass_on() ? 8 : 5, _emphasized ? [NSColor selectedContentBackgroundColor] : [NSColor unemphasizedSelectedContentBackgroundColor]);
 }
 - (void)drawSeparatorInRect:(NSRect)r { }
 - (void)drawDraggingDestinationFeedbackInRect:(NSRect)r { }
@@ -303,6 +304,8 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
+    if ([c containsValueForKey:@"NSTableViewSelectionHighlightStyle"]) _selectionHighlightStyle = [c decodeIntegerForKey:@"NSTableViewSelectionHighlightStyle"];
+    if ([c containsValueForKey:@"NSTableViewStyle"]) _style = (NSTableViewStyle)[c decodeIntegerForKey:@"NSTableViewStyle"];
     for (NSTableColumn *col in [c decodeObjectForKey:@"NSTableColumns"]) if ([col isKindOfClass:[NSTableColumn class]]) [self addTableColumn:col];
     if ([c containsValueForKey:@"NSRowHeight"]) _rowHeight = [c decodeDoubleForKey:@"NSRowHeight"];
     if ([c containsValueForKey:@"NSIntercellSpacingWidth"]) _intercellSpacing = NSMakeSize([c decodeDoubleForKey:@"NSIntercellSpacingWidth"], [c decodeDoubleForKey:@"NSIntercellSpacingHeight"]);
@@ -536,7 +539,10 @@ NSColor *mw_selected_color(NSColor *c) {
     if ([v isKindOfClass:[NSAttributedString class]]) return [v string];
     return [v isKindOfClass:[NSString class]] ? v : [v description];
 }
+/* a list at the side of a window, which floats on glass (the scroll view draws it) */
+- (BOOL)_mwFloats { return mw_glass_on() && self.enclosingScrollView && (_style == NSTableViewStyleSourceList || _selectionHighlightStyle == NSTableViewSelectionHighlightStyleSourceList); }
 - (void)drawBackgroundInClipRect:(NSRect)clip {
+    if ([self _mwFloats]) return;
     NSColor *bg = _backgroundColor ?: [NSColor controlBackgroundColor];
     [bg set]; NSRectFill(clip);
     if (!_usesAlternatingRowBackgroundColors) return;

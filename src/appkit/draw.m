@@ -1235,8 +1235,13 @@ static void render_window(NSWindow *w) {
     if (!find_metal(root)) {
         NSColor *bg = w.backgroundColor ? w.backgroundColor : [NSColor windowBackgroundColor];
         if (bg.alphaComponent < 1 && (w.styleMask & NSWindowStyleMaskTitled)) { CGContextSetFillColorWithColor(c, [NSColor windowBackgroundColor].CGColor); CGContextFillRect(c, root.frame); }   /* the host's windows with a title are not seen through: what shows on a Mac is the material of its bar */
-        CGContextSetFillColorWithColor(c, bg.CGColor);
-        CGContextFillRect(c, root.frame);
+        if (mw_glass_on() && (w.styleMask & NSWindowStyleMaskTitled) && (!w.backgroundColor || [w.backgroundColor isEqual:[NSColor windowBackgroundColor]]))
+{
+            static char key; NSNumber *through = objc_getAssociatedObject(w, &key);
+            if (!through) { through = @(ui(UI_WINDOW_SET, [w _mwId], UI_W_BACKDROP, 1, 0, 0) == 1); objc_setAssociatedObject(w, &key, through, OBJC_ASSOCIATION_RETAIN); }
+            mw_glass_backdrop(c, root.frame, through.boolValue ? .55 : 1);
+        }
+        else { CGContextSetFillColorWithColor(c, bg.CGColor); CGContextFillRect(c, root.frame); }
     }
     mw_render_view_into(root, c, &metal);
     const uint8_t *px = CGBitmapContextGetData(c);

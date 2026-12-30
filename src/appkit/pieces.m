@@ -29,6 +29,7 @@ KEPT(NSLayoutManager, BOOL, backgroundLayoutEnabled, setBackgroundLayoutEnabled,
 - (void)dealloc { [_tintColor release]; [super dealloc]; } - (NSView *)contentView { return _in; }
 - (void)setContentView:(NSView *)v { if (v == _in) return; [_in removeFromSuperview]; _in = v; if (!v) return; v.translatesAutoresizingMaskIntoConstraints = NO; [self addSubview:v]; [NSLayoutConstraint activateConstraints:@[[v.leadingAnchor constraintEqualToAnchor:self.leadingAnchor], [v.trailingAnchor constraintEqualToAnchor:self.trailingAnchor], [v.topAnchor constraintEqualToAnchor:self.topAnchor], [v.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]]]; }
 - (void)setCornerRadius:(CGFloat)r { _cornerRadius = r; self.wantsLayer = YES; self.layer.cornerRadius = r; self.layer.masksToBounds = r > 0; }
+- (void)drawRect:(NSRect)r { mw_glass(self.bounds, _cornerRadius, _tintColor, _style == 1 ? 1 : 0); }
 @end
 @interface NSGlassEffectContainerView : NSView { NSView *_in; } @property CGFloat spacing; @end
 @implementation NSGlassEffectContainerView - (NSView *)contentView { return _in; } - (void)setContentView:(NSView *)v { if (v == _in) return; [_in removeFromSuperview]; _in = v; if (!v) return; v.frame = self.bounds; v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; [self addSubview:v]; } @end

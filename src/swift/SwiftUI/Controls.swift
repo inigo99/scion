@@ -62,7 +62,7 @@ public struct ButtonRole: Equatable, Sendable {
     public static let cancel = ButtonRole(kind: 2)
 }
 
-enum _MWButtonKind { case bordered, borderless, plain, link, prominent }
+enum _MWButtonKind { case bordered, borderless, plain, link, prominent, glass, glassProminent; var framed: Bool { self == .bordered || self == .prominent || self == .glass || self == .glassProminent } }
 /// the button style in the environment: a built-in kind or the app's own style
 enum _MWButtonStyle {
     case kind(_MWButtonKind)
@@ -158,7 +158,7 @@ extension Button: _MWResolvable {
             kind = k
             var lc = c.child("l").with(env: c.env)
             if k == .link { var e = c.env; e.foregroundColor = .accentColor; lc = lc.with(env: e) }
-            if k == .prominent { var e = c.env; e.foregroundColor = .white; lc = lc.with(env: e) }
+            if k == .prominent || k == .glassProminent { var e = c.env; e.foregroundColor = .white; lc = lc.with(env: e) }
             if role == .destructive { var e = lc.env; e.foregroundColor = .red; lc = lc.with(env: e) }
             nodes = _mwResolve(label, lc)
         case .custom(let f):
@@ -182,22 +182,23 @@ final class _MWButtonNode: _MWTapNode {
     var shortcut: (KeyEquivalent, EventModifiers)?
     init(_ label: _MWNode, kind: _MWButtonKind, action: @escaping () -> Void) {
         self.kind = kind; self.action = action
-        let inner: _MWNode = (kind == .bordered || kind == .prominent) ? _MWPaddingNode(EdgeInsets(top: 3, leading: 9, bottom: 3, trailing: 9), label) : label
+        let inner: _MWNode = kind.framed ? _MWPaddingNode(EdgeInsets(top: 3, leading: 9, bottom: 3, trailing: 9), label) : label
         super.init([inner])
         onTap = { _ in action() }
     }
     override func size(_ p: _MWProposal) -> CGSize {
         let s = children[0].size(p)
-        return (kind == .bordered || kind == .prominent) ? CGSize(width: max(s.width, 32), height: max(s.height, 22)) : s
+        return kind.framed ? CGSize(width: max(s.width, 32), height: max(s.height, 22)) : s
     }
     override func place(_ r: CGRect) { frame = r; children[0].place(_mwAlign(children[0].size(_MWProposal(r.size)), in: r, .center)) }
     override func draw(_ g: CGContext) {
         guard !isHidden else { return }
         switch kind {
         case .bordered:
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? _mwGray(0.45, 0.88) : _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
+            _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? _mwGray(0.45, 0.88) : _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78), held: pressed)
         case .prominent:
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? NSColor.controlAccentColor.withAlphaComponent(0.7) : .controlAccentColor)
+            _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: pressed ? NSColor.controlAccentColor.withAlphaComponent(0.7) : .controlAccentColor, dyed: true, held: pressed)
+        case .glass, .glassProminent: _mwGlass(frame, frame.height / 2, tint: kind == .glassProminent ? .controlAccentColor : nil, look: pressed ? 2 : 0)
         default: break
         }
         if !enabled || (pressed && (kind == .plain || kind == .borderless || kind == .link)) {
@@ -432,7 +433,7 @@ final class _MWMenuNode: _MWTapNode {
     override func place(_ r: CGRect) { frame = r; children[0].place(_mwAlign(children[0].size(_MWProposal(r.size)), in: r, .leading)) }
     override func draw(_ g: CGContext) {
         if !borderless {
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
+            _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
             _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true)
         }
         super.draw(g)
@@ -547,12 +548,12 @@ final class _MWPickerNode: _MWTapNode {
     override func draw(_ g: CGContext) {
         switch kind {
         case 0:
-            _mwRounded(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
-            _mwRounded(g, CGRect(x: frame.maxX - 19, y: frame.minY + 3, width: 16, height: frame.height - 6), 4, fill: .controlAccentColor)
+            _mwBezel(g, frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.36, 1), stroke: _mwGray(0.25, 0.78))
+            if !_mwGlassOn() { _mwRounded(g, CGRect(x: frame.maxX - 19, y: frame.minY + 3, width: 16, height: frame.height - 6), 4, fill: .controlAccentColor) }
             _mwChevron(g, CGPoint(x: frame.maxX - 11, y: frame.midY), down: true, both: true)
         case 1:
-            _mwRounded(g, children[0].frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.3, 0.8), stroke: _mwGray(0.22, 0.76))
-            if selectedIndex >= 0 { _mwRounded(g, children[0].children[selectedIndex].frame.insetBy(dx: 1, dy: 1), 4, fill: _mwGray(0.45, 1)) }
+            _mwBezel(g, children[0].frame.insetBy(dx: 0.5, dy: 0.5), 5, fill: _mwGray(0.3, 0.8), stroke: _mwGray(0.22, 0.76))
+            if selectedIndex >= 0 { _mwRounded(g, children[0].children[selectedIndex].frame.insetBy(dx: 1, dy: 1), _mwGlassOn() ? children[0].frame.height / 2 - 1 : 4, fill: _mwGlassOn() ? _mwGray(0.45, 0.72) : _mwGray(0.45, 1)) }
         default: break
         }
         super.draw(g)
@@ -927,7 +928,7 @@ final class _MWListNode: _MWTapNode {
     override func size(_ p: _MWProposal) -> CGSize { children[0].size(p) }
     override func place(_ r: CGRect) { frame = r; children[0].place(r) }
     override func draw(_ g: CGContext) {
-        for r in rows where r.traits["selected"] as? Bool == true { _mwRounded(g, r.frame.insetBy(dx: 4, dy: 0), 4, fill: .controlAccentColor) }
+        for r in rows where r.traits["selected"] as? Bool == true { _mwRounded(g, r.frame.insetBy(dx: 4, dy: 0), _mwGlassOn() ? 8 : 4, fill: .controlAccentColor) }
         super.draw(g)
     }
 }

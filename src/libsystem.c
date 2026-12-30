@@ -327,7 +327,7 @@ int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t n
     if (!strcmp(name, "hw.pagesize")) return v = PAGE, sysout(old, oldlen, &v, 4);
     if (!strcmp(name, "kern.hostname")) { extern int gethostname(char *, size_t); char h[256] = ""; gethostname(h, sizeof h - 1); return sysout(old, oldlen, h, strlen(h) + 1); }
     static const struct { const char *name, *s; int v; } is[] = {   /* what names the machine, as a Mac's virtual machine does */
-        {"hw.model", "VirtualMac2,1"}, {"kern.ostype", "Darwin"}, {"kern.osversion", "23G80"}, {"kern.osproductversion", "14.6"}, {"hw.byteorder", 0, 1234}, {"kern.version", "Darwin Kernel Version 23.6.0"}, {"kern.maxproc", 0, 2000}, {"kern.argmax", 0, 1048576},
+        {"hw.model", "VirtualMac2,1"}, {"kern.ostype", "Darwin"}, {"kern.osversion", "23G80"}, {"hw.byteorder", 0, 1234}, {"kern.version", "Darwin Kernel Version 23.6.0"}, {"kern.maxproc", 0, 2000}, {"kern.argmax", 0, 1048576},
         {"hw.packages", 0, 1}, {"kern.memorystatus_vm_pressure_level", 0, 1}, {"hw.cpu64bit_capable", 0, 1},
 #if __x86_64__
         {"hw.machine", "x86_64"}, {"hw.cputype", 0, 7}, {"hw.cpusubtype", 0, 8}, {"hw.cachelinesize", 0, 64},
@@ -335,6 +335,7 @@ int sysctlbyname(const char *name, void *old, size_t *oldlen, void *nw, size_t n
         {"hw.machine", "arm64"}, {"hw.cputype", 0, 0x100000c}, {"hw.cpusubtype", 0, 2}, {"hw.cachelinesize", 0, 128}, {"hw.optional.arm64", 0, 1},
 #endif
         {"machdep.cpu.core_count", 0, 0}, {"machdep.cpu.thread_count", 0, 0}, {"hw.physicalcpu_max", 0, 0}, {"hw.logicalcpu_max", 0, 0} };
+    if (!strcmp(name, "kern.osproductversion")) { extern uint32_t mw_macos(void); extern int snprintf(char *, size_t, const char *, ...); char b[16]; snprintf(b, sizeof b, "%u.%u", mw_macos() >> 16, mw_macos() >> 8 & 255); return sysout(old, oldlen, b, strlen(b) + 1); }
     for (unsigned i = 0; i < sizeof is / sizeof *is; i++) if (!strcmp(name, is[i].name)) return is[i].s ? sysout(old, oldlen, is[i].s, strlen(is[i].s) + 1) : (v = is[i].v ? is[i].v : (int)H(ncpu), sysout(old, oldlen, &v, 4));
     return fail(D_ENOENT);
 }
@@ -1702,8 +1703,13 @@ char *dirname(char *p) {
 }
 
 /* `@available` / `if #available` (compiler-rt): scion is macOS 14.6 (as NSProcessInfo and kern.osrelease say) */
+uint32_t mw_macos(void) {   /* major << 16 | minor << 8; SCION_MACOS=26.0 tries an app as on a newer one, whose new calls may be missing */
+    static uint32_t v; if (v) return v;
+    const char *e = getenv("SCION_MACOS"); uint32_t a = 0, b = 0; if (e) { while (*e >= '0' && *e <= '9' && a < 100) a = a * 10 + (uint32_t)(*e++ - '0'); if (*e == '.') e++; while (*e >= '0' && *e <= '9' && b < 100) b = b * 10 + (uint32_t)(*e++ - '0'); }
+    return v = a ? a << 16 | (b & 255) << 8 : 14 << 16 | 6 << 8;
+}
 static int mw_os_at_least(uint32_t major, uint32_t minor, uint32_t sub) {
-    uint32_t v[3] = {14, 6, 0}, w[3] = {major, minor, sub};
+    uint32_t v[3] = {mw_macos() >> 16, mw_macos() >> 8 & 255, 0}, w[3] = {major, minor, sub};
     for (int i = 0; i < 3; i++) if (v[i] != w[i]) return v[i] > w[i];
     return 1;
 }

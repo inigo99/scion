@@ -180,7 +180,7 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
 }
 - (void)drawRect:(NSRect)r {
     NSRect b = self.bounds, top = NSMakeRect(0, 4, b.size.width, labels ? b.size.height - 22 : b.size.height - 8);
-    if (on || self.isHighlighted) mw_fill_round(NSInsetRect(b, 1, 2), 5, [[NSColor labelColor] colorWithAlphaComponent:self.isHighlighted ? 0.16 : 0.1]);
+    if (on || self.isHighlighted) mw_fill_round(mw_glass_on() ? NSInsetRect(b, 1, labels ? 2 : 6) : NSInsetRect(b, 1, 2), mw_glass_on() ? 13 : 5, [[NSColor labelColor] colorWithAlphaComponent:self.isHighlighted ? 0.16 : 0.1]);
     CGFloat a = self.isEnabled ? 1 : 0.35; NSColor *c = on ? [NSColor controlAccentColor] : [NSColor labelColor];
     if (item.image) {
         NSSize z = item.image.size; CGFloat most = labels ? 28 : 20, k = z.width > 0 && z.height > 0 ? fmin(1, fmin(most / z.width, most / z.height)) : 1; if ([item.image _mwSymbol]) { z = NSMakeSize(18, 18); k = 1; }
@@ -201,7 +201,16 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
 + (CGFloat)heightFor:(NSToolbar *)t { return t && t.isVisible && [[t items] count] ? [self labelsIn:t] ? 58 : 40 : 0; }
 - (void)show:(NSToolbar *)t { [t retain]; [_bar release]; _bar = t; [self arrange]; }
 - (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; [self arrange]; }
-- (void)drawRect:(NSRect)r { if (_bar.showsBaselineSeparator) { [[NSColor separatorColor] set]; NSRectFill(NSMakeRect(0, self.bounds.size.height - 1, self.bounds.size.width, 1)); } }
+/* with the glass on, the buttons that are together share a pill of it */
+- (void)_mwGlass {
+    NSRect run = NSZeroRect; NSArray *all = [self.subviews sortedArrayUsingComparator:^NSComparisonResult(NSView *a, NSView *b) { return a.frame.origin.x < b.frame.origin.x ? -1 : a.frame.origin.x > b.frame.origin.x; }];
+    for (NSUInteger i = 0; i <= all.count; i++) {
+        NSView *v = i < all.count ? all[i] : nil; BOOL mine = [v isKindOfClass:[_MWToolbarButton class]] && !v.isHidden; NSRect f = mine ? v.frame : NSZeroRect;
+        if (run.size.width > 0 && (!mine || f.origin.x > NSMaxX(run) + 6)) { mw_glass(NSInsetRect(run, -1, 4), 16, nil, 0); run = NSZeroRect; }
+        if (mine) run = run.size.width > 0 ? NSUnionRect(run, f) : f;
+    }
+}
+- (void)drawRect:(NSRect)r { if (mw_glass_on()) { if (![_MWToolbarView labelsIn:_bar]) [self _mwGlass]; return; } if (_bar.showsBaselineSeparator) { [[NSColor separatorColor] set]; NSRectFill(NSMakeRect(0, self.bounds.size.height - 1, self.bounds.size.width, 1)); } }
 - (void)arrange {
     BOOL labels = [_MWToolbarView labelsIn:_bar]; CGFloat W = self.bounds.size.width, H = self.bounds.size.height - 1, used = 8; int flex = 0;
     NSMutableArray *all = [NSMutableArray array], *views = [NSMutableArray array]; NSMutableData *widths = [NSMutableData data];

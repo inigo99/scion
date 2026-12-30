@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The glass look of macOS 26, for any app.** Turn it on in Scion's window, in **Settings**, or for one app in its menu: its buttons, menus' buttons, bars and side panels are made of glass that blurs and
+  bends what is behind, and so is Scion's own window. On Windows 11 (22H2 or newer) the desktop shows through the windows. It is off by default. The glass that apps draw
+  themselves (`NSGlassEffectView`, SwiftUI's `glassEffect` and `.glass` buttons) is real too, on or off; most ask first whether this is macOS 26, and Scion says 14.6: `SCION_MACOS=26.0` tells them it is.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
