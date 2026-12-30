@@ -241,7 +241,7 @@ extension View {
 
 extension Text {
     public struct LineStyle: Hashable {
-        public enum Pattern: Hashable, Sendable { case solid, dot, dash, dashDot, dashDotDot }
+        public struct Pattern: Hashable, Sendable { let kind: Int; public static let solid = Pattern(kind: 0), dot = Pattern(kind: 1), dash = Pattern(kind: 2), dashDot = Pattern(kind: 3), dashDotDot = Pattern(kind: 4) }
         public var pattern: Pattern
         public var color: Color?
         public init(pattern: Pattern = .solid, color: Color? = nil) { self.pattern = pattern; self.color = color }

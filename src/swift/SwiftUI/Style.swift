@@ -216,7 +216,7 @@ extension Color: ShapeStyle, _MWPaint {
     public static let quaternary = HierarchicalShapeStyle(id: 3)
     func _mwColor(_ env: EnvironmentValues) -> NSColor {
         let base = env.foregroundColor?.nsColor ?? .labelColor
-        return level == 0 ? base : base.withAlphaComponent([1, 0.55, 0.3, 0.18][min(level, 3)])
+        return level == 0 ? base : base.withAlphaComponent([1, 0.55, 0.3, 0.18, 0.1][min(level, 4)])
     }
 }
 /// a style's secondary, tertiary... version (Color.red.secondary)

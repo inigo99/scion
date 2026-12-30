@@ -1,5 +1,6 @@
 /* collections.m — scion Foundation: NSArray, NSDictionary, NSSet, NSEnumerator, NSNull, NSValue/NSNumber, NSData. MRC. */
 #import "internal.h"
+#include "../hostcalls.h"
 
 static void range_check(NSUInteger i, NSUInteger n, const char *what) {
     if (i >= n) { char b[160]; snprintf(b, sizeof b, "*** %s: index %lu beyond bounds [0 .. %ld]", what, (unsigned long)i, (long)n - 1); mw_raise("NSRangeException", b); }
@@ -520,35 +521,56 @@ BOOL mw_number_is_real(NSNumber *n) { char t = [n _mwType]; return t == 'd' || t
 - (void)dealloc { if (_free) free(_b); [super dealloc]; }
 - (const void *)bytes { return _b; }
 - (NSUInteger)length { return _n; }
-- (void)getBytes:(void *)buf length:(NSUInteger)n { memcpy(buf, _b, n < _n ? n : _n); }
-- (void)getBytes:(void *)buf range:(NSRange)r { if (NSMaxRange(r) > _n) mw_raise("NSRangeException", "getBytes:range: range out of bounds"); memcpy(buf, _b + r.location, r.length); }
-- (BOOL)isEqualToData:(NSData *)d { return [d length] == _n && !memcmp([d bytes], _b, _n); }
+/* a subclass (every Data of Swift's that comes as one) keeps its bytes elsewhere: only through its methods */
+#define DATA const unsigned char *b_ = [self bytes]; NSUInteger n_ = [self length]
+- (void)getBytes:(void *)buf length:(NSUInteger)n { DATA; memcpy(buf, b_, n < n_ ? n : n_); }
+- (void)getBytes:(void *)buf range:(NSRange)r { DATA; if (NSMaxRange(r) > n_) mw_raise("NSRangeException", "getBytes:range: range out of bounds"); memcpy(buf, b_ + r.location, r.length); }
+- (BOOL)isEqualToData:(NSData *)d { DATA; return [d length] == n_ && !memcmp([d bytes], b_, n_); }
 - (BOOL)isEqual:(id)o { return o == self || ([o isKindOfClass:[NSData class]] && [self isEqualToData:o]); }
-- (NSUInteger)hash { NSUInteger h = 5381; for (NSUInteger i = 0; i < _n && i < 80; i++) h = h * 33 + _b[i]; return h; }
-- (NSData *)subdataWithRange:(NSRange)r { if (NSMaxRange(r) > _n) mw_raise("NSRangeException", "subdataWithRange: range out of bounds"); return [NSData dataWithBytes:_b + r.location length:r.length]; }
-- (NSRange)rangeOfData:(NSData *)d options:(NSUInteger)o range:(NSRange)r {
+- (NSUInteger)hash { DATA; NSUInteger h = 5381; for (NSUInteger i = 0; i < n_ && i < 80; i++) h = h * 33 + b_[i]; return h; }
+- (NSData *)subdataWithRange:(NSRange)r { DATA; if (NSMaxRange(r) > n_) mw_raise("NSRangeException", "subdataWithRange: range out of bounds"); return [NSData dataWithBytes:b_ + r.location length:r.length]; }
+- (NSRange)rangeOfData:(NSData *)d options:(NSUInteger)o range:(NSRange)r { const unsigned char *b_ = [self bytes];
     NSUInteger m = [d length];
-    for (NSUInteger i = r.location; m && i + m <= NSMaxRange(r); i++) if (!memcmp(_b + i, [d bytes], m)) return NSMakeRange(i, m);
+    for (NSUInteger i = r.location; m && i + m <= NSMaxRange(r); i++) if (!memcmp(b_ + i, [d bytes], m)) return NSMakeRange(i, m);
     return NSMakeRange(NSNotFound, 0);
 }
-- (BOOL)writeToFile:(NSString *)p atomically:(BOOL)a {
-    int fd = open([p fileSystemRepresentation], 1 | 0x200 | 0x400, 0644);
-    if (fd < 0) return NO;
-    NSUInteger off = 0;
-    while (off < _n) { long w = write(fd, _b + off, _n - off); if (w <= 0) break; off += (NSUInteger)w; }
-    close(fd); return off == _n;
+extern int stat(const char *, struct dstat *), access(const char *, int), mkstemp(char *), unlink(const char *), chmod(const char *, uint16_t), rename(const char *, const char *); extern int lstat(const char *, struct dstat *); extern long readlink(const char *, char *, size_t);
+static BOOL put(int fd, const unsigned char *b, NSUInteger n) { while (n) { long w = write(fd, b, n); if (w <= 0) { if (!w) errno = 28; return NO; } b += w; n -= (NSUInteger)w; } return YES; }
+- (BOOL)writeToFile:(NSString *)p atomically:(BOOL)a { return [self writeToFile:p options:a ? 1 : 0 error:NULL]; }
+/* atomically: all of it in a file beside, which then takes the place of the one there (what a link leads to, not the link); a folder that lets nothing be made in it gets it written in place */
+- (BOOL)writeToFile:(NSString *)p options:(NSUInteger)o error:(NSError **)e {
+    DATA; const char *at = [p fileSystemRepresentation]; char real[1025], beside[1100]; struct dstat st; BOOL ok = NO, old; int fd = -1;
+    if (!at) { errno = 2; goto end; }
+    old = !stat(at, &st);
+    if ((o & 1) && !(o & 2) && (!old || (st.mode & 0170000) == D_S_IFREG)) {
+        struct dstat l; for (int i = 0; i < 16 && !lstat(at, &l) && (l.mode & 0170000) == 0120000; i++) {   /* a link: what it says, beside it if it is not a whole path (realpath leaves links as they are on Windows) */
+            char to[1025], next[1025]; long k = readlink(at, to, 1024); if (k <= 0) break; to[k] = 0;
+            const char *cut = to[0] == '/' ? NULL : strrchr(at, '/'); if (snprintf(next, sizeof next, "%.*s%s", cut ? (int)(cut - at + 1) : 0, at, to) >= (int)sizeof next) break;
+            memcpy(real, next, sizeof real); at = real;
+        }
+        if (!old || !access(at, 2 /* W_OK */)) { snprintf(beside, sizeof beside, "%s.XXXXXX", at); fd = mkstemp(beside); }
+        if (fd >= 0) {
+            ok = put(fd, b_, n_); int why = errno; if (close(fd)) { if (ok) why = errno; ok = NO; }
+            if (ok) { chmod(beside, old ? st.mode & 07777 : 0644); if (!rename(beside, at)) goto end; ok = NO; }   /* (Windows does not let one that is open be replaced: in place, below) */
+            else { unlink(beside); errno = why; goto end; }
+            unlink(beside);
+        }
+    }
+    fd = open(at, 1 | 0x200 | (o & 2 ? 0x800 : 0x400), 0644); if (fd < 0) goto end;   /* O_WRONLY O_CREAT, O_EXCL or O_TRUNC */
+    ok = put(fd, b_, n_); { int why = errno; if (close(fd)) ok = NO; else errno = why; }
+end:
+    if (!ok && e) *e = mw_posix_error(errno, p); return ok;
 }
-- (BOOL)writeToFile:(NSString *)p options:(NSUInteger)o error:(NSError **)e { BOOL ok = [self writeToFile:p atomically:YES]; if (!ok && e) *e = mw_posix_error(errno, p); return ok; }
 - (id)copyWithZone:(NSZone *)z { return [self isMemberOfClass:[NSData class]] ? [self retain] : [[NSData alloc] initWithData:self]; }
 - (id)mutableCopyWithZone:(NSZone *)z { return [[NSMutableData alloc] initWithData:self]; }
-- (NSString *)description {
+- (NSString *)description { DATA;
     NSMutableString *s = [NSMutableString stringWithString:@"{length = "];
-    [s appendFormat:@"%lu, bytes = 0x", (unsigned long)_n];
-    for (NSUInteger i = 0; i < _n && i < 24; i++) { [s appendFormat:@"%02x", _b[i]]; if (i % 4 == 3 && i + 1 < _n && i < 23) [s appendString:@" "]; }
-    if (_n > 24) [s appendString:@" ... "];
+    [s appendFormat:@"%lu, bytes = 0x", (unsigned long)n_];
+    for (NSUInteger i = 0; i < n_ && i < 24; i++) { [s appendFormat:@"%02x", b_[i]]; if (i % 4 == 3 && i + 1 < n_ && i < 23) [s appendString:@" "]; }
+    if (n_ > 24) [s appendString:@" ... "];
     [s appendString:@"}"]; return s;
 }
-- (void)enumerateByteRangesUsingBlock:(void (^)(const void *, NSRange, BOOL *))b { BOOL stop = NO; b(_b, NSMakeRange(0, _n), &stop); }
+- (void)enumerateByteRangesUsingBlock:(void (^)(const void *, NSRange, BOOL *))b { DATA; BOOL stop = NO; b(b_, NSMakeRange(0, n_), &stop); }
 @end
 
 @implementation NSMutableData

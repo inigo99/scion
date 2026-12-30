@@ -205,7 +205,9 @@ extension _VariadicView.Tree: View where Root: _VariadicView_ViewRoot, Content: 
 extension _VariadicView.Tree: _MWResolvable where Root: _VariadicView_ViewRoot, Content: View {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let nodes = _mwResolve(content, c.child("t"))
-        return (root as? _MWTreeRoot)?._mwNodes(nodes) ?? [_MWZStackNode(.center, nodes)]
+        if let r = root as? _MWTreeRoot { return r._mwNodes(nodes) }
+        if Root.Body.self == Never.self { return [_MWZStackNode(.center, nodes)] }
+        return _mwResolve(root.body(children: _VariadicView_Children(nodes: nodes)), c.child("r"))
     }
 }
 

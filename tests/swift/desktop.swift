@@ -81,6 +81,22 @@ struct Root: View {
     }
 }
 
+/// a view that lays out its children itself, with something between them
+struct Between: _VariadicView_MultiViewRoot {
+    @ViewBuilder func body(children: _VariadicView.Children) -> some View {
+        ForEach(children) { c in c; if c.id != children.last?.id { Text("then \(c.id(as: String.self) ?? "?")") } }
+    }
+}
+struct Newer: View {
+    @State var pick = "b"
+    var body: some View {
+        VStack {
+            _VariadicView.Tree(Between()) { ForEach(["x", "y"], id: \.self) { Text("item \($0)") } }
+            Picker("P", selection: $pick) { Text("first").tag(Optional("a")); Text("second").tag(Optional("b")) }   // (as newer SDKs write .tag)
+            Text("seen").badge(3)
+        }
+    }
+}
 @main struct DesktopApp: App {
     var body: some Scene { WindowGroup { Root() }.windowToolbarStyle(.unified) }
 }
@@ -153,6 +169,11 @@ enum Test {
         click("People"); ok(!m.open && _mwTestPoint(lv, "Ana") == nil, "a click on its header folds a section")
         ok(_mwTestPoint(lv, "Apple") == nil && _mwTestPoint(lv, "Bread") != nil, "a tree starts folded"); click("Fruit"); ok(_mwTestPoint(lv, "Apple") != nil, "and opens")
         lw.orderOut(nil)
+
+        let nw = NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false), nv = NSHostingView(rootView: Newer())
+        nw.contentView = nv; nw.makeKeyAndOrderFront(nil); pause(); let nt = _mwTestDump(nv)
+        ok(nt.contains("then x") && !nt.contains("then y") && nt.contains("item y"), "a view's children one by one"); ok(nt.contains("second"), "a picker whose tags are optionals"); ok(nt.contains("\"3\""), "badge")
+        nw.orderOut(nil)
 
         let doc = Doc()
         let wrapper = try? doc.fileWrapper(configuration: FileDocumentWriteConfiguration._test)

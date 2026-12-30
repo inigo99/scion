@@ -503,7 +503,7 @@ class _MWTapNode: _MWNode {
     var range: (value: Double, low: Double, high: Double, set: (Double) -> Void)?   // a slider
     var enabled = true
     var pressed = false
-    private var start = CGPoint.zero
+    private(set) var start = CGPoint.zero
     override init(_ child: [_MWNode]) { super.init(child) }
     override var handlesMouse: Bool { enabled }
     override func hit(_ p: CGPoint) -> _MWNode? {

@@ -115,4 +115,4 @@
 @end
 
 @implementation NSTabViewItem (ScionImage) - (NSImage *)image { return objc_getAssociatedObject(self, "mw_image"); } - (void)setImage:(NSImage *)i { objc_setAssociatedObject(self, "mw_image", i, OBJC_ASSOCIATION_RETAIN); } @end
-@interface NSTabViewController : NSViewController @end @implementation NSTabViewController (ScionTabView) - (id)tabView { return nil; } - (void)setTabView:(id)v {} @end   /* (it shows the items itself: session.m) */
+@interface NSTabViewController : NSViewController @end @implementation NSTabViewController (ScionTabView) - (id)tabView { NSTabView *t = objc_getAssociatedObject(self, "mw_tabs"); if (!t) { t = [[[NSTabView alloc] initWithFrame:NSZeroRect] autorelease]; [self setTabView:t]; } return t; } - (void)setTabView:(id)v { objc_setAssociatedObject(self, "mw_tabs", v, OBJC_ASSOCIATION_RETAIN); } @end   /* (it shows the items itself: session.m) */

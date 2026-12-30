@@ -700,7 +700,7 @@ void mw_take_segues(id controller, NSCoder *c);   /* segues.m */
 @end
 @implementation NSWindowController (MWNib)
 - (instancetype)initWithCoder:(NSCoder *)c {
-    id w = [c decodeObjectForKey:@"IBWindowTemplate"], v = [c decodeObjectForKey:@"IBWindowTemplateContentViewController"]; self = [self initWithWindow:[w isKindOfClass:[NSWindow class]] ? w : nil]; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
+    id w = [c decodeObjectForKey:@"IBWindowTemplate"], v = [c decodeObjectForKey:@"IBWindowTemplateContentViewController"]; self = ((id (*)(id, SEL, id))class_getMethodImplementation([NSWindowController class], @selector(initWithWindow:)))(self, @selector(initWithWindow:), [w isKindOfClass:[NSWindow class]] ? w : nil) /* not the subclass's: one in Swift that has none of its own stops the app */; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
     mw_take_segues(self, c); [g_made addObject:self];
     if ([v isKindOfClass:[NSViewController class]]) { if (g_made) objc_setAssociatedObject(self, "mw_content", v, OBJC_ASSOCIATION_RETAIN); else self.contentViewController = v; }
     return self;

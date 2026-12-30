@@ -818,7 +818,7 @@ static NSData *b64_decode(const unsigned char *p, NSUInteger n, BOOL ignore) {
     if (![u isFileURL]) { if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:518 userInfo:nil]; return NO; }
     return [self writeToFile:[u path] options:o error:e];
 }
-- (BOOL)writeToURL:(NSURL *)u atomically:(BOOL)a { return [self writeToURL:u options:0 error:0]; }
+- (BOOL)writeToURL:(NSURL *)u atomically:(BOOL)a { return [self writeToURL:u options:a ? 1 : 0 error:0]; }
 @end
 
 /* ======================================================================= the rest of the overlay's needs */

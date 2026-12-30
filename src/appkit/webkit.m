@@ -66,7 +66,7 @@ static NSString *handler_key(NSString *n, WKContentWorld *w) { return w == [WKCo
 @interface WKPDFConfiguration : NSObject @property CGRect rect; @end @implementation WKPDFConfiguration @end
 @implementation WKFindConfiguration - (instancetype)init { if ((self = [super init])) _wraps = YES; return self; } @end
 @implementation WKFindResult { @public BOOL _found; } - (BOOL)matchFound { return _found; } @end
-@implementation WKWebViewConfiguration { @public NSMutableDictionary *_schemes, *_more; }
+@implementation WKWebViewConfiguration { @public NSMutableDictionary *_schemes, *_more; } - (BOOL)allowsInlinePredictions { return NO; } - (void)setAllowsInlinePredictions:(BOOL)f {}
 @synthesize defaultWebpagePreferences = _page; - (void)setDefaultWebpagePreferences:(WKWebpagePreferences *)p { [p retain]; [_page release]; _page = p; }
 - (instancetype)init { if ((self = [super init])) { _userContentController = [[WKUserContentController alloc] init]; _preferences = [[WKPreferences alloc] init]; _websiteDataStore = [[WKWebsiteDataStore defaultDataStore] retain]; _processPool = [[WKProcessPool alloc] init]; _page = [[WKWebpagePreferences alloc] init]; } return self; }
 - (void)dealloc { [_userContentController release]; [_preferences release]; [_websiteDataStore release]; [_processPool release]; [_applicationNameForUserAgent release]; [_page release]; [_schemes release]; [_more release]; [super dealloc]; }

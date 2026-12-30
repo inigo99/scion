@@ -7,6 +7,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 #define OK(...) do { if (!(__VA_ARGS__)) { printf("FAILED line %d: %s\n", __LINE__, #__VA_ARGS__); return 1; } } while (0)
+@interface Mine : NSData { NSData *d; } @end   // a class of data of the program's (what Swift's Data are): only -bytes and -length tell what is in it
+@implementation Mine - (instancetype)initWith:(NSData *)x { if ((self = [super init])) d = x; return self; } - (const void *)bytes { return d.bytes; } - (NSUInteger)length { return d.length; } @end
 int main(void) { @autoreleasepool {
     NSFileManager *f = NSFileManager.defaultManager; NSError *e = nil; NSString *d = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"scion-fm-%d", getpid()]];
     char to[10] = {0}; NSString *(^at)(NSString *) = ^(NSString *n) { return [d stringByAppendingPathComponent:n]; };
@@ -26,6 +28,13 @@ int main(void) { @autoreleasepool {
     OK(![f moveItemAtPath:at(@"real/keep") toPath:at(@"there") error:&e] && e.code == NSFileWriteFileExistsError && [[NSString stringWithContentsOfFile:at(@"there") encoding:NSUTF8StringEncoding error:&e] isEqual:@"mine"]);
     OK([f moveItemAtPath:at(@"there") toPath:at(@"THERE") error:&e] && [f fileExistsAtPath:at(@"THERE")]);
     OK(![f removeItemAtPath:at(@"no") error:&e] && e.code == NSFileNoSuchFileError); OK(![f attributesOfItemAtPath:at(@"no") error:&e] && e.code == NSFileReadNoSuchFileError);
+    // data written whole or not at all, over what is there: with its permissions, and through a link
+    NSData *x = [[Mine alloc] initWith:[@"hello" dataUsingEncoding:NSUTF8StringEncoding]]; NSString *w = at(@"written"); struct stat ws;
+    OK([x writeToFile:w options:0 error:&e] && [[NSData dataWithContentsOfFile:w] isEqual:x] && [x isEqual:[NSData dataWithContentsOfFile:w]] && [[x subdataWithRange:NSMakeRange(1, 3)] isEqual:[@"ell" dataUsingEncoding:NSUTF8StringEncoding]]);
+    chmod(w.fileSystemRepresentation, 0600); OK(!stat(w.fileSystemRepresentation, &ws)); int before = ws.st_mode; OK([x writeToFile:w options:NSDataWritingAtomic error:&e] && !stat(w.fileSystemRepresentation, &ws) && ws.st_mode == before && ws.st_size == 5);
+    OK(![x writeToFile:w options:NSDataWritingWithoutOverwriting error:&e] && ![x writeToFile:at(@"none/here") atomically:YES]);
+    if (!symlink("written", at(@"wl").fileSystemRepresentation) && !lstat(at(@"wl").fileSystemRepresentation, &ws)) { OK([[NSData data] writeToFile:at(@"wl") atomically:YES] && !lstat(at(@"wl").fileSystemRepresentation, &ws) && S_ISLNK(ws.st_mode) && !stat(w.fileSystemRepresentation, &ws) && ws.st_size == 0); }
+    for (NSString *n in [f contentsOfDirectoryAtPath:d error:&e]) OK(![n hasPrefix:@"written."]);
     struct timeval t[2] = {{1100000000, 0}, {1200000000, 0}}; struct stat s; OK(!utimes(at(@"THERE").fileSystemRepresentation, t) && !stat(at(@"THERE").fileSystemRepresentation, &s) && s.st_mtime == 1200000000);
     struct statvfs v; OK(!statvfs(d.fileSystemRepresentation, &v) && v.f_blocks && v.f_bavail <= v.f_blocks);
     OK([f removeItemAtPath:d error:&e] && ![f fileExistsAtPath:d]); puts("FILEMANAGER OK"); return 0;

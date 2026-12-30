@@ -221,8 +221,9 @@ INERT(NSTouchBarItem)
 + (NSString *)localizedStringFromDateComponents:(NSDateComponents *)c unitsStyle:(NSInteger)s { NSDateComponentsFormatter *f = [[[self alloc] init] autorelease]; f.unitsStyle = s; return [f stringFromDateComponents:c]; }
 @end
 /* the tabs of a settings window: a row of buttons over the chosen controller's view */
-@interface NSTabViewController : NSViewController @property (copy) NSArray *tabViewItems; @property NSInteger selectedTabViewItemIndex, tabStyle, transitionOptions; @property BOOL canPropagateSelectedChildViewControllerTitle; @end
-@implementation NSTabViewController { NSMutableArray *_items; NSInteger _sel; NSSegmentedControl *_bar; }
+@interface NSTabViewController : NSViewController @property (readonly) id tabView; @property (copy) NSArray *tabViewItems; @property NSInteger selectedTabViewItemIndex, tabStyle, transitionOptions; @property BOOL canPropagateSelectedChildViewControllerTitle; @end
+@interface NSTabViewController (ScionToolbar) - (void)_toolbar:(NSArray *)names; @end   /* toolbar.m */
+@implementation NSTabViewController { NSMutableArray *_items; NSInteger _sel; NSSegmentedControl *_bar; id _told; }
 - (NSMutableArray *)_list { return _items ?: (_items = [[NSMutableArray alloc] init]); }
 - (void)dealloc { [_items release]; [_bar release]; [super dealloc]; }
 - (instancetype)initWithCoder:(NSCoder *)c {
@@ -249,15 +250,22 @@ INERT(NSTouchBarItem)
     NSViewController *c = [_items[(NSUInteger)_sel] respondsToSelector:@selector(viewController)] ? [_items[(NSUInteger)_sel] viewController] : nil;
     NSView *v = c.view ?: [_items[(NSUInteger)_sel] view];
     NSSize s = c.preferredContentSize; if (s.width <= 0 || s.height <= 0) s = v.fittingSize; if (s.width <= 0 || s.height <= 0) s = v.frame.size;
+    if (s.width <= 0 || s.height <= 0) for (NSView *x in v.subviews) { NSSize z = x.fittingSize; s.width = fmax(s.width, NSMinX(x.frame) + z.width); s.height = fmax(s.height, NSMinY(x.frame) + z.height); }   /* (one that nothing sizes: what is in it) */
+    id now = _items[(NSUInteger)_sel]; BOOL other = now != _told; _told = now; if (other) [self tabView:self.tabView willSelectTabViewItem:now];
     for (NSView *x in [[self.view.subviews copy] autorelease]) [x removeFromSuperview];
     [_bar release]; _bar = [[NSSegmentedControl segmentedControlWithLabels:names trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(_pick:)] retain];
     _bar.selectedSegment = _sel;
-    CGFloat bh = names.count > 1 ? 40 : 0, w = fmax(s.width, bh ? _bar.frame.size.width + 20 : 0);
+    BOOL inBar = self.tabStyle == 2 /* NSTabViewControllerTabStyleToolbar */ && names.count > 1; if (inBar) [self _toolbar:names];
+    CGFloat bh = names.count > 1 && !inBar && self.tabStyle != -1 /* unspecified: the program shows them */ ? 40 : 0, w = fmax(s.width, bh ? _bar.frame.size.width + 20 : 0);
     [self.view setFrameSize:NSMakeSize(w, s.height + bh)]; self.preferredContentSize = NSMakeSize(w, s.height + bh);
-    if (v) { v.frame = NSMakeRect((w - s.width) / 2, 0, s.width, s.height); [self.view addSubview:v]; }
+    if (v) { v.frame = NSMakeRect((w - s.width) / 2, 0, s.width, s.height); if (!v.autoresizingMask) v.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin; self.view.autoresizesSubviews = YES; [self.view addSubview:v]; }
     if (bh) { [_bar setFrameOrigin:NSMakePoint(floor((w - _bar.frame.size.width) / 2), s.height + 8)]; [self.view addSubview:_bar]; }
     if (self.view.window && self.view.window.contentView == self.view) [self.view.window setContentSize:NSMakeSize(w, s.height + bh)];
+    if (other) [self tabView:self.tabView didSelectTabViewItem:now];
 }
+- (void)viewWillAppear { [super viewWillAppear]; if (self.tabStyle == 2) [self _show]; }
+/* what a program's own class of them changes */
+- (void)tabView:(id)t willSelectTabViewItem:(id)i {} - (void)tabView:(id)t didSelectTabViewItem:(id)i {} - (BOOL)tabView:(id)t shouldSelectTabViewItem:(id)i { return YES; }
 @end
 @interface NSHost : NSObject @end
 @implementation NSHost   /* this computer; nothing is looked up on the network */
