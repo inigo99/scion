@@ -3,7 +3,7 @@ on: { push: { branches: [edge-debug] } }
 permissions: { contents: read }
 jobs:
   edge:
-    strategy: { fail-fast: false, matrix: { b: [webview2] } }
+    strategy: { fail-fast: false, matrix: { b: [webview2, edge] } }
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
@@ -11,7 +11,7 @@ jobs:
       - shell: bash
         run: |
           g++ -std=c++20 -w tests/web/edge.cpp src/web_cdp.cpp -Isrc -static -lole32 -o edge.exe
-          if [ ${{ matrix.b }} = webview2 ]; then B=webview2; else choco install ${{ matrix.b }} -y --no-progress > choco.txt 2>&1 || tail -5 choco.txt; B="$(find "/c/Program Files" "$LOCALAPPDATA" -iname ${{ matrix.b }}.exe 2>/dev/null | head -1)"; B="$(cygpath -w "$B")"; fi
+          if [ ${{ matrix.b }} = webview2 ]; then B=webview2; elif [ ${{ matrix.b }} = edge ]; then B=; else choco install ${{ matrix.b }} -y --no-progress > choco.txt 2>&1 || tail -5 choco.txt; B="$(find "/c/Program Files" "$LOCALAPPDATA" -iname ${{ matrix.b }}.exe 2>/dev/null | head -1)"; B="$(cygpath -w "$B")"; fi
           echo "=== $B"
           for k in 1 2 3; do SCION_WEB_LOG=1 SCION_WEB_BROWSER="$B" ./edge.exe > o.txt 2>&1 || true; grep -a "^message 1\|EDGE" o.txt | cut -c1-200; done
           echo "--- log"; cut -c1-260 o.txt | head -70
