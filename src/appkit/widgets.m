@@ -2023,6 +2023,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 @interface _MWEdit : NSObject { @public NSRange range, sel; NSAttributedString *old; } @end
 @implementation _MWEdit - (void)dealloc { [old release]; [super dealloc]; } @end
 @interface NSResponder (ScionUndo) - (NSUndoManager *)undoManager; @end
+@interface NSTextView (ScionEmpty) - (NSAttributedString *)placeholderAttributedString; @end
 @interface NSTextView (ScionDefaults) - (NSDictionary *)selectedTextAttributes; @end
 @interface NSTextStorage (ScionSerial) - (uint64_t)_mwSerial; @end
 @interface NSLayoutManager (ScionShown) - (uint64_t)_mwSerial; - (NSAttributedString *)_mwShown; - (NSRange)glyphRangeForBoundingRect:(NSRect)r inTextContainer:(NSTextContainer *)c; @end
@@ -2179,6 +2180,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     if (own) [_lm drawBackgroundForGlyphRange:seen atPoint:at];
     if (_sel.length && self.isSelectable) { NSColor *hi = self.selectedTextAttributes[NSBackgroundColorAttributeName] ?: [NSColor selectedTextBackgroundColor];
         for (NSValue *v in mw_text_rects(l, _sel)) { NSRect q = v.rectValue; q.origin.x += t.origin.x; q.origin.y += t.origin.y; if (NSIntersectsRect(q, r)) mw_fill_round(q, 0, hi); } }
+    if (![_storage length] && !_single) [[self placeholderAttributedString] drawAtPoint:t.origin];
     if (own) [_lm drawGlyphsForGlyphRange:seen atPoint:at]; else mw_text_layout_draw(l, t.origin);   /* a layout manager of the program's draws more: what is not seen, for one */
     if (self.window.firstResponder == self && self.isEditable && !_sel.length) {
         NSRect c = mw_text_caret(l, _sel.location, self.font);
@@ -2388,7 +2390,10 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
     NSRect t = [self _mwTextRect], c = mw_text_caret([self _mwLayoutNow], r.location, self.font);
     [self scrollRectToVisible:NSOffsetRect(c, t.origin.x, t.origin.y)];
 }
-- (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; if (_tc && _tc.size.width < 1e6) _tc.size = NSMakeSize(s.width, _tc.size.height); }
+- (void)setFrameSize:(NSSize)s {
+    BOOL other = s.width != self.frame.size.width; [super setFrameSize:s]; if (_tc && _tc.size.width < 1e6) _tc.size = NSMakeSize(s.width, _tc.size.height);
+    if (other && !_single && ![self _mwLong] && [self.superview isKindOfClass:[NSClipView class]]) [self _mwLayout];   /* wrapped anew: as high as it is now */
+}
 - (void)sizeToFit { [self _mwLayout]; }
 @end
 

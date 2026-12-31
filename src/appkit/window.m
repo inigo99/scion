@@ -817,6 +817,7 @@ static void appear_end(NSArray *a, BOOL on) { for (NSViewController *c in a) if 
 /* ---------------------------------------------------------------- geometry */
 /* -setFrame: goes through -setFrameOrigin: and -setFrameSize: (as in AppKit), so subclasses that override those see every change */
 - (void)setFrame:(NSRect)r {
+    r.size = NSMakeSize(fmax(r.size.width, 0), fmax(r.size.height, 0));   /* never less than nothing */
     BOOL post = _postsFrameChangedNotifications; _postsFrameChangedNotifications = NO;
     BOOL changed = !NSEqualRects(r, _frame);
     [self setFrameOrigin:r.origin];
@@ -831,6 +832,7 @@ static void appear_end(NSArray *a, BOOL on) { for (NSViewController *c in a) if 
     if (_postsFrameChangedNotifications) [[NSNotificationCenter defaultCenter] postNotificationName:NSViewFrameDidChangeNotification object:self];
 }
 - (void)setFrameSize:(NSSize)s {
+    s = NSMakeSize(fmax(s.width, 0), fmax(s.height, 0));
     NSSize old = _frame.size;
     if (NSEqualSizes(old, s)) return;
     _frame.size = s;

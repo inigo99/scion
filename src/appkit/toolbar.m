@@ -12,7 +12,7 @@ NAME(NSToolbarToggleInspectorItemIdentifier, @"NSToolbarToggleInspectorItem") NA
 NAME(NSToolbarWillAddItemNotification, @"NSToolbarWillAddItemNotification") NAME(NSToolbarDidRemoveItemNotification, @"NSToolbarDidRemoveItemNotification")
 
 @class NSToolbar;
-@interface NSToolbarItem : NSObject <NSCopying> { @public NSToolbar *_bar; NSControl *_button; }
+@interface NSToolbarItem : NSObject <NSCopying, NSValidatedUserInterfaceItem> { @public NSToolbar *_bar; NSControl *_button; }
 @property(readonly, copy) NSString *itemIdentifier; @property(copy) NSString *label, *paletteLabel, *toolTip, *title;
 @property(retain) NSImage *image; @property(retain) NSView *view; @property(assign) id target; @property SEL action;
 @property NSInteger tag, visibilityPriority, style; @property(getter=isEnabled) BOOL enabled; @property(getter=isBordered) BOOL bordered; @property BOOL autovalidates; @property(getter=isNavigational) BOOL navigational;

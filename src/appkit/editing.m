@@ -43,12 +43,16 @@ BOTH(moveToBeginningOfParagraph, [self _from:i]) BOTH(moveToEndOfParagraph, [sel
 - (void)_mwScroll:(CGFloat)d { NSClipView *c = self.enclosingScrollView.contentView; [c scrollToPoint:NSMakePoint(c.bounds.origin.x, c.bounds.origin.y + d)]; }
 - (void)scrollLineUp:(id)s { [self _mwScroll:-[self.layoutManager defaultLineHeightForFont:self.font]]; } - (void)scrollLineDown:(id)s { [self _mwScroll:[self.layoutManager defaultLineHeightForFont:self.font]]; }
 - (void)scrollPageUp:(id)s { [self _mwScroll:-self.enclosingScrollView.contentView.bounds.size.height]; } - (void)scrollPageDown:(id)s { [self _mwScroll:self.enclosingScrollView.contentView.bounds.size.height]; }
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)i {
+    SEL a = i.action; BOOL some = self.selectedRange.length > 0, e = self.isEditable; if (a == @selector(copy:)) return some; if (a == @selector(cut:) || a == @selector(delete:)) return some && e; if (a == @selector(paste:) || a == @selector(pasteAsPlainText:)) return e; return YES;
+}
+KEPT_ID(NSAttributedString *, placeholderAttributedString, setPlaceholderAttributedString)   /* (macOS has them without saying so, and programs set them by key) */
+- (NSString *)placeholderString { return self.placeholderAttributedString.string; } - (void)setPlaceholderString:(NSString *)s { self.placeholderAttributedString = s ? [[[NSAttributedString alloc] initWithString:s attributes:@{NSFontAttributeName: self.font ?: [NSFont systemFontOfSize:12], NSForegroundColorAttributeName: [NSColor placeholderTextColor]}] autorelease] : nil; self.needsDisplay = YES; }
 /* the pasteboard, by type */
 - (BOOL)readSelectionFromPasteboard:(NSPasteboard *)p type:(NSString *)t { NSString *s = [p stringForType:t]; if (!s) return NO; [self insertText:s replacementRange:[self rangeForUserTextChange]]; return YES; }
 - (BOOL)readSelectionFromPasteboard:(NSPasteboard *)p { return [self readSelectionFromPasteboard:p type:NSPasteboardTypeString]; }
 - (void)insertCompletion:(NSString *)w forPartialWordRange:(NSRange)r movement:(NSInteger)m isFinal:(BOOL)f { if (f) [self insertText:w replacementRange:r]; } - (NSArray *)completionsForPartialWordRange:(NSRange)r indexOfSelectedItem:(NSInteger *)i { return @[]; }
 - (void)fillBackgroundRectArray:(const NSRect *)a count:(NSUInteger)n forCharacterRange:(NSRange)r color:(NSColor *)c { [c set]; NSRectFillList(a, (NSInteger)n); }
-- (void)performTextFinderAction:(id)s { }
 @end
 
 /* ---------------- the views around it. ponytail: insets are kept and not laid out (nothing here covers a scroll view's edges); no zoom */
@@ -59,7 +63,11 @@ BOTH(moveToBeginningOfParagraph, [self _from:i]) BOTH(moveToEndOfParagraph, [sel
 - (CGFloat)magnification { return 1; } - (void)setMagnification:(CGFloat)m { } - (void)setMagnification:(CGFloat)m centeredAtPoint:(NSPoint)p { } - (void)magnifyToFitRect:(NSRect)r { [self.documentView scrollRectToVisible:r]; }
 @end
 @implementation NSFileManager (ScionCloud) - (id)ubiquityIdentityToken { return nil; } @end   /* no iCloud */
-@implementation NSMenuItem (ScionLabel) KEPT_ID(NSString *, accessibilityTitle, setAccessibilityTitle) @end
+@implementation NSMenuItem (ScionLabel) KEPT_ID(NSString *, accessibilityTitle, setAccessibilityTitle) KEPT_ID(NSString *, accessibilityHelp, setAccessibilityHelp) @end
+@implementation NSTextField (ScionLater) KEPT_NUMBER(BOOL, allowsExpansionToolTips, setAllowsExpansionToolTips, NO) KEPT_NUMBER(NSInteger, baseWritingDirection, setBaseWritingDirection, -1) @end
+@implementation NSColor (ScionType) - (NSInteger)type { return 0; } @end
+@implementation NSResponder (ScionRestoration) - (void)invalidateRestorableState { } @end
+@implementation NSDocument (ScionRestoration) - (void)invalidateRestorableState { } - (void)unblockUserInteraction { } KEPT_ID(id, userActivity, setUserActivity) @end   /* windows are not restored, and a save is over when it returns */
 @implementation NSPopUpButton (ScionLookup) - (NSInteger)indexOfItemWithRepresentedObject:(id)o { NSInteger i = 0; for (NSMenuItem *m in self.itemArray) { if (m.representedObject == o || [m.representedObject isEqual:o]) return i; i++; } return -1; } @end
 @implementation NSView (ScionPixels) - (NSRect)centerScanRect:(NSRect)r { return NSIntegralRect(r); } @end
 @implementation NSColor (ScionDevice) + (NSColor *)colorWithDeviceHue:(CGFloat)h saturation:(CGFloat)s brightness:(CGFloat)b alpha:(CGFloat)a { return [NSColor colorWithCalibratedHue:h saturation:s brightness:b alpha:a]; } @end

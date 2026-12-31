@@ -63,6 +63,7 @@ int main(void) { @autoreleasepool {
     CHECK([[a valueForKeyPath:@"@distinctUnionOfObjects.n"] count] == 2 && [[a valueForKeyPath:@"@unionOfObjects.n"] count] == 3);
     NSDecimalNumber *x = [NSDecimalNumber decimalNumberWithString:@"1.1"]; CHECK([[x decimalNumberByMultiplyingBy:x].stringValue isEqual:@"1.21"]); CHECK(isnan([NSDecimalNumber decimalNumberWithString:nil].doubleValue));
     CHECK([[NSJSONSerialization JSONObjectWithData:[@"{\"a\": [1, 2,],}" dataUsingEncoding:4] options:0 error:NULL][@"a"] count] == 2);   /* as Apple's: iTerm2 has files with such commas */
+    CHECK([[NSMenuItem separatorItem] conformsToProtocol:@protocol(NSValidatedUserInterfaceItem)]);
     CHECK([@1 conformsToProtocol:@protocol(NSObject)] && [NSView conformsToProtocol:@protocol(NSObject)]);
 
     /* a message that scion's class lacks gives nil and goes on; one that the program's own class lacks is its mistake */
