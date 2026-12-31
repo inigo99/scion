@@ -758,6 +758,54 @@ extension Publishers {
             f.attach(a, 0) { f.emit($0) }; f.attach(b, 1) { f.emit($0) }; f.attach(c, 2) { f.emit($0) }; f.attach(d, 3) { f.emit($0) }
         }
     }
+    public struct Merge5<A: Publisher, B: Publisher, C: Publisher, D: Publisher, E: Publisher>: Publisher where A.Failure == B.Failure, A.Output == B.Output, B.Failure == C.Failure, B.Output == C.Output, C.Failure == D.Failure, C.Output == D.Output, D.Failure == E.Failure, D.Output == E.Output {
+        public typealias Output = A.Output
+        public typealias Failure = A.Failure
+        public let a: A
+        public let b: B
+        public let c: C
+        public let d: D
+        public let e: E
+        public init(_ a: A, _ b: B, _ c: C, _ d: D, _ e: E) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e }
+        public func receive<S>(subscriber: S) where S: Subscriber, E.Failure == S.Failure, E.Output == S.Input {
+            let f = _Fan(subscriber, count: 5)
+            subscriber.receive(subscription: f)
+            f.attach(a, 0) { f.emit($0) }; f.attach(b, 1) { f.emit($0) }; f.attach(c, 2) { f.emit($0) }; f.attach(d, 3) { f.emit($0) }; f.attach(e, 4) { f.emit($0) }
+        }
+    }
+    public struct Merge6<A: Publisher, B: Publisher, C: Publisher, D: Publisher, E: Publisher, F: Publisher>: Publisher where A.Failure == B.Failure, A.Output == B.Output, B.Failure == C.Failure, B.Output == C.Output, C.Failure == D.Failure, C.Output == D.Output, D.Failure == E.Failure, D.Output == E.Output, E.Failure == F.Failure, E.Output == F.Output {
+        public typealias Output = A.Output
+        public typealias Failure = A.Failure
+        public let a: A
+        public let b: B
+        public let c: C
+        public let d: D
+        public let e: E
+        public let f: F
+        public init(_ a: A, _ b: B, _ c: C, _ d: D, _ e: E, _ f: F) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e; self.f = f }
+        public func receive<S>(subscriber: S) where S: Subscriber, F.Failure == S.Failure, F.Output == S.Input {
+            let fan = _Fan(subscriber, count: 6)
+            subscriber.receive(subscription: fan)
+            fan.attach(a, 0) { fan.emit($0) }; fan.attach(b, 1) { fan.emit($0) }; fan.attach(c, 2) { fan.emit($0) }; fan.attach(d, 3) { fan.emit($0) }; fan.attach(e, 4) { fan.emit($0) }; fan.attach(f, 5) { fan.emit($0) }
+        }
+    }
+    public struct Merge7<A: Publisher, B: Publisher, C: Publisher, D: Publisher, E: Publisher, F: Publisher, G: Publisher>: Publisher where A.Failure == B.Failure, A.Output == B.Output, B.Failure == C.Failure, B.Output == C.Output, C.Failure == D.Failure, C.Output == D.Output, D.Failure == E.Failure, D.Output == E.Output, E.Failure == F.Failure, E.Output == F.Output, F.Failure == G.Failure, F.Output == G.Output {
+        public typealias Output = A.Output
+        public typealias Failure = A.Failure
+        public let a: A
+        public let b: B
+        public let c: C
+        public let d: D
+        public let e: E
+        public let f: F
+        public let g: G
+        public init(_ a: A, _ b: B, _ c: C, _ d: D, _ e: E, _ f: F, _ g: G) { self.a = a; self.b = b; self.c = c; self.d = d; self.e = e; self.f = f; self.g = g }
+        public func receive<S>(subscriber: S) where S: Subscriber, G.Failure == S.Failure, G.Output == S.Input {
+            let fan = _Fan(subscriber, count: 7)
+            subscriber.receive(subscription: fan)
+            fan.attach(a, 0) { fan.emit($0) }; fan.attach(b, 1) { fan.emit($0) }; fan.attach(c, 2) { fan.emit($0) }; fan.attach(d, 3) { fan.emit($0) }; fan.attach(e, 4) { fan.emit($0) }; fan.attach(f, 5) { fan.emit($0) }; fan.attach(g, 6) { fan.emit($0) }
+        }
+    }
 
     /// what a publisher sends, in an encoder's form
     public struct Encode<Upstream: Publisher, Coder: TopLevelEncoder>: Publisher where Upstream.Output: Encodable {
@@ -1146,4 +1194,8 @@ extension Result {
         }
     }
     public var publisher: Publisher { Publisher(self) }
+}
+
+extension Publishers.Filter {
+    public func filter(_ isIncluded: @escaping (Output) -> Bool) -> Publishers.Filter<Upstream> { let first = self.isIncluded; return .init(upstream: upstream) { first($0) && isIncluded($0) } }
 }

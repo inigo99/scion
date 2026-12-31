@@ -673,7 +673,7 @@ extension _KeyValueCodingAndObserving {
 // MARK: - the user's folders (macOS 13)
 
 extension URL {
-    private static func _dir(_ d: NSSearchPathDirectory) -> URL { FileManager.default.urls(for: d, inDomains: .userDomainMask)[0] }
+    private static func _dir(_ d: NSSearchPathDirectory) -> URL { FileManager.default.urls(for: d, in: .userDomainMask)[0] }
     public static var applicationSupportDirectory: URL { _dir(.applicationSupportDirectory) }
     public static var temporaryDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true) }
     public static var documentsDirectory: URL { _dir(.documentDirectory) }

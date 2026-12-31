@@ -1217,6 +1217,16 @@ typedef NSString *NSNibName NS_SWIFT_BRIDGED_TYPEDEF;
 + (BOOL)loadNibNamed:(NSString *)n owner:(nullable id)owner;
 - (BOOL)loadNibFile:(NSString *)f externalNameTable:(NSDictionary *)t withZone:(NSZone *)z;
 @end
+APPKIT_EXTERN void NSAccessibilityPostNotificationWithUserInfo(id element, NSString *notification, NSDictionary<NSString *, id> *_Nullable userInfo);
+typedef NSString *NSStoryboardName NS_SWIFT_BRIDGED_TYPEDEF; typedef NSString *NSStoryboardSceneIdentifier NS_SWIFT_BRIDGED_TYPEDEF;
+@interface NSStoryboard : NSObject
+@property(class, nullable, readonly, strong) NSStoryboard *mainStoryboard NS_SWIFT_NAME(main);
++ (instancetype)storyboardWithName:(NSStoryboardName)name bundle:(nullable NSBundle *)bundle;
+- (nullable id)instantiateInitialController;
+- (nullable id)instantiateInitialControllerWithCreator:(nullable id _Nullable (^)(NSCoder *coder))block NS_REFINED_FOR_SWIFT;
+- (id)instantiateControllerWithIdentifier:(NSStoryboardSceneIdentifier)identifier;
+- (id)instantiateControllerWithIdentifier:(NSStoryboardSceneIdentifier)identifier creator:(nullable id _Nullable (^)(NSCoder *coder))block NS_REFINED_FOR_SWIFT;
+@end
 @interface NSObject (NSNibAwaking) - (void)awakeFromNib; - (void)prepareForInterfaceBuilder; @end
 @interface NSViewController : NSResponder
 - (instancetype)initWithNibName:(nullable NSString *)n bundle:(nullable NSBundle *)b;

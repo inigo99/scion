@@ -58,6 +58,8 @@ public struct ButtonStyleConfiguration {
 }
 public struct ButtonRole: Equatable, Sendable {
     let kind: Int
+    public static var close: ButtonRole { .init(kind: 3) }
+    public static var confirm: ButtonRole { .init(kind: 4) }
     public static let destructive = ButtonRole(kind: 1)
     public static let cancel = ButtonRole(kind: 2)
 }
@@ -407,7 +409,9 @@ extension View {
 
 public struct Menu<Label, Content>: View where Label: View, Content: View {
     let label: Label, content: Content
+    var primary: (() -> Void)? = nil   // a click on the label; the arrow opens the menu
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) { self.content = content(); self.label = label() }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, primaryAction: @escaping () -> Void) { self.content = content(); self.label = label(); primary = primaryAction }
     public typealias Body = Never
     public var body: Never { _primitive("Menu") }
 }
@@ -420,7 +424,9 @@ extension Menu: _MWResolvable {
         var e = c.env; e._mwButtonStyle = .kind(.plain)
         let items = _mwResolve(content, c.child("i").with(env: e))
         let labelNodes = _mwResolve(label, c.child("l"))
-        return [_MWMenuNode(_mwOne(labelNodes), items: items, borderless: c.env._mwMenuBorderless)]
+        let m = _MWMenuNode(_mwOne(labelNodes), items: items, borderless: c.env._mwMenuBorderless)
+        if let primary { return [_MWStackNode(.horizontal, spacing: 0, cross: .center, _mwResolve(Button(action: primary) { label }, c.child("b")) + [_MWMenuNode(_mwOne(_mwResolve(Text(verbatim: " "), c)), items: items, borderless: false)])] }
+        return [m]
     }
 }
 final class _MWMenuNode: _MWTapNode {
@@ -489,6 +495,8 @@ public struct Picker<Label, SelectionValue, Content>: View where Label: View, Se
     public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.init(selection: selection, label: label(), content: content)
     }
+    /// ponytail: the label of the chosen value is that of its option
+    public init<V>(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, @ViewBuilder currentValueLabel: () -> V) where V: View { self.init(selection: selection, label: label(), content: content) }
     public typealias Body = Never
     public var body: Never { _primitive("Picker") }
 }
@@ -641,7 +649,7 @@ extension TextField: _MWResolvable {
 
 public struct Slider<Label, ValueLabel>: View where Label: View, ValueLabel: View {
     let value: Binding<Double>, range: ClosedRange<Double>, step: Double?, onEditingChanged: (Bool) -> Void
-    var title: AnyView? = nil
+    var title: AnyView? = nil, ends: (AnyView, AnyView)? = nil
     public typealias Body = Never
     public var body: Never { _primitive("Slider") }
 }
@@ -678,8 +686,9 @@ extension Slider: _MWResolvable {
         }
         let f = _MWFrameNode(t, alignment: .center)
         f.minW = 60; f.idealW = 160; f.maxW = .infinity; f.fixedH = 20
-        guard let l = title.map({ _mwResolve($0, c.child("l")) }), !l.isEmpty, !c.env._mwLabelsHidden else { return [f] }
-        return _mwLabeled(c, l, f) ?? [_MWStackNode(.horizontal, spacing: 8, cross: .center, l + [f])]
+        let g = ends.map { _MWStackNode(.horizontal, spacing: 6, cross: .center, _mwResolve($0.0, c.child("lo")) + [f] + _mwResolve($0.1, c.child("hi"))) as _MWNode } ?? f
+        guard let l = title.map({ _mwResolve($0, c.child("l")) }), !l.isEmpty, !c.env._mwLabelsHidden else { return [g] }
+        return _mwLabeled(c, l, g) ?? [_MWStackNode(.horizontal, spacing: 8, cross: .center, l + [g])]
     }
 }
 
@@ -691,11 +700,15 @@ public struct ProgressView<Label, CurrentValueLabel>: View where Label: View, Cu
     public var body: Never { _primitive("ProgressView") }
 }
 extension ProgressView {
+    public init<V>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label, @ViewBuilder currentValueLabel: () -> CurrentValueLabel) where V: BinaryFloatingPoint {   // the two of them, over the bar
+        let l = label(), v = currentValueLabel(); fraction = value.map { Double($0 / total) }; title = nil; labelView = AnyView(VStack(alignment: .leading, spacing: 2) { l; v.font(.caption).foregroundColor(.secondary) })
+    }
     public init<V>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label) where CurrentValueLabel == EmptyView, V: BinaryFloatingPoint {
         fraction = value.map { Double($0 / total) }; title = nil; labelView = AnyView(label())
     }
 }
 extension ProgressView where CurrentValueLabel == EmptyView {
+    public init(@ViewBuilder label: () -> Label) { fraction = nil; title = nil; labelView = AnyView(label()) }
     public init() where Label == EmptyView { fraction = nil; title = nil }
     public init(_ titleKey: LocalizedStringKey) where Label == Text { fraction = nil; title = Text(titleKey)._mwPlain }
     public init<S>(_ title: S) where Label == Text, S: StringProtocol { fraction = nil; self.title = String(title) }

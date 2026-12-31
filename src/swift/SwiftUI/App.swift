@@ -376,6 +376,13 @@ public struct NSHostingSizingOptions: OptionSet, Sendable {
         super.init(frame: .zero)
         _mwSetUp()
     }
+    open var safeAreaRegions: SafeAreaRegions = .all   // (a PC's windows have no areas to keep clear of)
+    public init?(coder: NSCoder, rootView: Content) {
+        _rootView = rootView
+        host = _MWHostView(frame: .zero)
+        super.init(coder: coder)
+        _mwSetUp()
+    }
     private func _mwSetUp() {
         host.resolveRoot = { [weak self] c in self.map { _mwResolve($0._rootView, c) } ?? [] }   /* the host can outlive it (a pending update) */
         host.autoresizingMask = NSAutoresizingMaskOptions(rawValue: 18)
@@ -397,6 +404,7 @@ public struct NSHostingSizingOptions: OptionSet, Sendable {
 
 @MainActor @preconcurrency open class NSHostingController<Content>: NSViewController where Content: View {
     let hosting: NSHostingView<Content>
+    open var safeAreaRegions: SafeAreaRegions { get { hosting.safeAreaRegions } set { hosting.safeAreaRegions = newValue } }
     open var sizingOptions: NSHostingSizingOptions { get { hosting.sizingOptions } set { hosting.sizingOptions = newValue } }
     public var rootView: Content {
         get { hosting.rootView }
@@ -496,8 +504,18 @@ public protocol NSViewControllerRepresentable: View where Self.Body == Never {
     func updateNSViewController(_ nsViewController: Self.NSViewControllerType, context: Self.Context)
     static func dismantleNSViewController(_ nsViewController: Self.NSViewControllerType, coordinator: Self.Coordinator)
     func makeCoordinator() -> Self.Coordinator
+    func _identifiedViewTree(in nsViewController: Self.NSViewControllerType) -> _IdentifiedViewTree
+    @MainActor @preconcurrency func sizeThatFits(_ proposal: ProposedViewSize, nsViewController: Self.NSViewControllerType, context: Self.Context) -> CGSize?
+    static func _layoutOptions(_ provider: Self.NSViewControllerType) -> _PlatformViewRepresentableLayoutOptions
+    static var _invalidatesSizeOnConstraintChanges: Bool { get }
 }
 extension NSViewControllerRepresentable {
+    public func _identifiedViewTree(in nsViewController: Self.NSViewControllerType) -> _IdentifiedViewTree { .empty }
+    public func sizeThatFits(_ proposal: ProposedViewSize, nsViewController: Self.NSViewControllerType, context: Self.Context) -> CGSize? { nil }
+    public static func _layoutOptions(_ provider: Self.NSViewControllerType) -> _PlatformViewRepresentableLayoutOptions { [] }
+    public static var _invalidatesSizeOnConstraintChanges: Bool { true }
+    public static func _makeView(view: _GraphValue<Self>, inputs: _ViewInputs) -> _ViewOutputs { _ViewOutputs() }
+    public static func _makeViewList(view: _GraphValue<Self>, inputs: _ViewListInputs) -> _ViewListOutputs { _ViewListOutputs() }
     public static func dismantleNSViewController(_ nsViewController: Self.NSViewControllerType, coordinator: Self.Coordinator) {}
     public var body: Never { _primitive("NSViewControllerRepresentable") }
 }

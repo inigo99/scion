@@ -710,7 +710,7 @@ extension View {
     }
     @inlinable public func blur(radius: CGFloat, opaque: Bool = false) -> some View { modifier(_BlurEffect(radius: radius, opaque: opaque)) }
     @inlinable public func brightness(_ amount: Double) -> some View { modifier(_BrightnessEffect(amount: amount)) }
-    public func saturation(_ amount: Double) -> some View { self }
+    @inlinable public func saturation(_ amount: Double) -> some View { modifier(_SaturationEffect(amount: amount)) }
     public func colorMultiply(_ color: Color) -> some View { self }
     public func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View { self }
     @inlinable public func zIndex(_ value: Double) -> some View { _trait(ZIndexTraitKey.self, value) }
