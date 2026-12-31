@@ -81,13 +81,16 @@ static long get(char *p, size_t n) { DWORD k = 0; return ReadFile(g_out, p, (DWO
 static std::wstring wide(const Str &s) { int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w((size_t)n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
 static Str thin(const wchar_t *w) { int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr); Str s((size_t)std::max(n, 1), 0); WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], n, nullptr, nullptr); s.resize(strlen(s.c_str())); return s; }
 static bool is_file(const Str &p) { DWORD a = GetFileAttributesW(wide(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
-static Str browser(void) {
-    if (const char *e = getenv("SCION_WEB_BROWSER")) return is_file(e) ? e : "";
-    for (const wchar_t *x : {L"msedge.exe", L"chrome.exe"}) {
-        for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) { wchar_t v[MAX_PATH] = L""; DWORD n = sizeof v; if (!RegGetValueW(root, (std::wstring(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + x).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, v, &n) && is_file(thin(v))) return thin(v); }
-        for (const wchar_t *e : {L"ProgramFiles(x86)", L"ProgramFiles"}) { const wchar_t *d = _wgetenv(e); Str p = d ? thin(d) + (x[0] == 'm' ? "\\Microsoft\\Edge\\Application\\msedge.exe" : "\\Google\\Chrome\\Application\\chrome.exe") : ""; if (d && is_file(p)) return p; }
+static const char WEBVIEW2[] = "webview2";   /* web_view2.h: not a program */
+namespace wv2 { static std::wstring runtime(void); }
+static Str browser(void) {   /* Edge, and those made of the same */
+    if (const char *e = getenv("SCION_WEB_BROWSER")) return !strcmp(e, WEBVIEW2) ? (wv2::runtime().empty() ? "" : WEBVIEW2) : is_file(e) ? e : "";
+    static const struct { const wchar_t *exe; const char *dir; } B[] = {{L"msedge.exe", "\\Microsoft\\Edge\\Application\\"}, {L"chrome.exe", "\\Google\\Chrome\\Application\\"}, {L"brave.exe", "\\BraveSoftware\\Brave-Browser\\Application\\"}, {L"vivaldi.exe", "\\Vivaldi\\Application\\"}, {L"chrome.exe", "\\Chromium\\Application\\"}};
+    for (auto &b : B) {
+        for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) { wchar_t v[MAX_PATH] = L""; DWORD n = sizeof v; if (!RegGetValueW(root, (std::wstring(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + b.exe).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, v, &n)) { Str p = thin(v); if (p.size() > 1 && p[0] == '"') p = p.substr(1, p.find('"', 1) - 1); if (is_file(p)) return p; } }
+        for (const wchar_t *e : {L"ProgramFiles(x86)", L"ProgramFiles", L"LOCALAPPDATA"}) { const wchar_t *d = _wgetenv(e); Str p = d ? thin(d) + b.dir + thin(b.exe) : ""; if (d && is_file(p)) return p; }
     }
-    return "";
+    return wv2::runtime().empty() ? "" : WEBVIEW2;
 }
 /* a folder of this process alone, for pages that keep nothing: those of processes that are gone go too */
 static void erase(const std::wstring &d) { WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((d + L"\\*").c_str(), &f); if (h != INVALID_HANDLE_VALUE) { do { std::wstring n = f.cFileName; if (n == L"." || n == L"..") continue; if (f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue; if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) erase(d + L"\\" + n); else DeleteFileW((d + L"\\" + n).c_str()); } while (FindNextFileW(h, &f)); FindClose(h); } RemoveDirectoryW(d.c_str()); }
@@ -116,7 +119,7 @@ static bool put(const char *p, size_t n) { while (n) { ssize_t k = write(g_in, p
 static long get(char *p, size_t n) { for (;;) { ssize_t k = read(g_out, p, n); if (k < 0 && errno == EINTR) continue; return (long)k; } }
 static Str browser(void) {
     const char *path = getenv("PATH"), *own = getenv("SCION_WEB_BROWSER"); Str all = path ? path : "/usr/bin:/bin"; if (own && strchr(own, '/')) return access(own, X_OK) ? "" : own;
-    for (const char *x : own ? std::vector<const char *>{own} : std::vector<const char *>{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser"}) for (size_t i = 0; i <= all.size();) { size_t e = std::min(all.find(':', i), all.size()); Str f = all.substr(i, e - i) + "/" + x; if (!access(f.c_str(), X_OK)) return f; i = e + 1; }
+    for (const char *x : own ? std::vector<const char *>{own} : std::vector<const char *>{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "vivaldi-stable", "vivaldi"}) for (size_t i = 0; i <= all.size();) { size_t e = std::min(all.find(':', i), all.size()); Str f = all.substr(i, e - i) + "/" + x; if (!access(f.c_str(), X_OK)) return f; i = e + 1; }
     return "";
 }
 static void erase(const Str &d) { if (DIR *h = opendir(d.c_str())) { while (dirent *e = readdir(h)) { Str n = e->d_name; if (n == "." || n == "..") continue; struct stat st; Str f = d + "/" + n; if (!lstat(f.c_str(), &st) && S_ISDIR(st.st_mode)) erase(f); else unlink(f.c_str()); } closedir(h); } rmdir(d.c_str()); }
@@ -133,6 +136,11 @@ static bool start(const Str &exe, const Msg &args) {
 }
 #endif
 
+#ifdef _WIN32
+#include "web_view2.h"
+#endif
+static bool g_view2;   /* WebView2 and not a browser */
+
 /* ======================================================================= the messages */
 struct View {
     int id = 0, w = 1, h = 1; double zoom = 1; Str target, session, agent, app, title, url; bool ready = false, clear = false, dark = false, started = false, broken = false, busy = false, wide = false, shot = false, again = false, resized = false; double progress = 0; bool back = false, forward = false;
@@ -146,7 +154,11 @@ static int g_n, g_ask; static std::map<int, Then> g_then; static std::map<int, s
 static void say(const Msg &m) { Str b; for (auto &f : m) { uint32_t k = (uint32_t)f.size(); b.append((char *)&k, 4); b += f; } { std::lock_guard<std::mutex> l(g_outmu); g_sent.push_back(std::move(b)); } g_outcv.notify_one(); }
 static void trace(const char *way, const char *p, size_t n) { static const bool on = getenv("SCION_WEB_LOG") != nullptr; if (on) fprintf(stderr, "[web] %s %.*s\n", way, (int)std::min<size_t>(n, 400), p); }
 static void call(const Str &session, const char *method, const Str &params, Then t = nullptr) {
-    int n = ++g_n; if (t) g_then[n] = std::move(t); Str m = "{\"id\":" + std::to_string(n) + ",\"method\":\"" + method + "\",\"params\":{" + params + "}" + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"; trace(">>", m.data(), m.size()); m += '\0'; std::lock_guard<std::mutex> l(g_putmu); put(m.data(), m.size());
+    int n = ++g_n; if (t) g_then[n] = std::move(t); Str m = "{\"id\":" + std::to_string(n) + ",\"method\":\"" + method + "\",\"params\":{" + params + "}" + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"; trace(">>", m.data(), m.size());
+#ifdef _WIN32
+    if (g_view2) { wv2::call(n, session, method, "{" + params + "}"); return; }
+#endif
+    m += '\0'; std::lock_guard<std::mutex> l(g_putmu); put(m.data(), m.size());
 }
 static void call(View *v, const char *method, const Str &params = "", Then t = nullptr) { call(v->session, method, params, std::move(t)); }
 static int ask(View *v, std::function<void(const Msg &)> f) { g_asks[++g_ask] = {v->id, std::move(f)}; return g_ask; }
@@ -365,12 +377,15 @@ static void command(const Msg &m) {
 }
 
 /* ======================================================================= the two ends */
+static void take(const char *p, size_t n) {   /* a message of the browser's */
+    trace("<<", p, n); Reader r{p, p + n}; J j = r.value(); std::lock_guard<std::recursive_mutex> l(g_mu);
+    if (j["id"].t == J::NUM) { auto i = g_then.find((int)j["id"].n); if (i != g_then.end()) { Then t = std::move(i->second); g_then.erase(i); t(j["result"], j["error"]); } } else event(j);
+}
 static void hear(void) {
     Str b; std::vector<char> in(1 << 20); size_t seen = 0; long n;
     while ((n = get(in.data(), in.size())) > 0) {
         b.append(in.data(), (size_t)n); size_t at = 0, z; while ((z = b.find('\0', std::max(at, seen))) != Str::npos) {
-            trace("<<", b.data() + at, z - at); Reader r{b.data() + at, b.data() + z}; J j = r.value(); at = z + 1; seen = 0; std::lock_guard<std::recursive_mutex> l(g_mu);
-            if (j["id"].t == J::NUM) { auto i = g_then.find((int)j["id"].n); if (i != g_then.end()) { Then t = std::move(i->second); g_then.erase(i); t(j["result"], j["error"]); } } else event(j);
+            take(b.data() + at, z - at); at = z + 1; seen = 0;
         }
         b.erase(0, at); seen = b.size();
     }
@@ -384,8 +399,16 @@ static bool launch(const Str &dir) {
     if (const char *l = getenv("LANG")) { Str c = l; c = c.substr(0, c.find('.')); for (char &x : c) if (x == '_') x = '-'; if (c.size() > 1 && c != "POSIX") a.insert(a.begin(), "--lang=" + c); }
     if (!getuid()) a.insert(a.begin(), "--no-sandbox");   /* it does not start as root with it */
 #endif
-    if (!start(browser(), a)) { std::lock_guard<std::mutex> l(g_outmu); g_ended = true; g_outcv.notify_all(); return false; }
-    g_up = true; std::thread(hear).detach(); call("", "Target.setDiscoverTargets", "\"discover\":true"); call("", "Browser.setDownloadBehavior", "\"behavior\":\"deny\"");
+    Str exe = browser();
+#ifdef _WIN32
+    if (exe == WEBVIEW2) {
+        Str args = "--disable-features=CalculateNativeWinOcclusion,AutoupgradeMixedContent"; for (auto &x : a) if (x.compare(0, 6, "--host") == 0) args += " \"" + x + "\""; else if (x.compare(0, 8, "--allow-") == 0 || x.compare(0, 10, "--autoplay") == 0) args += " " + x;   /* a window out of sight goes on being painted */
+        g_view2 = g_up = wv2::start(home, own_dir(), args, take);
+    } else
+#endif
+    if (!start(exe, a)) { std::lock_guard<std::mutex> l(g_outmu); g_ended = true; g_outcv.notify_all(); return false; }
+    if (!g_view2) { g_up = true; std::thread(hear).detach(); }
+    call("", "Target.setDiscoverTargets", "\"discover\":true"); call("", "Browser.setDownloadBehavior", "\"behavior\":\"deny\"");
     call("", "Browser.getVersion", "", [](const J &r, const J &) { g_agent = r["userAgent"].s; size_t i = g_agent.find("Headless"); if (i != Str::npos) g_agent.erase(i, 8); for (auto &x : g_views) if (x.second->ready) agent(x.second.get()); }); return true;
 }
 int64_t cdp_op(int op, uint64_t a, uint64_t b) {
