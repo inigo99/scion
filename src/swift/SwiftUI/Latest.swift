@@ -193,9 +193,11 @@ extension PrimitiveButtonStyle where Self == GlassProminentButtonStyle { public 
 
 /// a stroke inside the edge of a shape, above a background (laid out as programs build it: the shape already inset and stroked)
 @frozen public struct StrokeBorderShapeView<Content, Style, Background>: View where Content: InsettableShape, Style: ShapeStyle, Background: View {
+    public var shape: Content
     @usableFromInline var view: ModifiedContent<_ShapeView<_StrokedShape<Content.InsetShape>, Style>, _BackgroundModifier<Background>>
     public var background: Background { view.modifier.background }
     @inlinable public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
+        self.shape = shape
         view = ModifiedContent(content: _ShapeView(shape: _StrokedShape(shape: shape.inset(by: strokeStyle.lineWidth * 0.5), style: strokeStyle), style: style, fillStyle: FillStyle(antialiased: isAntialiased)),
                                modifier: _BackgroundModifier(background: background))
     }

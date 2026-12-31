@@ -417,8 +417,10 @@ static NSTextInputContext *g_input;
 
 /* ======================================================================= NSApplication */
 @interface NSApplication () { BOOL _launched, _finished, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
+NSWindow *mw_main_window(void);
 static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in a window */
     printf("%*s%s %s%s\n", level * 2, "", [NSStringFromClass([v class]) UTF8String], [NSStringFromRect(v.frame) UTF8String], v.isHidden ? " hidden" : "");
+    if (atoi(getenv("SCION_TEST_VIEWS")) > 1) { printf("%*s  mask %lu%s\n", level * 2, "", (unsigned long)v.autoresizingMask, v.translatesAutoresizingMaskIntoConstraints ? "" : ", constraints"); for (NSLayoutConstraint *c in v.constraints) printf("%*s  %s\n", level * 2, "", c.description.UTF8String); }
     for (NSView *s in v.subviews) view_tree(s, level + 1);
 }
 @implementation NSApplication
@@ -442,7 +444,7 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 - (NSArray *)orderedWindows { return [self windows]; }
 - (NSWindow *)windowWithWindowNumber:(NSInteger)n { for (NSWindow *w in g_windows_list()) if (w.windowNumber == n) return w; return nil; }
 - (NSWindow *)keyWindow { for (NSWindow *w in g_windows_list()) if (w.isKeyWindow) return w; return nil; }
-- (NSWindow *)mainWindow { return [self keyWindow]; }
+- (NSWindow *)mainWindow { return mw_main_window(); }
 - (NSWindow *)modalWindow { return objc_getAssociatedObject(self, "mw_modal_window"); }
 - (NSEvent *)currentEvent { return _current; }
 - (BOOL)isActive { return _active; }
@@ -587,13 +589,16 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
 - (id)targetForAction:(SEL)a to:(id)t from:(id)s {
     if (!a) return nil;
     if (t) return [t respondsToSelector:a] ? t : nil;
-    NSWindow *k = [self keyWindow];
-    for (NSResponder *r = k.firstResponder; r; r = r.nextResponder) if ([r respondsToSelector:a]) return r;
-    if (k && [k respondsToSelector:a]) return k;
-    if ([(id)k.delegate respondsToSelector:a]) return k.delegate;
-    if ([k.windowController respondsToSelector:a]) return k.windowController;
-    id doc = k.windowController.document;
-    if ([doc respondsToSelector:a]) return doc;
+    NSWindow *k = [self keyWindow], *m = [self mainWindow];
+    for (int i = 0; i < 2; i++, k = m) {   /* the window with the keys, then the main one */
+        if (!k || (i && m == [self keyWindow])) continue;
+        for (NSResponder *r = k.firstResponder; r; r = r.nextResponder) if ([r respondsToSelector:a]) return r;
+        if ([k respondsToSelector:a]) return k;
+        if ([(id)k.delegate respondsToSelector:a]) return k.delegate;
+        if ([k.windowController respondsToSelector:a]) return k.windowController;
+        id doc = k.windowController.document;
+        if ([doc respondsToSelector:a]) return doc;
+    }
     if ([self respondsToSelector:a]) return self;
     if ([(id)_delegate respondsToSelector:a]) return _delegate;
     id dc = mw_document_controller_if_any();

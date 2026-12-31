@@ -179,6 +179,7 @@ static uint64_t inert_get(id self, SEL _cmd) { return 0; }
 #define INERT_OF(c, super_) @interface c : super_ @end @implementation c @end
 #define INERT(c) @interface c : _MWInert @end @implementation c @end
 INERT(NSTouchBar)   /* there is no Touch Bar: nobody asks a provider for its items */
+@implementation NSTouchBar (Menu) + (BOOL)isAutomaticCustomizeTouchBarMenuItemEnabled { return NO; } + (void)setAutomaticCustomizeTouchBarMenuItemEnabled:(BOOL)f { } @end
 INERT(NSTouchBarItem)
 @interface NSCustomTouchBarItem : NSTouchBarItem @end
 @implementation NSCustomTouchBarItem - (instancetype)initWithIdentifier:(NSString *)i { return [self init]; } @end

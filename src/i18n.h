@@ -97,6 +97,7 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"Works", L"Funciona"}, {L"With problems", L"Con problemas"}, {L"Does not start yet", L"Aún no arranca"},
         {L"It opens a shell on Linux. On Windows it does not.", L"Abre una consola en Linux. En Windows no."},
         {L"It keeps text, not images or files.", L"Guarda texto, no imágenes ni archivos."},
+        {L"It opens, colors, edits, finds and saves. Some panels are out of place, and its toolbar is short.", L"Abre, colorea, edita, busca y guarda. Algunos paneles salen descolocados y su barra de herramientas está incompleta."},
         {L"It does not type passwords into other apps.", L"No escribe contraseñas en otras apps."},
         {L"It opens and asks for permissions, but there is no Mac menu bar for it to tidy.", L"Se abre y pide permisos, pero aquí no hay barra de menús de Mac que ordenar."},
         {L"It edits, saves and its settings work on Linux with WebKitGTK or Chromium. On Windows, with Edge, it opens and shows documents; the rest is not tested yet.", L"Edita, guarda y sus ajustes funcionan en Linux con WebKitGTK o Chromium. En Windows, con Edge, abre y muestra documentos; el resto, sin probar aún."},

@@ -26,6 +26,10 @@ static int bad;
 @interface Panes : NSObject @end
 @implementation Panes - (CGFloat)splitView:(NSSplitView *)s constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i { return 50; } @end
 
+@interface NSView (Later) - (NSInteger)aCallOfLaterVersions; @end
+@interface Asks : NSView @end   /* its own of a call that scion's class lacks, and that asks super */
+@implementation Asks - (NSInteger)aCallOfLaterVersions { return [super aCallOfLaterVersions] + 7; } @end
+
 int main(void) { @autoreleasepool {
     [NSApplication sharedApplication];
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
@@ -59,10 +63,12 @@ int main(void) { @autoreleasepool {
     CHECK([[a valueForKeyPath:@"@distinctUnionOfObjects.n"] count] == 2 && [[a valueForKeyPath:@"@unionOfObjects.n"] count] == 3);
     NSDecimalNumber *x = [NSDecimalNumber decimalNumberWithString:@"1.1"]; CHECK([[x decimalNumberByMultiplyingBy:x].stringValue isEqual:@"1.21"]); CHECK(isnan([NSDecimalNumber decimalNumberWithString:nil].doubleValue));
     CHECK([[NSJSONSerialization JSONObjectWithData:[@"{\"a\": [1, 2,],}" dataUsingEncoding:4] options:0 error:NULL][@"a"] count] == 2);   /* as Apple's: iTerm2 has files with such commas */
+    CHECK([[NSMenuItem separatorItem] conformsToProtocol:@protocol(NSValidatedUserInterfaceItem)]);
     CHECK([@1 conformsToProtocol:@protocol(NSObject)] && [NSView conformsToProtocol:@protocol(NSObject)]);
 
     /* a message that scion's class lacks gives nil and goes on; one that the program's own class lacks is its mistake */
     CHECK(((id (*)(id, SEL))objc_msgSend)(w, sel_registerName("aCallThatNoWindowHas")) == nil);
+    CHECK([[[Asks alloc] init] aCallOfLaterVersions] == 7);
     @try { ((void (*)(id, SEL))objc_msgSend)(d, sel_registerName("aCallThatNobodyHas")); CHECK(0); } @catch (NSException *e) { CHECK([e.name isEqual:NSInvalidArgumentException]); }
     puts(bad ? "EDITORS FAIL" : "EDITORS OK"); return bad != 0;
 } }

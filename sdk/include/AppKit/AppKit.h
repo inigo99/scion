@@ -270,6 +270,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
     NSWorkspaceScreensDidSleepNotification, NSWorkspaceScreensDidWakeNotification, NSSystemColorsDidChangeNotification;
 
 /* ============================================================================================ protocols */
+@protocol NSValidatedUserInterfaceItem @property(nullable, readonly) SEL action; @property(readonly) NSInteger tag; @end
 @protocol NSUserInterfaceValidations - (BOOL)validateUserInterfaceItem:(nullable id)item; @end
 @protocol NSMenuItemValidation <NSObject> - (BOOL)validateMenuItem:(NSMenuItem *)item; @end
 @protocol NSAnimatablePropertyContainer - (instancetype)animator; @end
@@ -703,7 +704,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 + (void)popUpContextMenu:(NSMenu *)m withEvent:(NSEvent *)e forView:(NSView *)v;
 + (void)setMenuBarVisible:(BOOL)f; + (BOOL)menuBarVisible;
 @end
-@interface NSMenuItem : NSObject <NSCopying>
+@interface NSMenuItem : NSObject <NSCopying, NSValidatedUserInterfaceItem>
 + (NSMenuItem *)separatorItem;
 + (NSMenuItem *)sectionHeaderWithTitle:(NSString *)t NS_REFINED_FOR_SWIFT;
 - (instancetype)initWithTitle:(NSString *)t action:(nullable SEL)a keyEquivalent:(NSString *)k;
@@ -2134,7 +2135,10 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 @interface NSText (NSTextActions)
 - (void)selectAll:(nullable id)s; - (void)copy:(nullable id)s; - (void)cut:(nullable id)s; - (void)paste:(nullable id)s;
 @end
+typedef NS_ENUM(NSUInteger, NSSelectionAffinity) { NSSelectionAffinityUpstream, NSSelectionAffinityDownstream };
 @interface NSTextView : NSText
+- (void)setSelectedRange:(NSRange)r affinity:(NSSelectionAffinity)a stillSelecting:(BOOL)f; - (void)setSelectedRanges:(NSArray<NSValue *> *)r affinity:(NSSelectionAffinity)a stillSelecting:(BOOL)f; @property(readonly) NSSelectionAffinity selectionAffinity;
+- (void)breakUndoCoalescing;
 + (NSScrollView *)scrollableTextView; + (NSScrollView *)scrollablePlainDocumentContentTextView; + (NSScrollView *)scrollableDocumentContentTextView;
 - (instancetype)initWithFrame:(NSRect)r textContainer:(nullable NSTextContainer *)c;
 - (void)insertText:(nullable id)s replacementRange:(NSRange)r;

@@ -255,13 +255,17 @@ static NSColorPanel *color_panel;
 /* ======================================================================= text system objects (measuring only) */
 NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextStorageWillProcessEditingNotification",
     NSTextStorageDidProcessEditingNotification = @"NSTextStorageDidProcessEditingNotification";
-@interface NSTextView (MWLayout) - (void)_mwLayout; @end
+@interface NSTextView (MWLayout) - (void)_mwLayout; - (void)_mwTakeStorage:(NSTextStorage *)s; - (_MWTextLayout *)_mwLayoutNow; @end
 /* an edit (outside beginEditing/endEditing) is announced, and the text views showing the storage lay it out again */
 @interface NSObject (MWStorageDelegate)
 - (void)textStorage:(NSTextStorage *)s willProcessEditing:(NSUInteger)m range:(NSRange)r changeInLength:(NSInteger)d; - (void)textStorage:(NSTextStorage *)s didProcessEditing:(NSUInteger)m range:(NSRange)r changeInLength:(NSInteger)d;
 - (void)textStorageWillProcessEditing:(NSNotification *)n; - (void)textStorageDidProcessEditing:(NSNotification *)n;
 @end
-@implementation NSTextStorage { int _editing; BOOL _edited, _telling; }
+@interface NSLayoutManager (ScionText) - (void)_mwEdit:(NSRange)r change:(NSInteger)d; @end
+@implementation NSTextStorage { int _editing; BOOL _edited, _telling; uint64_t _serial; }
+/* changes with each edit, and no two storages have the same: what a layout of it is kept by */
+static uint64_t g_serial;
+- (uint64_t)_mwSerial { return _serial ?: (_serial = ++g_serial); }
 - (void)processEditing {
     id d = _delegate; NSNotificationCenter *c = [NSNotificationCenter defaultCenter]; NSNotification *n = [NSNotification notificationWithName:NSTextStorageWillProcessEditingNotification object:self];
     if ([d respondsToSelector:@selector(textStorage:willProcessEditing:range:changeInLength:)]) [d textStorage:self willProcessEditing:_editedMask range:_editedRange changeInLength:_changeInLength]; else if ([d respondsToSelector:@selector(textStorageWillProcessEditing:)]) [d textStorageWillProcessEditing:n];
@@ -275,6 +279,7 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
     for (NSLayoutManager *m in _layoutManagers) for (NSTextContainer *c in m.textContainers) [c.textView _mwLayout];
 }
 - (void)_mwNote:(NSUInteger)mask range:(NSRange)r change:(NSInteger)d {
+    _serial = ++g_serial; for (NSLayoutManager *m in _layoutManagers) [m _mwEdit:r change:d];
     NSRange now = NSMakeRange(r.location, (NSUInteger)((NSInteger)r.length + d)); if (_editedMask) { NSRange was = _editedRange; if (r.location < NSMaxRange(was) && d) was.length = (NSUInteger)MAX(0, (NSInteger)was.length + d); now = NSUnionRange(was, now); }
     _editedMask |= mask; _editedRange = NSIntersectionRange(now, NSMakeRange(0, [self length])); if (!_editedRange.length) _editedRange.location = MIN(now.location, [self length]); _changeInLength += d; _edited = YES; [self _mwEdited];
 }
@@ -286,8 +291,8 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
 - (void)setAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super setAttributes:a range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
 - (void)addAttributes:(NSDictionary *)a range:(NSRange)r { _editing++; [super addAttributes:a range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
 - (void)removeAttribute:(NSString *)n range:(NSRange)r { _editing++; [super removeAttribute:n range:r]; _editing--; [self _mwNote:NSTextStorageEditedAttributes range:r change:0]; }
-- (void)addLayoutManager:(NSLayoutManager *)m { if (!_layoutManagers) _layoutManagers = [[NSMutableArray alloc] init]; [(NSMutableArray *)_layoutManagers addObject:m]; m.textStorage = self; }
-- (void)removeLayoutManager:(NSLayoutManager *)m { [(NSMutableArray *)_layoutManagers removeObjectIdenticalTo:m]; }
+- (void)addLayoutManager:(NSLayoutManager *)m { if (!_layoutManagers) _layoutManagers = [[NSMutableArray alloc] init]; if ([_layoutManagers indexOfObjectIdenticalTo:m] == NSNotFound) [(NSMutableArray *)_layoutManagers addObject:m]; m.textStorage = self; }
+- (void)removeLayoutManager:(NSLayoutManager *)m { if (m.textStorage == self) m.textStorage = nil; [(NSMutableArray *)_layoutManagers removeObjectIdenticalTo:m]; }
 - (void)dealloc { [_layoutManagers release]; [super dealloc]; }
 @end
 @implementation NSTextContainer
@@ -297,6 +302,7 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
 - (NSSize)containerSize { return _size; } - (void)setContainerSize:(NSSize)s { _size = s; }
 @end
 @implementation NSLayoutManager { NSMutableArray *_containers; }
+- (void)setTextStorage:(NSTextStorage *)s { _textStorage = s; for (NSTextContainer *c in _containers) [c.textView _mwTakeStorage:s]; }
 - (instancetype)init { if ((self = [super init])) _containers = [[NSMutableArray alloc] init]; return self; }
 - (void)dealloc { [_containers release]; [super dealloc]; }
 - (NSArray *)textContainers { return [[_containers copy] autorelease]; }
@@ -305,19 +311,8 @@ NSNotificationName const NSTextStorageWillProcessEditingNotification = @"NSTextS
 - (CGFloat)defaultLineHeightForFont:(NSFont *)f { CGFloat a, d; mw_font_metrics(f, &a, &d); return ceil(a + d); }
 - (CGFloat)defaultBaselineOffsetForFont:(NSFont *)f { CGFloat a, d; mw_font_metrics(f, &a, &d); return ceil(a); }
 - (NSRange)glyphRangeForTextContainer:(NSTextContainer *)c { return NSMakeRange(0, [_textStorage length]); }
-- (NSRect)usedRectForTextContainer:(NSTextContainer *)c {
-    NSSize s = mw_attr_size(_textStorage, c.size.width < 1e6 ? c.size.width - 2 * c.lineFragmentPadding : 0);
-    return NSMakeRect(0, 0, s.width + 2 * c.lineFragmentPadding, s.height);
-}
 - (void)ensureLayoutForTextContainer:(NSTextContainer *)c {}
 - (NSUInteger)numberOfGlyphs { return [_textStorage length]; }
-- (NSRect)boundingRectForGlyphRange:(NSRange)r inTextContainer:(NSTextContainer *)c { return [self usedRectForTextContainer:c]; }
-- (void)drawGlyphsForGlyphRange:(NSRange)r atPoint:(NSPoint)p {
-    NSTextContainer *c = [_containers firstObject];
-    CGFloat w = c && c.size.width < 1e6 ? c.size.width - 2 * c.lineFragmentPadding : 0;
-    mw_attr_draw(_textStorage, NSMakeRect(p.x + (c ? c.lineFragmentPadding : 0), p.y, w, 0), w > 0);
-}
-- (void)drawBackgroundForGlyphRange:(NSRange)r atPoint:(NSPoint)p {}
 @end
 
 /* ======================================================================= the user defaults, for bindings (the other controllers: controllers.m) */

@@ -41,7 +41,7 @@ id mw_document_controller_if_any(void) { return g_shared_dc; }
 - (void)addDocument:(NSDocument *)d { if (d && ![_documents containsObject:d]) [_documents addObject:d]; }
 - (void)removeDocument:(NSDocument *)d { [_documents removeObjectIdenticalTo:d]; }
 - (id)currentDocument {
-    NSWindow *w = [NSApp keyWindow] ?: [NSApp mainWindow];
+    NSWindow *w = [NSApp mainWindow] ?: [NSApp keyWindow];
     id d = w.windowController.document;
     return [_documents containsObject:d] ? d : nil;
 }

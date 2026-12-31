@@ -38,7 +38,7 @@
 @end
 @implementation NSScrollView (MWScrolling)
 @dynamic verticalScroller, horizontalScroller;   /* widgets.m */
-- (NSScrollerStyle)scrollerStyle { return NSScrollerStyleLegacy; } - (void)setScrollerStyle:(NSScrollerStyle)s {}   /* ours are always legacy */
+- (NSScrollerStyle)scrollerStyle { return NSScrollerStyleOverlay; } - (void)setScrollerStyle:(NSScrollerStyle)s {}   /* they lie over the edges, thin, and take no room */
 - (void)reflectScrolledClipView:(NSClipView *)c {
     for (NSView *v in self.subviews) /* the table header follows the horizontal scroll */
         if (v != c && [v isKindOfClass:[NSClipView class]]) { NSRect b = v.bounds; b.origin.x = c.bounds.origin.x; [v setBoundsOrigin:b.origin]; v.needsDisplay = YES; }
@@ -76,7 +76,7 @@
 @implementation NSScroller { NSScrollerPart _hit; CGFloat _grab; BOOL _over; /* a scroll view's: no slot, the document shows behind it */ }
 + (CGFloat)scrollerWidthForControlSize:(NSControlSize)s scrollerStyle:(NSScrollerStyle)st { return st == NSScrollerStyleOverlay ? 11 : 15; }
 + (CGFloat)scrollerWidth { return 15; }
-+ (NSScrollerStyle)preferredScrollerStyle { return NSScrollerStyleLegacy; }
++ (NSScrollerStyle)preferredScrollerStyle { return NSScrollerStyleOverlay; }
 + (BOOL)isCompatibleWithOverlayScrollers { return self == [NSScroller class]; }
 - (NSRect)rectForPart:(NSScrollerPart)p {
     NSRect b = self.bounds; BOOL v = b.size.height >= b.size.width;
@@ -122,7 +122,7 @@
 - (void)setKnobProportion:(CGFloat)k { if (k == _knobProportion) return; _knobProportion = k; self.needsDisplay = YES; }
 - (void)setDoubleValue:(double)d { if (d == self.doubleValue) return; [super setDoubleValue:d]; self.needsDisplay = YES; }
 - (NSScrollerKnobStyle)knobStyle { return 0; } - (void)setKnobStyle:(NSScrollerKnobStyle)s {}
-- (NSScrollerStyle)scrollerStyle { return NSScrollerStyleLegacy; } - (void)setScrollerStyle:(NSScrollerStyle)s {}
+- (NSScrollerStyle)scrollerStyle { return NSScrollerStyleOverlay; } - (void)setScrollerStyle:(NSScrollerStyle)s {}
 - (NSUsableScrollerParts)usableParts { return NSAllScrollerParts; }
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];

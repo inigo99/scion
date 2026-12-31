@@ -313,7 +313,7 @@ IMP _scion_objc_lookup(id self, SEL sel, Class cls) {
     if (trace < 0) { const char *e = getenv("SCION_TRACE_MSG"); trace = !e ? 0 : *e == '2' ? 2 : 1; }
     if (trace > 1) { char b[300]; int n = snprintf(b, sizeof b, "[to] %p %s\n", (void *)self, (const char *)sel); write(2, b, (size_t)n); }   /* (before its class is looked at: an object that was freed ends here) */
     /* first message to a class goes to its metaclass: realize the class itself too (categories, +initialize) */
-    if (IS_META(cls) && self && self->isa == cls) realize((Class)self);
+    if (IS_META(cls) && self && IS_META(self->isa)) realize((Class)self);   /* (with [super x], a class above it) */
     realize(cls);
     initialize_class(cls);
     IMP imp = find_method(cls, sel);
@@ -439,7 +439,7 @@ id _scion_objc_forward_target(id self, SEL sel, void *frame) {
     SEL f = S("forwardingTargetForSelector:");
     IMP fi = find_method(self->isa, f);
     if (fi && sel != f) { id t = ((id (*)(id, SEL, SEL))fi)(self, f, sel); if (t && t != self) return t; }
-    if (_scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;
+    if (!find_method(self->isa, sel) && _scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;   /* (found: it is [super sel], which a class of the system lacks) */
     if (shim_lookup(self, sel, frame)) return 0;
     /* a message that a class of the system does not know here is one that Scion lacks, not the program's mistake: it is said
        once, and answered with 0 (nil, NO), which programs survive far more often than an exception. A class of the
@@ -1163,13 +1163,19 @@ int objc_getClassList(Class *buf, int n) {
 Class objc_allocateClassPair(Class super, const char *name, size_t extra) {
     if (objc_getClass(name)) return 0;
     if (super) realize(super);
-    struct objc_class *cls = calloc(1, sizeof *cls + extra), *meta = calloc(1, sizeof *meta + extra);
+    struct objc_class *cls, *meta = calloc(1, sizeof *meta + extra); uintptr_t swift = super ? super->bits & 3 : 0;
+    /* below a class of Swift (key-value observing makes such classes): Swift finds methods and fields by their place in the class, some of it before the
+       address the class goes by, so all that follows the Objective-C part is the same. It has no description: that says it is not the program's own */
+    if (swift) {
+        const uint32_t *f = (const uint32_t *)(super + 1); uint32_t size = f[4], before = f[5]; char *m = calloc(1, size + extra);
+        memcpy(m, (const char *)super - before, size); cls = (Class)(m + before); memset(cls, 0, sizeof *cls); ((const void **)(cls + 1))[3] = 0;
+    } else cls = calloc(1, sizeof *cls + extra);
     struct class_ro_t *ro = calloc(1, sizeof *ro), *mro = calloc(1, sizeof *mro);
     size_t nl = strlen(name) + 1; char *nm = malloc(nl); memcpy(nm, name, nl);
     ro->name = mro->name = nm;
     ro->instanceStart = ro->instanceSize = super ? (uint32_t)super->rw->instanceSize : 8;
     mro->flags = RO_META; mro->instanceStart = mro->instanceSize = sizeof(struct objc_class);
-    cls->bits = (uintptr_t)ro; meta->bits = (uintptr_t)mro;
+    cls->bits = (uintptr_t)ro | swift; meta->bits = (uintptr_t)mro;
     cls->isa = meta; cls->superclass = super;
     meta->isa = super ? super->isa->isa : meta; meta->superclass = super ? super->isa : cls;
     cls->cache = meta->cache = _objc_empty_cache;

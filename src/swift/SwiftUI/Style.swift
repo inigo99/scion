@@ -202,7 +202,7 @@ extension Color: ShapeStyle, _MWPaint {
     @inlinable public init() {}
     func _mwColor(_ env: EnvironmentValues) -> NSColor { .windowBackgroundColor }
 }
-@frozen public struct SeparatorShapeStyle: ShapeStyle, _MWPaint {
+public struct SeparatorShapeStyle: ShapeStyle, _MWPaint {
     public init() {}
     func _mwColor(_ env: EnvironmentValues) -> NSColor { .separatorColor }
 }
