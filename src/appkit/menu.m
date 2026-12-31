@@ -65,6 +65,7 @@ void mw_menu_mark_dirty(void) { g_dirty = YES; }
 /* ======================================================================= NSMenu */
 @interface NSMenu () { NSMutableArray *_items; NSMenu *_sup; } @end
 @implementation NSMenu
+- (NSFont *)font { return _font ?: [NSFont menuFontOfSize:0]; }   /* never nil: apps measure their items with it */
 /* NSAppearanceCustomization: kept, and followed by nothing (menus are drawn by the host) */
 - (NSAppearance *)appearance { return objc_getAssociatedObject(self, "mw_appearance"); }
 - (void)setAppearance:(NSAppearance *)a { objc_setAssociatedObject(self, "mw_appearance", a, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }

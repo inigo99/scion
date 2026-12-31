@@ -36,6 +36,7 @@ int main(void) {
     void *col = ucol_open("es", &e); UChar n[] = {'n', 'z', 0}, ene[] = {0xf1, 'a', 0}; CHECK(col && ucol_strcoll(col, n, -1, ene, -1) == -1); ucol_close(col);   /* in Spanish, nz comes before ña */
 
     void *db = 0; char out[32] = ""; CHECK(!sqlite3_open(":memory:", &db));
+    CHECK(!sqlite3_exec(db, "create table u(i text default (uuid())); insert into u default values; select length(i) || substr(i, 15, 1) || (uuid_str(uuid_blob(i)) = i) from u;", row, out, 0) && !strcmp(out, "3641"));   /* as macOS's */
     CHECK(!sqlite3_exec(db, "create virtual table t using fts5(x); insert into t values('the quick fox'); select count(*) from t where t match 'quick';", row, out, 0) && !strcmp(out, "1")); sqlite3_close(db);
 
     uint8_t in[4096], z[8192], back[4096]; for (int k = 0; k < 4096; k++) in[k] = (uint8_t)(k % 7);

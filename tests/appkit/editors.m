@@ -30,6 +30,9 @@ static int bad;
 @interface Asks : NSView @end   /* its own of a call that scion's class lacks, and that asks super */
 @implementation Asks - (NSInteger)aCallOfLaterVersions { return [super aCallOfLaterVersions] + 7; } @end
 
+typedef struct { int64_t value; int32_t scale; uint32_t flags; int64_t epoch; } Time; typedef struct { Time start, duration; } Range;   /* CMTime, CMTimeRange */
+Time CMTimeMake(int64_t, int32_t), CMTimeAdd(Time, Time), CMTimeSubtract(Time, Time), CMTimeConvertScale(Time, int32_t, uint32_t), CMTimeMakeWithSeconds(double, int32_t), CMTimeRangeGetEnd(Range); double CMTimeGetSeconds(Time); int32_t CMTimeCompare(Time, Time); Range CMTimeRangeGetIntersection(Range, Range);
+extern const Time kCMTimePositiveInfinity, kCMTimeInvalid;
 @interface NSSplitViewItem : NSObject + (instancetype)inspectorWithViewController:(NSViewController *)c; + (instancetype)splitViewItemWithViewController:(NSViewController *)c; @property (getter=isCollapsed) BOOL collapsed; @end
 @interface NSSplitViewController : NSViewController - (void)addSplitViewItem:(NSSplitViewItem *)i; - (void)toggleInspector:(id)s; - (void)toggleSidebar:(id)s; @end
 @interface NSTabViewController : NSViewController @property (retain) NSTabView *tabView; @property NSInteger selectedTabViewItemIndex; - (void)addTabViewItem:(NSTabViewItem *)i; @end
@@ -61,6 +64,16 @@ int main(void) { @autoreleasepool {
     NSTabViewController *tc = [[NSTabViewController alloc] init]; tc.tabView = [[OwnTabs alloc] initWithFrame:NSZeroRect]; NSViewController *one = page(), *twoPage = page(); [tc addTabViewItem:[NSTabViewItem tabViewItemWithViewController:one]]; [tc addTabViewItem:[NSTabViewItem tabViewItemWithViewController:twoPage]];
     tc.view.frame = NSMakeRect(0, 0, 300, 200); tc.selectedTabViewItemIndex = 1; CHECK(tc.selectedTabViewItemIndex == 1 && twoPage.view.superview == tc.tabView && !one.view.superview && NSEqualRects(twoPage.view.frame, NSMakeRect(0, 40, 300, 160)));
     CHECK(tc.view.safeAreaLayoutGuide == tc.view.safeAreaLayoutGuide);   /* constraints do not keep it */
+
+    /* times of Core Media: sums on a scale that holds both, rounding, ranges */
+    Time a30 = CMTimeMake(1, 30), at = CMTimeAdd(a30, CMTimeMake(1, 25)); CHECK(at.value == 11 && at.scale == 150); CHECK(CMTimeConvertScale(CMTimeMake(3, 2), 1, 1).value == 2 && CMTimeConvertScale(CMTimeMake(-3, 2), 1, 2).value == -1 && CMTimeConvertScale(CMTimeMake(1, 3), 600, 1).value == 200);
+    CHECK(CMTimeGetSeconds(CMTimeMakeWithSeconds(1.5, 600)) == 1.5 && CMTimeCompare(a30, CMTimeMake(2, 60)) == 0 && CMTimeCompare(a30, kCMTimePositiveInfinity) < 0 && !(CMTimeAdd(a30, kCMTimeInvalid).flags & 1));
+    Range both = CMTimeRangeGetIntersection((Range){CMTimeMake(0, 1), CMTimeMake(5, 1)}, (Range){CMTimeMake(3, 1), CMTimeMake(9, 1)}); CHECK(both.start.value == 3 && both.duration.value == 2 && CMTimeRangeGetEnd(both).value == 5);
+    /* a program of macOS, wherever this runs; the text of the clipboard under its older name; a menu's font */
+    NSTask *sw = [[NSTask alloc] init]; sw.launchPath = @"/usr/bin/sw_vers"; sw.arguments = @[@"-productName"]; NSPipe *pipe = [NSPipe pipe]; sw.standardOutput = pipe; [sw launch];
+    CHECK([[[NSString alloc] initWithData:[pipe.fileHandleForReading readDataToEndOfFile] encoding:4] hasPrefix:@"macOS"]);
+    NSPasteboard *pb = [NSPasteboard generalPasteboard]; [pb clearContents]; [pb setString:@"copied" forType:NSPasteboardTypeString]; CHECK([pb.types containsObject:@"NSStringPboardType"] && [[pb stringForType:@"NSStringPboardType"] isEqual:@"copied"] && [pb.pasteboardItems.firstObject types].count == 1);
+    CHECK([[NSMenu alloc] initWithTitle:@""].font.pointSize > 0); NSMutableDictionary *kept = [[NSMutableDictionary alloc] initWithObjects:@[@1, @2] forKeys:@[@"a", @"b"]]; CHECK([kept[@"b"] intValue] == 2);
 
     /* the focus, given to a view that does not ask for it; a window's undo */
     Quiet *q = [[Quiet alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)]; [w.contentView addSubview:q]; CHECK([w makeFirstResponder:q] && w.firstResponder == q);

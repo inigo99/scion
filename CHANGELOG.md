@@ -18,6 +18,12 @@
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
+- **Clipy keeps what is copied, and MonitorControl, Pearcleaner and Hot open.** A constant that Scion lacks is a string with its own name now, so an app that only passes it on goes on; `open`, `sw_vers` and a few more
+  programs of macOS answer when an app starts them, SQLite has the `uuid()` that macOS's has, and the clipboard offers text under its older name too. New: the times of Core Media, `Future` as a class, styles for group boxes,
+  text underlined and struck through in SwiftUI, and what a display tells about itself.
+- **Side panels, forms and grids of SwiftUI take the room they need**: an inspector opens at its width from its button in the toolbar, a frame with only a minimum does not grow past what is in it, long texts in a grid
+  wrap, labels stand on the line of their control, and a check box's second text goes under the first, smaller. Settings of apps such as CotEditor look as they do on a Mac.
+- **Fixed: a view laid out by its safe area could crash the app**, and `NSMenu`'s font was missing, which stopped apps that measure their menus.
 - **CotEditor opens, colors, edits, finds and saves.** For it, and for other code editors: text views use the layout manager that the app makes, with colors over the text, line numbers in a ruler, lines that are not wrapped, two views of
   one text, and long texts of which only what is in sight is drawn.
 - **Undo in every text view**: typing is undone by words of typing, not letter by letter, and an app's own replacements too.

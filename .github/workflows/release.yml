@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: out/libs
-          key: libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c') }}
+          key: libs-${{ hashFiles('src/build_libs.sh', 'src/icu_init.c', 'src/sqlite_more.c') }}
 
       - run: scripts/rust-targets.sh x86_64-pc-windows-gnu && src/build.sh
       - name: Cache the patched Clang for Linux
