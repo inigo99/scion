@@ -71,7 +71,8 @@ AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch
 # each with a clipboard of its own
 AppKit: editing text fields x86_64 | TEXT FIELDS OK       | 0   | DISPLAY=:86 | text_fields_x86_64
 AppKit: editing text fields arm64  | TEXT FIELDS OK       | 0   | DISPLAY=:87 | text_fields_arm64
-AppKit: tabs, panes, glyphs, undo {arch} | EDITORS OK        | 0   | - | editors_{arch}
+AppKit: tabs, panes, glyphs, undo x86_64 | EDITORS OK        | 0   | DISPLAY=:84 | editors_x86_64
+AppKit: tabs, panes, glyphs, undo arm64  | EDITORS OK        | 0   | DISPLAY=:85 | editors_arm64
 AppKit: windows of other programs {arch} | OTHERS OK        | 0   | - | others_{arch}
 AppKit: a code editor's text {arch}  | TEXT SYSTEM OK       | 0   | - | textsystem_{arch}
 Carbon calls: text, regions, events {arch} | CARBON OK         | 0   | - | carbon_{arch}
