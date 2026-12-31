@@ -4,6 +4,7 @@
  * Sound: WASAPI shared mode (float32, the system converts rate and channels), or a null sink without a device. */
 #include "scion.h"
 #include "uibridge.h"
+#include "web.h"
 #include "uia.h"
 #include "pixelcopy.h"
 #include "fontnames.h"
@@ -198,6 +199,8 @@ static void bar_color(Win *w) {   /* w->pmu held: premultiplied, as the pixels *
         unsigned long v[4] = {}, n = 0; for (int x = 0; x < w->pw; x += 4, n++) for (int k = 0; k < 4; k++) v[k] += w->px[(size_t)x] >> k * 8 & 255;
         c = 0; for (int k = 0; k < 4; k++) c |= (uint32_t)(v[k] / n) << k * 8;
         if (!w->backdrop) c |= 0xFF000000;
+        /* a first row of light and dark parts: their mean leaves the letters without contrast */
+        unsigned al = std::max(1u, c >> 24), l = ((c & 255) + (c >> 8 & 255) * 2 + (c >> 16 & 255)) / 4 * 255 / al; if (system_dark() ? l > 110 : l < 145) c = system_dark() ? 0xFF202020 : 0xFFF3F3F3;
     }
     if (c == w->bar) return;
     w->bar = c; if (GetMenu(w->hwnd)) DrawMenuBar(w->hwnd);
@@ -1875,6 +1878,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_FREE: free((void *)a); return 0;
     case UI_TEXT: return text_op((MwText *)a);
     case UI_FONT_ADD: return font_add((const char *)a, (char *)b, (size_t)c);
+    case UI_WEB: return web_op((int)a, b, c);
     case UI_IMAGE_DECODE: return image_decode((const void *)a, b, (MwImage *)c);
     case UI_IMAGE_ENCODE: { float q; memcpy(&q, &c, sizeof q); return image_encode((const MwImage *)a, b, q, (uint64_t *)d); }
     case MW_PIXEL_FILL:

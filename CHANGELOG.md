@@ -13,6 +13,7 @@
 - **Windows: the menu bar and the menus are dark in dark mode**, and with the glass look the bar goes on with the window's color.
 - **Long lists open at once**: a table made of views makes those in sight, not all (NetNewsWire took seven seconds with four hundred articles). Long titles are cut with an ellipsis where their lines end, not written over what is below.
 - **Dates can be picked**: `NSDatePicker` and SwiftUI's `DatePicker`, as a field with its stepper, a calendar and a clock, in the order and the week of each place.
+- **Web pages on Windows**, with the Edge that comes with it, or Chrome, Brave, Opera or Chromium, or the system's WebView2 where Edge was removed: `WKWebView` and the older `WebView`, scripts both ways, the app's own schemes, typing, the clipboard, menus. On Linux the same is used, with Chromium, where there is no WebKitGTK. With none of them, the page's place says what to install, with a button to get it on Windows.
 - **Fixed**: views that an app places itself were sometimes given another size, and the pages of a wizard could be left empty (Stats' first one).
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.

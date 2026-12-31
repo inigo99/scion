@@ -40,7 +40,6 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - Child processes: `fork` where it can be had (Linux); signals delivered to children's handlers on Windows.
 - Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods;
   undo and rich-text editing commands in `NSTextView`; showing what an input method is composing. CoreText layout and styled text are there.
-- **Web pages on Windows** (`WKWebView`, with WebView2): many apps show help, previews and articles in one. On Linux they are there, with WebKitGTK.
 - XPC services inside an app (`Contents/XPCServices`): Syntax Highlight keeps its settings in one.
 - CoreAnimation layers beyond Metal presentation; Core Data; other apps' windows (`AXUIElement`, `CGWindowList`).
 - AVFoundation playback; audio input.

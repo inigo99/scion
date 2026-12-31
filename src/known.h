@@ -22,12 +22,12 @@ inline const App *find(const std::string &id) {
         {"com.abhishek.Clocker", PROBLEMS, "Its setup and its panel work; some details of the list are out of place."},
         {"org.alacritty", PROBLEMS, "It opens a shell on Linux. On Windows it does not."},
         {"com.knollsoft.Rectangle", PROBLEMS, mac}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
-        {"com.uranusjr.macdown", PROBLEMS, "It edits with its colors. The preview shows on Linux with WebKitGTK; not yet on Windows."},
+        {"com.uranusjr.macdown", PROBLEMS, "It edits with its colors. The preview shows on Linux with WebKitGTK or Chromium, and on Windows with Edge."},
         {"io.github.keycastr", PROBLEMS, "It opens, but it does not see the keys pressed in other apps."},
         {"com.okatbest.boop", WORKS, ""},
         {"com.aone.keka", WORKS, "It asks once for each folder it writes to, as on a Mac."},
         {"com.sequel-ace.sequel-ace", WORKS, ""},
-        {"com.ranchero.NetNewsWire-Evergreen", PROBLEMS, "Feeds and lists work. The articles show on Linux with WebKitGTK; not yet on Windows."},
+        {"com.ranchero.NetNewsWire-Evergreen", PROBLEMS, "Feeds and lists work. The articles show on Linux with WebKitGTK or Chromium, and on Windows with Edge."},
         {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet."},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
         {"com.alienator88.Pearcleaner", NO, not_yet}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", NO, not_yet},
@@ -35,7 +35,7 @@ inline const App *find(const std::string &id) {
         {"com.utmapp.UTM", NO, not_yet}, {"com.xs-labs.Hot", NO, not_yet},
         {"app.monitorcontrol.MonitorControl", NO, not_yet},
         {"com.jordanbaird.Ice", PROBLEMS, "It opens and asks for permissions, but there is no Mac menu bar for it to tidy."},
-        {"app.cyan.markedit", PROBLEMS, "It edits, saves and its settings work on Linux with WebKitGTK; not yet on Windows."},
+        {"app.cyan.markedit", PROBLEMS, "It edits, saves and its settings work on Linux with WebKitGTK or Chromium. On Windows, with Edge, it opens and shows documents; the rest is not tested yet."},
         {"eu.exelban.Stats", PROBLEMS, "Its icons and panels show. It reads no temperatures, fans or processes."},
     };
     for (auto &a : apps) if (id == a.id) return &a;

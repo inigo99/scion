@@ -71,7 +71,7 @@ static BOOL mw_is_dark(NSView *v) { return [v.effectiveAppearance.name rangeOfSt
 @synthesize defaultWebpagePreferences = _page; - (void)setDefaultWebpagePreferences:(WKWebpagePreferences *)p { [p retain]; [_page release]; _page = p; }
 - (instancetype)init { if ((self = [super init])) { _userContentController = [[WKUserContentController alloc] init]; _preferences = [[WKPreferences alloc] init]; _websiteDataStore = [[WKWebsiteDataStore defaultDataStore] retain]; _processPool = [[WKProcessPool alloc] init]; _page = [[WKWebpagePreferences alloc] init]; } return self; }
 - (void)dealloc { [_userContentController release]; [_preferences release]; [_websiteDataStore release]; [_processPool release]; [_applicationNameForUserAgent release]; [_page release]; [_schemes release]; [_more release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [self retain]; } - (void)setURLSchemeHandler:(id)h forURLScheme:(NSString *)s { if (!_schemes) _schemes = [[NSMutableDictionary alloc] init]; if (h) _schemes[s] = h; else [_schemes removeObjectForKey:s]; } - (id)urlSchemeHandlerForURLScheme:(NSString *)s { return _schemes[s]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; } - (void)setURLSchemeHandler:(id)h forURLScheme:(NSString *)s { if (!_schemes) _schemes = [[NSMutableDictionary alloc] init]; s = s.lowercaseString; if (h) _schemes[s] = h; else [_schemes removeObjectForKey:s]; } - (id)urlSchemeHandlerForURLScheme:(NSString *)s { return _schemes[s.lowercaseString]; }
 - (void)setValue:(id)v forUndefinedKey:(NSString *)k { if (!_more) _more = [[NSMutableDictionary alloc] init]; if (v) _more[k] = v; } - (id)valueForUndefinedKey:(NSString *)k { return _more[k]; }
 @end
 
@@ -105,10 +105,11 @@ static void *listen_web(void *x) {   /* a thread of its own: each message goes t
     }
     fprintf(stderr, "[scion] the process that shows web pages has ended\n"); return NULL;
 }
+static BOOL g_get_edge;   /* Windows, with nothing to show pages with */
 static BOOL has_web(void) {
     static int has = -1; if (has >= 0) return has;
-    has = ui(UI_WEB, WEB_OPEN, 0, 0, 0, 0) == 1; if (has) { g_webs = [[NSMutableDictionary alloc] init]; [NSThread detachNewThreadWithBlock:^{ listen_web(NULL); }]; }
-    else fprintf(stderr, "[scion] this program shows web pages. Their place stays empty: on Linux they need WebKitGTK (the package libwebkit2gtk-4.1-0, webkit2gtk-4.1 or webkit2gtk4.1), on Windows Scion does not show them yet\n"); return has;
+    int64_t is = ui(UI_WEB, WEB_OPEN, 0, 0, 0, 0); has = is == 1; g_get_edge = is < 0; if (has) { g_webs = [[NSMutableDictionary alloc] init]; [NSThread detachNewThreadWithBlock:^{ listen_web(NULL); }]; }
+    else fprintf(stderr, "[scion] this program shows web pages. Their place stays empty: on Linux they need WebKitGTK (the package libwebkit2gtk-4.1-0, webkit2gtk-4.1 or webkit2gtk4.1) or Chromium, on Windows Edge, Chrome, Brave, Opera or WebView2\n"); return has;
 }
 static id from_json(NSString *s) { if (!s.length) return nil; NSArray *a = [NSJSONSerialization JSONObjectWithData:[[NSString stringWithFormat:@"[%@]", s] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL]; return a.count ? a[0] : nil; }
 static NSString *to_json(id o) { if (!o || ![NSJSONSerialization isValidJSONObject:@[o]]) return nil; NSString *s = [[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@[o] options:0 error:NULL] encoding:NSUTF8StringEncoding] autorelease]; return [s substringWithRange:NSMakeRange(1, s.length - 2)]; }
@@ -186,8 +187,10 @@ static void changed(WKUserContentController *c) { for (NSValue *v in g_webs.allV
     NSMutableString *b = [NSMutableString string]; for (NSString *k in a) { NSString *j = to_json(a[k]); if (!j) { if (h) LATER(h(nil, [NSError errorWithDomain:WKErrorDomain code:8 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"The argument %@ cannot be given to a script", k]}])); return; } [b appendFormat:@"let %@ = %@;", k, j]; } [b appendString:s ?: @""]; [self _run:@"call" world:w script:b then:h];
 }
 - (void)takeSnapshotWithConfiguration:(WKSnapshotConfiguration *)c completionHandler:(void (^)(NSImage *, NSError *))h {
-    NSImage *(^take)(void) = ^NSImage *{ if (!_px) return nil; CGImageRef i = [self _picture]; CGFloat s = self._scale; CGRect r = c ? c.rect : CGRectNull; NSSize z = NSMakeSize(_w / s, _h / s); if (!CGRectIsNull(r) && !CGRectIsEmpty(r)) { CGImageRef k = CGImageCreateWithImageInRect(i, CGRectMake(r.origin.x * s, r.origin.y * s, r.size.width * s, r.size.height * s)); CGImageRelease(i); i = k; z = NSSizeFromCGSize(r.size); } if (c.snapshotWidth && z.width > 0) z = NSMakeSize(c.snapshotWidth.doubleValue, z.height * c.snapshotWidth.doubleValue / z.width); NSImage *n = i ? [[[NSImage alloc] initWithCGImage:i size:z] autorelease] : nil; CGImageRelease(i); return n; };
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60000000), dispatch_get_main_queue(), ^{ NSImage *n = take(); h(n, n ? nil : no_web()); });   /* what has been asked of the page before is painted by then */
+    __block NSImage *(^take)(void) = ^NSImage *{ if (!_px) return nil; CGImageRef i = [self _picture]; CGFloat s = self._scale; CGRect r = c ? c.rect : CGRectNull; NSSize z = NSMakeSize(_w / s, _h / s); if (!CGRectIsNull(r) && !CGRectIsEmpty(r)) { CGImageRef k = CGImageCreateWithImageInRect(i, CGRectMake(r.origin.x * s, r.origin.y * s, r.size.width * s, r.size.height * s)); CGImageRelease(i); i = k; z = NSSizeFromCGSize(r.size); } if (c.snapshotWidth && z.width > 0) z = NSMakeSize(c.snapshotWidth.doubleValue, z.height * c.snapshotWidth.doubleValue / z.width); NSImage *n = i ? [[[NSImage alloc] initWithCGImage:i size:z] autorelease] : nil; CGImageRelease(i); return n; };
+    /* what has been asked of the page before is painted by then; the first picture of a page may take longer (a browser, on a screen with another scale) */
+    __block int left = 40; take = [take copy]; h = [h copy];
+    [NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *t) { if (left < 0 || (!_px && --left > 0 && has_web())) return; left = -1; NSImage *n = take(); h(n, n ? nil : no_web()); [take release]; [h release]; [t invalidate]; }];
 }
 - (void)createPDFWithConfiguration:(id)c completionHandler:(void (^)(NSData *, NSError *))h { LATER(h(nil, no_web())); }
 - (void)findString:(NSString *)s withConfiguration:(WKFindConfiguration *)c completionHandler:(void (^)(WKFindResult *))h { if (![self _make]) { LATER(h([[[WKFindResult alloc] init] autorelease])); return; } [_find release]; _find = [h copy]; tell(@[@"find", @(_id), s ?: @"", @((c.caseSensitive ? 0 : 1) | (c.backwards ? 8 : 0) | (!c || c.wraps ? 16 : 0))]); }
@@ -267,8 +270,17 @@ EDIT(copy, "Copy") EDIT(cut, "Cut") EDIT(paste, "Paste") EDIT(pasteAsPlainText, 
 
 /* ---------------- painting, the mouse and the keys ---------------- */
 - (CGImageRef)_picture { static CGColorSpaceRef cs; if (!cs) cs = CGColorSpaceCreateDeviceRGB(); CGDataProviderRef p = CGDataProviderCreateWithCFData((CFDataRef)[NSData dataWithBytes:_px length:(NSUInteger)_w * (NSUInteger)_h * 4]); CGImageRef i = CGImageCreate((size_t)_w, (size_t)_h, 8, 32, (size_t)_w * 4, cs, kCGImageAlphaPremultipliedLast, p, NULL, true, kCGRenderingIntentDefault); CGDataProviderRelease(p); return i; }
+/* where nothing can show the page: what to do about it, in its place */
+- (NSRect)_mwGetRect { NSRect b = self.bounds; return NSMakeRect(NSMidX(b) - 95, NSMidY(b) + (self.isFlipped ? 14 : -42), 190, 28); }
+- (void)_mwNoWeb {
+    BOOL es = [[[NSLocale preferredLanguages] firstObject] hasPrefix:@"es"]; NSRect b = NSInsetRect(self.bounds, 20, 0), t = NSMakeRect(b.origin.x, NSMidY(b) + (self.isFlipped ? -46 : 0), b.size.width, 46);
+    NSString *s = g_get_edge ? (es ? @"Esta parte de la app es una página web. Para verla hace falta Edge, Chrome, Brave u Opera." : @"This part of the app is a web page. To see it you need Edge, Chrome, Brave or Opera.")
+        : es ? @"Esta parte de la app es una página web. Para verla hace falta WebKitGTK (libwebkit2gtk-4.1) o Chromium." : @"This part of the app is a web page. To see it you need WebKitGTK (libwebkit2gtk-4.1) or Chromium.";
+    mw_draw_text_in(s, t, [NSFont systemFontOfSize:12], [NSColor secondaryLabelColor], NSTextAlignmentCenter, NSLineBreakByWordWrapping, YES, YES); if (!g_get_edge) return;
+    NSRect k = [self _mwGetRect]; mw_fill_round(k, 7, [NSColor controlAccentColor]); mw_draw_text_in(es ? @"Descargar Microsoft Edge" : @"Get Microsoft Edge", k, [NSFont systemFontOfSize:12 weight:NSFontWeightMedium], [NSColor whiteColor], NSTextAlignmentCenter, NSLineBreakByClipping, NO, YES);
+}
 - (void)drawRect:(NSRect)r {
-    if (!_px) { if (_id || has_web()) { if (!_clear && _id) { [[NSColor whiteColor] set]; NSRectFill(self.bounds); } return; } mw_draw_text_in(@"Web content is not available in scion.", self.bounds, [NSFont systemFontOfSize:12], [NSColor secondaryLabelColor], NSTextAlignmentCenter, NSLineBreakByWordWrapping, YES, YES); return; }
+    if (!_px) { if (_id || has_web()) { if (!_clear && _id) { [[NSColor whiteColor] set]; NSRectFill(self.bounds); } return; } [self _mwNoWeb]; return; }
     CGContextRef c = mw_cg(); CGFloat s = self._scale; CGImageRef i = [self _picture]; CGContextSaveGState(c); CGContextTranslateCTM(c, 0, _h / s); CGContextScaleCTM(c, 1, -1); CGContextDrawImage(c, CGRectMake(0, 0, _w / s, _h / s), i); CGContextRestoreGState(c); CGImageRelease(i);
 }
 - (void)updateTrackingAreas { [super updateTrackingAreas]; if (_area) { [self removeTrackingArea:_area]; [_area release]; } _area = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]; [self addTrackingArea:_area]; }
@@ -276,7 +288,10 @@ EDIT(copy, "Copy") EDIT(cut, "Cut") EDIT(paste, "Paste") EDIT(pasteAsPlainText, 
 static unsigned mods(NSEvent *e) { NSEventModifierFlags f = e.modifierFlags; NSUInteger b = [NSEvent pressedMouseButtons]; return (f & NSEventModifierFlagShift ? 1u : 0) | (f & NSEventModifierFlagCapsLock ? 2u : 0) | (f & (NSEventModifierFlagCommand | NSEventModifierFlagControl) ? 4u : 0) | (f & NSEventModifierFlagOption ? 8u : 0) | (b & 1 ? 256u : 0) | (b & 4 ? 512u : 0) | (b & 2 ? 1024u : 0); }
 - (NSPoint)_at:(NSEvent *)e { NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; CGFloat s = self._scale; return NSMakePoint(round(p.x * s), round(p.y * s)); }
 - (void)_button:(int)b down:(BOOL)d event:(NSEvent *)e { if (!_id) return; if (d) { [_last release]; _last = [e retain]; if (self.window.firstResponder != self) [self.window makeFirstResponder:self]; } NSPoint p = [self _at:e]; unsigned m = mods(e) & ~(unsigned)(b == 1 ? 256 : b == 2 ? 512 : 1024); if (!d) m |= b == 1 ? 256 : b == 2 ? 512 : 1024; tell(@[@"button", @(_id), d ? @"1" : @"0", @(p.x), @(p.y), @(b), @(m), @(e.clickCount)]); }
-- (void)mouseDown:(NSEvent *)e { [self _button:1 down:YES event:e]; } - (void)mouseUp:(NSEvent *)e { [self _button:1 down:NO event:e]; } - (void)rightMouseDown:(NSEvent *)e { [self _button:3 down:YES event:e]; } - (void)rightMouseUp:(NSEvent *)e { [self _button:3 down:NO event:e]; } - (void)otherMouseDown:(NSEvent *)e { [self _button:2 down:YES event:e]; } - (void)otherMouseUp:(NSEvent *)e { [self _button:2 down:NO event:e]; }
+- (void)mouseDown:(NSEvent *)e {
+    if (!has_web()) { if (g_get_edge && NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], [self _mwGetRect])) [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://www.microsoft.com/edge/download"]]; return; }
+    [self _button:1 down:YES event:e];
+} - (void)mouseUp:(NSEvent *)e { [self _button:1 down:NO event:e]; } - (void)rightMouseDown:(NSEvent *)e { [self _button:3 down:YES event:e]; } - (void)rightMouseUp:(NSEvent *)e { [self _button:3 down:NO event:e]; } - (void)otherMouseDown:(NSEvent *)e { [self _button:2 down:YES event:e]; } - (void)otherMouseUp:(NSEvent *)e { [self _button:2 down:NO event:e]; }
 - (void)mouseMoved:(NSEvent *)e { if (!_id) return; NSPoint p = [self _at:e]; tell(@[@"move", @(_id), @(p.x), @(p.y), @(mods(e))]); } - (void)mouseDragged:(NSEvent *)e { [self mouseMoved:e]; } - (void)rightMouseDragged:(NSEvent *)e { [self mouseMoved:e]; } - (void)mouseExited:(NSEvent *)e { if (_id) { tell(@[@"leave", @(_id)]); [[NSCursor arrowCursor] set]; } }
 - (void)scrollWheel:(NSEvent *)e { if (!_id) return; NSPoint p = [self _at:e]; CGFloat k = e.hasPreciseScrollingDeltas ? 1. / 40 : 1; tell(@[@"scroll", @(_id), @(p.x), @(p.y), @(-e.scrollingDeltaX * k), @(-e.scrollingDeltaY * k), @(mods(e))]); }
 - (void)_key:(NSEvent *)e down:(BOOL)d {

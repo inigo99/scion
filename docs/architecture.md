@@ -136,6 +136,8 @@ program first uses Metal or compiles MSL.
   On Linux a socket does the same (`src/ui_linux.cpp`), and `scion open`.
 - A web page (`src/appkit/webkit.m`) is WebKitGTK's on Linux: the host starts itself again (`--web-view`, `src/web_linux.cpp`), and that process paints the page out of sight and sends its pixels through a socket;
   the mouse, the keys and the scripts go the other way (`src/web.h`). Nothing links with it: it is loaded with `dlopen` when an app shows a page.
+- On Windows, and on Linux where there is no WebKitGTK, it is the Edge, Chrome, Brave, Opera or Chromium of the machine (`src/web_cdp.cpp`), with no window, driven with the Chrome DevTools Protocol through two pipes. It sends pictures of the page as it changes. A page of a scheme of the app's lives at `https://HOST.SCHEME.scion.invalid/`: the app is told its own address, the page's `location` says the other.
+- Windows with none of them has the WebView2 runtime still, as a rule (removing Edge leaves it). `src/web_view2.h` starts it through its own interfaces, with its window off the screen, and answers what a browser would (`Target.*`); the rest of the protocol goes through `CallDevToolsProtocolMethod`, so `web_cdp.cpp` sees no difference. With nothing at all, the page's place says what to install.
 - Global shortcuts are `RegisterHotKey`'s, with the Windows key for Command, or Ctrl+Alt when another program has that one.
 
 - New versions of the apps (`src/appupdate.h`, for both hosts): the appcast that `SUFeedURL` names, or a GitHub repository of `homes()`; a signature checked

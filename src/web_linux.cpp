@@ -26,6 +26,9 @@ static bool take(int fd, void *p, size_t n) { while (n) { ssize_t k = read(fd, p
 static int g_sock = -1; static std::mutex g_sendmu;
 static const char *const LIBS[] = {"libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37"};
 int64_t web_op(int op, uint64_t a, uint64_t b) {
+    static bool other;   /* no WebKitGTK, or SCION_WEB_BROWSER names the browser: web_cdp.cpp */
+    if (const char *e = getenv("SCION_WEB_BROWSER"); op == WEB_OPEN && e && *e) return other = cdp_op(op, a, b);
+    if (other) return cdp_op(op, a, b);
     if (op == WEB_OPEN) {
         static std::once_flag once; std::call_once(once, [] {
             int s[2]; if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s)) return; int big = 4 << 20; for (int f : s) setsockopt(f, SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
@@ -33,7 +36,7 @@ int64_t web_op(int op, uint64_t a, uint64_t b) {
             if (!p) { prctl(PR_SET_PDEATHSIG, SIGKILL); if (getppid() != mine) _exit(1); dup2(s[1], 3); fcntl(3, F_SETFD, 0); sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, nullptr); execl(self, self, "--web-view", (char *)nullptr); _exit(127); }
             close(s[1]); char yes = 0; if (take(s[0], &yes, 1) && yes == 'y') g_sock = s[0]; else { close(s[0]); waitpid(p, nullptr, 0); }
         });
-        return g_sock >= 0;
+        return g_sock >= 0 || (other = cdp_op(op, a, b));
     }
     if (g_sock < 0) return 0;
     if (op == WEB_SEND) { std::lock_guard<std::mutex> l(g_sendmu); uint32_t n = (uint32_t)b; return put(g_sock, &n, 4) && put(g_sock, (const void *)a, b); }
