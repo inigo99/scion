@@ -403,10 +403,10 @@ extension Float: _FormatSpecifiable { public var _arg: Float { self }; public va
     public func kerning(_ kerning: CGFloat) -> Text { adding(.kerning(kerning)) }
     public func tracking(_ tracking: CGFloat) -> Text { adding(.tracking(tracking)) }
     public func baselineOffset(_ baselineOffset: CGFloat) -> Text { adding(.baseline(baselineOffset)) }
-    public func strikethrough(_ active: Bool = true, color: Color? = nil) -> Text { self }
-    public func underline(_ active: Bool = true, color: Color? = nil) -> Text { self }
+    public func strikethrough(_ active: Bool = true, color: Color? = nil) -> Text { adding(.anyTextModifier(_MWLineModifier(strike: true, active: active, color: color))) }
+    public func underline(_ active: Bool = true, color: Color? = nil) -> Text { adding(.anyTextModifier(_MWLineModifier(strike: false, active: active, color: color))) }
     public func monospacedDigit() -> Text { self }
-    public func monospaced(_ isActive: Bool = true) -> Text { self }
+    public func monospaced(_ isActive: Bool = true) -> Text { isActive ? font(.body.monospaced()) : self }
 
     /// the plain characters
     var _mwPlain: String {
@@ -417,17 +417,18 @@ extension Float: _FormatSpecifiable { public var _arg: Float { self }; public va
     }
     /// the attributed string in an environment
     func _mwAttributed(_ env: EnvironmentValues) -> NSAttributedString {
-        var font = env.font ?? .body, color = env.foregroundColor
+        var font = env.font ?? .body, color = env.foregroundColor, lines = env._mwLines
         for m in modifiers {
             switch m {
             case .color(let c): color = c ?? color
             case .font(let f): font = f ?? font
             case .weight(let w): if let w = w { font = font.weight(w) }
             case .italic: font = font.italic()
+            case .anyTextModifier(let m): (m as? _MWLineModifier).map { l in if l.strike { lines.strike = l.active ? l.color ?? color ?? .primary : nil } else { lines.under = l.active ? l.color ?? color ?? .primary : nil } }
             default: break
             }
         }
-        var e = env; e.font = font; e.foregroundColor = color
+        var e = env; e.font = font; e.foregroundColor = color; e._mwLines = lines
         switch storage {
         case .verbatim(let s): return _mwAttr(s, e)
         case .anyTextStorage(let s): return s.attributed(e)
@@ -438,7 +439,24 @@ func _mwAttr(_ s: String, _ env: EnvironmentValues) -> NSAttributedString {
     let p = NSMutableParagraphStyle()
     p.alignment = env.multilineTextAlignment == .center ? .center : env.multilineTextAlignment == .trailing ? .right : .left
     let color = env.isEnabled ? (env.foregroundColor?.nsColor ?? .labelColor) : .disabledControlTextColor
-    return NSAttributedString(string: s, attributes: [.font: (env.font ?? .body).nsFont, .foregroundColor: color, .paragraphStyle: p])
+    var a: [NSAttributedString.Key: Any] = [.font: (env.font ?? .body).nsFont, .foregroundColor: color, .paragraphStyle: p]
+    if let u = env._mwLines.under { a[.underlineStyle] = 1; a[.underlineColor] = u.nsColor }
+    if let k = env._mwLines.strike { a[.strikethroughStyle] = 1; a[.strikethroughColor] = k.nsColor }
+    return NSAttributedString(string: env.textCase == .uppercase ? s.uppercased() : env.textCase == .lowercase ? s.lowercased() : s, attributes: a)
+}
+/// a line under text or through it (ponytail: always a plain one, whatever its pattern)
+final class _MWLineModifier: _MWTextModifier { let strike: Bool, active: Bool, color: Color?; init(strike: Bool, active: Bool, color: Color?) { self.strike = strike; self.active = active; self.color = color } }
+struct _MWLines { var under: Color?, strike: Color? }
+private struct _LinesKey: EnvironmentKey { static var defaultValue: _MWLines { _MWLines() } }
+private struct _TextCaseKey: EnvironmentKey { static var defaultValue: Text.Case? { nil } }
+extension EnvironmentValues {
+    var _mwLines: _MWLines { get { self[_LinesKey.self] } set { self[_LinesKey.self] = newValue } }
+    public var textCase: Text.Case? { get { self[_TextCaseKey.self] } set { self[_TextCaseKey.self] = newValue } }
+}
+extension View {
+    public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { transformEnvironment(\._mwLines) { $0.under = isActive ? color ?? .primary : nil } }
+    public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { transformEnvironment(\._mwLines) { $0.strike = isActive ? color ?? .primary : nil } }
+    public func monospaced(_ isActive: Bool = true) -> some View { transformEnvironment(\.font) { if isActive { $0 = ($0 ?? .body).monospaced() } } }
 }
 @usableFromInline internal class _MWTextStorage {
     var plain: String { "" }
@@ -530,7 +548,7 @@ final class _MWTextNode: _MWNode {
         return CGSize(width: min(w, ceil(r.width) + 1), height: max(h, single.height))
     }
     override func draw(_ g: CGContext) {
-        guard !isHidden else { return }
+        guard !isHidden, frame.width > 0 else { return }   // (a layout hides one by giving it no width)
         var string = self.string
         if onSelection { let m = NSMutableAttributedString(attributedString: string); m.addAttribute(.foregroundColor, value: NSColor.white, range: NSRange(location: 0, length: m.length)); string = m }
         if lineLimit == 1 || frame.height < single.height * 1.5 {   // one line: it never wraps, and ends in "..." where it does not fit
@@ -605,7 +623,7 @@ extension Image: View, _MWResolvable {
         let n = _MWDrawNode(ideal: b.resizable ? nil : natural) { _, r in
             (me?.onSelection == true && (b.template || b.symbol) ? _mwTinted(b.image, .white, natural) : img).draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        me = n; n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
+        me = n; n.onLine = b.symbol && !b.resizable; n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
         return [n]
     }
 }

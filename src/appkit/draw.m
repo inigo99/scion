@@ -751,6 +751,23 @@ static const struct { const char *name, *d; } SYMS[] = {
     {"terminal", "W8 S8 16 84 68 8 L24 64 40 50 24 36 L48 34 68 34"}, {"text.cursor", "W8 L50 14 50 86 L36 92 50 86 64 92 L36 8 50 14 64 8"}, {"textformat", "W9 L6 20 28 80 50 20 L14 40 42 40 E58 20 30 30 L88 52 88 18"}, {"textformat.abc", "W7 L4 32 16 70 28 32 L8 46 24 46 L38 70 38 32 E38 32 22 22 A82 44 12 50 310"},
     {"timer", "W8 E12 8 76 76 L50 46 50 66 L42 94 58 94"}, {"stopwatch", "W8 E12 8 76 76 L50 46 50 66 L42 94 58 94"}, {"alarm", "W8 E16 10 68 68 L50 64 50 44 62 36 L10 76 26 90 L90 76 74 90"}, {"video", "W8 R6 24 60 52 8 F70 50 94 72 94 28"}, {"wand", "W12 L14 14 62 62 F76 92 80 80 92 76 80 72 76 60 72 72 60 76 72 80"},
     {"wave.3", "W9 A20 50 20 -40 40 A20 50 42 -40 40 A20 50 64 -40 40"}, {"wifi", "W9 D44 14 12 12 A50 20 26 45 135 A50 20 46 45 135 A50 20 66 45 135"}, {"wifi.slash", "W9 D44 14 12 12 A50 20 26 45 135 A50 20 46 45 135 A50 20 66 45 135 L14 90 86 10"}, {"wrench", "W14 L20 20 58 58 W9 A70 70 18 80 370"}, {"hammer", "W12 L20 14 60 60 F44 78 62 92 90 64 76 50"},
+    {"eyeglasses", "W8 E8 30 34 34 E58 30 34 34 L42 50 50 54 58 50 L8 50 16 74 L92 50 84 74"},
+    {"switch", "W7 R6 54 88 32 16 D62 58 24 24 S6 14 88 32 16 E14 18 24 24"},
+    {"uiwindow.split", "W7 S8 16 84 68 8 L50 16 50 84 L8 68 92 68"},
+    {"rectangle.split", "W7 S8 16 84 68 8 L8 50 92 50"},
+    {"arrow.down.to.line", "W8 L50 90 50 28 L28 50 50 28 72 50 L18 12 82 12"},
+    {"arrow.up.to.line", "W8 L50 10 50 72 L28 50 50 72 72 50 L18 88 82 88"},
+    {"arrow.left.to.line", "W8 L90 50 28 50 L50 72 28 50 50 28 L12 82 12 18"},
+    {"arrow.right.to.line", "W8 L10 50 72 50 L50 72 72 50 50 28 L88 82 88 18"},
+    {"arrow.up.forward.square", "W7 S12 12 76 76 10 L34 34 66 66 L42 66 66 66 66 42"},
+    {"arrow.trianglehead.2.counterclockwise", "W8 A50 50 34 100 260 A50 50 34 -80 80 F44 96 44 72 28 84 F56 28 56 4 72 16"},
+    {"character.bubble", "W7 S8 26 84 62 14 L28 26 24 8 46 26 L36 42 50 74 64 42 L42 54 58 54"},
+    {"document.badge.plus", "W7 L46 8 20 8 20 92 58 92 80 70 80 44 L58 92 58 70 80 70 L76 34 76 6 L62 20 90 20"},
+    {"folder.badge.plus", "W7 L54 18 8 18 8 80 36 80 46 70 92 70 92 44 L78 36 78 8 L64 22 92 22"},
+    {"macwindow.badge.plus", "W7 L54 16 10 16 10 84 90 84 90 46 L10 68 90 68 L78 36 78 8 L64 22 92 22"},
+    {"textformat.size.larger", "W8 L6 20 26 74 46 20 L12 38 40 38 L56 40 74 62 92 40"},
+    {"textformat.size.smaller", "W8 L6 20 26 74 46 20 L12 38 40 38 L56 60 74 38 92 60"},
+    {"arrow.triangle.capsulepath", "W8 L30 72 70 72 A70 50 22 -90 90 L70 28 30 28 A30 50 22 90 270 F60 86 60 58 80 72"},
 };
 static const char *sym_find(const char *n) {
     const char *d = NULL; size_t best = 0;

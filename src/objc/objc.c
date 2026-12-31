@@ -1159,6 +1159,11 @@ int objc_getClassList(Class *buf, int n) {
     unlock_rt(); return k;
 }
 
+Class *objc_copyClassList(unsigned *n) {
+    int all = objc_getClassList(0, 0); Class *c = calloc((size_t)all + 1, sizeof(Class)); int k = objc_getClassList(c, all); if (n) *n = (unsigned)(k < all ? k : all);
+    if (all) return c; free(c); return 0;
+}
+
 /* dynamic classes (objc_allocateClassPair) */
 Class objc_allocateClassPair(Class super, const char *name, size_t extra) {
     if (objc_getClass(name)) return 0;

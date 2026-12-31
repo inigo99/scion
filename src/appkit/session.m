@@ -240,12 +240,20 @@ INERT(NSTouchBarItem)
 - (void)addTabViewItem:(id)i { [[self _list] addObject:i]; [self _show]; }
 - (void)insertTabViewItem:(id)i atIndex:(NSInteger)n { [[self _list] insertObject:i atIndex:(NSUInteger)n]; [self _show]; }
 - (void)removeTabViewItem:(id)i { [[self _list] removeObjectIdenticalTo:i]; [self _show]; }
-- (NSInteger)selectedTabViewItemIndex { return _sel; }
-- (void)setSelectedTabViewItemIndex:(NSInteger)n { _sel = n; [self _show]; }
+- (NSTabView *)_own { NSTabView *t = objc_getAssociatedObject(self, "mw_tabs"); return t && [t class] != [NSTabView class] ? t : nil; }   /* the program's own kind of tab view: it shows them (CotEditor's inspector) */
+- (NSInteger)selectedTabViewItemIndex { NSTabView *t = [self _own]; return t.selectedTabViewItem ? [t indexOfTabViewItem:t.selectedTabViewItem] : _sel; }
+- (void)setSelectedTabViewItemIndex:(NSInteger)n { _sel = n; if ([self _own].numberOfTabViewItems > n) [[self _own] selectTabViewItemAtIndex:n]; else [self _show]; }
 - (void)_pick:(NSSegmentedControl *)s { self.selectedTabViewItemIndex = s.selectedSegment; }
 - (void)_show {
     if (!self.isViewLoaded || !_items.count) return;
     if (_sel >= (NSInteger)_items.count) _sel = 0;
+    NSTabView *own = [self _own];
+    if (own) {
+        if (own != self.view && own.superview != self.view) { own.frame = self.view.bounds; own.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; [self.view addSubview:own]; }
+        if (!own.delegate) own.delegate = (id)self;
+        if (![own.tabViewItems isEqual:_items]) { NSInteger n = _sel; own.tabViewItems = _items; [own selectTabViewItemAtIndex:n]; }
+        return;
+    }
     NSMutableArray *names = [NSMutableArray array];
     for (id i in _items) { NSString *l = [i respondsToSelector:@selector(label)] ? [i label] : nil; NSViewController *c = [i respondsToSelector:@selector(viewController)] ? [i viewController] : nil; [names addObject:l.length ? l : c.title ?: @""]; }
     NSViewController *c = [_items[(NSUInteger)_sel] respondsToSelector:@selector(viewController)] ? [_items[(NSUInteger)_sel] viewController] : nil;
@@ -365,7 +373,7 @@ INERT(NSTextContentStorage) INERT(NSTextLayoutManager)
 NAME(kCAMediaTimingFunctionLinear, @"linear") NAME(kCAMediaTimingFunctionEaseIn, @"easeIn") NAME(kCAMediaTimingFunctionEaseOut, @"easeOut") NAME(kCAMediaTimingFunctionEaseInEaseOut, @"easeInEaseOut") NAME(kCAMediaTimingFunctionDefault, @"default")
 NAME(kCACornerCurveContinuous, @"continuous") NAME(kCACornerCurveCircular, @"circular")
 NAME(NSPasteboardTypeHTML, @"public.html") NAME(NSPasteboardTypePDF, @"com.adobe.pdf") NAME(NSPasteboardTypeRTF, @"public.rtf") NAME(NSPasteboardTypeTIFF, @"public.tiff")
-NAME(NSAboutPanelOptionCredits, @"Credits") KEY(NSPresentationIntentAttributeName)
+NAME(NSAboutPanelOptionCredits, @"Credits") NAME(NSAboutPanelOptionApplicationIcon, @"ApplicationIcon") NAME(NSAboutPanelOptionApplicationName, @"ApplicationName") NAME(NSAboutPanelOptionApplicationVersion, @"ApplicationVersion") KEY(NSPresentationIntentAttributeName)
 const int64_t NSURLSessionTransferSizeUnknown = -1;
 CGColorSpaceRef CGColorGetColorSpace(CGColorRef c) { static CGColorSpaceRef s; return c ? (s ?: (s = CGColorSpaceCreateWithName(kCGColorSpaceSRGB))) : NULL; }   /* every color is kept in sRGB */
 CFStringRef CGColorSpaceCopyName(CGColorSpaceRef s) { return s ? (CFStringRef)[(NSString *)kCGColorSpaceSRGB copy] : NULL; }

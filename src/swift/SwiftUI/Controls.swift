@@ -283,12 +283,16 @@ extension Toggle: _MWResolvable {
             let make: (_MWContext) -> [_MWNode] = { _mwResolve(self.label, $0.child("l")) }
             return f(ToggleStyleConfiguration(label: .init(make: make), isOn: b), c.child("st"))
         }
-        let labelNodes = c.env._mwLabelsHidden ? [] : _mwResolve(label, c.child("l"))
+        var labelNodes = c.env._mwLabelsHidden ? [] : _mwResolve(label, c.child("l"))
+        if labelNodes.count > 1 && labelNodes.allSatisfy({ $0 is _MWTextNode }) {   // a second text explains the first, under it
+            var e = c.env; e.font = .subheadline; e.foregroundColor = .secondary
+            labelNodes = [_MWStackNode(.vertical, spacing: 1, cross: Alignment(horizontal: .leading, vertical: .center), [labelNodes[0]] + _mwResolve(label, c.child("l").with(env: e)).dropFirst())]
+        }
         let grouped = c.env._mwForm == 2, isSwitch = c.env._mwSwitch || (grouped && !c.env._mwToggleChosen)   // (a grouped form's are switches)
         let mark = _MWToggleMark(on: b.wrappedValue, isSwitch: isSwitch, enabled: c.env.isEnabled)
         if grouped || isSwitch { let t = _MWToggleNode([mark], binding: b); t.enabled = c.env.isEnabled; if let row = _mwLabeled(c, labelNodes, t) { return row } }
         let row = isSwitch ? _MWStackNode(.horizontal, spacing: 8, cross: .center, labelNodes + [mark])
-                                  : _MWStackNode(.horizontal, spacing: 6, cross: .center, [mark] + labelNodes)
+                                  : _MWStackNode(.horizontal, spacing: 6, cross: Alignment(horizontal: .center, vertical: .firstTextBaseline), [mark] + labelNodes)
         let t = _MWToggleNode([row], binding: b)
         t.enabled = c.env.isEnabled
         return [t]
@@ -424,7 +428,8 @@ extension Menu: _MWResolvable {
         var e = c.env; e._mwButtonStyle = .kind(.plain)
         let items = _mwResolve(content, c.child("i").with(env: e))
         let labelNodes = _mwResolve(label, c.child("l"))
-        let m = _MWMenuNode(_mwOne(labelNodes), items: items, borderless: c.env._mwMenuBorderless)
+        var plain = c.env._mwMenuBorderless; if case .kind(let k) = c.env._mwButtonStyle, !k.framed { plain = true }   // (its button style counts too)
+        let m = _MWMenuNode(_mwOne(labelNodes), items: items, borderless: plain)
         if let primary { return [_MWStackNode(.horizontal, spacing: 0, cross: .center, _mwResolve(Button(action: primary) { label }, c.child("b")) + [_MWMenuNode(_mwOne(_mwResolve(Text(verbatim: " "), c)), items: items, borderless: false)])] }
         return [m]
     }
@@ -731,8 +736,10 @@ public struct ProgressViewStyleConfiguration {
         public var body: Never { _primitive("Label") }
         func _mwNodes(_ c: _MWContext) -> [_MWNode] { make(c) }
     }
+    public struct CurrentValueLabel: View { public typealias Body = Never; public var body: Never { _primitive("CurrentValueLabel") } }
     public let fractionCompleted: Double?
     public var label: ProgressViewStyleConfiguration.Label?
+    public var currentValueLabel: ProgressViewStyleConfiguration.CurrentValueLabel? { nil }   // ponytail: a style of the app's own does not see it
 }
 @MainActor @preconcurrency public protocol ProgressViewStyle {
     associatedtype Body: View

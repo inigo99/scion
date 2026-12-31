@@ -212,6 +212,21 @@ int CC_MD5_Final(unsigned char *out, CC_MD5_CTX *c) {
     uint64_t bits = (uint64_t)c->Nh << 32 | c->Nl; uint8_t pad[72] = {0x80}; CC_MD5_Update(c, pad, (c->num < 56 ? 56u : 120u) - (uint32_t)c->num); CC_MD5_Update(c, &bits, 8); memcpy(out, &c->A, 16); return 1;
 }
 unsigned char *CC_MD5(const void *d, CC_LONG n, unsigned char *out) { static unsigned char b[16]; CC_MD5_CTX c; CC_MD5_Init(&c); CC_MD5_Update(&c, d, n); CC_MD5_Final(out ? out : b, &c); return out ? out : b; }
+/* MD4 (RFC 1320) */
+unsigned char *CC_MD4(const void *d, CC_LONG n, unsigned char *out) {
+    static unsigned char b[16]; uint32_t h[4] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476}; const uint8_t *p = d; uint8_t end[128] = {0}; uint64_t bits = (uint64_t)n * 8;
+    size_t full = n / 64, rest = n % 64, tail = rest < 56 ? 1 : 2; memcpy(end, p + full * 64, rest); end[rest] = 0x80; memcpy(end + tail * 64 - 8, &bits, 8);
+    static const uint8_t at[3][16] = {{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, {0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15}, {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15}}, turn[3][4] = {{3, 7, 11, 19}, {3, 5, 9, 13}, {3, 9, 11, 15}};
+    for (size_t k = 0; k < full + tail; k++) {
+        uint32_t x[16], v[4]; memcpy(x, k < full ? p + k * 64 : end + (k - full) * 64, 64); memcpy(v, h, 16);
+        for (int r = 0; r < 3; r++) for (int i = 0; i < 16; i++) {
+            uint32_t *a = &v[(16 - i) % 4], B = v[(17 - i) % 4], C = v[(18 - i) % 4], D = v[(19 - i) % 4], f = r == 0 ? (B & C) | (~B & D) : r == 1 ? (B & C) | (B & D) | (C & D) : B ^ C ^ D;
+            uint32_t t = *a + f + x[at[r][i]] + (r == 0 ? 0 : r == 1 ? 0x5a827999 : 0x6ed9eba1); *a = t << turn[r][i % 4] | t >> (32 - turn[r][i % 4]);
+        }
+        for (int i = 0; i < 4; i++) h[i] += v[i];
+    }
+    memcpy(out ? out : b, h, 16); return out ? out : b;
+}
 int timingsafe_bcmp(const void *a, const void *b, size_t n) { const volatile unsigned char *x = a, *y = b; int r = 0; while (n--) r |= *x++ ^ *y++; return r != 0; }
 
 /* ---------------- text, numbers, errors ---------------- */

@@ -368,7 +368,18 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     ui(UI_FREE, U(p), 0, 0, 0, 0);
     return s.length ? s : nil;
 }
-- (NSArray *)types { return [self _mwMine] ? [[_mine copy] autorelease] : [self _mwHostText] ? @[NSPasteboardTypeString] : @[]; }
+/* a type's other name: what is under one is offered under both, as clipboard managers expect */
+static NSString *other_name(NSString *t) {
+    static NSDictionary *old; if (!old) { NSArray *a = @[NSPasteboardTypeString, @"public.rtf", @"public.html", @"public.tiff", @"public.png", @"com.adobe.pdf", @"com.apple.flat-rtfd"],
+        *b = @[NSStringPboardType, @"NeXT Rich Text Format v1.0 pasteboard type", @"Apple HTML pasteboard type", @"NeXT TIFF v4.0 pasteboard type", @"Apple PNG pasteboard type", @"Apple PDF pasteboard type", @"NeXT RTFD pasteboard type"];
+        NSMutableDictionary *d = [[NSMutableDictionary alloc] initWithObjects:b forKeys:a]; [d addEntriesFromDictionary:[NSDictionary dictionaryWithObjects:a forKeys:b]]; old = d; }
+    return old[t];
+}
+- (NSArray *)types {
+    NSArray *a = [self _mwMine] ? _mine : [self _mwHostText] ? @[NSPasteboardTypeString] : @[]; NSMutableArray *all = [NSMutableArray array];
+    for (NSString *t in a) { if (![all containsObject:t]) [all addObject:t]; NSString *o = other_name(t); if (o && ![all containsObject:o]) [all addObject:o]; }
+    return all;
+}
 - (NSInteger)changeCount { return _changes + host_changes(); }
 - (NSInteger)clearContents { ui(UI_CLIPBOARD, 1, U(""), 0, 0, 0); [self _mwBegin]; _changes++; return self.changeCount; }
 - (NSInteger)declareTypes:(NSArray *)t owner:(id)o { [self _mwBegin]; [_mine addObjectsFromArray:t]; _changes++; return self.changeCount; }
@@ -388,14 +399,14 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
 - (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
 - (NSData *)dataForType:(NSPasteboardType)t {
     if (!t) return nil;
-    if ([self _mwMine]) return _store[t] ?: is_text(t) ? _store[NSPasteboardTypeString] : nil;
+    if ([self _mwMine]) return _store[t] ?: _store[other_name(t) ?: t] ?: is_text(t) ? _store[NSPasteboardTypeString] : nil;
     return is_text(t) ? [[self _mwHostText] dataUsingEncoding:NSUTF8StringEncoding] : nil;
 }
 - (NSString *)stringForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil; }
 - (NSArray *)pasteboardItems {
     NSArray *types = self.types; if (!types.count) return @[];
     NSPasteboardItem *i = [[[NSPasteboardItem alloc] init] autorelease];
-    for (NSString *t in types) { NSData *d = [self dataForType:t]; if (d) [i setData:d forType:t]; }
+    for (NSString *t in types) { NSString *o = other_name(t); if (o && ![t hasPrefix:@"public."] && ![t hasPrefix:@"com."]) continue; NSData *d = [self dataForType:t]; if (d) [i setData:d forType:t]; }
     return @[i];
 }
 - (BOOL)writeObjects:(NSArray *)o {
@@ -879,7 +890,10 @@ ANCHORS(NSView)
     objc_setAssociatedObject(self, @selector(layoutGuides), a, OBJC_ASSOCIATION_RETAIN); self.needsLayout = YES;
 }
 - (NSArray *)layoutGuides { return objc_getAssociatedObject(self, @selector(layoutGuides)) ?: @[]; }
-- (NSLayoutGuide *)safeAreaLayoutGuide { NSLayoutGuide *g = [[[NSLayoutGuide alloc] init] autorelease]; g.owningView = self; g->_mwSafeArea = YES; return g; }
+- (NSLayoutGuide *)safeAreaLayoutGuide {   /* one for good: constraints do not keep their items */
+    NSLayoutGuide *g = objc_getAssociatedObject(self, "mw_safe"); if (g) return g;
+    g = [[[NSLayoutGuide alloc] init] autorelease]; g.owningView = self; g->_mwSafeArea = YES; objc_setAssociatedObject(self, "mw_safe", g, OBJC_ASSOCIATION_RETAIN); return g;
+}
 - (NSLayoutGuide *)layoutMarginsGuide { return [self safeAreaLayoutGuide]; }
 @end
 @implementation NSAnimationContext

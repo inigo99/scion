@@ -300,6 +300,7 @@ NS_SWIFT_BRIDGE(Swift.Dictionary)
 + (instancetype)dictionaryWithObjectsAndKeys:(id)first, ... __attribute__((sentinel));
 + (instancetype)dictionaryWithDictionary:(NSDictionary *)d;
 - (instancetype)initWithObjects:(const ObjectType _Nonnull [_Nullable])o forKeys:(const KeyType <NSCopying> _Nonnull [_Nullable])k count:(NSUInteger)n;
+- (instancetype)initWithObjects:(NSArray<ObjectType> *)o forKeys:(NSArray<id<NSCopying>> *)k;
 - (instancetype)initWithDictionary:(NSDictionary *)d;
 - (NSArray<KeyType> *)keysSortedByValueUsingComparator:(NSComparator)c;
 @property (readonly) NSUInteger count;

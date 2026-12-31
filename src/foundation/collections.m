@@ -232,6 +232,10 @@ static void hfree(struct htab *t) { for (NSUInteger i = 0; i < t->cap; i++) if (
     }
     return self;
 }
+- (instancetype)initWithObjects:(NSArray *)o forKeys:(NSArray *)k {
+    if ([o count] != [k count]) mw_raise("NSInvalidArgumentException", "*** -[NSDictionary initWithObjects:forKeys:]: count of objects differs from count of keys");
+    return [self initWithDictionary:[NSDictionary dictionaryWithObjects:o forKeys:k]];
+}
 - (instancetype)initWithDictionary:(NSDictionary *)d { for (id k in d) hput(&_t, [k copyWithZone:0], [[d objectForKey:k] retain]); return self; }
 - (instancetype)initWithDictionary:(NSDictionary *)d copyItems:(BOOL)c { return [self initWithDictionary:d]; }
 - (void)dealloc { hfree(&_t); [super dealloc]; }

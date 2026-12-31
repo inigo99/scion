@@ -20,7 +20,7 @@ cc1() {  # arch source object flags...: a source is compiled only when it, or th
 [ "$1" != cc1 ] || { shift; cc1 "$@"; exit; }
 # out/libs is kept between runs of CI without deps/libs: what the rest of the build needs is all there (quickjs.h too)
 O=../out/libs; L=../bin/lib; mkdir -p $O; ALL="libicucore.A libsqlite3 libz.1 libbz2.1.0 libxml2.2 libmonocypher libquickjs"
-ID=$(cat build_libs.sh icu_init.c | sha256sum | cut -c1-16)
+ID=$(cat build_libs.sh icu_init.c sqlite_more.c | sha256sum | cut -c1-16)
 done_() { for l in $ALL; do cp $O/$l.dylib $L/; done; cp $O/icudt78l.dat $L/; }
 if [ "$(cat $O/stamp 2>/dev/null)" = "$ID" ]; then done_; exit 0; fi
 
@@ -70,12 +70,12 @@ CXX="-std=c++17 -nostdinc++ -isystem ../sdk/libcxx-config -isystem ${DEPS:-../de
 # U_TZSET, U_TIMEZONE: libSystem's local time asks ICU for the rules of $TZ, so ICU must not ask it back while it looks for its default zone
 ICU="-DU_TZSET=getpid -DU_TIMEZONE=0 -DU_DISABLE_RENAMING=1 -DU_COMBINED_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_ATTRIBUTE_DEPRECATED= -I$I/common -I$I/i18n"
 SQL="-DSQLITE_THREADSAFE=1 -DSQLITE_USE_URI=1 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA \
-  -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_LOCKING_STYLE=0 -DHAVE_USLEEP=1"
+  -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_LOCKING_STYLE=0 -DHAVE_USLEEP=1 -DSQLITE_EXTRA_INIT=scion_sqlite_init"
 for a in x86_64 arm64; do
   mkdir -p $O/$a/icu $O/$a/z $O/$a/bz2 $O/$a/mono $O/$a/xml $O/$a/qjs
   for f in $I/common/*.cpp $I/i18n/*.cpp $I/stubdata/*.cpp; do echo "$a $f $O/$a/icu/$(basename $f .cpp).o $CXX $ICU"; done
   echo "$a icu_init.c $O/$a/icu/icu_init.o"
-  echo "$a $Q/sqlite3.c $O/$a/sqlite3.o $SQL"
+  echo "$a $Q/sqlite3.c $O/$a/sqlite3.o $SQL"; echo "$a sqlite_more.c $O/$a/sqlite_more.o -I$Q"
   for f in $Z/*.c; do echo "$a $f $O/$a/z/$(basename $f .c).o -DHAVE_UNISTD_H -DHAVE_STDARG_H"; done
   for f in blocksort bzlib compress crctable decompress huffman randtable; do echo "$a $B/$f.c $O/$a/bz2/$f.o"; done
   for f in SAX2 HTMLparser HTMLtree SAX buf c14n catalog chvalid debugXML dict encoding entities error globals hash legacy list parser parserInternals pattern relaxng schematron threads tree uri valid \
@@ -86,7 +86,7 @@ done | xargs -P "${JOBS:-$(nproc)}" -L 1 sh build_libs.sh cc1
 for a in x86_64 arm64; do
   link() { n=$1; shift; ld64.lld-18 -dylib -arch $a -platform_version macos 11.0 11.0 -install_name /usr/lib/$n.dylib -o $O/$a/$n.dylib "$@" $L/libSystem.B.dylib; }
   link libicucore.A $O/$a/icu/*.o $L/libc++.1.dylib
-  link libsqlite3 $O/$a/sqlite3.o
+  link libsqlite3 $O/$a/sqlite3.o $O/$a/sqlite_more.o
   link libz.1 $O/$a/z/*.o
   link libbz2.1.0 $O/$a/bz2/*.o
   link libxml2.2 $O/$a/xml/*.o $O/$a/libz.1.dylib

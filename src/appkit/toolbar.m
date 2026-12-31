@@ -30,7 +30,15 @@ NAME(NSToolbarWillAddItemNotification, @"NSToolbarWillAddItemNotification") NAME
 
 @implementation NSToolbarItem
 @synthesize target = _target, action = _action;
-- (instancetype)initWithItemIdentifier:(NSString *)i { if ((self = [super init])) { _itemIdentifier = [i copy]; _enabled = _autovalidates = YES; _label = @""; } return self; }
+- (instancetype)initWithItemIdentifier:(NSString *)i {
+    if (!(self = [super init])) return nil;
+    _itemIdentifier = [i copy]; _enabled = _autovalidates = YES; _label = @"";
+    /* the system's own, whoever makes them */
+    static const struct { NSString *const *name; const char *symbol, *action, *label; } own[] = {{&NSToolbarToggleSidebarItemIdentifier, "sidebar.left", "toggleSidebar:", "Sidebar"}, {&NSToolbarToggleInspectorItemIdentifier, "sidebar.right", "toggleInspector:", "Inspector"},
+        {&NSToolbarPrintItemIdentifier, "printer", "printDocument:", "Print"}, {&NSToolbarShowColorsItemIdentifier, "paintpalette", "orderFrontColorPanel:", "Colors"}, {&NSToolbarShowFontsItemIdentifier, "textformat", "orderFrontFontPanel:", "Fonts"}};
+    for (int k = 0; k < 5; k++) if ([i isEqualToString:*own[k].name]) { self.image = [NSImage imageWithSystemSymbolName:@(own[k].symbol) accessibilityDescription:nil]; self.action = sel_registerName(own[k].action); self.label = @(own[k].label); }
+    return self;
+}
 - (instancetype)initWithCoder:(NSCoder *)c {
     if (!(self = [self initWithItemIdentifier:[c decodeObjectForKey:@"NSToolbarItemIdentifier"]])) return nil;
     self.label = [c decodeObjectForKey:@"NSToolbarItemLabel"]; self.paletteLabel = [c decodeObjectForKey:@"NSToolbarItemPaletteLabel"]; self.toolTip = [c decodeObjectForKey:@"NSToolbarItemToolTip"];
@@ -124,11 +132,7 @@ SET(Label, _label, [v copy]) SET(Title, _title, [v copy]) SET(View, _view, [v re
         it = [(id<_MWItems>)_delegate toolbar:self itemForItemIdentifier:i willBeInsertedIntoToolbar:YES];
     if (it) return it;
     if (![i hasPrefix:@"NSToolbar"]) return nil;
-    it = [[[NSToolbarItem alloc] initWithItemIdentifier:i] autorelease];
-    static const struct { NSString *const *name; const char *symbol, *action, *label; } own[] = {{&NSToolbarToggleSidebarItemIdentifier, "sidebar.left", "toggleSidebar:", "Sidebar"}, {&NSToolbarToggleInspectorItemIdentifier, "sidebar.right", "toggleInspector:", "Inspector"},
-        {&NSToolbarPrintItemIdentifier, "printer", "printDocument:", "Print"}, {&NSToolbarShowColorsItemIdentifier, "paintpalette", "orderFrontColorPanel:", "Colors"}, {&NSToolbarShowFontsItemIdentifier, "textformat", "orderFrontFontPanel:", "Fonts"}};
-    for (int k = 0; k < 5; k++) if ([i isEqualToString:*own[k].name]) { it.image = [NSImage imageWithSystemSymbolName:@(own[k].symbol) accessibilityDescription:nil]; it.action = sel_registerName(own[k].action); it.label = @(own[k].label); }
-    return it;
+    return [[[NSToolbarItem alloc] initWithItemIdentifier:i] autorelease];
 }
 - (void)_mwLoad {
     if (_loaded) return;

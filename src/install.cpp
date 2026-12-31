@@ -26,6 +26,7 @@
 #include <atomic>
 #include <thread>
 #include "scion.h"
+#include "mactools.h"
 
 std::wstring g_bundle_path;   /* its App.app */
 std::string g_bundle_id;      /* the bundle being run, if any */
@@ -972,6 +973,17 @@ bool mw_subcommand(int argc, wchar_t **argv, int *rc) {
         }
         *rc = SetThreadExecutionState(st) ? 0 : 1;
         if (of) WaitForSingleObject(of, ms); else Sleep(ms);
+        return true;
+    }
+    if (!wcscmp(argv[1], L"mac-tool")) {   /* a program of macOS, as an app starts it (mactools.h) */
+        std::vector<std::string> args; for (int i = 2; i < argc; i++) args.push_back(utf8(argv[i]));
+        *rc = mactools::run(args, [](const std::string &what, const std::string &app) {
+            auto local = [](const std::string &p) { return p.empty() || p[0] != '/' ? widen(p) : darwin_to_win(p.c_str(), D_AT_FDCWD); };
+            std::wstring f = local(what); bool url = what.find("://") != std::string::npos || !what.compare(0, 7, "mailto:");
+            if (!url && !f.empty() && GetFileAttributesW(f.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+            std::wstring a = local(app), arg = L"\"" + a + L"\"" + (f.empty() ? L"" : L" \"" + f + L"\"");
+            return (INT_PTR)(app.empty() ? ShellExecuteW(nullptr, nullptr, f.c_str(), nullptr, nullptr, SW_SHOWNORMAL) : ShellExecuteW(nullptr, nullptr, exe_path().c_str(), arg.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+        });
         return true;
     }
     if (!wcscmp(argv[1], L"diagnose")) {   /* run an app a while and list what it is missing (diagnose.h) */

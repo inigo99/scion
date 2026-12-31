@@ -49,6 +49,8 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
     return self.isVertical ? NSMakeSize(ceil(a), ceil(x)) : NSMakeSize(ceil(x), ceil(a));
 }
 - (void)_mwGrowWindow { NSWindow *w = self.window; if (!w || w.contentView != self) return; NSSize m = [self _mwLeast], s = self.frame.size; if (m.width > s.width || m.height > s.height) [w setContentSize:NSMakeSize(MAX(m.width, s.width), MAX(m.height, s.height))]; }
+/* the thickness that its item in a split view controller sets (<= 0: none) */
+- (CGFloat)_bound:(NSView *)v most:(BOOL)most { return [_splitDelegate respondsToSelector:_cmd] ? [_splitDelegate _bound:v most:most] : 0; }
 /* the panes fill the view: those of the lowest holding priority that the delegate lets change take the difference, in proportion */
 - (void)adjustSubviews {
     NSArray *p = [self _shown], *all = self.subviews; NSUInteger n = [p count]; if (!n) return;
@@ -59,11 +61,11 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
     if (!k || flex + total - sum < 0) { flex = sum; k = n; for (NSUInteger i = 0; i < n; i++) can[i] = YES; }   /* nothing left to give: all of them */
     CGFloat left = total - (sum - flex), used = 0; NSUInteger last = n; for (NSUInteger i = 0; i < n; i++) if (can[i]) { s[i] = flex > 0 ? __builtin_floor(s[i] * left / flex) : __builtin_floor(left / (CGFloat)k); used += s[i]; last = i; }
     if (last < n) s[last] += left - used;
-    CGFloat *least = calloc(n, sizeof *least); for (NSUInteger i = 0; i < n; i++) { NSSize m = mw_least_size(p[i]); least[i] = ceil(self.isVertical ? m.width : m.height); }
+    CGFloat *least = calloc(n, sizeof *least); for (NSUInteger i = 0; i < n; i++) { NSSize m = mw_least_size(p[i]); least[i] = MAX(ceil(self.isVertical ? m.width : m.height), [self _bound:p[i] most:NO]); }
     for (NSUInteger i = 0; i < n; i++)   /* one that is too small for its contents takes from those that have room, the last first */
         for (NSUInteger j = n; s[i] < least[i] && j-- > 0; ) { CGFloat spare = MIN(least[i] - s[i], s[j] - MAX(least[j], 20)); if (j != i && spare > 0) { s[j] -= spare; s[i] += spare; } }
-    for (NSUInteger i = 0; i < n; i++) {   /* and one of SwiftUI that has a size of its own gives the rest away */
-        if (![p[i] respondsToSelector:@selector(_mwMost)]) continue; NSSize m = [(id)p[i] _mwMost]; CGFloat extra = s[i] - MAX(self.isVertical ? m.width : m.height, least[i]); if (extra <= 0) continue;
+    for (NSUInteger i = 0; i < n; i++) {   /* and one of SwiftUI that has a size of its own, or an item with a maximum, gives the rest away */
+        CGFloat top = [self _bound:p[i] most:YES]; if ([p[i] respondsToSelector:@selector(_mwMost)]) { NSSize m = [(id)p[i] _mwMost]; top = self.isVertical ? m.width : m.height; } else if (top <= 0) continue; CGFloat extra = s[i] - MAX(top, least[i]); if (extra <= 0) continue;
         for (NSUInteger j = n; j-- > 0; ) if (j != i && ![p[j] respondsToSelector:@selector(_mwMost)]) { s[i] -= extra; s[j] += extra; break; }
     }
     free(least);
@@ -131,13 +133,13 @@ static CGFloat bar(NSSplitViewItemAccessoryViewController *c) { return c.isHidde
 - (void)setFrameSize:(NSSize)s { [super setFrameSize:s]; [self layout]; }
 @end
 @implementation NSSplitViewItemAccessoryViewController - (void)setHidden:(BOOL)h { _hidden = h; self.view.superview.needsLayout = YES; } - (void)dealloc { [_preferredScrollEdgeEffectStyle release]; [super dealloc]; } @end
-@interface NSSplitViewItem : NSObject { NSMutableArray *_topBars, *_bottomBars; _MWPane *_pane; } @property (retain) NSViewController *viewController; @property (nonatomic, getter=isCollapsed) BOOL collapsed; @property BOOL canCollapse, canCollapseFromWindowResize, springLoaded, allowsFullHeightLayout; @property CGFloat minimumThickness, maximumThickness, preferredThicknessFraction, automaticMaximumThickness; @property float holdingPriority;
+@interface NSSplitViewItem : NSObject { @public NSMutableArray *_topBars, *_bottomBars; _MWPane *_pane; } @property (retain) NSViewController *viewController; @property (nonatomic, getter=isCollapsed) BOOL collapsed; @property BOOL canCollapse, canCollapseFromWindowResize, springLoaded, allowsFullHeightLayout; @property CGFloat minimumThickness, maximumThickness, preferredThicknessFraction, automaticMaximumThickness; @property float holdingPriority;
 @property NSInteger behavior, collapseBehavior, titlebarSeparatorStyle; @end
 @implementation NSSplitViewItem
 + (instancetype)splitViewItemWithViewController:(NSViewController *)c { NSSplitViewItem *i = [[[self alloc] init] autorelease]; i.viewController = c; return i; }
 + (instancetype)sidebarWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self splitViewItemWithViewController:c]; i.behavior = 1; i.canCollapse = YES; i.minimumThickness = 100; i.holdingPriority = 260; return i; }
 + (instancetype)contentListWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self splitViewItemWithViewController:c]; i.behavior = 2; return i; }
-+ (instancetype)inspectorWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self sidebarWithViewController:c]; i.behavior = 3; return i; }
++ (instancetype)inspectorWithViewController:(NSViewController *)c { NSSplitViewItem *i = [self sidebarWithViewController:c]; i.behavior = 3; i.minimumThickness = i.maximumThickness = 270; return i; }
 - (instancetype)init { if ((self = [super init])) { _holdingPriority = 250; _minimumThickness = _maximumThickness = _preferredThicknessFraction = _automaticMaximumThickness = -1; } return self; }
 - (instancetype)initWithCoder:(NSCoder *)c {   /* from a storyboard */
     if (!(self = [self init])) return nil;
@@ -199,10 +201,16 @@ static CGFloat bar(NSSplitViewItemAccessoryViewController *c) { return c.isHidde
 - (void)removeSplitViewItem:(NSSplitViewItem *)i { NSUInteger n = [_items indexOfObjectIdenticalTo:i]; if (n == NSNotFound) return; if (self.isViewLoaded) [[i _mwView] removeFromSuperview]; [super removeChildViewControllerAtIndex:(NSInteger)n]; [_items removeObjectAtIndex:n]; }
 - (void)addChildViewController:(NSViewController *)c { [self addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:c]]; }
 - (NSSplitViewItem *)splitViewItemForViewController:(NSViewController *)c { for (NSSplitViewItem *i in _items) if (i.viewController == c) return i; return nil; }
+- (CGFloat)_bound:(NSView *)v most:(BOOL)most { for (NSSplitViewItem *i in _items) if (v == i->_pane || (i.viewController.isViewLoaded && v == i.viewController.view)) return most ? i.maximumThickness : i.minimumThickness; return 0; }
 - (NSArray *)_items_shown { NSMutableArray *a = [NSMutableArray array]; for (NSSplitViewItem *i in _items) if (!i.collapsed) [a addObject:i]; return a; }
 - (CGFloat)splitView:(NSSplitView *)s constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)n { NSArray *a = [self _items_shown]; if ((NSUInteger)n + 1 >= [a count]) return p; NSSplitViewItem *l = a[(NSUInteger)n], *r = a[(NSUInteger)n + 1]; if (l.minimumThickness > 0) p += l.minimumThickness; if (r.maximumThickness > 0) p = MAX(p, start(s, r._mwView.frame) + along(s, r._mwView.frame) - r.maximumThickness - s.dividerThickness); return p; }
 - (CGFloat)splitView:(NSSplitView *)s constrainMaxCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)n { NSArray *a = [self _items_shown]; if ((NSUInteger)n + 1 >= [a count]) return p; NSSplitViewItem *l = a[(NSUInteger)n], *r = a[(NSUInteger)n + 1]; if (r.minimumThickness > 0) p -= r.minimumThickness; if (l.maximumThickness > 0) p = MIN(p, start(s, l._mwView.frame) + l.maximumThickness); return p; }
 - (void)splitViewDidResizeSubviews:(NSNotification *)n { } - (void)splitViewWillResizeSubviews:(NSNotification *)n { }
+/* one with no sidebar (or inspector) leaves these to the split view around it */
+- (BOOL)_has:(NSInteger)b { for (NSSplitViewItem *x in _items) if (x.behavior == b) return YES; return NO; }
+- (BOOL)respondsToSelector:(SEL)a { return a == @selector(toggleInspector:) ? [self _has:3] : a == @selector(toggleSidebar:) ? [self _has:1] : [super respondsToSelector:a]; }
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)i { return YES; }
+- (void)toggleInspector:(id)sender { for (NSSplitViewItem *i in _items) if (i.behavior == 3) { i.collapsed = !i.collapsed; return; } }
 - (void)toggleSidebar:(id)sender { for (NSSplitViewItem *i in _items) if (i.behavior == 1) { i.collapsed = !i.collapsed; return; } }
 @end
 

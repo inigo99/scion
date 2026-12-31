@@ -144,6 +144,21 @@ static uint64_t missing_class(const char *name) {   /* _OBJC_CLASS_$_X or _OBJC_
     }
     return (uint64_t)(meta ? &it->second->m : &it->second->c);
 }
+/* a constant that Scion lacks (kSomething, NSSomethingNotification): most are strings, so it is one with its own name. A program
+ * that hands it on as the name of a notification or a key goes on without that */
+static uint64_t missing_constant(const char *name) {
+    std::string n = name + 1; auto ends = [&](const char *e) { size_t k = strlen(e); return n.size() > k && !n.compare(n.size() - k, k, e); };
+    bool k = n[0] == 'k' && isupper((unsigned char)n[1]), ns = !n.compare(0, 2, "NS") || !n.compare(0, 2, "AV");
+    if (!k && !(isupper((unsigned char)n[0]) && ends("Notification")) && !(ns && (ends("Key") || ends("Attribute") || ends("AttributeName")))) return 0;
+    struct cell { uint64_t at, isa, flags; const char *text; uint64_t size; };
+    static std::map<std::string, cell> made; auto it = made.emplace(n, cell{}).first; cell &c = it->second;
+    if (!c.at) {
+        for (Image *i : g_images) if ((c.isa = find_export(i, "___CFConstantStringClassReference"))) break;
+        if (!c.isa) return 0;
+        c.at = (uint64_t)&c.isa; c.flags = 0x7c8; c.text = it->first.c_str(); c.size = n.size();
+    }
+    return (uint64_t)&c.at;
+}
 /* two-level lookup by library ordinal; scion falls back to a flat search because its libraries
  * do not always place a symbol in the same dylib Apple does */
 static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false) {
@@ -153,6 +168,7 @@ static uint64_t resolve(Image &im, int ord, const char *name, bool weak = false)
     if (weak) { g_missing_weak.insert(name); return 0; } /* weak import not provided: NULL, like dyld */
     g_missing.push_back(name);
     if (!strncmp(name, "_OBJC_CLASS_$_", 14) || !strncmp(name, "_OBJC_METACLASS_$_", 18)) if (uint64_t c = missing_class(name)) return c;
+    if (uint64_t c = missing_constant(name)) return c;
     return missing_stub(name, im.arm);
 }
 

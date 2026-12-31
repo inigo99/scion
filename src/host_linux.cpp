@@ -1011,7 +1011,9 @@ int main(int argc, char **argv) {
     Startup s; s.main = main;
     s.argv.push_back(mainpath);
     for (int i = 2; i < argc; i++) s.argv.push_back(argv[i]);
-    for (char **e = environ; *e; e++) s.envp.push_back(*e);
+    std::string given = argv[1]; while (given.size() > 1 && given.back() == '/') given.pop_back();
+    bool opened = given.size() > 4 && !given.compare(given.size() - 4, 4, ".app");   /* as open(1) does it: some programs take a terminal in the environment for a command line (Pearcleaner) */
+    for (char **e = environ; *e; e++) if (!opened || (strncmp(*e, "TERM=", 5) && strncmp(*e, "SHLVL=", 6))) s.envp.push_back(*e);
     s.apple.push_back("executable_path=" + s.argv[0]);
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, (8 << 20) + STACK_GUARD); pthread_attr_setguardsize(&a, STACK_GUARD);   /* the main thread's 8 MB, as macOS */
     pthread_t t; if (pthread_create(&t, &a, guest_main, &s)) die("could not start the main thread");

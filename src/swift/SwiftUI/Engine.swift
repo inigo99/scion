@@ -331,7 +331,14 @@ final class _MWStackNode: _MWNode {
         var out = [CGSize](repeating: .zero, count: ch.count)
         var left = max(0, total - gaps)
         let least = ch.indices.map { ch[$0].isSpacer ? -.infinity : ch[$0].priority }   // a spacer only gets what the others leave
+        func refill() {   // what the last ones left goes to those that had to shrink, before the spacers take it
+            for i in order where !ch[i].isSpacer && left > 0 {
+                let s = ch[i].size(.along(axis, main: out[i].main(axis) + left, cross: p.cross(axis))), more = s.main(axis) - out[i].main(axis)
+                if more > 0 && more <= left { left -= more; out[i] = s }
+            }
+        }
         for (k, i) in order.enumerated() {
+            if ch[i].isSpacer && (k == 0 || !ch[order[k - 1]].isSpacer) { refill() }
             let rest = order[k...].filter { least[$0] >= least[i] }, below = order[k...].filter { least[$0] < least[i] }
             let kept = below.reduce(CGFloat(0)) { $0 + ch[$1].size(.along(axis, main: 0, cross: p.cross(axis))).main(axis) }
             let share = max(0, left - kept) / CGFloat(rest.count)
@@ -341,23 +348,38 @@ final class _MWStackNode: _MWNode {
         }
         return out
     }
+    /// the baseline of its first text, where its alignment puts that
+    func line(_ s: CGSize) -> CGFloat? {
+        let ch = visible, ss = sizes(_MWProposal(s)), all = ch.indices.map { ch[$0].measuredBaseline(ss[$0]) }
+        guard let i = all.firstIndex(where: { $0 != nil }), let b = all[i] else { return nil }
+        if axis == .vertical { return (0..<i).reduce(b) { $0 + ss[$1].height + gap(ch[$1], ch[$1 + 1]) } }
+        if onBaseline { return ch.indices.map { all[$0] ?? ss[$0].height }.max() }
+        return b + (ViewDimensions(size: s)[cross.vertical] - ViewDimensions(size: ss[i])[cross.vertical]).rounded()
+    }
+    private var onBaseline: Bool { axis == .horizontal && (cross.vertical == .firstTextBaseline || cross.vertical == .lastTextBaseline) }
     override func size(_ p: _MWProposal) -> CGSize {
         let ch = visible, ss = sizes(p)
         var main: CGFloat = 0, cr: CGFloat = 0
+        if onBaseline {   // what is above the line and what is below it (a view without text stands on it)
+            let up = ch.indices.map { ch[$0].measuredBaseline(ss[$0]) ?? ss[$0].height }
+            cr = (up.max() ?? 0) + (ch.indices.map { ss[$0].height - up[$0] }.max() ?? 0)
+        }
         for (i, s) in ss.enumerated() { main += s.main(axis) + (i > 0 ? gap(ch[i - 1], ch[i]) : 0); cr = max(cr, s.cross(axis)) }
         return .along(axis, main: main, cross: cr)
     }
     override func place(_ r: CGRect) {
         frame = r
-        let ch = visible, ss = sizes(_MWProposal(r.size))
+        let ch = visible, ideal = _MWProposal.along(axis, main: nil, cross: r.size.cross(axis))
+        // the length it asked for by itself (in a scroll view): every child gets its own, not an equal share
+        let ss = sizes(abs(size(ideal).main(axis) - r.size.main(axis)) < 0.5 ? ideal : _MWProposal(r.size))
         var pos = axis == .horizontal ? r.minX : r.minY
-        let base = ch.indices.compactMap { i -> CGFloat? in ch[i].measuredBaseline(ss[i]) }.max() ?? 0
+        let base = onBaseline ? ch.indices.map { ch[$0].measuredBaseline(ss[$0]) ?? ss[$0].height }.max() ?? 0 : 0
         for (i, n) in ch.enumerated() {
             if i > 0 { pos += gap(ch[i - 1], n) }
             let s = ss[i]
             var o: CGFloat
             let crossStart = axis == .horizontal ? r.minY : r.minX
-            if axis == .horizontal && (cross.vertical == .firstTextBaseline || cross.vertical == .lastTextBaseline) {
+            if onBaseline {
                 o = crossStart + base - (n.measuredBaseline(s) ?? s.height)
             } else {
                 let dc = ViewDimensions(size: s), dbox = ViewDimensions(size: r.size)
@@ -374,6 +396,9 @@ extension _MWNode {
     /// baseline for a size the node was given (before placing)
     func measuredBaseline(_ s: CGSize) -> CGFloat? {
         if let t = self as? _MWTextNode { return t.font.ascender + 1 }
+        if let m = self as? _MWToggleMark { return m.isSwitch ? nil : 12 }
+        if let k = self as? _MWStackNode { return k.line(s) }
+        if let d = self as? _MWDrawNode, d.onLine { return s.height * 0.82 }
         if let p = self as? _MWPaddingNode { return p.children[0].measuredBaseline(CGSize(width: s.width - p.insets.leading - p.insets.trailing, height: s.height - p.insets.top - p.insets.bottom)).map { $0 + p.insets.top } }
         if let v = (self as? _MWAppKitNode)?.view as? NSTextField { let f: NSFont = v.font; return ((s.height - f.ascender + f.descender) / 2).rounded() + f.ascender + 1 }
         if self is _MWButtonNode || self is _MWMenuNode { let k = children[0].size(_MWProposal(s)); return children[0].measuredBaseline(k).map { $0 + (s.height - k.height) / 2 } }
@@ -425,9 +450,11 @@ final class _MWFrameNode: _MWNode {
         if let f = fixed { return f }
         guard let p = p else { return Swift.min(Swift.max(ideal ?? child(), mn ?? 0), mx ?? .infinity) }
         if mn == nil && mx == nil { return child() }
-        var v = mx != nil ? Swift.min(p, mx!) : Swift.max(p, child())
-        if mx != nil && mn == nil { v = Swift.max(Swift.min(v, p), Swift.min(child(), v)) }
-        if let m = mn { v = Swift.max(v, m) }
+        // both: what is proposed, between them; one: between it and what the child takes
+        let v: CGFloat
+        if let m = mn, let x = mx { v = Swift.min(Swift.max(p, m), Swift.max(x, m)) }
+        else if let m = mn { v = Swift.min(Swift.max(p, m), Swift.max(child(), m)) }
+        else { v = Swift.max(Swift.min(p, mx!), Swift.min(child(), mx!)) }
         return v.isFinite ? v : child()
     }
     private func childProposal(_ p: _MWProposal) -> _MWProposal {
@@ -487,6 +514,7 @@ final class _MWDecorNode: _MWNode {
 /// a node that draws with a closure (shapes, colors, images, control chrome)
 class _MWDrawNode: _MWNode {
     var progress: Double?
+    var onLine = false            // a symbol: it goes with text, a little under its baseline
     var ideal: CGSize?            // nil: takes whatever is proposed (shapes, colors)
     var paint: ((CGContext, CGRect) -> Void)?
     init(ideal: CGSize?, paint: ((CGContext, CGRect) -> Void)?) { self.ideal = ideal; self.paint = paint; super.init() }

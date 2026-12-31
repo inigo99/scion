@@ -40,6 +40,7 @@
     NSSize m = {0, 0}; for (NSTabViewItem *i in _items) { NSSize s = mw_least_size(i.view); m.width = fmax(m.width, s.width); m.height = fmax(m.height, s.height); }
     if (m.width > 0 && [self _hasTabs]) m.height += 30; return m;
 }
+- (BOOL)isFlipped { return YES; }
 - (NSSize)minimumSize { return NSMakeSize(0, [self _hasTabs] ? 30 : 0); }
 - (void)_tabs {   /* the buttons, after a change */
     [_bar removeFromSuperview]; [_bar release]; _bar = nil;

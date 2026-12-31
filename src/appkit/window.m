@@ -300,6 +300,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [self _mwGeometry];
 }
 - (void)setFrame:(NSRect)r display:(BOOL)d { [self _mwSetContentRect:[self contentRectForFrameRect:r]]; }
+- (NSTimeInterval)animationResizeTime:(NSRect)r { return 0.2; }
 - (void)setFrame:(NSRect)r display:(BOOL)d animate:(BOOL)a {   /* unlike setFrame:display:, this one asks the delegate (Cocoa) */
     if ([(id)_delegate respondsToSelector:@selector(windowWillResize:toSize:)] && !NSEqualSizes(r.size, _frameRect.size))
         r.size = [_delegate windowWillResize:self toSize:r.size];
