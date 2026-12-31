@@ -3,7 +3,7 @@ on: { push: { branches: [edge-debug] } }
 permissions: { contents: read }
 jobs:
   edge:
-    strategy: { fail-fast: false, matrix: { b: [webview2, brave, vivaldi, opera] } }
+    strategy: { fail-fast: false, matrix: { b: [webview2] } }
     runs-on: windows-latest
     timeout-minutes: 12
     steps:

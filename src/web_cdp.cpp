@@ -83,9 +83,9 @@ static Str thin(const wchar_t *w) { int n = WideCharToMultiByte(CP_UTF8, 0, w, -
 static bool is_file(const Str &p) { DWORD a = GetFileAttributesW(wide(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
 static const char WEBVIEW2[] = "webview2";   /* web_view2.h: not a program */
 namespace wv2 { static std::wstring runtime(void); }
-static Str browser(void) {   /* Edge, and those made of the same */
+static Str browser(void) {   /* Edge, and those made of the same (not Vivaldi: its pages never come to be seen) */
     if (const char *e = getenv("SCION_WEB_BROWSER")) return !strcmp(e, WEBVIEW2) ? (wv2::runtime().empty() ? "" : WEBVIEW2) : is_file(e) ? e : "";
-    static const struct { const wchar_t *exe; const char *dir; } B[] = {{L"msedge.exe", "\\Microsoft\\Edge\\Application\\"}, {L"chrome.exe", "\\Google\\Chrome\\Application\\"}, {L"brave.exe", "\\BraveSoftware\\Brave-Browser\\Application\\"}, {L"vivaldi.exe", "\\Vivaldi\\Application\\"}, {L"chrome.exe", "\\Chromium\\Application\\"}};
+    static const struct { const wchar_t *exe; const char *dir; } B[] = {{L"msedge.exe", "\\Microsoft\\Edge\\Application\\"}, {L"chrome.exe", "\\Google\\Chrome\\Application\\"}, {L"brave.exe", "\\BraveSoftware\\Brave-Browser\\Application\\"}, {L"opera.exe", "\\Programs\\Opera\\"}, {L"opera.exe", "\\Opera\\"}, {L"chrome.exe", "\\Chromium\\Application\\"}};
     for (auto &b : B) {
         for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) { wchar_t v[MAX_PATH] = L""; DWORD n = sizeof v; if (!RegGetValueW(root, (std::wstring(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + b.exe).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, v, &n)) { Str p = thin(v); if (p.size() > 1 && p[0] == '"') p = p.substr(1, p.find('"', 1) - 1); if (is_file(p)) return p; } }
         for (const wchar_t *e : {L"ProgramFiles(x86)", L"ProgramFiles", L"LOCALAPPDATA"}) { const wchar_t *d = _wgetenv(e); Str p = d ? thin(d) + b.dir + thin(b.exe) : ""; if (d && is_file(p)) return p; }
@@ -119,7 +119,7 @@ static bool put(const char *p, size_t n) { while (n) { ssize_t k = write(g_in, p
 static long get(char *p, size_t n) { for (;;) { ssize_t k = read(g_out, p, n); if (k < 0 && errno == EINTR) continue; return (long)k; } }
 static Str browser(void) {
     const char *path = getenv("PATH"), *own = getenv("SCION_WEB_BROWSER"); Str all = path ? path : "/usr/bin:/bin"; if (own && strchr(own, '/')) return access(own, X_OK) ? "" : own;
-    for (const char *x : own ? std::vector<const char *>{own} : std::vector<const char *>{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "vivaldi-stable", "vivaldi"}) for (size_t i = 0; i <= all.size();) { size_t e = std::min(all.find(':', i), all.size()); Str f = all.substr(i, e - i) + "/" + x; if (!access(f.c_str(), X_OK)) return f; i = e + 1; }
+    for (const char *x : own ? std::vector<const char *>{own} : std::vector<const char *>{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "opera"}) for (size_t i = 0; i <= all.size();) { size_t e = std::min(all.find(':', i), all.size()); Str f = all.substr(i, e - i) + "/" + x; if (!access(f.c_str(), X_OK)) return f; i = e + 1; }
     return "";
 }
 static void erase(const Str &d) { if (DIR *h = opendir(d.c_str())) { while (dirent *e = readdir(h)) { Str n = e->d_name; if (n == "." || n == "..") continue; struct stat st; Str f = d + "/" + n; if (!lstat(f.c_str(), &st) && S_ISDIR(st.st_mode)) erase(f); else unlink(f.c_str()); } closedir(h); } rmdir(d.c_str()); }

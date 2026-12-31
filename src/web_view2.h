@@ -32,6 +32,7 @@ struct Tab { HWND win = nullptr; void *controller = nullptr, *web = nullptr, *di
 static std::map<Str, Tab> g_tabs; static std::map<Str, void *> g_envs; static std::map<Str, std::vector<std::function<void(void *)>>> g_coming;   /* the thread's own */
 static Str g_home, g_own; static void (*g_tell)(const char *, size_t); static DWORD g_thread; static std::mutex g_mutex; static std::deque<std::function<void()>> g_todo; static std::vector<int> g_ask_version;
 static void post(std::function<void()> f) { { std::lock_guard<std::mutex> l(g_mutex); g_todo.push_back(std::move(f)); } PostThreadMessageW(g_thread, WM_APP, 0, 0); }
+static void why(const char *what, long hr) { if (getenv("SCION_WEB_LOG")) fprintf(stderr, "[web] WebView2: %s (%08lx)\n", what, (unsigned long)hr); }
 static void tell(const Str &s) { g_tell(s.data(), s.size()); }
 static void reply(int id, const Str &session, const Str &result) { tell("{\"id\":" + std::to_string(id) + ",\"result\":" + (result.empty() ? "{}" : result) + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"); }
 static void refuse(int id, const Str &session, const Str &why) { tell("{\"id\":" + std::to_string(id) + ",\"error\":{\"message\":" + q(why) + "}" + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"); }
@@ -50,7 +51,7 @@ static void environment(const Str &dir, std::function<void(void *)> then) {
     auto i = g_envs.find(dir); if (i != g_envs.end()) { then(i->second); return; } auto &w = g_coming[dir]; w.push_back(std::move(then)); if (w.size() > 1) return;
     auto done = [dir](void *env) { if (env) { keep(env); g_envs[dir] = env; } auto w = std::move(g_coming[dir]); g_coming.erase(dir); for (auto &f : w) f(env); };
     HMODULE m = LoadLibraryExW(runtime().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); auto f = m ? (HRESULT(STDAPICALLTYPE *)(bool, int, const wchar_t *, void *, void *))GetProcAddress(m, "CreateWebViewEnvironmentWithOptionsInternal") : nullptr;
-    Held h([done](uintptr_t hr, uintptr_t env) { done((HRESULT)hr == S_OK ? (void *)env : nullptr); }); if (!f || FAILED(f(true, 0, wide(dir).c_str(), &g_opt, h.h))) done(nullptr);
+    Held h([done](uintptr_t hr, uintptr_t env) { why("the environment", (long)hr); done((HRESULT)hr == S_OK ? (void *)env : nullptr); }); HRESULT r = f ? f(true, 0, wide(dir).c_str(), &g_opt, h.h) : (HRESULT)GetLastError(); if (!f || FAILED(r)) { why(!m ? "its DLL" : !f ? "its function" : "its start", r); done(nullptr); }
 }
 static void protocol(void *web, const char *method, const Str &params, std::function<void(HRESULT, const Str &)> then) { Held h([then](uintptr_t hr, uintptr_t s) { then((HRESULT)hr, s ? thin((const wchar_t *)s) : ""); }); HRESULT r = at(web, 36, wide(method).c_str(), wide(params).c_str(), (void *)h.h); if (FAILED(r)) then(r, ""); }
 static void listen_to(void *web, const Str &session) {
@@ -71,7 +72,7 @@ static void create(int id, const Str &dir) {
         static const wchar_t *C = [] { WNDCLASSW c{}; c.lpfnWndProc = DefWindowProcW; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"ScionWeb"; RegisterClassW(&c); return L"ScionWeb"; }();
         HWND win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, C, L"", WS_POPUP, -32000, -32000, 1600, 1200, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr); ShowWindow(win, SW_SHOWNOACTIVATE);
         Held h([id, win](uintptr_t hr, uintptr_t c) {
-            void *co = (void *)c, *web = nullptr, *set = nullptr; if ((HRESULT)hr != S_OK || !co || at(co, 25, &web) != S_OK) { DestroyWindow(win); refuse(id, "", "WebView2 gives no page"); return; }
+            why("the page", (long)hr); void *co = (void *)c, *web = nullptr, *set = nullptr; if ((HRESULT)hr != S_OK || !co || at(co, 25, &web) != S_OK) { DestroyWindow(win); refuse(id, "", "WebView2 gives no page"); return; }
             keep(co); if (at(web, 3, &set) == S_OK) { at(set, 8, (BOOL)FALSE); at(set, 10, (BOOL)FALSE); at(set, 14, (BOOL)FALSE); at(set, 18, (BOOL)FALSE); drop(set); }   /* dialogs, status bar, menus, zoom: the program's */
             at(co, 6, RECT{0, 0, 1600, 1200}); at(co, 4, (BOOL)TRUE);
             for (int v : g_ask_version) protocol(web, "Browser.getVersion", "{}", [v](HRESULT, const Str &r) { reply(v, "", r); }); g_ask_version.clear();
