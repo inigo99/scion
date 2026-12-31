@@ -2134,7 +2134,10 @@ APPKIT_EXTERN NSNotificationName const NSTextDidBeginEditingNotification, NSText
 @interface NSText (NSTextActions)
 - (void)selectAll:(nullable id)s; - (void)copy:(nullable id)s; - (void)cut:(nullable id)s; - (void)paste:(nullable id)s;
 @end
+typedef NS_ENUM(NSUInteger, NSSelectionAffinity) { NSSelectionAffinityUpstream, NSSelectionAffinityDownstream };
 @interface NSTextView : NSText
+- (void)setSelectedRange:(NSRange)r affinity:(NSSelectionAffinity)a stillSelecting:(BOOL)f; - (void)setSelectedRanges:(NSArray<NSValue *> *)r affinity:(NSSelectionAffinity)a stillSelecting:(BOOL)f; @property(readonly) NSSelectionAffinity selectionAffinity;
+- (void)breakUndoCoalescing;
 + (NSScrollView *)scrollableTextView; + (NSScrollView *)scrollablePlainDocumentContentTextView; + (NSScrollView *)scrollableDocumentContentTextView;
 - (instancetype)initWithFrame:(NSRect)r textContainer:(nullable NSTextContainer *)c;
 - (void)insertText:(nullable id)s replacementRange:(NSRange)r;

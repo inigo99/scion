@@ -73,7 +73,6 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
 - (void)invalidateAttributesInRange:(NSRange)r {} - (BOOL)fixesAttributesLazily { return NO; } - (void)ensureAttributesAreFixedInRange:(NSRange)r {}
 @end
 @implementation NSTextView (ScionOlder)
-- (void)setSelectedRange:(NSRange)r affinity:(NSUInteger)a stillSelecting:(BOOL)f { self.selectedRange = r; } - (void)setSelectedRanges:(NSArray *)r affinity:(NSUInteger)a stillSelecting:(BOOL)f { self.selectedRanges = r; } - (NSUInteger)selectionAffinity { return 1; }
 - (NSDictionary *)markedTextAttributes { return objc_getAssociatedObject(self, "mw_marked") ?: @{NSUnderlineStyleAttributeName: @1}; } - (void)setMarkedTextAttributes:(NSDictionary *)d { objc_setAssociatedObject(self, "mw_marked", d, OBJC_ASSOCIATION_COPY); } - (NSDictionary *)linkTextAttributes { return objc_getAssociatedObject(self, "mw_link") ?: @{NSForegroundColorAttributeName: [NSColor linkColor], NSUnderlineStyleAttributeName: @1}; } - (void)setLinkTextAttributes:(NSDictionary *)d { objc_setAssociatedObject(self, "mw_link", d, OBJC_ASSOCIATION_COPY); }
 @end
 @implementation NSAttributedString (ScionOlder)

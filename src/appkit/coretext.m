@@ -622,9 +622,11 @@ _MWTextLayout *mw_text_layout(NSAttributedString *s, CGFloat width) {
     return t;
 }
 static void layout_draw(_MWTextLayout *t, CGContextRef c, NSPoint at, BOOL flipped, CGFloat clip_h) {
+    CGRect seen = CGContextGetClipBoundingBox(c); if (!flipped || CGRectIsEmpty(seen)) seen = CGRectMake(0, -1e9, 0, 2e9);   /* only the lines in sight */
     for (NSUInteger k = 0; k < t->lines.count; k++) {
         _MWCTLine *l = t->lines[k];
         if (clip_h > 0 && t->base[k] - l->ascent > clip_h + 0.5) break;
+        CGFloat y = at.y + t->base[k]; if (y + l->descent + 8 < seen.origin.y || y - l->ascent - 8 > CGRectGetMaxY(seen)) continue;
         CGAffineTransform place = flipped ? CGAffineTransformMake(1, 0, 0, -1, at.x + t->x[k], at.y + t->base[k])
                                           : CGAffineTransformMake(1, 0, 0, 1, at.x + t->x[k], at.y - t->base[k]);
         draw_line_runs(c, l, place, CFRangeMake(0, 0));

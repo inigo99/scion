@@ -466,7 +466,12 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [[NSNotificationCenter defaultCenter] postNotificationName:@"_MWFocusChanged" object:self];   /* (SwiftUI's @FocusState) */
     return YES;
 }
-- (BOOL)validateUserInterfaceItem:(id)i { return YES; }
+- (BOOL)validateUserInterfaceItem:(id)i {
+    SEL a = [i respondsToSelector:@selector(action)] ? [(NSMenuItem *)i action] : 0; if (a != @selector(undo:) && a != @selector(redo:)) return YES;
+    NSUndoManager *u = [self.firstResponder ?: self undoManager]; BOOL undo = a == @selector(undo:); if (u && [i respondsToSelector:@selector(setTitle:)]) [(NSMenuItem *)i setTitle:undo ? u.undoMenuItemTitle : u.redoMenuItemTitle]; return undo ? u.canUndo : u.canRedo;
+}
+- (void)undo:(id)s { [[self.firstResponder ?: self undoManager] undo]; }
+- (void)redo:(id)s { [[self.firstResponder ?: self undoManager] redo]; }
 
 /* ---------------------------------------------------------------- events */
 /* SwiftUI's .onKeyPress: the hosts around the view with the focus see a key before it does */

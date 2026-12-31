@@ -73,6 +73,7 @@ void CGContextSetFont(CGContextRef c, void *f) { if (c && f) _mwCGContextSetFont
 void CGContextSetFontSize(CGContextRef c, CGFloat s) { NSFont *f = c ? _mwCGContextFont(c) : nil; if (f && s > 0) _mwCGContextSetFont(c, [NSFont fontWithName:f.fontName size:s]); }
 void CGContextSelectFont(CGContextRef c, const char *n, CGFloat s, int enc) { if (c && n) _mwCGContextSetFont(c, [NSFont fontWithName:@(n) size:s] ?: [NSFont systemFontOfSize:s]); }
 void *CTFontCopyGraphicsFont(void *f, CFTypeRef *attrs) { none(attrs, 0); return f ? [[NSFont fontWithName:[(NSFont *)f fontName] size:1] ?: (NSFont *)f retain] : NULL; }
+CTFontRef CTFontCreateWithGraphicsFont(void *f, CGFloat size, const CGAffineTransform *m, CFTypeRef attrs) { return f ? (CTFontRef)[[NSFont fontWithName:[(NSFont *)f fontName] size:size > 0 ? size : 12] ?: [NSFont systemFontOfSize:size] retain] : NULL; }
 int CGFontGetUnitsPerEm(void *f) { return 2048; }
 void CGFontRelease(void *f) { [(id)f release]; }
 void *CGFontRetain(void *f) { return [(id)f retain]; }
@@ -143,87 +144,6 @@ CFStringRef SCNetworkInterfaceGetBSDName(CFTypeRef i) { return NULL; } CFStringR
 unsigned char SCNetworkInterfaceCopyMediaOptions(CFTypeRef i, CFDictionaryRef *c, CFDictionaryRef *a, CFArrayRef *l, unsigned char f) { if (c) *c = NULL; if (a) *a = NULL; if (l) *l = NULL; return 0; } CFTypeRef SCNetworkServiceGetInterface(CFTypeRef s) { return NULL; } CFStringRef SCNetworkServiceGetServiceID(CFTypeRef s) { return NULL; }
 CFStringRef SCDynamicStoreCopyLocalHostName(CFTypeRef s) { return (CFStringRef)[[[[NSProcessInfo processInfo] hostName] componentsSeparatedByString:@"."][0] copy]; }
 
-/* ---------------- NSLayoutManager: where each glyph is. One glyph per UTF-16 unit, as the rest of scion counts them.
- * ponytail: the text is laid out again at each question; keep the lines if a long document asks often ---------------- */
-struct mw_frag { NSRange range; NSRect rect, used; CGFloat baseline; };
-@interface _MWLines : NSObject { @public NSMutableArray *lines; struct mw_frag *f; NSUInteger n; CGFloat pad; } @end
-@implementation _MWLines - (void)dealloc { [lines release]; free(f); [super dealloc]; } @end
-static _MWLines *lines_of(NSLayoutManager *m, NSTextContainer *c) {
-    _MWLines *l = [[[_MWLines alloc] init] autorelease]; NSTextStorage *s = m.textStorage; NSUInteger len = s.length, at = 0; if (!c) c = m.textContainers.firstObject;
-    l->lines = [[NSMutableArray alloc] init]; l->pad = c ? c.lineFragmentPadding : 0;
-    CGFloat w = c && c.size.width < 1e6 && c.size.width > 0 ? c.size.width - 2 * l->pad : 1e6, y = 0; NSUInteger cap = 0;
-    CTTypesetterRef t = CTTypesetterCreateWithAttributedString((CFAttributedStringRef)s);
-    while (at < len) {
-        NSRange para = [s.string lineRangeForRange:NSMakeRange(at, 0)];
-        NSUInteger n = MIN((NSUInteger)MAX(CTTypesetterSuggestLineBreak(t, (CFIndex)at, w), 1), NSMaxRange(para) - at);
-        CTLineRef line = CTTypesetterCreateLine(t, CFRangeMake((CFIndex)at, (CFIndex)n)); CGFloat a, d, g; double lw = CTLineGetTypographicBounds(line, &a, &d, &g);
-        if (l->n == cap) l->f = realloc(l->f, (cap = cap ? cap * 2 : 16) * sizeof *l->f);
-        CGFloat h = ceil(a + d + g), full = w < 1e6 ? w + 2 * l->pad : lw + 2 * l->pad;
-        l->f[l->n++] = (struct mw_frag){NSMakeRange(at, n), NSMakeRect(0, y, full, h), NSMakeRect(0, y, lw + 2 * l->pad, h), a};
-        [l->lines addObject:(id)line]; CFRelease(line); y += h; at += n;
-    }
-    if (t) CFRelease(t);
-    return l;
-}
-static NSUInteger line_at(_MWLines *l, NSUInteger g) { for (NSUInteger i = 0; i < l->n; i++) if (g < NSMaxRange(l->f[i].range)) return i; return l->n ? l->n - 1 : NSNotFound; }
-static CGFloat x_of(_MWLines *l, NSUInteger i, NSUInteger g) { return l->pad + CTLineGetOffsetForStringIndex((CTLineRef)l->lines[i], (CFIndex)g, NULL); }
-@implementation NSLayoutManager (ScionGlyphs)
-- (NSUInteger)glyphIndexForCharacterAtIndex:(NSUInteger)i { return i; }
-- (NSUInteger)characterIndexForGlyphAtIndex:(NSUInteger)i { return i; }
-- (NSRange)glyphRangeForCharacterRange:(NSRange)r actualCharacterRange:(NSRangePointer)a { if (a) *a = r; return r; }
-- (NSRange)characterRangeForGlyphRange:(NSRange)r actualGlyphRange:(NSRangePointer)a { if (a) *a = r; return r; }
-- (BOOL)isValidGlyphIndex:(NSUInteger)i { return i < self.textStorage.length; }
-- (NSRect)lineFragmentRectForGlyphAtIndex:(NSUInteger)g effectiveRange:(NSRangePointer)r { _MWLines *l = lines_of(self, nil); NSUInteger i = line_at(l, g); if (i == NSNotFound) { if (r) *r = NSMakeRange(0, 0); return NSZeroRect; } if (r) *r = l->f[i].range; return l->f[i].rect; }
-- (NSRect)lineFragmentRectForGlyphAtIndex:(NSUInteger)g effectiveRange:(NSRangePointer)r withoutAdditionalLayout:(BOOL)f { return [self lineFragmentRectForGlyphAtIndex:g effectiveRange:r]; }
-- (NSRect)lineFragmentUsedRectForGlyphAtIndex:(NSUInteger)g effectiveRange:(NSRangePointer)r { _MWLines *l = lines_of(self, nil); NSUInteger i = line_at(l, g); if (i == NSNotFound) { if (r) *r = NSMakeRange(0, 0); return NSZeroRect; } if (r) *r = l->f[i].range; return l->f[i].used; }
-- (NSRect)lineFragmentUsedRectForGlyphAtIndex:(NSUInteger)g effectiveRange:(NSRangePointer)r withoutAdditionalLayout:(BOOL)f { return [self lineFragmentUsedRectForGlyphAtIndex:g effectiveRange:r]; }
-- (NSPoint)locationForGlyphAtIndex:(NSUInteger)g { _MWLines *l = lines_of(self, nil); NSUInteger i = line_at(l, g); return i == NSNotFound ? NSZeroPoint : NSMakePoint(x_of(l, i, g), l->f[i].baseline); }   /* (in its line) */
-- (NSTextContainer *)textContainerForGlyphAtIndex:(NSUInteger)g effectiveRange:(NSRangePointer)r { if (r) *r = NSMakeRange(0, self.textStorage.length); return self.textContainers.firstObject; }
-- (NSRect)boundingRectForGlyphRange:(NSRange)r inTextContainer:(NSTextContainer *)c {
-    _MWLines *l = lines_of(self, c); NSRect u = NSZeroRect;
-    for (NSUInteger i = 0; i < l->n; i++) {
-        NSRange x = NSIntersectionRange(r, l->f[i].range); if (!x.length) continue;
-        CGFloat a = x_of(l, i, x.location), b = x_of(l, i, NSMaxRange(x)); u = NSUnionRect(u, NSMakeRect(MIN(a, b), l->f[i].rect.origin.y, MAX(fabs(b - a), 0.01), l->f[i].rect.size.height));
-    }
-    return u;
-}
-- (void)enumerateEnclosingRectsForGlyphRange:(NSRange)r withinSelectedGlyphRange:(NSRange)sel inTextContainer:(NSTextContainer *)c usingBlock:(void (^)(NSRect, BOOL *))b {
-    _MWLines *l = lines_of(self, c); BOOL stop = NO;
-    for (NSUInteger i = 0; i < l->n && !stop; i++) {
-        NSRange x = NSIntersectionRange(r, l->f[i].range); if (!x.length) continue;
-        CGFloat p = x_of(l, i, x.location), q = x_of(l, i, NSMaxRange(x)); b(NSMakeRect(MIN(p, q), l->f[i].rect.origin.y, fabs(q - p), l->f[i].rect.size.height), &stop);
-    }
-}
-- (void)enumerateLineFragmentsForGlyphRange:(NSRange)r usingBlock:(void (^)(NSRect, NSRect, NSTextContainer *, NSRange, BOOL *))b {
-    _MWLines *l = lines_of(self, nil); BOOL stop = NO;
-    for (NSUInteger i = 0; i < l->n && !stop; i++) if (NSIntersectionRange(r, l->f[i].range).length) b(l->f[i].rect, l->f[i].used, self.textContainers.firstObject, l->f[i].range, &stop);
-}
-- (NSUInteger)characterIndexForPoint:(NSPoint)p inTextContainer:(NSTextContainer *)c fractionOfDistanceBetweenInsertionPoints:(CGFloat *)frac {
-    _MWLines *l = lines_of(self, c); if (frac) *frac = 0; if (!l->n) return 0;
-    NSUInteger i = 0; while (i + 1 < l->n && p.y >= NSMaxY(l->f[i].rect)) i++;
-    NSRange r = l->f[i].range; NSUInteger g = r.location, last = NSMaxRange(r) - 1;
-    while (g < last && x_of(l, i, g + 1) <= p.x) g++;
-    if (frac) { CGFloat a = x_of(l, i, g), b = x_of(l, i, g + 1); *frac = b > a ? MAX(0, MIN(1, (p.x - a) / (b - a))) : 0; }
-    return g;
-}
-- (NSUInteger)glyphIndexForPoint:(NSPoint)p inTextContainer:(NSTextContainer *)c fractionOfDistanceThroughGlyph:(CGFloat *)f { return [self characterIndexForPoint:p inTextContainer:c fractionOfDistanceBetweenInsertionPoints:f]; }
-- (NSUInteger)glyphIndexForPoint:(NSPoint)p inTextContainer:(NSTextContainer *)c { return [self characterIndexForPoint:p inTextContainer:c fractionOfDistanceBetweenInsertionPoints:NULL]; }
-- (NSRange)glyphRangeForBoundingRect:(NSRect)b inTextContainer:(NSTextContainer *)c {
-    _MWLines *l = lines_of(self, c); NSRange r = {0, 0};
-    for (NSUInteger i = 0; i < l->n; i++) if (NSMaxY(l->f[i].rect) > b.origin.y && l->f[i].rect.origin.y < NSMaxY(b)) r = r.length ? NSUnionRange(r, l->f[i].range) : l->f[i].range;
-    return r;
-}
-- (NSRect)extraLineFragmentRect {   /* the empty line after a last line break */
-    NSString *s = self.textStorage.string; if (s.length && [s characterAtIndex:s.length - 1] != '\n') return NSZeroRect;
-    _MWLines *l = lines_of(self, nil); NSFont *f = s.length ? [self.textStorage attribute:NSFontAttributeName atIndex:s.length - 1 effectiveRange:NULL] : nil;
-    return NSMakeRect(0, l->n ? NSMaxY(l->f[l->n - 1].rect) : 0, 2 * l->pad, [self defaultLineHeightForFont:f ?: [NSFont systemFontOfSize:12]]);
-}
-- (void)invalidateLayoutForCharacterRange:(NSRange)r actualCharacterRange:(NSRangePointer)a { if (a) *a = r; }
-- (void)invalidateGlyphsForCharacterRange:(NSRange)r changeInLength:(NSInteger)d actualCharacterRange:(NSRangePointer)a { if (a) *a = r; }
-- (void)invalidateDisplayForCharacterRange:(NSRange)r { } - (void)invalidateDisplayForGlyphRange:(NSRange)r { }
-- (void)ensureLayoutForCharacterRange:(NSRange)r { } - (void)ensureLayoutForGlyphRange:(NSRange)r { } - (void)ensureLayoutForBoundingRect:(NSRect)r inTextContainer:(NSTextContainer *)c { } - (void)ensureGlyphsForCharacterRange:(NSRange)r { }
-@end
-
 /* ---------------- fonts, colors, images ---------------- */
 @implementation NSFont (ScionMore)
 #define SYSTEM_FONT(name, size) + (NSFont *)name:(CGFloat)s { return [self systemFontOfSize:s > 0 ? s : size]; }
@@ -287,7 +207,6 @@ static id symbols(Class c, CGFloat p, NSInteger scale, NSColor *color) { NSImage
 @implementation NSTextView (ScionMore)
 - (NSPoint)textContainerOrigin { return NSMakePoint(self.textContainerInset.width, self.textContainerInset.height); }
 - (NSDictionary *)linkTextAttributes { return @{NSForegroundColorAttributeName: [NSColor linkColor], NSUnderlineStyleAttributeName: @1}; }
-- (void)breakUndoCoalescing { }
 @end
 @implementation NSEvent (ScionModifiers) - (NSString *)charactersByApplyingModifiers:(NSUInteger)m { return (m & NSEventModifierFlagShift) ? self.charactersIgnoringModifiers.uppercaseString : self.charactersIgnoringModifiers.lowercaseString; } @end
 @implementation NSFontManager (ScionWeight) - (NSFont *)convertWeight:(BOOL)up ofFont:(NSFont *)f { return up ? [self convertFont:f toHaveTrait:NSBoldFontMask] : [self convertFont:f toNotHaveTrait:NSBoldFontMask]; } @end
@@ -300,6 +219,7 @@ static id symbols(Class c, CGFloat p, NSInteger scale, NSColor *color) { NSImage
 @implementation NSWindow (ScionUndo)
 - (NSUndoManager *)undoManager {
     if ([self.delegate respondsToSelector:@selector(windowWillReturnUndoManager:)]) { NSUndoManager *m = [(id)self.delegate windowWillReturnUndoManager:self]; if (m) return m; }
+    NSDocument *d = self.windowController.document; if ([d respondsToSelector:@selector(undoManager)] && d.undoManager) return d.undoManager;
     NSUndoManager *m = objc_getAssociatedObject(self, "scion_undo");
     if (!m) { m = [[[NSUndoManager alloc] init] autorelease]; objc_setAssociatedObject(self, "scion_undo", m, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
     return m;
