@@ -41,6 +41,7 @@ struct HotKey { int id; UINT mods, vk; std::promise<bool> *done; };
 static uint8_t mac_key(UINT scan, bool ext);
 extern std::wstring g_bundle_path; static std::wstring wide(const char *s);
 static std::wstring app_name() { std::wstring n = g_bundle_path.substr(g_bundle_path.find_last_of(L"\\/") + 1); n = n.substr(0, n.rfind(L".app")); return n.empty() ? L"Scion" : n; }
+#include "others.h"
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     static std::mutex mu; static DWORD tid = 0;
     std::lock_guard<std::mutex> l(mu);
@@ -1846,6 +1847,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_AX: { if (!a) { mw_uia_say((const char *)b); return 0; } Win *w = win_by_id((uint32_t)a); if (w && w->hwnd) mw_uia_tree((uint32_t)a, w->hwnd, (const char *)b); return 0; }
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_OTHERS: return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {
         static DWORD ours = 0;   /* the changes this program made: they are not another's */

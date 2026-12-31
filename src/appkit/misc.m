@@ -469,7 +469,7 @@ NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPla
 /* ======================================================================= bindings: the bound value follows the model through KVO */
 @interface NSObject (MWBindingStore) - (NSMutableDictionary *)_mwBindings; @end
 @interface NSObject (MWBound) - (BOOL)_mwBound:(NSString *)b value:(id)v; @end
-@interface _MWBinding : NSObject { @public id target; NSString *binding, *keyPath; id observed; NSDictionary *options; } @end
+@interface _MWBinding : NSObject { @public id target; NSString *binding, *keyPath; id observed; NSDictionary *options; int applying; } @end
 @implementation _MWBinding
 /* a value of the model as the view shows it: transformed, or the placeholder that stands for nothing, no selection, several values */
 - (id)_mwShown:(id)v {
@@ -480,7 +480,8 @@ NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPla
     return v ?: options[NSNullPlaceholderBindingOption];
 }
 - (void)dealloc { [observed removeObserver:self forKeyPath:keyPath]; [binding release]; [keyPath release]; [observed release]; [options release]; [super dealloc]; }
-- (void)_mwApply {
+- (void)_mwApply { [self retain]; applying++; [self _mwShow]; applying--; [self release]; }
+- (void)_mwShow {
     id v = [self _mwShown:[observed valueForKeyPath:keyPath]];
     NSString *b = binding;
     @try {
@@ -543,6 +544,7 @@ NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPla
 - (void)unbind:(NSString *)b { [[self _mwBindings] removeObjectForKey:b]; }
 - (NSDictionary *)infoForBinding:(NSString *)b {
     _MWBinding *bi = [self _mwBindings][b];
+    if (bi && bi->applying) return nil;   /* a view that passes on whatever it is given does not pass on what comes from there */
     return bi ? @{NSObservedObjectKey: bi->observed, NSObservedKeyPathKey: bi->keyPath, NSOptionsKey: bi->options ?: @{}} : nil;
 }
 @end

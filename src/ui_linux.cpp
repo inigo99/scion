@@ -910,6 +910,7 @@ static A ui_thread_op(Req *q) {
 /* ======================================================================= global key combinations: X11 key grabs, on a
  * connection of their own. ponytail: under Wayland X11 only sees keys while an X11 window has the focus; the desktop's
  * GlobalShortcuts portal when that is asked for */
+#include "others.h"
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     struct Grab { KeyCode code; unsigned mods; bool down; };
     static std::mutex mu; static std::map<int, Grab> grabs; static Display *d = nullptr;
@@ -2219,6 +2220,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_OTHERS: ui_start(); return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
     case UI_WINDOW_HWND: { std::lock_guard<std::mutex> l(g_wmu); Win *w = a && (size_t)a <= g_wins.size() ? g_wins[(size_t)a - 1] : nullptr; return w ? (A)w->sw : 0; }   /* the SDL_Window, for a Linux Metal host */

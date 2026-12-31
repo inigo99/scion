@@ -70,6 +70,7 @@ AppKit: light and dark {arch}      | APPEARANCE OK        | 0   | - | appearance
 AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch}
 AppKit: editing text fields {arch} | TEXT FIELDS OK       | 0   | - | text_fields_{arch}
 AppKit: tabs, panes, glyphs, undo {arch} | EDITORS OK        | 0   | - | editors_{arch}
+AppKit: windows of other programs {arch} | OTHERS OK        | 0   | - | others_{arch}
 AppKit: a code editor's text {arch}  | TEXT SYSTEM OK       | 0   | - | textsystem_{arch}
 Carbon calls: text, regions, events {arch} | CARBON OK         | 0   | - | carbon_{arch}
 Time zones, summer time {arch}     | TIMEZONE OK          | 0   | - | timezone_{arch}

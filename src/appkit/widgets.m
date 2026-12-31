@@ -918,6 +918,7 @@ static NSRect center_rect(NSRect b, CGFloat w, CGFloat h) { return NSMakeRect(b.
 #define SET_VAL(Name, ivar, Type) - (void)set##Name:(Type)v { ivar = v; self.needsDisplay = YES; }
 
 @implementation NSCell { NSString *_title; NSAttributedString *_attributedStringValue; }
+- (NSFont *)font { return _font ?: [NSFont systemFontOfSize:13]; }
 - (instancetype)init { if ((self = [super init])) { _enabled = YES; _type = 1; } return self; }
 - (instancetype)initTextCell:(NSString *)s { if ((self = [self init])) self.stringValue = s; return self; }
 - (instancetype)initImageCell:(NSImage *)i { if ((self = [self init])) { _type = 2; self.image = i; } return self; }

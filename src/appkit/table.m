@@ -295,7 +295,7 @@ NSColor *mw_selected_color(NSColor *c) {
     NSArray *_bound;                           /* the rows' objects, from a content binding */
 }
 - (instancetype)initWithFrame:(NSRect)r {
-    if ((self = [super initWithFrame:r])) {
+    if ((self = [super initWithFrame:r])) { _columnAutoresizingStyle = NSTableViewUniformColumnAutoresizingStyle;
         _cols = [[NSMutableArray alloc] init]; _sel = [[NSMutableIndexSet alloc] init];
         _rowHeight = 17; _intercellSpacing = NSMakeSize(3, 2); _allowsEmptySelection = YES; _allowsColumnSelection = NO;
         _clickedRow = _clickedCol = -1; _anchor = _wanted = -1; _editRow = _editCol = -1;
@@ -419,8 +419,9 @@ NSColor *mw_selected_color(NSColor *c) {
     NSClipView *clip = [self.superview isKindOfClass:[NSClipView class]] ? (NSClipView *)self.superview : nil;
     if (clip) { w = fmax(w, clip.bounds.size.width); h = fmax(h, clip.bounds.size.height); }
     else { w = fmax(w, self.frame.size.width); h = fmax(h, self.frame.size.height); }
-    if ([_cols count] && clip && (_columnAutoresizingStyle == NSTableViewLastColumnOnlyAutoresizingStyle || _columnAutoresizingStyle == NSTableViewUniformColumnAutoresizingStyle)) {
-        NSTableColumn *last = nil; for (NSTableColumn *c in _cols) if (!c.isHidden) last = c;
+    if ([_cols count] && clip && _columnAutoresizingStyle != NSTableViewNoColumnAutoresizing) {   /* ponytail: one column takes the difference: the first in the styles that begin there, or the last */
+        BOOL first = _columnAutoresizingStyle == NSTableViewFirstColumnOnlyAutoresizingStyle || _columnAutoresizingStyle == NSTableViewSequentialColumnAutoresizingStyle;
+        NSTableColumn *last = nil; for (NSTableColumn *c in _cols) if (!c.isHidden && !(first && last)) last = c;
         CGFloat used = 0; for (NSTableColumn *c in _cols) if (!c.isHidden && c != last) used += c.width + _intercellSpacing.width;
         if (last) [last _mwSetWidthRaw:fmax(last.minWidth, fmin(last.maxWidth, clip.bounds.size.width - used - _intercellSpacing.width))];
     }
@@ -428,6 +429,11 @@ NSColor *mw_selected_color(NSColor *c) {
     NSRect hf = _headerView.frame; if (hf.size.width != w) [_headerView setFrameSize:NSMakeSize(w, hf.size.height ?: 23)];
     self.needsDisplay = YES; _headerView.needsDisplay = YES;
     [self _mwLayoutViews];
+}
+/* never shorter than its rows, whatever it is told */
+- (void)setFrameSize:(NSSize)s { NSInteger n = [self.superview isKindOfClass:[NSClipView class]] && s.height < self.frame.size.height ? [self numberOfRows] : 0; if (n) s.height = fmax(s.height, NSMaxY([self rectOfRow:n - 1]));
+    CGFloat was = self.frame.size.width; [super setFrameSize:s];
+    static BOOL tiling; if (was != s.width && !tiling && [self.superview isKindOfClass:[NSClipView class]]) { tiling = YES; [self tile]; tiling = NO; }   /* (its columns share the new width) */
 }
 - (void)viewDidMoveToSuperview { [super viewDidMoveToSuperview]; [self tile]; }
 - (void)resizeWithOldSuperviewSize:(NSSize)s { [super resizeWithOldSuperviewSize:s]; [self tile]; }

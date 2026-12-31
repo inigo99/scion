@@ -854,7 +854,12 @@ static double num_of(id o) { return [o isKindOfClass:[NSNumber class]] || [o isK
 - (void)setDouble:(double)v forKey:(NSString *)k { [self setObject:[NSNumber numberWithDouble:v] forKey:k]; }
 - (void)setBool:(BOOL)v forKey:(NSString *)k { [self setObject:[NSNumber numberWithBool:v] forKey:k]; }
 - (void)setURL:(NSURL *)u forKey:(NSString *)k { [self setObject:u ? [[u absoluteString] dataUsingEncoding:NSUTF8StringEncoding] : nil forKey:k]; }
-- (void)registerDefaults:(NSDictionary *)d { [_l lock]; [_reg addEntriesFromDictionary:d]; [_l unlock]; }
+- (void)registerDefaults:(NSDictionary *)d {
+    NSMutableArray *news = [NSMutableArray array]; if (mw_defaults_change_hook) for (NSString *k in d) { [_l lock]; BOOL n = !_args[k] && !_d[k] && ![_reg[k] isEqual:d[k]]; [_l unlock]; if (n) [news addObject:k]; }   /* (what is bound to them follows) */
+    for (NSString *k in news) mw_defaults_change_hook(k, NO);
+    [_l lock]; [_reg addEntriesFromDictionary:d]; [_l unlock];
+    for (NSString *k in news) mw_defaults_change_hook(k, YES);
+}
 - (NSDictionary *)dictionaryRepresentation {
     [_l lock]; NSMutableDictionary *r = [_reg mutableCopy]; [r addEntriesFromDictionary:_d]; [r addEntriesFromDictionary:_args]; [_l unlock];
     return [r autorelease];
