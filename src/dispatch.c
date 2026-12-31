@@ -414,10 +414,25 @@ void dispatch_after_f(uint64_t when, struct dqueue *q, void *ctx, dfunc fn) {
 void dispatch_after(uint64_t when, struct dqueue *q, void *block) { dispatch_after_f(when, q, _Block_copy(block), run_and_release); }
 
 /* apply: ponytail: sequential on the caller thread */
-void dispatch_apply_f(size_t n, struct dqueue *q, void *ctx, void (*fn)(void *, size_t)) { for (size_t i = 0; i < n; i++) fn(ctx, i); }
-void dispatch_apply(size_t n, struct dqueue *q, void *block) {
-    for (size_t i = 0; i < n; i++) ((void (*)(void *, size_t))((struct Block_layout *)block)->invoke)(block, i);
+/* the caller takes turns with as many workers as there are other processors; a worker that comes late finds nothing left, so the state is counted */
+struct apply { size_t n, next, done; int refs; void *ctx; void (*fn)(void *, size_t); pthread_mutex_t m; pthread_cond_t cv; };
+static void apply_work(void *p) {
+    struct apply *a = p; size_t did = 0;
+    for (size_t i; (i = __atomic_fetch_add(&a->next, 1, __ATOMIC_RELAXED)) < a->n; did++) a->fn(a->ctx, i);
+    pthread_mutex_lock(&a->m); a->done += did; if (did && a->done == a->n) pthread_cond_broadcast(&a->cv); pthread_mutex_unlock(&a->m);
 }
+static void apply_unref(struct apply *a) { if (!__atomic_sub_fetch(&a->refs, 1, __ATOMIC_ACQ_REL)) free(a); }
+static void apply_helper(void *p) { apply_work(p); apply_unref(p); }
+void dispatch_apply_f(size_t n, struct dqueue *q, void *ctx, void (*fn)(void *, size_t)) {
+    long more = sysconf(58) - 1; if ((size_t)more >= n) more = (long)n - 1;   /* (q is NULL for DISPATCH_APPLY_AUTO) */
+    struct apply *a = more > 0 && !(q && q->serial) ? calloc(1, sizeof *a) : 0;
+    if (!a) { for (size_t i = 0; i < n; i++) fn(ctx, i); return; }
+    a->n = n; a->ctx = ctx; a->fn = fn; a->refs = (int)more + 1;
+    for (long i = 0; i < more; i++) pool_push(apply_helper, a);
+    apply_work(a);
+    pthread_mutex_lock(&a->m); while (a->done < n) pthread_cond_wait(&a->cv, &a->m); pthread_mutex_unlock(&a->m); apply_unref(a);
+}
+void dispatch_apply(size_t n, struct dqueue *q, void *block) { dispatch_apply_f(n, q, block, (void (*)(void *, size_t))((struct Block_layout *)block)->invoke); }
 
 /* groups */
 struct dgroup { void *isa; pthread_mutex_t m; pthread_cond_t cv; long count; struct timer *notify; };

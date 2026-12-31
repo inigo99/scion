@@ -26,6 +26,8 @@
   text underlined and struck through in SwiftUI, and what a display tells about itself.
 - **Side panels, forms and grids of SwiftUI take the room they need**: an inspector opens at its width from its button in the toolbar, a frame with only a minimum does not grow past what is in it, long texts in a grid
   wrap, labels stand on the line of their control, and a check box's second text goes under the first, smaller. Settings of apps such as CotEditor look as they do on a Mac.
+- **Work that an app divides among processors is divided** (`DispatchQueue.concurrentPerform`, `dispatch_apply`): it was done by one alone.
+- **Fixed**: `printf` with a long precision (`%.300d`) and `calloc` with a size that does not fit wrote where they should not, and `@synchronized` was slower with each object it had ever locked. Found by going through samuelrubiodev's fork.
 - **Fixed: on Linux an app could crash, seldom, as it started or put its icon in the tray**: a thread told another it was ready through memory that could be gone.
 - **Fixed: a view laid out by its safe area could crash the app**, and `NSMenu`'s font was missing, which stopped apps that measure their menus.
 - **CotEditor opens, colors, edits, finds and saves.** For it, and for other code editors: text views use the layout manager that the app makes, with colors over the text, line numbers in a ruler, lines that are not wrapped, two views of

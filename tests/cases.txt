@@ -29,6 +29,7 @@ scanf {arch}                       | SCANF OK             | 0   | - | scanf_{arc
 numbers to and from text {arch}    | NUMBERS OK           | 0   | - | numbers_{arch}
 the machine, by sysctl {arch}      | SYSCTL OK            | 0   | - | sysctl_{arch}
 CommonCrypto {arch}                | CRYPTO OK            | 0   | - | ccrypto_{arch}
+printf, sizes, apply, @synchronized {arch} | LIMITS OK        | 0   | - | limits_{arch}
 ICU, SQLite, zlib, terminfo, kqueue, ports {arch} | SYSTEM LIBS OK  | 0   | - | system_libs_{arch}
 certificates {arch}                | TRUST OK             | 0   | - | trust_{arch} trust
 Objective-C runtime {arch}         | all OK               | 0   | - | runtime_{arch}

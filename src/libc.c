@@ -255,9 +255,9 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
         int left = 0, zero = 0, plus = 0, space = 0, alt = 0, width = -1, prec = -1, lng = 0, hh = 0, h = 0;
         for (;; f++) { if (*f == '-') left = 1; else if (*f == '0') zero = 1; else if (*f == '+') plus = 1; else if (*f == ' ') space = 1; else if (*f == '#') alt = 1; else if (*f == '\'') ; else break; }
         if (*f == '*') { width = va_arg(ap, int); if (width < 0) left = 1, width = -width; f++; } else if (isdigit((unsigned char)*f)) { width = 0; while (isdigit((unsigned char)*f)) width = width * 10 + (*f++ - '0'); }
-        if (*f == '.') { f++; prec = 0; if (*f == '*') { prec = va_arg(ap, int); f++; } else while (isdigit((unsigned char)*f)) prec = prec * 10 + (*f++ - '0'); }
+        if (*f == '.') { f++; prec = 0; if (*f == '*') { prec = va_arg(ap, int); if (prec < 0) prec = -1; f++; } else while (isdigit((unsigned char)*f)) prec = prec * 10 + (*f++ - '0'); }
         for (;; f++) { if (*f == 'l') lng++; else if (*f == 'h') { if (h) hh = 1; h = 1; } else if (*f == 'z' || *f == 't' || *f == 'j' || *f == 'q') lng = 2; else if (*f == 'L') lng = 2; else break; }
-        char buf[352], num[FNUM_TEXT], *s = buf; int n = 0, neg = 0;
+        char buf[352], num[FNUM_TEXT], *s = buf; int n = 0, neg = 0, zeros = 0;   /* zeros: those a precision puts before a whole number */
         const char *pre = "";
         switch (*f) {
         case 'd': case 'i': {
@@ -265,8 +265,8 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
             if (hh) v = (signed char)v; else if (h) v = (short)v;
             unsigned long long u = v < 0 ? 0ull - (unsigned long long)v : (unsigned long long)v; neg = v < 0;
             char t[24]; int k = 0; do t[k++] = (char)('0' + u % 10); while (u /= 10);
-            while (k < prec) t[k++] = '0';
             if (prec == 0 && v == 0) k = 0;
+            if (prec >= 0) { zero = 0; zeros = prec > k ? prec - k : 0; }
             while (k) buf[n++] = t[--k];
             pre = neg ? "-" : plus ? "+" : space ? " " : "";
             break;
@@ -278,11 +278,12 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
             else u = (lng || *f == 'O' || *f == 'U') ? va_arg(ap, unsigned long long) : va_arg(ap, unsigned int);
             if (hh) u = (unsigned char)u; else if (h) u = (unsigned short)u;
             const char *dig = *f == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
-            char t[24]; int k = 0; do t[k++] = dig[u % base]; while (u /= base);
-            while (k < prec) t[k++] = '0';
+            char t[24]; int k = 0; int u0 = !u; do t[k++] = dig[u % base]; while (u /= base);
+            if (prec == 0 && u0 && *f != 'p') k = 0;
+            if (prec >= 0) { zero = 0; zeros = prec > k ? prec - k : 0; }
             while (k) buf[n++] = t[--k];
             if (alt && base == 16) pre = *f == 'X' ? "0X" : "0x";
-            if (alt && base == 8 && buf[0] != '0') pre = "0";
+            if (alt && base == 8 && !zeros && (!n || buf[0] != '0')) pre = "0";
             if (neg) pre = "-";
             break;
         }
@@ -316,11 +317,11 @@ static void vformat(struct fout *o, const char *f, va_list ap) {
         case 0: return;
         default: buf[0] = '%'; buf[1] = *f; n = 2; break;
         }
-        int total = n + (int)strlen(pre);
+        int total = n + zeros + (int)strlen(pre);
         if (!left && !zero) pad(o, ' ', width - total);
         put(o, pre, strlen(pre));
         if (!left && zero) pad(o, '0', width - total);
-        put(o, s, (size_t)n);
+        pad(o, '0', zeros); put(o, s, (size_t)n);
         if (left) pad(o, ' ', width - total);
     }
 #undef va_arg
