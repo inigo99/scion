@@ -72,7 +72,7 @@ int main(void) { @autoreleasepool {
     /* a program of macOS, wherever this runs; the text of the clipboard under its older name; a menu's font */
     NSTask *sw = [[NSTask alloc] init]; sw.launchPath = @"/usr/bin/sw_vers"; sw.arguments = @[@"-productName"]; NSPipe *pipe = [NSPipe pipe]; sw.standardOutput = pipe; [sw launch];
     CHECK([[[NSString alloc] initWithData:[pipe.fileHandleForReading readDataToEndOfFile] encoding:4] hasPrefix:@"macOS"]);
-    NSPasteboard *pb = [NSPasteboard generalPasteboard]; [pb clearContents]; [pb setString:@"copied" forType:NSPasteboardTypeString]; CHECK([pb.types containsObject:@"NSStringPboardType"] && [[pb stringForType:@"NSStringPboardType"] isEqual:@"copied"] && [pb.pasteboardItems.firstObject types].count == 1);
+    NSPasteboard *pb = [NSPasteboard pasteboardWithUniqueName]; [pb clearContents]; [pb setString:@"copied" forType:NSPasteboardTypeString]; CHECK([pb.types containsObject:@"NSStringPboardType"] && [[pb stringForType:@"NSStringPboardType"] isEqual:@"copied"] && [pb.pasteboardItems.firstObject types].count == 1);
     CHECK([[NSMenu alloc] initWithTitle:@""].font.pointSize > 0); NSMutableDictionary *kept = [[NSMutableDictionary alloc] initWithObjects:@[@1, @2] forKeys:@[@"a", @"b"]]; CHECK([kept[@"b"] intValue] == 2);
 
     /* the focus, given to a view that does not ask for it; a window's undo */
