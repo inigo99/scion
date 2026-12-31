@@ -282,7 +282,7 @@ static void event(const J &j) {
     else if (m == "Page.windowOpen") say({"policy", num(v->id), num(ask(v, [](const Msg &) {})), "1", here(p["url"].s), "GET", "0", "0", "0", "", "0", "1"});
     else if (m == "Page.frameNavigated") {
         if (!f["parentId"].s.empty()) return; if (!f["unreachableUrl"].s.empty()) { if (!v->broken) failed(v, f["unreachableUrl"].s, "the server cannot be reached"); return; }
-        begin(v); v->progress = .5; v->cursor = -1; state(v, [](View *v) { say({"load", num(v->id), "2"}); });
+        begin(v); v->url = here(f["url"].s + f["urlFragment"].s); v->title.clear(); v->progress = .5; v->cursor = -1; state(v, [](View *v) { say({"load", num(v->id), "2"}); });
     }
     else if (m == "Page.navigatedWithinDocument") { if (p["frameId"].s == v->target) state(v); }
     else if (m == "Page.loadEventFired") { if (v->broken || !v->started) return; v->started = false; v->progress = 1; state(v, [](View *v) { say({"load", num(v->id), "3"}); }); }
