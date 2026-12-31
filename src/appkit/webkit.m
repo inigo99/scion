@@ -71,7 +71,7 @@ static BOOL mw_is_dark(NSView *v) { return [v.effectiveAppearance.name rangeOfSt
 @synthesize defaultWebpagePreferences = _page; - (void)setDefaultWebpagePreferences:(WKWebpagePreferences *)p { [p retain]; [_page release]; _page = p; }
 - (instancetype)init { if ((self = [super init])) { _userContentController = [[WKUserContentController alloc] init]; _preferences = [[WKPreferences alloc] init]; _websiteDataStore = [[WKWebsiteDataStore defaultDataStore] retain]; _processPool = [[WKProcessPool alloc] init]; _page = [[WKWebpagePreferences alloc] init]; } return self; }
 - (void)dealloc { [_userContentController release]; [_preferences release]; [_websiteDataStore release]; [_processPool release]; [_applicationNameForUserAgent release]; [_page release]; [_schemes release]; [_more release]; [super dealloc]; }
-- (id)copyWithZone:(NSZone *)z { return [self retain]; } - (void)setURLSchemeHandler:(id)h forURLScheme:(NSString *)s { if (!_schemes) _schemes = [[NSMutableDictionary alloc] init]; if (h) _schemes[s] = h; else [_schemes removeObjectForKey:s]; } - (id)urlSchemeHandlerForURLScheme:(NSString *)s { return _schemes[s]; }
+- (id)copyWithZone:(NSZone *)z { return [self retain]; } - (void)setURLSchemeHandler:(id)h forURLScheme:(NSString *)s { if (!_schemes) _schemes = [[NSMutableDictionary alloc] init]; s = s.lowercaseString; if (h) _schemes[s] = h; else [_schemes removeObjectForKey:s]; } - (id)urlSchemeHandlerForURLScheme:(NSString *)s { return _schemes[s.lowercaseString]; }
 - (void)setValue:(id)v forUndefinedKey:(NSString *)k { if (!_more) _more = [[NSMutableDictionary alloc] init]; if (v) _more[k] = v; } - (id)valueForUndefinedKey:(NSString *)k { return _more[k]; }
 @end
 

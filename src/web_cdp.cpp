@@ -182,7 +182,10 @@ static const char PRELUDE[] = R"JS(((world, names, schemes) => {
   const clip = t => post(JSON.stringify(['clip', '', '', '', String(t)])); try { const c = navigator.clipboard; if (c) c.writeText = async t => clip(t); } catch (e) {}
 }))JS";
 /* in a world of its own: what a browser's window does and a page with no window does not (the menu, a <select>'s list, the pointer, the clipboard) */
-static const char WINDOW[] = R"JS((() => { if (globalThis.__scionOn) return; globalThis.__scionOn = 1; const say = (...a) => __scion(JSON.stringify(a)); let open = null, last = -1;
+static const char WINDOW[] = R"JS((() => { if (globalThis.__scionOn) return; globalThis.__scionOn = 1; const say = (...a) => __scion(JSON.stringify(a));
+  /* the Mac's own font, by the names that only Safari knows */
+  for (const f of ['-apple-system', 'BlinkMacSystemFont', '.AppleSystemUIFont', 'SF Pro Text', 'SF Pro']) for (const [weight, k] of [['100 500', ''], ['600', ' Semibold'], ['700 900', ' Bold']]) try { document.fonts.add(new FontFace(f, ['Segoe UI', 'Inter', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans'].map(n => `local('${n}${k}'), local('${n}')`).join(), {weight})); } catch (e) {}
+  let open = null, last = -1;
   const editable = e => e && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type)));
   const chosen = () => { const a = document.activeElement; if (a && editable(a) && a.selectionStart != null) return a.value.substring(a.selectionStart, a.selectionEnd); return String(getSelection()); };
   addEventListener('contextmenu', e => { if (e.defaultPrevented) return; const t = e.composedPath()[0], el = t.closest ? t : t.parentElement, a = el && el.closest('a[href]'), i = el && el.closest('img'); say('context', editable(el) ? '1' : '0', chosen() ? '1' : '0', a ? a.href : '', i ? i.src : ''); });
@@ -243,6 +246,14 @@ static void fulfil(View *v, const Str &rid, int status, const Str &type, const S
     call(v, "Fetch.fulfillRequest", "\"requestId\":" + q(rid) + ",\"responseCode\":" + num(status < 100 || status > 599 ? 200 : status) + ",\"responseHeaders\":[" + h + "],\"body\":" + q(b64(body)));
 }
 static void refuse(View *v, const Str &rid, const char *why) { call(v, "Fetch.failRequest", "\"requestId\":" + q(rid) + ",\"errorReason\":\"" + why + "\""); }
+#ifdef _WIN32
+/* a file as the program names it (file:///c/Users/x%20y) -> as Windows does (file:///C:/Users/x%20y) */
+static Str file_url(const Str &u) {
+    Str p, r = "file:///"; for (size_t i = 7; i < u.size() && u[i] != '?'; i++) if (u[i] == '%' && i + 2 < u.size()) { p += (char)strtol(u.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else p += u[i];
+    for (unsigned char c : native(p)) { char x[4]; if (c == '\\') c = '/'; if (isalnum(c) || strchr("/:-._~", c)) r += (char)c; else { snprintf(x, sizeof x, "%%%02X", c); r += x; } }
+    return r;
+}
+#endif
 /* "scheme" id ask uri method; a page that is the program's own text; or the network's */
 static void answer_request(View *v, const Str &rid, const Str &url, const Str &method, bool page) {
     Str plain = url.substr(0, url.find('#')), at = here(url), scheme = at.substr(0, at.find(':')); bool ours = false; for (auto &s : v->schemes) ours |= s == scheme;
@@ -251,6 +262,9 @@ static void answer_request(View *v, const Str &rid, const Str &url, const Str &m
     if (ours) { int id = v->id; Str r = rid; say({"scheme", num(v->id), num(ask(v, [id, r](const Msg &m) { View *v = view(id); if (!v) return; if (m[2] == "1" && m.size() > 5) fulfil(v, r, atoi(m[3].c_str()), m[4], m[5], m, 6); else refuse(v, r, "Failed"); })), at, method}); return; }
     if (at == "about:blank") { fulfil(v, rid, 200, "text/html", ""); return; }
     Str h; if (page && !v->headers.empty()) { h = ",\"headers\":["; for (size_t i = 0; i + 1 < v->headers.size(); i += 2) h += Str(i ? "," : "") + "{\"name\":" + q(v->headers[i]) + ",\"value\":" + q(v->headers[i + 1]) + "}"; h += "]"; v->headers.clear(); }
+#ifdef _WIN32
+    if (plain.compare(0, 8, "file:///") == 0) h += ",\"url\":" + q(file_url(plain));   /* the page goes on seeing the Mac's address */
+#endif
     call(v, "Fetch.continueRequest", "\"requestId\":" + q(rid) + h);
 }
 static void paused(View *v, const J &p) {
@@ -333,14 +347,14 @@ static void attach(View *v, const Str &context) {
     int id = v->id; call("", "Target.createTarget", "\"url\":\"about:blank\",\"newWindow\":true" + Str(context.empty() ? "" : ",\"browserContextId\":" + q(context)), [id](const J &r, const J &) {
         View *v = view(id); Str t = r["targetId"].s; if (!v) { call("", "Target.closeTarget", "\"targetId\":" + q(t)); return; } v->target = t; if (t.empty()) { failed(v, v->url, "the browser gives no page"); return; }
         call("", "Target.attachToTarget", "\"flatten\":true,\"targetId\":" + q(t), [id](const J &r, const J &) {
-            View *v = view(id); if (!v) return; v->session = r["sessionId"].s; Str pat = "{\"urlPattern\":\"*\",\"resourceType\":\"Document\"},{\"urlPattern\":\"*\",\"resourceType\":\"Document\",\"requestStage\":\"Response\"},{\"urlPattern\":\"*.scion.invalid/*\"}"; for (auto &s : v->schemes) pat += ",{\"urlPattern\":" + q(s + ":*") + "}";
+            View *v = view(id); if (!v) return; v->session = r["sessionId"].s; Str pat = "{\"urlPattern\":\"*\",\"resourceType\":\"Document\"},{\"urlPattern\":\"*\",\"resourceType\":\"Document\",\"requestStage\":\"Response\"},{\"urlPattern\":\"*.scion.invalid/*\"},{\"urlPattern\":\"file:*\"}"; for (auto &s : v->schemes) pat += ",{\"urlPattern\":" + q(s + ":*") + "}";
             call(v, "Page.enable"); call(v, "Runtime.enable"); call(v, "Runtime.addBinding", "\"name\":\"__scion\""); call(v, "Fetch.enable", "\"patterns\":[" + pat + "]"); metrics(v); look(v); agent(v); call(v, "Page.startScreencast", "\"format\":\"png\"");
             v->ready = true; if (v->content.empty()) content(v, {"content", num(id)}); drain(v);
         });
     });
 }
 static void make(const Msg &m) {
-    if (m.size() < 9) return; auto p = std::make_unique<View>(); View *v = p.get(); v->id = atoi(m[1].c_str()); v->w = std::max(1, atoi(m[2].c_str())); v->h = std::max(1, atoi(m[3].c_str())); v->zoom = std::max(.05, atof(m[4].c_str())); int k = atoi(m[6].c_str()); v->clear = k & 1; v->dark = k & 2; v->agent = m[7]; v->app = m[8]; v->schemes.assign(m.begin() + 9, m.end()); int id = v->id; g_views[id] = std::move(p);
+    if (m.size() < 9) return; auto p = std::make_unique<View>(); View *v = p.get(); v->id = atoi(m[1].c_str()); v->w = std::max(1, atoi(m[2].c_str())); v->h = std::max(1, atoi(m[3].c_str())); v->zoom = std::max(.05, atof(m[4].c_str())); int k = atoi(m[6].c_str()); v->clear = k & 1; v->dark = k & 2; v->agent = m[7]; v->app = m[8]; v->schemes.assign(m.begin() + 9, m.end()); for (auto &x : v->schemes) for (char &c : x) c = (char)tolower((unsigned char)c); int id = v->id; g_views[id] = std::move(p);
     if (!g_up && !launch(m[5])) return;
     if (m[5].empty()) call("", "Target.createBrowserContext", "\"disposeOnDetach\":true", [id](const J &r, const J &) { if (View *v = view(id)) attach(v, r["browserContextId"].s); }); else attach(v, "");
 }
@@ -394,7 +408,7 @@ static void hear(void) {
 }
 static bool launch(const Str &dir) {
     Str home = dir.empty() ? own_dir() : native(dir) + "/Chromium";
-    Msg a = {"--headless=new", "--user-data-dir=" + home, "--host-resolver-rules=MAP *.scion.invalid ~NOTFOUND", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--allow-file-access-from-files", "--autoplay-policy=no-user-gesture-required", "--disable-features=Translate,AutoupgradeMixedContent,msEdgeSidebarV2", "--allow-running-insecure-content", "about:blank"};
+    Msg a = {"--headless=new", "--user-data-dir=" + home, "--host-resolver-rules=MAP *.scion.invalid ~NOTFOUND", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--allow-file-access-from-files", "--autoplay-policy=no-user-gesture-required", "--force-color-profile=srgb", "--disable-features=Translate,AutoupgradeMixedContent,msEdgeSidebarV2", "--allow-running-insecure-content", "about:blank"};
 #ifndef _WIN32   /* (on Windows it takes the system's language itself) */
     if (const char *l = getenv("LANG")) { Str c = l; c = c.substr(0, c.find('.')); for (char &x : c) if (x == '_') x = '-'; if (c.size() > 1 && c != "POSIX") a.insert(a.begin(), "--lang=" + c); }
     if (!getuid()) a.insert(a.begin(), "--no-sandbox");   /* it does not start as root with it */
@@ -402,7 +416,7 @@ static bool launch(const Str &dir) {
     Str exe = browser();
 #ifdef _WIN32
     if (exe == WEBVIEW2) {
-        Str args = "--disable-features=CalculateNativeWinOcclusion,AutoupgradeMixedContent"; for (auto &x : a) if (x.compare(0, 6, "--host") == 0) args += " \"" + x + "\""; else if (x.compare(0, 8, "--allow-") == 0 || x.compare(0, 10, "--autoplay") == 0) args += " " + x;   /* a window out of sight goes on being painted */
+        Str args = "--disable-features=CalculateNativeWinOcclusion,AutoupgradeMixedContent"; for (auto &x : a) if (x.compare(0, 6, "--host") == 0) args += " \"" + x + "\""; else if (x.compare(0, 8, "--allow-") == 0 || x.compare(0, 8, "--force-") == 0 || x.compare(0, 10, "--autoplay") == 0) args += " " + x;   /* a window out of sight goes on being painted */
         g_view2 = g_up = wv2::start(home, own_dir(), args, take);
     } else
 #endif
