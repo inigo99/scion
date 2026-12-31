@@ -630,7 +630,7 @@ void mw_embed_segues(id controller);   /* segues.m */
     if ((self = [self initWithWindow:nil])) { _windowNibPath = [p copy]; _windowNibName = [[[p lastPathComponent] stringByDeletingPathExtension] copy]; _owner = o; }
     return self;
 }
-- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; [_window release]; [_contentViewController release]; [_windowFrameAutosaveName release]; [_windowNibName release]; [_windowNibPath release]; [super dealloc]; }
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_window.windowController == self) _window.windowController = nil; [_window release]; [_contentViewController release]; [_windowFrameAutosaveName release]; [_windowNibName release]; [_windowNibPath release]; [super dealloc]; }
 - (void)setWindow:(NSWindow *)w {
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     if (_window) [nc removeObserver:self name:NSWindowWillCloseNotification object:_window];
@@ -2020,7 +2020,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 /* a text view: the text is its NSTextStorage, laid out with its runs and paragraph styles (coretext.m); the selection
  * and a caret; clicking and dragging, typing, deleting, moving by character, word and line, and copy/paste. A window's
  * field editor is one too: on a single line it scrolls sideways, and over a password it shows dots.
- * ponytail: text an input method is still composing is not shown (only what it commits), no undo. */
+ * ponytail: text an input method is still composing is not shown (only what it commits). */
 /* a change that can be undone: what is at range now was old. Typing goes on in the same one */
 @interface _MWEdit : NSObject { @public NSRange range, sel; NSAttributedString *old; } @end
 @implementation _MWEdit - (void)dealloc { [old release]; [super dealloc]; } @end

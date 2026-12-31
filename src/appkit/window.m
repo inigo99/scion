@@ -42,6 +42,8 @@ static const struct { const char *sel; NSString *const *name; } g_window_notes[]
 
 static NSArray *appear_begin(NSView *v, BOOL on);   /* below, with NSView */
 static void appear_end(NSArray *a, BOOL on);
+/* soon, if the window is still there: it is not kept for this */
+static void mw_later(NSInteger wid, SEL what) { dispatch_async(dispatch_get_main_queue(), ^{ [[NSApp windowWithWindowNumber:wid] performSelector:what]; }); }
 @implementation NSWindow
 + (BOOL)allowsAutomaticWindowTabbing { return NO; }
 + (void)setAllowsAutomaticWindowTabbing:(BOOL)f { }
@@ -101,7 +103,7 @@ NSWindow *mw_main_window(void) { return g_main; }
 - (void)_mwTellKey {   /* the keys came or went: said once each time */
     if (_isKey == _toldKey || _closed) return; _toldKey = _isKey;
     if (_isKey) { [NSApp performSelector:@selector(_mwSetActive:) withObject:self]; [self becomeKeyWindow]; if ([self canBecomeMainWindow]) _mw_main(self, YES); }
-    else { [self resignKeyWindow]; if (g_main == self) [self performSelector:@selector(_mwLeft) withObject:nil afterDelay:0]; mw_tracking_update(self, nil, YES); }
+    else { [self resignKeyWindow]; if (g_main == self) mw_later(_wid, @selector(_mwLeft)); mw_tracking_update(self, nil, YES); }
 }
 - (void)_mwLeft { if (g_main == self && !_isKey && ![NSApp keyWindow]) _mw_main(self, NO); }   /* the keys went to another program */
 - (void)dealloc {
@@ -125,7 +127,7 @@ NSWindow *mw_main_window(void) { return g_main; }
 - (BOOL)_mwRefresh {
     MwWindowInfo i;
     if (ui(UI_WINDOW_INFO, _wid, U(&i), 0, 0, 0) < 0) return NO;
-    _isKey = i.key != 0; if (_isKey != _toldKey) [self performSelector:@selector(_mwTellKey) withObject:nil afterDelay:0]; _isVisible = i.visible != 0; _isFS = i.fullscreen != 0;
+    _isKey = i.key != 0; if (_isKey != _toldKey) mw_later(_wid, @selector(_mwTellKey)); _isVisible = i.visible != 0; _isFS = i.fullscreen != 0;
     if (i.minimized || i.w <= 0 || i.h <= 0) { _isMini = i.minimized != 0; return NO; }
     _info = i;
     _scale = i.dpi ? i.dpi / 96.0 : mw_scale0();

@@ -10,7 +10,7 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | Library (source folder) | Classes | Categories | Methods | Files |
 |---|---:|---:|---:|---:|
 | Foundation (`src/foundation`) | 238 | 91 | 2857 | 28 |
-| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 384 | 181 | 3889 | 46 |
+| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 388 | 195 | 3978 | 48 |
 | Metal, Metal 4, MetalFX (`src/metal`) | 74 | 7 | 629 | 3 |
 | GameController (`src/gamecontroller`) | 23 | 0 | 131 | 1 |
 | Objective-C runtime (`src/objc`) | 8 | 0 | 88 | 1 |
@@ -29,13 +29,13 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | Network (`src/swift/Network`) | 49 | 135 | 2 |
 | StoreKit (`src/swift/StoreKit`) | 14 | 18 | 1 |
 | SwiftData (`src/swift/SwiftData`) | 25 | 117 | 3 |
-| SwiftUI (`src/swift/SwiftUI`) | 433 | 1975 | 34 |
+| SwiftUI (`src/swift/SwiftUI`) | 435 | 1979 | 35 |
 | Symbols (`src/swift/Symbols`) | 14 | 46 | 1 |
 | UniformTypeIdentifiers (`src/swift/UniformTypeIdentifiers`) | 2 | 181 | 1 |
 | WidgetKit (`src/swift/WidgetKit`) | 12 | 22 | 1 |
 | _AppIntents_SwiftUI (`src/swift/_AppIntents_SwiftUI`) | 0 | 1 | 1 |
 | _StoreKit_SwiftUI (`src/swift/_StoreKit_SwiftUI`) | 8 | 9 | 1 |
-| **All Swift sources** | 918 | 4167 | 67 |
+| **All Swift sources** | 920 | 4171 | 68 |
 
 Methods are counted by declaration (`- (` and `+ (` at the start of a line). A category adds methods to a class
 defined elsewhere. A Swift "member" is a public `func`, `var`, `let`, `init` or `subscript`; "All Swift sources"

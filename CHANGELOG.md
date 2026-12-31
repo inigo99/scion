@@ -18,7 +18,12 @@
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
-- **Newer Swift APIs, up to macOS 26**: some four hundred that apps built today ask for as they start, CotEditor's among them (it does not open yet). Styles of the app's own, rows and sections in tables, tabs, `TimelineView`, `Transferable`, notifications as messages, JSON5, attributes by key path, Network by types, and a StoreKit that says there is no store.
+- **CotEditor opens, colors, edits, finds and saves.** For it, and for other code editors: text views use the layout manager that the app makes, with colors over the text, line numbers in a ruler, lines that are not wrapped, two views of
+  one text, and long texts of which only what is in sight is drawn.
+- **Undo in every text view**: typing is undone by words of typing, not letter by letter, and an app's own replacements too.
+- **Fixed: Swift classes that are observed by key crashed** when a method of theirs was called, and a class method that asked for `super`'s could be told it did not exist.
+- **Fixed**: what a panel is asked (find next, fonts) reaches the main window, menu items are what Swift apps expect when they look at who called, and the first window is told that it has the keys.
+- **Newer Swift APIs, up to macOS 26**: some four hundred that apps built today ask for as they start, CotEditor's among them. Styles of the app's own, rows and sections in tables, tabs, `TimelineView`, `Transferable`, notifications as messages, JSON5, attributes by key path, Network by types, and a StoreKit that says there is no store.
 - **More of Swift**: numbers, dates, durations, sizes and lists in the format and language of the place (`formatted()`), Markdown and `AttributedString`, `UTType` whole, `Mutex` and `Atomic`,
   `OSSignposter`. Apps built with today's Xcode ask for them as they start.
 - **Fixed, and important: removing a symbolic link to a folder removed what was in that folder** (`NSFileManager`), and copying or moving onto a file replaced it without a word. A link goes alone now, what is
