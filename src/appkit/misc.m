@@ -718,31 +718,6 @@ static NSData *wav_decode(NSData *d, int *rate, int *channels) {
 - (BOOL)setName:(NSString *)n { [_name release]; _name = [n copy]; return YES; }
 @end
 
-/* NSDatePicker: shows the date as text (ponytail: no stepper or calendar to pick with) */
-@interface NSDatePicker : NSControl
-@property(copy) NSDate *dateValue, *minDate, *maxDate; @property NSTimeInterval timeInterval;
-@property NSInteger datePickerStyle, datePickerMode, datePickerElements;
-@property(copy) NSCalendar *calendar; @property(copy) NSLocale *locale; @property(copy) NSTimeZone *timeZone;
-@property(retain) NSColor *textColor, *backgroundColor; @property BOOL drawsBackground, bezeled, bordered, presentsCalendarOverlay;
-@property(assign) id delegate;
-@end
-@implementation NSDatePicker
-- (void)dealloc { [_dateValue release]; [_minDate release]; [_maxDate release]; [_calendar release]; [_locale release]; [_timeZone release]; [_textColor release]; [_backgroundColor release]; [super dealloc]; }
-- (id)objectValue { return _dateValue; }
-- (void)setObjectValue:(id)v { if ([v isKindOfClass:[NSDate class]]) self.dateValue = v; }
-- (void)setDateValue:(NSDate *)d { [_dateValue release]; _dateValue = [d copy]; self.needsDisplay = YES; }
-- (NSSize)intrinsicContentSize { return NSMakeSize(120, 22); }
-- (void)drawRect:(NSRect)r {
-    if (!_dateValue) return;
-    NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease];
-    BOOL date = (_datePickerElements & 0xe0) != 0 || !_datePickerElements, time = (_datePickerElements & 0x0c) != 0;
-    f.dateStyle = date ? NSDateFormatterMediumStyle : NSDateFormatterNoStyle; f.timeStyle = time ? NSDateFormatterShortStyle : NSDateFormatterNoStyle;
-    if (_locale) f.locale = _locale;
-    if (_timeZone) f.timeZone = _timeZone;
-    mw_draw_text_in([f stringFromDate:_dateValue], NSInsetRect(self.bounds, 4, 2), self.font ?: [NSFont systemFontOfSize:13], _textColor ?: [NSColor controlTextColor], NSTextAlignmentLeft, NSLineBreakByTruncatingTail, NO, YES);
-}
-@end
-
 /* NSUserInterfaceItemIdentification on view controllers */
 @implementation NSViewController (MWIdentifier)
 - (NSString *)identifier { return objc_getAssociatedObject(self, @selector(identifier)); }

@@ -24,13 +24,14 @@ NSDictionary *mw_cell_nib(id cell);   /* nib.m */
 @implementation NSSwitch (MWNib)
 - (void)_mwDecodeNib:(NSCoder *)c { [super _mwDecodeNib:c]; id v = [c decodeObjectForKey:@"NSControlContents"]; if ([v respondsToSelector:@selector(integerValue)]) self.state = [v integerValue]; }
 @end
-@interface NSDatePicker : NSControl @property NSInteger datePickerStyle, datePickerMode, datePickerElements; @property (copy) NSDate *dateValue; @end
 @implementation NSDatePicker (MWNib)
 - (void)_mwDecodeNib:(NSCoder *)c {
     [super _mwDecodeNib:c];
     NSDictionary *a = mw_cell_nib([c decodeObjectForKey:@"NSCell"]); if (!a) return;
+    self.bezeled = YES; self.drawsBackground = [a[@"NSDrawsBackground"] boolValue];
     if (a[@"NSDatePickerElements"]) self.datePickerElements = [a[@"NSDatePickerElements"] integerValue];
     self.datePickerStyle = [a[@"NSDatePickerType"] integerValue]; self.datePickerMode = [a[@"NSDatePickerMode"] integerValue];
+    for (NSString *k in @[@"minDate", @"maxDate", @"timeZone"]) { id v = a[[k isEqual:@"minDate"] ? @"NSMinDate" : [k isEqual:@"maxDate"] ? @"NSMaxDate" : @"NSTimeZone"]; if (v && v != [NSNull null]) [self setValue:v forKey:k]; }
     if ([a[@"NSContents"] isKindOfClass:[NSDate class]]) self.dateValue = a[@"NSContents"];
 }
 @end
