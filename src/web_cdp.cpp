@@ -100,7 +100,7 @@ static Str native(const Str &p) { return thin(darwin_to_win(p.c_str(), -1).c_str
 static bool start(const Str &exe, const Msg &args) {
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE}; HANDLE r0, w0, r1, w1; if (!CreatePipe(&r0, &w0, &sa, 1 << 20) || !CreatePipe(&r1, &w1, &sa, 1 << 20)) return false;
     SetHandleInformation(w0, HANDLE_FLAG_INHERIT, 0); SetHandleInformation(r1, HANDLE_FLAG_INHERIT, 0);
-    Str c = "\"" + exe + "\""; for (auto &a : args) c += " \"" + a + "\""; c += " --remote-debugging-io-pipes=" + std::to_string((uint32_t)(uintptr_t)r0) + "," + std::to_string((uint32_t)(uintptr_t)w1);
+    Str c = "\"" + exe + "\""; for (auto &a : args) c += " \"" + a + "\""; c += " --remote-debugging-pipe --remote-debugging-io-pipes=" + std::to_string((uint32_t)(uintptr_t)r0) + "," + std::to_string((uint32_t)(uintptr_t)w1);
     /* only those two handles go to it */
     SIZE_T n = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &n); std::vector<char> al(n); STARTUPINFOEXW si{}; si.StartupInfo.cb = sizeof si; si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)al.data(); HANDLE both[2] = {r0, w1};
     InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &n); UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, both, sizeof both, nullptr, nullptr);
@@ -144,8 +144,9 @@ static std::recursive_mutex g_mu;   /* all that follows */
 static std::mutex g_putmu, g_outmu; static std::condition_variable g_outcv; static std::deque<Str> g_sent; static bool g_up, g_ended;
 static int g_n, g_ask; static std::map<int, Then> g_then; static std::map<int, std::pair<int, std::function<void(const Msg &)>>> g_asks; static std::map<int, std::unique_ptr<View>> g_views; static Str g_agent;
 static void say(const Msg &m) { Str b; for (auto &f : m) { uint32_t k = (uint32_t)f.size(); b.append((char *)&k, 4); b += f; } { std::lock_guard<std::mutex> l(g_outmu); g_sent.push_back(std::move(b)); } g_outcv.notify_one(); }
+static void trace(const char *way, const char *p, size_t n) { static const bool on = getenv("SCION_WEB_LOG") != nullptr; if (on) fprintf(stderr, "[web] %s %.*s\n", way, (int)std::min<size_t>(n, 400), p); }
 static void call(const Str &session, const char *method, const Str &params, Then t = nullptr) {
-    int n = ++g_n; if (t) g_then[n] = std::move(t); Str m = "{\"id\":" + std::to_string(n) + ",\"method\":\"" + method + "\",\"params\":{" + params + "}" + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"; m += '\0'; std::lock_guard<std::mutex> l(g_putmu); put(m.data(), m.size());
+    int n = ++g_n; if (t) g_then[n] = std::move(t); Str m = "{\"id\":" + std::to_string(n) + ",\"method\":\"" + method + "\",\"params\":{" + params + "}" + (session.empty() ? "" : ",\"sessionId\":" + q(session)) + "}"; trace(">>", m.data(), m.size()); m += '\0'; std::lock_guard<std::mutex> l(g_putmu); put(m.data(), m.size());
 }
 static void call(View *v, const char *method, const Str &params = "", Then t = nullptr) { call(v->session, method, params, std::move(t)); }
 static int ask(View *v, std::function<void(const Msg &)> f) { g_asks[++g_ask] = {v->id, std::move(f)}; return g_ask; }
@@ -368,7 +369,7 @@ static void hear(void) {
     Str b; std::vector<char> in(1 << 20); size_t seen = 0; long n;
     while ((n = get(in.data(), in.size())) > 0) {
         b.append(in.data(), (size_t)n); size_t at = 0, z; while ((z = b.find('\0', std::max(at, seen))) != Str::npos) {
-            Reader r{b.data() + at, b.data() + z}; J j = r.value(); at = z + 1; seen = 0; std::lock_guard<std::recursive_mutex> l(g_mu);
+            trace("<<", b.data() + at, z - at); Reader r{b.data() + at, b.data() + z}; J j = r.value(); at = z + 1; seen = 0; std::lock_guard<std::recursive_mutex> l(g_mu);
             if (j["id"].t == J::NUM) { auto i = g_then.find((int)j["id"].n); if (i != g_then.end()) { Then t = std::move(i->second); g_then.erase(i); t(j["result"], j["error"]); } } else event(j);
         }
         b.erase(0, at); seen = b.size();
