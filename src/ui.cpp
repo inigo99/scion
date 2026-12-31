@@ -199,6 +199,8 @@ static void bar_color(Win *w) {   /* w->pmu held: premultiplied, as the pixels *
         unsigned long v[4] = {}, n = 0; for (int x = 0; x < w->pw; x += 4, n++) for (int k = 0; k < 4; k++) v[k] += w->px[(size_t)x] >> k * 8 & 255;
         c = 0; for (int k = 0; k < 4; k++) c |= (uint32_t)(v[k] / n) << k * 8;
         if (!w->backdrop) c |= 0xFF000000;
+        /* a first row of light and dark parts: their mean leaves the letters without contrast */
+        unsigned al = std::max(1u, c >> 24), l = ((c & 255) + (c >> 8 & 255) * 2 + (c >> 16 & 255)) / 4 * 255 / al; if (system_dark() ? l > 110 : l < 145) c = system_dark() ? 0xFF202020 : 0xFFF3F3F3;
     }
     if (c == w->bar) return;
     w->bar = c; if (GetMenu(w->hwnd)) DrawMenuBar(w->hwnd);

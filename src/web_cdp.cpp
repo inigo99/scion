@@ -3,7 +3,7 @@
  * ends with a zero. The messages of the program's side are those of web_linux.cpp.
  * What Chromium has no way to do, and how it is done: a page of a scheme of the program's lives at https://HOST.SCHEME.scion.invalid/, and one with no address at
  * http://blank.scion.invalid/ (".invalid" is reserved: nobody can have it); the program is told its own address, but the page's `location` says the other.
- * ponytail: user scripts do not reach frames of other sites (they are other processes); each picture is a PNG of the whole page, 60 a second here, 15 at other scales */
+ * ponytail: user scripts do not reach frames of other sites (they are other processes); each picture is a PNG of the whole page */
 #include "web.h"
 #include "uibridge.h"
 #include "scion.h"
@@ -143,9 +143,9 @@ static bool g_view2;   /* WebView2 and not a browser */
 
 /* ======================================================================= the messages */
 struct View {
-    int id = 0, w = 1, h = 1; double zoom = 1; Str target, session, agent, app, title, url; bool ready = false, clear = false, dark = false, started = false, broken = false, busy = false, wide = false, shot = false, again = false, resized = false; double progress = 0; bool back = false, forward = false;
+    int id = 0, w = 1, h = 1; double zoom = 1; Str target, session, agent, app, title, url; bool ready = false, clear = false, dark = false, started = false, broken = false, busy = false, wide = false; double progress = 0; bool back = false, forward = false;
     std::vector<Msg> wait; Msg content; std::vector<Str> scripts; int gen = 0, setting = 0; std::map<Str, int> worlds; Msg schemes;
-    Str servedAt, served, servedAs; Msg headers; Str next, why, cast; std::vector<uint8_t> px; int pw = 0, ph = 0, cursor = -1;
+    Str servedAt, served, servedAs; Msg headers; Str next, why; std::vector<uint8_t> px; int pw = 0, ph = 0, cursor = -1;
 };
 typedef std::function<void(const J &result, const J &error)> Then;
 static std::recursive_mutex g_mu;   /* all that follows */
@@ -217,13 +217,9 @@ static void shown(View *v) {
     Str out((size_t)(x1 - x0) * (size_t)(y1 - y0) * 4, 0); for (int y = y0; y < y1; y++) memcpy(&out[(size_t)(y - y0) * (size_t)(x1 - x0) * 4], &px[(size_t)y * row + (size_t)x0 * 4], (size_t)(x1 - x0) * 4);
     v->px = std::move(px); v->pw = w; v->ph = h; v->busy = true; say({"frame", num(v->id), num(w), num(h), num(x0), num(y0), num(x1 - x0), num(y1 - y0), out});
 }
-static void metrics(View *v);
-static void shoot(View *v) {   /* a screencast's pictures have one pixel for each of the page's: at other scales they only tell that something has changed */
-    if (v->shot) { v->again = true; return; } v->shot = true; int id = v->id; call(v, "Page.captureScreenshot", "\"format\":\"png\",\"optimizeForSpeed\":true", [id](const J &r, const J &) { View *v = view(id); if (!v) return; v->shot = false; if (v->resized) { v->resized = false; metrics(v); if (v->zoom != 1) shoot(v); return; } if (!r["data"].s.empty()) v->next = r["data"].s; shown(v); if (v->again) { v->again = false; shoot(v); } });
-}
 static void metrics(View *v) {
-    v->px.clear(); v->pw = 0; if (v->shot) { v->resized = true; return; }   /* a screenshot puts back the size that there was when it began */
-    call(v, "Emulation.setDeviceMetricsOverride", "\"width\":" + num(std::max(1, (int)(v->w / v->zoom + .5))) + ",\"height\":" + num(std::max(1, (int)(v->h / v->zoom + .5))) + ",\"deviceScaleFactor\":" + num(v->zoom) + ",\"mobile\":false"); }
+    v->px.clear(); v->pw = 0;
+    call(v, "Emulation.setDeviceMetricsOverride", "\"width\":" + num(std::max(1, (int)(v->w / v->zoom + .5))) + ",\"height\":" + num(std::max(1, (int)(v->h / v->zoom + .5))) + ",\"deviceScaleFactor\":" + num(v->zoom) + ",\"scale\":" + num(v->zoom) + ",\"mobile\":false"); if (v->zoom != 1) call(v, "Emulation.setVisibleSize", "\"width\":" + num(v->w) + ",\"height\":" + num(v->h)); }   /* the scale: a screencast's picture has one pixel for each of the page's, and with it one for each of the screen's */
 static void look(View *v) { call(v, "Emulation.setEmulatedMedia", Str("\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"") + (v->dark ? "dark" : "light") + "\"}]"); call(v, "Emulation.setDefaultBackgroundColorOverride", v->clear ? "\"color\":{\"r\":0,\"g\":0,\"b\":0,\"a\":0}" : ""); }
 static void agent(View *v) { Str a = v->agent.empty() ? g_agent + (v->app.empty() ? "" : " " + v->app) : v->agent; if (!a.empty()) call(v, "Emulation.setUserAgentOverride", "\"userAgent\":" + q(a)); }
 
@@ -298,7 +294,7 @@ static void event(const J &j) {
         else if (v && m == "Target.targetDestroyed") { v->ready = false; say({"closed", num(v->id)}); } else if (v && v->ready && t["title"].s != v->title) state(v); return;
     }
     if (!v) return; const J &f = p["frame"]; int id = v->id;
-    if (m == "Page.screencastFrame") { call(v, "Page.screencastFrameAck", "\"sessionId\":" + num(p["sessionId"].n)); if (v->zoom == 1) { v->next = p["data"].s; shown(v); } else if (p["data"].s != v->cast) { v->cast = p["data"].s; shoot(v); } }   /* (a screenshot makes the browser send the same picture again) */
+    if (m == "Page.screencastFrame") { call(v, "Page.screencastFrameAck", "\"sessionId\":" + num(p["sessionId"].n)); v->next = p["data"].s; shown(v); }
     else if (m == "Fetch.requestPaused") paused(v, p);
     else if (m == "Runtime.bindingCalled") bound(v, p);
     else if (m == "Runtime.executionContextCreated") { const J &c = p["context"], &x = c["auxData"]; if (x["frameId"].s == v->target && !x["isDefault"].n) v->worlds[c["name"].s] = (int)c["id"].n; }
@@ -307,7 +303,8 @@ static void event(const J &j) {
     else if (m == "Page.frameRequestedNavigation") { if (p["frameId"].s == v->target) v->why = p["reason"].s; }
     else if (m == "Page.windowOpen") say({"policy", num(v->id), num(ask(v, [](const Msg &) {})), "1", here(p["url"].s), "GET", "0", "0", "0", "", "0", "1"});
     else if (m == "Page.frameNavigated") {
-        if (!f["parentId"].s.empty()) return; if (!f["unreachableUrl"].s.empty()) { if (!v->broken) failed(v, f["unreachableUrl"].s, "the server cannot be reached"); return; }
+        if (!f["parentId"].s.empty()) return;
+        if (!f["unreachableUrl"].s.empty()) { if (!v->broken) failed(v, f["unreachableUrl"].s, "the server cannot be reached"); return; }
         begin(v); v->url = here(f["url"].s + f["urlFragment"].s); v->title.clear(); v->progress = .5; v->cursor = -1; state(v, [](View *v) { say({"load", num(v->id), "2"}); });
     }
     else if (m == "Page.navigatedWithinDocument") { if (p["frameId"].s == v->target) state(v); }
@@ -332,7 +329,7 @@ static void edit(View *v, const Str &c) {
     else in_window(v, "document.execCommand(" + q(c) + ")");
 }
 static int modifiers(unsigned s) { return (s & 8 ? 1 : 0) | (s & 4 ? 2 : 0) | (s & 1 ? 8 : 0); }
-static Str mouse(View *v, const char *type, double x, double y, unsigned s) { return Str("\"type\":\"") + type + "\",\"x\":" + num(x / v->zoom) + ",\"y\":" + num(y / v->zoom) + ",\"modifiers\":" + num(modifiers(s)) + ",\"buttons\":" + num((s & 256 ? 1 : 0) | (s & 1024 ? 2 : 0) | (s & 512 ? 4 : 0)); }
+static Str mouse(View *v, const char *type, double x, double y, unsigned s) { return Str("\"type\":\"") + type + "\",\"x\":" + num(x) + ",\"y\":" + num(y) + ",\"modifiers\":" + num(modifiers(s)) + ",\"buttons\":" + num((s & 256 ? 1 : 0) | (s & 1024 ? 2 : 0) | (s & 512 ? 4 : 0)); }
 static void key(View *v, bool down, unsigned sym, uint32_t c, unsigned s) {
     static const struct { unsigned sym; int vk; const char *key, *code, *text; } K[] = {{0xff0d, 13, "Enter", "Enter", "\r"}, {0xff8d, 13, "Enter", "NumpadEnter", "\r"}, {0xff09, 9, "Tab", "Tab", ""}, {0xfe20, 9, "Tab", "Tab", ""}, {0xff08, 8, "Backspace", "Backspace", ""}, {0xffff, 46, "Delete", "Delete", ""}, {0xff1b, 27, "Escape", "Escape", ""}, {0xff51, 37, "ArrowLeft", "ArrowLeft", ""}, {0xff52, 38, "ArrowUp", "ArrowUp", ""}, {0xff53, 39, "ArrowRight", "ArrowRight", ""}, {0xff54, 40, "ArrowDown", "ArrowDown", ""}, {0xff50, 36, "Home", "Home", ""}, {0xff57, 35, "End", "End", ""}, {0xff55, 33, "PageUp", "PageUp", ""}, {0xff56, 34, "PageDown", "PageDown", ""}};
     int vk = 0; Str name, code, text; for (auto &k : K) if (k.sym == sym) { vk = k.vk; name = k.key; code = k.code; text = k.text; }
@@ -373,7 +370,7 @@ static void command(const Msg &m) {
     else if (op == "leave") call(v, "Input.dispatchMouseEvent", mouse(v, "mouseMoved", -1, -1, 0));
     else if (op == "key") key(v, d(2) != 0, (unsigned)d(3), (uint32_t)d(4), (unsigned)d(5));
     else if (op == "focus") call(v, "Emulation.setFocusEmulationEnabled", Str("\"enabled\":") + (d(2) != 0 ? "true" : "false"));
-    else if (op == "size") { int w = std::max(1, (int)d(2)), h = std::max(1, (int)d(3)); double z = d(4) > 0 ? std::max(.05, d(4)) : v->zoom; if (w == v->w && h == v->h && z == v->zoom) return; v->w = w; v->h = h; v->zoom = z; metrics(v); if (z != 1) shoot(v); }
+    else if (op == "size") { int w = std::max(1, (int)d(2)), h = std::max(1, (int)d(3)); double z = d(4) > 0 ? std::max(.05, d(4)) : v->zoom; if (w == v->w && h == v->h && z == v->zoom) return; v->w = w; v->h = h; v->zoom = z; metrics(v); }
     else if (op == "content") content(v, m);
     else if (op == "html") serve(v, s(2), "text/html; charset=utf-8", s(3));
     else if (op == "bytes") serve(v, s(2), (s(3).empty() ? "text/html" : s(3)) + (s(4).empty() ? "" : "; charset=" + s(4)), s(5));
