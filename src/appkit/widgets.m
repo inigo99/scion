@@ -1904,7 +1904,8 @@ SET_VAL(Transparent, _transparent, BOOL)
 /* the scrollers lie over the right and bottom edges, as thin bars that can be dragged, and only while there is something to
  * scroll to: they take no room (as macOS's overlay scrollers) */
 @interface NSTableView (MWFloats) - (BOOL)_mwFloats; @end
-@implementation NSScrollView { NSScroller *_v, *_h; NSClipView *_head; BOOL _tiling; }
+@interface NSView (ScionRuler) - (CGFloat)requiredThickness; - (instancetype)initWithScrollView:(NSScrollView *)s orientation:(NSUInteger)o; @end
+@implementation NSScrollView { NSScroller *_v, *_h; NSClipView *_head; BOOL _tiling; NSView *_ruler[2]; BOOL _hasRuler[2], _rulers, _ruled; }
 - (instancetype)initWithFrame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
         NSClipView *c = [[NSClipView alloc] initWithFrame:NSMakeRect(0, 0, r.size.width, r.size.height)];
@@ -1913,7 +1914,13 @@ SET_VAL(Transparent, _transparent, BOOL)
     }
     return self;
 }
-- (void)dealloc { [_contentView release]; [_backgroundColor release]; [_v release]; [_h release]; [_head release]; [super dealloc]; }
+/* rulers, at the left (1) and over the text (0). ponytail: a program's own (line numbers); AppKit's, which has nothing to draw here, takes no room */
+- (NSView *)_mwRuler:(int)i { if (!_ruler[i] && _hasRuler[i]) _ruler[i] = [[NSClassFromString(@"NSRulerView") alloc] initWithScrollView:self orientation:(NSUInteger)i]; return _ruler[i]; }
+- (void)_mwRuler:(int)i to:(NSView *)r { if (r == _ruler[i]) return; [_ruler[i] removeFromSuperview]; [_ruler[i] release]; _ruler[i] = [r retain]; if (r) _hasRuler[i] = YES; [self tile]; }
+- (NSView *)verticalRulerView { return [self _mwRuler:1]; } - (void)setVerticalRulerView:(NSView *)r { [self _mwRuler:1 to:r]; } - (NSView *)horizontalRulerView { return [self _mwRuler:0]; } - (void)setHorizontalRulerView:(NSView *)r { [self _mwRuler:0 to:r]; }
+- (BOOL)hasVerticalRuler { return _hasRuler[1]; } - (void)setHasVerticalRuler:(BOOL)f { _hasRuler[1] = f; [self tile]; } - (BOOL)hasHorizontalRuler { return _hasRuler[0]; } - (void)setHasHorizontalRuler:(BOOL)f { _hasRuler[0] = f; [self tile]; }
+- (BOOL)rulersVisible { return _rulers; } - (void)setRulersVisible:(BOOL)f { _rulers = f; [self tile]; }
+- (void)dealloc { [_ruler[0] release]; [_ruler[1] release]; [_contentView release]; [_backgroundColor release]; [_v release]; [_h release]; [_head release]; [super dealloc]; }
 - (void)setContentView:(NSClipView *)c {
     if (c == _contentView) return;
     [_contentView removeFromSuperview]; [c retain]; [_contentView release]; _contentView = c;
@@ -1938,6 +1945,11 @@ SET_VAL(Transparent, _transparent, BOOL)
         _head.frame = NSMakeRect(0, self.isFlipped ? 0 : b.size.height - h, b.size.width, h);
         [_contentView setFrame:NSMakeRect(0, self.isFlipped ? h : 0, b.size.width, fmax(0, b.size.height - h))];
     }
+    CGFloat room[2] = {0, 0}; for (int i = 0; i < 2; i++) { NSView *q = _ruler[i]; BOOL on = _rulers && _hasRuler[i] && q && [q class] != NSClassFromString(@"NSRulerView"); q.hidden = !on; if (on) { if (q.superview != self) [self addSubview:q]; room[i] = [q requiredThickness]; } }
+    if (!hv && (_ruled || room[0] > 0 || room[1] > 0)) {
+        _ruled = room[0] > 0 || room[1] > 0; BOOL f = self.isFlipped; CGFloat in = fmax(0, b.size.height - room[0]);
+        _contentView.frame = NSMakeRect(room[1], f ? room[0] : 0, fmax(0, b.size.width - room[1]), in); if (room[1] > 0) _ruler[1].frame = NSMakeRect(0, f ? room[0] : 0, room[1], in); if (room[0] > 0) _ruler[0].frame = NSMakeRect(room[1], f ? 0 : in, fmax(0, b.size.width - room[1]), room[0]);
+    }
     if (!hv && [self _mwFloating]) [_contentView setFrame:NSInsetRect(b, 8, 10)];   /* inside its pane of glass */
     _tiling = NO;
     [self _mwShowScrollers];
@@ -1955,6 +1967,7 @@ SET_VAL(Transparent, _transparent, BOOL)
     mw_glass(NSInsetRect(self.bounds, 5, 5), 14, nil, 0);
 }
 - (void)_mwShowScrollers {
+    if (_ruled) { _ruler[0].needsDisplay = YES; _ruler[1].needsDisplay = YES; }
     NSView *doc = self.documentView; NSRect c = _contentView.frame, d = doc.frame, b = _contentView.bounds; if ([self _mwFloating]) c.size.width += 3;
     BOOL v = _hasVerticalScroller && doc && d.size.height > b.size.height + 1, h = _hasHorizontalScroller && doc && d.size.width > b.size.width + 1;
     if (v || _v) {

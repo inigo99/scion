@@ -398,6 +398,7 @@ public struct NSHostingSizingOptions: OptionSet, Sendable {
     open override var intrinsicContentSize: NSSize { sizingOptions.contains(.intrinsicContentSize) ? host.idealSize : NSSize(width: -1, height: -1) }
     open var sizingOptions: NSHostingSizingOptions = .standardBounds { didSet { invalidateIntrinsicContentSize() } }
     open override var fittingSize: NSSize { host.idealSize }
+    @objc func _mwMost() -> NSSize { sizingOptions.contains(.maxSize) ? host.sizeThatFits(CGSize(width: 1e6, height: 1e6)) : NSSize(width: 1e6, height: 1e6) }   // asked by a split view
     open override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); host.frame = bounds }
     public func sizeThatFits(in size: CGSize) -> CGSize { host.sizeThatFits(size) }
 }

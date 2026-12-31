@@ -13,6 +13,7 @@
 - (BOOL)splitView:(id)s canCollapseSubview:(NSView *)v; - (BOOL)splitView:(id)s shouldAdjustSizeOfSubview:(NSView *)v; - (void)splitView:(id)s resizeSubviewsWithOldSize:(NSSize)o; - (void)splitViewDidResizeSubviews:(NSNotification *)n; - (void)splitViewWillResizeSubviews:(NSNotification *)n; - (NSRect)splitView:(id)s effectiveRect:(NSRect)r forDrawnRect:(NSRect)d ofDividerAtIndex:(NSInteger)i; @end
 extern NSString *const NSSplitViewDidResizeSubviewsNotification; NSNotificationName const NSSplitViewWillResizeSubviewsNotification = @"NSSplitViewWillResizeSubviewsNotification";
 @interface NSSplitView (ScionParts) - (void)adjustSubviews; - (CGFloat)minPossiblePositionOfDividerAtIndex:(NSInteger)i; - (CGFloat)maxPossiblePositionOfDividerAtIndex:(NSInteger)i; - (void)setPosition:(CGFloat)p ofDividerAtIndex:(NSInteger)i; - (void)drawDividerInRect:(NSRect)r; @end
+@interface NSObject (ScionHosting) - (NSSize)_mwMost; @end
 @implementation NSSplitView { BOOL _busy, _placed; id _splitDelegate; NSInteger _style, _dragging; NSString *_autosave; NSMutableDictionary *_holding; NSColor *_dividerColor; }
 - (void)dealloc { [_autosave release]; [_holding release]; [_dividerColor release]; [super dealloc]; }
 - (id)delegate { return _splitDelegate; } - (void)setDelegate:(id)d { _splitDelegate = d; }
@@ -61,6 +62,10 @@ static CGFloat start(NSSplitView *s, NSRect r) { return s.isVertical ? r.origin.
     CGFloat *least = calloc(n, sizeof *least); for (NSUInteger i = 0; i < n; i++) { NSSize m = mw_least_size(p[i]); least[i] = ceil(self.isVertical ? m.width : m.height); }
     for (NSUInteger i = 0; i < n; i++)   /* one that is too small for its contents takes from those that have room, the last first */
         for (NSUInteger j = n; s[i] < least[i] && j-- > 0; ) { CGFloat spare = MIN(least[i] - s[i], s[j] - MAX(least[j], 20)); if (j != i && spare > 0) { s[j] -= spare; s[i] += spare; } }
+    for (NSUInteger i = 0; i < n; i++) {   /* and one of SwiftUI that has a size of its own gives the rest away */
+        if (![p[i] respondsToSelector:@selector(_mwMost)]) continue; NSSize m = [(id)p[i] _mwMost]; CGFloat extra = s[i] - MAX(self.isVertical ? m.width : m.height, least[i]); if (extra <= 0) continue;
+        for (NSUInteger j = n; j-- > 0; ) if (j != i && ![p[j] respondsToSelector:@selector(_mwMost)]) { s[i] -= extra; s[j] += extra; break; }
+    }
     free(least);
     [self _place:s of:p]; free(s); free(can);
 }
@@ -449,8 +454,6 @@ KEPT(NSTextView, unsigned long long, enabledTextCheckingTypes, setEnabledTextChe
 - (NSDictionary *)selectedTextAttributes { return objc_getAssociatedObject(self, @selector(selectedTextAttributes)) ?: @{NSBackgroundColorAttributeName: [NSColor selectedTextBackgroundColor], NSForegroundColorAttributeName: [NSColor selectedTextColor]}; }
 - (void)setSelectedTextAttributes:(NSDictionary *)a { objc_setAssociatedObject(self, @selector(selectedTextAttributes), a, OBJC_ASSOCIATION_COPY_NONATOMIC); }
 @end
-KEPT(NSScrollView, BOOL, rulersVisible, setRulersVisible, NO) KEPT(NSScrollView, BOOL, hasHorizontalRuler, setHasHorizontalRuler, NO) KEPT(NSScrollView, BOOL, hasVerticalRuler, setHasVerticalRuler, NO)
-@implementation NSScrollView (ScionRulers) KEPT_ID(NSScrollView, NSView *, verticalRulerView, setVerticalRulerView) KEPT_ID(NSScrollView, NSView *, horizontalRulerView, setHorizontalRulerView) @end   /* ponytail: kept, not laid out: line numbers in a ruler are not seen */
 @implementation NSColor (ScionCatalogs)
 /* "System" and "controlTextColor": the color of that name; else one of the app's assets */
 + (NSColor *)colorWithCatalogName:(NSString *)c colorName:(NSString *)n { SEL s = NSSelectorFromString(n ?: @""); return [c isEqualToString:@"System"] && [NSColor respondsToSelector:s] ? [NSColor performSelector:s] : [NSColor colorNamed:n]; }

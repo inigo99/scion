@@ -230,7 +230,6 @@ static id symbols(Class c, CGFloat p, NSInteger scale, NSColor *color) { NSImage
 - (NSUInteger)allowedTouchTypes { return 0; } - (void)setAllowedTouchTypes:(NSUInteger)t { }
 @end
 @implementation NSScrollView (ScionKept)
-- (BOOL)hasVerticalRuler { return NO; } - (void)setHasVerticalRuler:(BOOL)f { } - (BOOL)hasHorizontalRuler { return NO; } - (void)setHasHorizontalRuler:(BOOL)f { }
 - (NSCursor *)documentCursor { return nil; } - (void)setDocumentCursor:(NSCursor *)c { }
 - (void)setLineScroll:(CGFloat)v { } - (void)setPageScroll:(CGFloat)v { } - (void)setVerticalLineScroll:(CGFloat)v { } - (void)setHorizontalLineScroll:(CGFloat)v { } - (void)setVerticalPageScroll:(CGFloat)v { } - (void)setHorizontalPageScroll:(CGFloat)v { }
 @end
