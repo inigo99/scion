@@ -1,6 +1,6 @@
 /* session.m — what menu bar utilities ask of the Mac around them and has no counterpart here, answered as a Mac answers when
- * the permission is not given or the thing is not there: what other apps show in their windows (others.m has the windows), event taps
- * (none), the keychain (nothing stored), input sources, the Touch Bar, power assertions of others. Also the small classes and
+ * the permission is not given or the thing is not there: what other apps show in their windows (others.m has the windows), the
+ * keychain (nothing stored), input sources, the Touch Bar, power assertions of others. Also the small classes and
  * the names (constants) that come with them. An app that only looks starts; one that lives off these cannot do its work. */
 #import "internal.h"
 
@@ -12,19 +12,56 @@ int AXObserverCreate(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return
 int AXObserverAddNotification(CFTypeRef o, CFTypeRef e, CFStringRef n, void *ctx) { return AX_DISABLED; }
 int AXObserverRemoveNotification(CFTypeRef o, CFTypeRef e, CFStringRef n) { return AX_DISABLED; }
 CFTypeRef AXObserverGetRunLoopSource(CFTypeRef o) { return NULL; }
-CFTypeRef CGEventTapCreate(int where, int place, int opts, uint64_t mask, void *cb, void *ctx) { return NULL; }
-CFTypeRef CGEventTapCreateForPid(int pid, int place, int opts, uint64_t mask, void *cb, void *ctx) { return NULL; }
-void CGEventTapEnable(CFTypeRef t, bool on) { }
 CFTypeRef CGEventSourceCreate(int state) { return NULL; }
 double CGEventSourceSecondsSinceLastEventType(int state, uint32_t type) { return 0; }   /* the user is there */
 uint64_t CGEventSourceFlagsState(int state) { return [NSEvent modifierFlags]; }
 void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CFTypeRef s, uint32_t f, uint32_t st) { }
 int AXObserverCreateWithInfoCallback(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return AX_DISABLED; }
-bool CGEventTapIsEnabled(CFTypeRef t) { return false; }
 void CGEventSourceSetLocalEventsSuppressionInterval(CFTypeRef s, double t) { } double CGEventSourceGetLocalEventsSuppressionInterval(CFTypeRef s) { return .25; }
 bool CGPreflightPostEventAccess(void) { return false; }
 bool CGRequestPostEventAccess(void) { return false; }
 bool CGPreflightScreenCaptureAccess(void) { return false; }
+
+/* ---------------- event taps: the keys and clicks given to any program, once the user has said so to this app. It is asked at each start until then,
+ * and "no" is what Return and Escape answer. ponytail: they listen only; one that would change or stop events gets NULL, as without permission */
+@interface _MWEventTap : NSObject { @public CFTypeRef (*cb)(void *, uint32_t, CFTypeRef, void *); void *ctx; uint64_t mask; BOOL on; } @end
+static _MWEventTap *g_taps[16]; static NSString *const LISTEN = @"ScionMaySeeKeysEverywhere";
+static void listen_again(void) {
+    uint64_t m = 0; for (int i = 0; i < 16; i++) if (g_taps[i] && g_taps[i]->on) m |= g_taps[i]->mask;
+    uint32_t h = 0; static const struct { uint64_t of; int type; } all[] = {{1 << 10, UI_EV_KEY_DOWN}, {1 << 11, UI_EV_KEY_UP}, {1 << 12, UI_EV_FLAGS}, {1 << 1 | 1 << 3 | 1 << 25, UI_EV_MOUSE_DOWN}, {1 << 2 | 1 << 4 | 1 << 26, UI_EV_MOUSE_UP}, {1 << 5 | 1 << 6 | 1 << 7 | 1 << 27, UI_EV_MOUSE_MOVE}, {1 << 22, UI_EV_SCROLL}};
+    for (int i = 0; i < 7; i++) if (m & all[i].of) h |= 1u << all[i].type;
+    ui(UI_LISTEN, h, 0, 0, 0, 0);
+}
+static void tap_gone(_MWEventTap *t) { for (int i = 0; i < 16; i++) if (g_taps[i] == t) { g_taps[i] = nil; listen_again(); return; } }
+@implementation _MWEventTap - (void)dealloc { tap_gone(self); [super dealloc]; } @end
+static BOOL may_listen(void) { return [[NSUserDefaults standardUserDefaults] boolForKey:LISTEN]; }
+static BOOL ask_to_listen(void) {
+    static BOOL asked; if (may_listen()) return YES; if (asked || ![NSThread isMainThread] || !NSApp) return NO; asked = YES;
+    if (ui(UI_LISTEN, 0, 0, 0, 0, 0) != 1) return NO;
+    NSAlert *a = [[[NSAlert alloc] init] autorelease]; BOOL es = [[NSLocale preferredLanguages].firstObject hasPrefix:@"es"]; NSString *who = [NSProcessInfo processInfo].processName; a.alertStyle = NSAlertStyleCritical;
+    a.messageText = [NSString stringWithFormat:es ? @"“%@” quiere ver todo lo que tecleas" : @"“%@” would like to see everything you type", who];
+    a.informativeText = es ? @"Verá las teclas y los clics que das en cualquier programa, contraseñas incluidas: a diferencia de un Mac, aquí no se le ocultan. Permítelo solo si te fías de esta app."
+                           : @"It will see the keys and clicks you give to any program, passwords included: unlike on a Mac, they are not hidden from it here. Allow it only if you trust this app.";
+    [a addButtonWithTitle:es ? @"No permitir" : @"Don’t Allow"]; [a addButtonWithTitle:es ? @"Permitir" : @"Allow"];
+    if ([a runModal] == NSAlertSecondButtonReturn) { [[NSUserDefaults standardUserDefaults] setBool:YES forKey:LISTEN]; [[NSUserDefaults standardUserDefaults] synchronize]; }
+    return may_listen();
+}
+CFTypeRef CGEventTapCreate(int where, int place, int opts, uint64_t mask, void *cb, void *ctx) {
+    int i = 0; while (i < 16 && g_taps[i]) i++; if (i == 16 || !(opts & 1) || !cb || !ask_to_listen()) return NULL;
+    _MWEventTap *t = [[_MWEventTap alloc] init]; t->cb = cb; t->ctx = ctx; t->mask = mask; t->on = YES;
+    g_taps[i] = t; listen_again(); return (CFTypeRef)t;
+}
+CFTypeRef CGEventTapCreateForPid(int pid, int place, int opts, uint64_t mask, void *cb, void *ctx) { return NULL; }
+void CGEventTapEnable(CFTypeRef t, bool on) { if (t && ((_MWEventTap *)t)->on != on) { ((_MWEventTap *)t)->on = on; listen_again(); } } bool CGEventTapIsEnabled(CFTypeRef t) { return t && ((_MWEventTap *)t)->on; }
+bool CGPreflightListenEventAccess(void) { return may_listen(); } bool CGRequestListenEventAccess(void) { return ask_to_listen(); }
+uint32_t CGEventGetType(CFTypeRef e); CFTypeRef CFRunLoopSourceCreate(void *, long, void *);
+void mw_heard(NSEvent *e) {
+    CFTypeRef c = e.CGEvent; uint32_t k = CGEventGetType(c); 
+    for (int i = 0; i < 16; i++) { _MWEventTap *t = [g_taps[i] retain]; if (t && t->on && t->mask >> k & 1) t->cb(NULL, k, c, t->ctx); [t release]; }
+}
+/* the source is what a program adds to its loop: nobody signals it, events come with this program's own */
+CFTypeRef CFMachPortCreateRunLoopSource(CFTypeRef a, CFTypeRef p, long order) { if (!p) return NULL; long c[10] = {0} /* CFRunLoopSourceContext */; return CFRunLoopSourceCreate(NULL, order, c); }
+void CFMachPortInvalidate(CFTypeRef p) { if ([(id)p isKindOfClass:[_MWEventTap class]]) tap_gone((_MWEventTap *)p); }
 
 /* ======================================================================= other windows, the login session, displays */
 CFArrayRef CGWindowListCreateDescriptionFromArray(CFArrayRef a) { return (CFArrayRef)[[NSArray alloc] init]; }
@@ -110,8 +147,6 @@ int UCKeyTranslate(const void *layout, uint16_t code, uint16_t action, uint32_t 
 
 /* ======================================================================= Core Foundation: sources nobody signals */
 CFTypeRef CFAutorelease(CFTypeRef x) { return (CFTypeRef)[(id)x autorelease]; }
-CFTypeRef CFMachPortCreateRunLoopSource(CFTypeRef a, CFTypeRef p, long order) { return NULL; }
-void CFMachPortInvalidate(CFTypeRef p) { }
 CFTypeRef IOPSNotificationCreateRunLoopSource(void *cb, void *ctx) { return NULL; }
 uint32_t CFStringConvertIANACharSetNameToEncoding(CFStringRef n) {
     NSString *s = [(NSString *)n lowercaseString];

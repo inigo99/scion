@@ -88,7 +88,6 @@ CFArrayRef CTFontCopyFeatures(CTFontRef f) { return NULL; }
 CGImageRef CGDisplayCreateImage(uint32_t d) { return NULL; }                                     /* no screen capture: as without permission */
 CGImageRef CGWindowListCreateImage(CGRect r, uint32_t o, uint32_t w, uint32_t i) { return NULL; }
 bool CGRequestScreenCaptureAccess(void) { return false; }
-bool CGPreflightListenEventAccess(void) { return false; }
 int CGSDefaultConnectionForThread(void) { return 1; }
 CFDictionaryRef CGSessionCopyCurrentDictionary(void) {
     return (CFDictionaryRef)[@{@"kCGSSessionUserNameKey": NSUserName(), @"kCGSSessionOnConsoleKey": @YES, @"kCGSessionLoginDoneKey": @YES} retain];

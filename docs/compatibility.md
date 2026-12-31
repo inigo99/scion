@@ -30,7 +30,7 @@ architectures unless noted.
 | [MacPass](https://github.com/MacPass/MacPass) 0.8.2 | AppKit, bindings, KeePassKit | opens a KDBX 4 database (Argon2, AES) with its password; groups, entries, the inspector, toolbar. No autotype into other apps |
 | [Clocker](https://github.com/n0shake/Clocker) 26.13 | AppKit in Swift, menu bar | its setup, the status icon and its panel: the calendar, the places and their times, the slider. Some details of a row are out of place |
 | [MacDown](https://github.com/MacDownApp/macdown) 0.7.3 | AppKit, documents, x86_64 | on Linux, by hand: opens a file, edits it with its colors, saves it, its preferences; the preview, which follows the editor (with WebKitGTK or Chromium; on Windows with Edge) |
-| [KeyCastr](https://github.com/keycastr/keycastr) 0.11.1 | AppKit, menu bar | its icon and its menu. It does not see the keys pressed in other apps |
+| [KeyCastr](https://github.com/keycastr/keycastr) 0.11.1 | AppKit, menu bar | shows the keys pressed in any program, once allowed (X11; not tested on Windows) |
 | [Boop](https://github.com/IvanMathy/Boop) 1.4.0 | AppKit in Swift, storyboard | edits and colors text, and its 72 scripts run (on JavaScriptCore) |
 | [Keka](https://www.keka.io/) | AppKit, Objective-C | compresses and extracts with its own tools; asks once for each folder it writes to, as a sandboxed app does on a Mac |
 | [Sequel Ace](https://sequel-ace.com/) 6.1.0 | AppKit, Objective-C and Swift, SwiftUI, the MySQL client | on Linux, by hand, with a MariaDB server: connects, lists tables, shows their structure and contents, runs queries with the SQL in colors. No SSH tunnel tried; each tab is a window |
@@ -52,8 +52,9 @@ folder up, serve a file...), on Intel and Apple Silicon builds.
 - zellij has no libcurl to download plugins with.
 
 The windows of other programs can be found, read (title, place, size) and moved, once the user allows it to the app: Rectangle does
-its work on Linux with X11, and the same is there for Windows. What is in those windows, the notifications about them, the keys pressed in other programs (event
-taps) and the Mac's list of processes are not, so KeyCastr, Sloth or Amethyst cannot do theirs yet.
+its work on Linux with X11, and the same is there for Windows. The keys and clicks given to other programs can be seen (event taps that only listen), and only after a question of its own that
+"no" answers by default: **an app that you allow sees passwords too**, which a Mac would hide from it. It cannot change or stop them, so LinearMouse
+cannot do its work yet. What is in other programs' windows, the notifications about them and the Mac's list of processes are not there, so neither can Sloth or Amethyst.
 
 If you get another app running, please add it here (and, if it can be fetched from an official release, to
 `tests/apps/fetch.sh` and `tests/cases.txt`).

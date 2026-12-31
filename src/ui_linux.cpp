@@ -535,7 +535,7 @@ static void ui_start() {
     static std::once_flag once;
     std::call_once(once, [] {
         listen_for_opens();
-        std::mutex m; std::condition_variable cv; bool ready = false;
+        static std::mutex m; static std::condition_variable cv; static bool ready = false;   /* (static: the thread may still be in notify_all when this returns) */
         std::thread([&] {
             SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");          /* signals belong to the guest */
             SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11");               /* Metal layers draw into X11 windows (XWayland on Wayland) */
@@ -911,6 +911,7 @@ static A ui_thread_op(Req *q) {
  * connection of their own. ponytail: under Wayland X11 only sees keys while an X11 window has the focus; the desktop's
  * GlobalShortcuts portal when that is asked for */
 #include "others.h"
+#include "listen.h"
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     struct Grab { KeyCode code; unsigned mods; bool down; };
     static std::mutex mu; static std::map<int, Grab> grabs; static Display *d = nullptr;
@@ -1538,16 +1539,18 @@ static A popup_menu(Win *w, int x, int y, const MwMenuItem *items, A n) {
     }
     return run_menu(nullptr, it, -1, x, y);
 }
-/* tests: the pointer moves to x, y (screen pixels) and, with a button (1 left, 2 middle, 3 right), clicks there:
+/* tests: the pointer moves to x, y (screen pixels) and, with a button (1 left, 2 middle, 3 right), clicks there; a button below 0 is a key instead (X's code):
  * real X input, through the XTest extension -> 1, 0 without it */
 static A fake_pointer(int x, int y, int button) {
     static void *xt = dlopen("libXtst.so.6", RTLD_NOW);
     static auto motion = xt ? (int (*)(Display *, int, int, int, unsigned long))dlsym(xt, "XTestFakeMotionEvent") : nullptr;
     static auto press = xt ? (int (*)(Display *, unsigned, Bool, unsigned long))dlsym(xt, "XTestFakeButtonEvent") : nullptr;
+    static auto key = xt ? (decltype(press))dlsym(xt, "XTestFakeKeyEvent") : nullptr;
     static Display *d = XOpenDisplay(nullptr);
     static std::mutex mu;
     std::lock_guard<std::mutex> l(mu);
-    if (!motion || !press || !d) return 0;
+    if (!motion || !press || !key || !d) return 0;
+    if (button < 0) { key(d, (unsigned)-button, True, 0); key(d, (unsigned)-button, False, 0); XSync(d, False); return 1; }
     motion(d, -1, x, y, 0); XSync(d, False);
     if (button > 0) { press(d, (unsigned)button, True, 0); XSync(d, False); press(d, (unsigned)button, False, 0); XSync(d, False); }
     return 1;
@@ -2003,7 +2006,7 @@ static bool tray_start() {   /* the session bus and a thread running GLib's loop
     if (!load() || !(g_bus = bus_get(2 /* G_BUS_TYPE_SESSION */, nullptr, nullptr))) return (ok = 0);
     void *node = node_new(SNI_XML, nullptr), *mnode = node_new(DBUSMENU_XML, nullptr);
     if (!node || !(g_iface = node_iface(node, SNI)) || !mnode || !(g_menu_iface = node_iface(mnode, DBUSMENU))) return (ok = 0);
-    std::mutex m; std::condition_variable cv; bool ready = false;
+    static std::mutex m; static std::condition_variable cv; static bool ready = false;   /* (static: the thread may still be in notify_all when this returns) */
     std::thread([&] {
         void *ctx = ctx_new(); ctx_push(ctx);   /* calls to our objects are dispatched here */
         void *loop = loop_new(ctx, 0);
@@ -2220,6 +2223,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_LISTEN: ui_start(); return listen_all((uint32_t)a);
     case UI_OTHERS: ui_start(); return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
