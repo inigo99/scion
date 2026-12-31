@@ -29,7 +29,7 @@ static _MWLines *lines_of(NSLayoutManager *m, NSTextContainer *c) {
     CGFloat w = c && c.size.width < 1e6 ? c.size.width : 0;
     for (NSUInteger i = 0; i < l->n; i++) {
         CGFloat a, d, g; double lw = CTLineGetTypographicBounds((CTLineRef)l->lines[i], &a, &d, &g); CFRange r = CTLineGetStringRange((CTLineRef)l->lines[i]);
-        CGFloat y = t->base[i] - a, h; if (i + 1 < l->n) { CGFloat na; CTLineGetTypographicBounds((CTLineRef)l->lines[i + 1], &na, NULL, NULL); h = t->base[i + 1] - na - y; } else h = a + d + g;
+        CGFloat y = t->base[i] - a, h; if (i + 1 < l->n) { CGFloat na; CTLineGetTypographicBounds((CTLineRef)l->lines[i + 1], &na, NULL, NULL); h = t->base[i + 1] - na - y; } else h = i && fabs(l->f[i - 1].baseline - a) < .01 && l->f[i - 1].range.length ? MAX(a + d + g, l->f[i - 1].rect.size.height) : a + d + g;   /* as high as those before it, with their spacing */
         l->f[i] = (struct mw_frag){NSMakeRange((NSUInteger)r.location, (NSUInteger)r.length), NSMakeRect(0, y, w > 0 ? w : lw + 2 * pad, h), NSMakeRect(t->x[i], y, lw + 2 * pad, h), a};
     }
     objc_setAssociatedObject(t, &k, l, OBJC_ASSOCIATION_RETAIN_NONATOMIC); return l;

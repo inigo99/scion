@@ -620,7 +620,8 @@ void mw_embed_segues(id controller);   /* segues.m */
     if (by) [by dismissViewController:self]; else if (p) [p close]; else { NSWindow *w = self.view.window; if (w && w == NSApp.modalWindow) [NSApp stopModal]; [w close]; }
 }
 @end
-@implementation NSWindowController
+@implementation NSWindowController @synthesize contentViewController = _contentViewController;
+- (NSViewController *)contentViewController { return _window ? _window.contentViewController : _contentViewController; }   /* its window's, who may have been given it */
 @synthesize window = _window, windowFrameAutosaveName = _windowFrameAutosaveName;
 - (instancetype)initWithWindow:(NSWindow *)w { if ((self = [super init])) { self.window = w; _shouldCascadeWindows = YES; } return self; }
 - (instancetype)initWithWindowNibName:(NSString *)n { return [self initWithWindowNibName:n owner:self]; }
@@ -641,6 +642,7 @@ void mw_embed_segues(id controller);   /* segues.m */
 - (void)setWindowFrameAutosaveName:(NSString *)n { NSString *c = [n copy]; [_windowFrameAutosaveName release]; _windowFrameAutosaveName = c; if (_window) [_window setFrameAutosaveName:n]; }
 - (BOOL)isWindowLoaded { return _window != nil; }
 - (void)setContentViewController:(NSViewController *)vc { [vc retain]; [_contentViewController release]; _contentViewController = vc; self.window.contentViewController = vc; }
+
 - (void)showWindow:(id)s { [self.window makeKeyAndOrderFront:s]; }
 - (void)close { [_window close]; }
 - (void)loadWindow {

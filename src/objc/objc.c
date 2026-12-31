@@ -1163,13 +1163,19 @@ int objc_getClassList(Class *buf, int n) {
 Class objc_allocateClassPair(Class super, const char *name, size_t extra) {
     if (objc_getClass(name)) return 0;
     if (super) realize(super);
-    struct objc_class *cls = calloc(1, sizeof *cls + extra), *meta = calloc(1, sizeof *meta + extra);
+    struct objc_class *cls, *meta = calloc(1, sizeof *meta + extra); uintptr_t swift = super ? super->bits & 3 : 0;
+    /* below a class of Swift (key-value observing makes such classes): Swift finds methods and fields by their place in the class, some of it before the
+       address the class goes by, so all that follows the Objective-C part is the same. It has no description: that says it is not the program's own */
+    if (swift) {
+        const uint32_t *f = (const uint32_t *)(super + 1); uint32_t size = f[4], before = f[5]; char *m = calloc(1, size + extra);
+        memcpy(m, (const char *)super - before, size); cls = (Class)(m + before); memset(cls, 0, sizeof *cls); ((const void **)(cls + 1))[3] = 0;
+    } else cls = calloc(1, sizeof *cls + extra);
     struct class_ro_t *ro = calloc(1, sizeof *ro), *mro = calloc(1, sizeof *mro);
     size_t nl = strlen(name) + 1; char *nm = malloc(nl); memcpy(nm, name, nl);
     ro->name = mro->name = nm;
     ro->instanceStart = ro->instanceSize = super ? (uint32_t)super->rw->instanceSize : 8;
     mro->flags = RO_META; mro->instanceStart = mro->instanceSize = sizeof(struct objc_class);
-    cls->bits = (uintptr_t)ro; meta->bits = (uintptr_t)mro;
+    cls->bits = (uintptr_t)ro | swift; meta->bits = (uintptr_t)mro;
     cls->isa = meta; cls->superclass = super;
     meta->isa = super ? super->isa->isa : meta; meta->superclass = super ? super->isa : cls;
     cls->cache = meta->cache = _objc_empty_cache;
