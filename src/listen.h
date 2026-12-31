@@ -14,7 +14,7 @@ static A listen_all(uint32_t mask) {
     if (!mask) { if (tid) PostThreadMessageW(tid, WM_QUIT, 0, 0); tid = 0; return 1; }
     if (tid) return 1;
     std::promise<DWORD> started; auto got = started.get_future();
-    std::thread([&started] {
+    std::thread([started = std::move(started)]() mutable {
         static auto mods = [](UINT vk, bool down) {   /* what is held, with the key on its way, which Windows does not count yet */
             uint32_t m = GetKeyState(VK_CAPITAL) & 1 ? UI_MOD_CAPS : 0;
             static const struct { UINT vk; uint32_t m; } all[] = {{VK_LSHIFT, UI_MOD_SHIFT}, {VK_RSHIFT, UI_MOD_SHIFT}, {VK_LCONTROL, UI_MOD_CONTROL}, {VK_RCONTROL, UI_MOD_CONTROL},

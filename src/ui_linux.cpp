@@ -535,7 +535,7 @@ static void ui_start() {
     static std::once_flag once;
     std::call_once(once, [] {
         listen_for_opens();
-        std::mutex m; std::condition_variable cv; bool ready = false;
+        static std::mutex m; static std::condition_variable cv; static bool ready = false;   /* (static: the thread may still be in notify_all when this returns) */
         std::thread([&] {
             SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");          /* signals belong to the guest */
             SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11");               /* Metal layers draw into X11 windows (XWayland on Wayland) */
@@ -2006,7 +2006,7 @@ static bool tray_start() {   /* the session bus and a thread running GLib's loop
     if (!load() || !(g_bus = bus_get(2 /* G_BUS_TYPE_SESSION */, nullptr, nullptr))) return (ok = 0);
     void *node = node_new(SNI_XML, nullptr), *mnode = node_new(DBUSMENU_XML, nullptr);
     if (!node || !(g_iface = node_iface(node, SNI)) || !mnode || !(g_menu_iface = node_iface(mnode, DBUSMENU))) return (ok = 0);
-    std::mutex m; std::condition_variable cv; bool ready = false;
+    static std::mutex m; static std::condition_variable cv; static bool ready = false;   /* (static: the thread may still be in notify_all when this returns) */
     std::thread([&] {
         void *ctx = ctx_new(); ctx_push(ctx);   /* calls to our objects are dispatched here */
         void *loop = loop_new(ctx, 0);

@@ -47,7 +47,7 @@ static A hotkey(int id, uint32_t key, uint32_t mods) {
     std::lock_guard<std::mutex> l(mu);
     if (!tid) {
         std::promise<DWORD> started; auto got = started.get_future();
-        std::thread([&started] {
+        std::thread([started = std::move(started)]() mutable {
             MSG m; PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
             started.set_value(GetCurrentThreadId());
             while (GetMessageW(&m, nullptr, 0, 0) > 0) {
