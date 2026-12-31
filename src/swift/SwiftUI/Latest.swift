@@ -3,6 +3,7 @@
 import Foundation
 import AppKit
 import CoreText
+import UniformTypeIdentifiers
 
 // MARK: - small views and modifiers
 
@@ -308,3 +309,103 @@ extension View {
         background(alignment: alignment, content: content)
     }
 }
+
+// MARK: - group boxes with a style of the app's own
+
+@MainActor @preconcurrency public protocol GroupBoxStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Self.Configuration) -> Self.Body
+    typealias Configuration = GroupBoxStyleConfiguration
+}
+public struct GroupBoxStyleConfiguration {
+    public struct Label: View, _MWResolvable { let part: _MWPart; public typealias Body = Never; public var body: Never { _primitive("Label") }; func _mwNodes(_ c: _MWContext) -> [_MWNode] { part.make(c) } }
+    public struct Content: View, _MWResolvable { let part: _MWPart; public typealias Body = Never; public var body: Never { _primitive("Content") }; func _mwNodes(_ c: _MWContext) -> [_MWNode] { part.make(c) } }
+    public let label: GroupBoxStyleConfiguration.Label
+    public let content: GroupBoxStyleConfiguration.Content
+}
+public struct DefaultGroupBoxStyle: GroupBoxStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { GroupBox { configuration.content } label: { configuration.label } }
+}
+extension GroupBoxStyle where Self == DefaultGroupBoxStyle { public static var automatic: DefaultGroupBoxStyle { .init() } }
+struct _GroupBoxStyleKey: EnvironmentKey { static var defaultValue: ((GroupBoxStyleConfiguration, _MWContext) -> [_MWNode])? { nil } }
+extension EnvironmentValues { var _mwGroupBoxStyle: ((GroupBoxStyleConfiguration, _MWContext) -> [_MWNode])? { get { self[_GroupBoxStyleKey.self] } set { self[_GroupBoxStyleKey.self] = newValue } } }
+extension View {
+    public func groupBoxStyle<S>(_ style: S) -> some View where S: GroupBoxStyle {
+        transformEnvironment(\._mwGroupBoxStyle) { was in
+            let outer = was; was = style is DefaultGroupBoxStyle ? nil : { k, c in var e = c.env; e._mwGroupBoxStyle = outer; return MainActor.assumeIsolated { _mwResolve(style.makeBody(configuration: k), c.child("gs").with(env: e)) } }
+        }
+    }
+}
+
+// MARK: - what Pearcleaner and Clipy ask for
+
+public struct RedactionReasons: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let placeholder = RedactionReasons(rawValue: 1), privacy = RedactionReasons(rawValue: 2), invalidated = RedactionReasons(rawValue: 4)
+}
+private struct _RedactionKey: EnvironmentKey { static var defaultValue: RedactionReasons { [] } }
+extension EnvironmentValues {
+    public var redactionReasons: RedactionReasons { get { self[_RedactionKey.self] } set { self[_RedactionKey.self] = newValue } }
+    public var accessibilityReduceTransparency: Bool { false }
+}
+extension View {   // ponytail: the views learn it, and draw the same
+    public func redacted(reason: RedactionReasons) -> some View { transformEnvironment(\.redactionReasons) { $0.formUnion(reason) } }
+    public func unredacted() -> some View { environment(\.redactionReasons, []) }
+}
+/// ponytail: ContainerRelativeShape does not ask for it
+@frozen public struct _ContainerShapeModifier<Shape>: ViewModifier, _MWModifier where Shape: InsettableShape {
+    public var shape: Shape
+    @inlinable public init(shape: Shape) { self.shape = shape }
+    public typealias Body = Never
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+}
+extension View { @inlinable public func containerShape<T>(_ shape: T) -> some View where T: InsettableShape { modifier(_ContainerShapeModifier(shape: shape)) } }
+@frozen public struct _SafeAreaIgnoringLayout: ViewModifier, _MWModifier {
+    public var edges: Edge.Set
+    @inlinable public init(edges: Edge.Set = .all) { self.edges = edges }
+    public typealias Body = Never
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+}
+extension View {
+    public func onDrop(of supportedTypes: [String], isTargeted: Binding<Bool>?, perform action: @escaping ([NSItemProvider]) -> Bool) -> some View { onDrop(of: supportedTypes.compactMap { UTType($0) }, isTargeted: isTargeted, perform: action) }
+    public func onDrop(of supportedTypes: [String], isTargeted: Binding<Bool>?, perform action: @escaping ([NSItemProvider], CGPoint) -> Bool) -> some View { onDrop(of: supportedTypes.compactMap { UTType($0) }, isTargeted: isTargeted, perform: action) }
+}
+public struct ListItemTint: Sendable {
+    let color: Color?
+    public static func fixed(_ tint: Color) -> ListItemTint { ListItemTint(color: tint) }
+    public static func preferred(_ tint: Color) -> ListItemTint { ListItemTint(color: tint) }
+    public static let monochrome = ListItemTint(color: nil)
+}
+
+/// a toolbar's contents behind `if #available`
+@usableFromInline @frozen internal struct LimitedAvailabilityToolbarContent: ToolbarContent, _MWToolbarItems {
+    @usableFromInline internal var storage: _MWLimitedToolbar
+    @usableFromInline internal init<T>(erasing content: T) where T: ToolbarContent { storage = _MWLimitedToolbar { _mwToolbarItems(content, $0) } }
+    @usableFromInline internal typealias Body = Never
+    @usableFromInline internal var body: Never { return _primitive("LimitedAvailabilityToolbarContent") }
+    func _mwItems(_ c: _MWContext) -> [_MWToolbarItem] { storage.items(c) }
+}
+@usableFromInline internal final class _MWLimitedToolbar { let items: (_MWContext) -> [_MWToolbarItem]; init(_ f: @escaping (_MWContext) -> [_MWToolbarItem]) { items = f } }
+extension ToolbarContent { public func sharedBackgroundVisibility(_ visibility: Visibility) -> some ToolbarContent { self } }
+extension CustomizableToolbarContent { public func sharedBackgroundVisibility(_ visibility: Visibility) -> some CustomizableToolbarContent { self } }
+
+// MARK: - rotors of a screen reader (ponytail: taken, and none is offered)
+
+public struct _AccessibilityRotorEntryInputs {}
+public struct _AccessibilityRotorEntryOutputs {}
+@MainActor @preconcurrency public protocol AccessibilityRotorContent {
+    associatedtype Body: AccessibilityRotorContent
+    @AccessibilityRotorContentBuilder var body: Self.Body { get }
+    static func _makeEntries(content: _GraphValue<Self>, inputs: _AccessibilityRotorEntryInputs) -> _AccessibilityRotorEntryOutputs
+    static func _entryCount(inputs: _AccessibilityRotorEntryInputs) -> Int?
+}
+extension AccessibilityRotorContent {
+    public static func _makeEntries(content: _GraphValue<Self>, inputs: _AccessibilityRotorEntryInputs) -> _AccessibilityRotorEntryOutputs { _AccessibilityRotorEntryOutputs() }
+    public static func _entryCount(inputs: _AccessibilityRotorEntryInputs) -> Int? { nil }
+}
+extension Never: AccessibilityRotorContent {}
+@resultBuilder public struct AccessibilityRotorContentBuilder { public static func buildBlock<Content>(_ content: Content) -> Content where Content: AccessibilityRotorContent { content } }
+
+extension Scene { public func modifier<T>(_ modifier: T) -> ModifiedContent<Self, T> { ModifiedContent(content: self, modifier: modifier) } }

@@ -410,6 +410,7 @@ public struct OpenURLAction {
     let handler: (URL) -> Result
     public init(handler: @escaping (URL) -> OpenURLAction.Result) { self.handler = handler }
     public func callAsFunction(_ url: URL) { _ = handler(url) }
+    public func callAsFunction(_ url: URL, completion: @escaping (Bool) -> Void) { _ = handler(url); completion(true) }
 }
 
 extension View {

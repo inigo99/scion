@@ -109,13 +109,13 @@ public struct MenuBarExtra<Label, Content>: Scene, _MWScene where Label: View, C
     }
 }
 extension MenuBarExtra where Label == Text {
-    public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content }
-    public init<S>(_ title: S, systemImage: String, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content }
-    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = nil; self.content = content }
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; let c = content(); self.content = { c } }
+    public init<S>(_ title: S, systemImage: String, @ViewBuilder content: () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; let c = content(); self.content = { c } }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = nil; let c = content(); self.content = { c } }
     public init(_ titleKey: LocalizedStringKey, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = nil; let c = content(); self.content = { c }; self.isInserted = isInserted }
-    public init(_ titleKey: LocalizedStringKey, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; self.content = content; self.isInserted = isInserted }
-    public init<S>(_ title: S, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = nil; self.content = content; self.isInserted = isInserted }
-    public init<S>(_ title: S, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; self.content = content; self.isInserted = isInserted }
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; let c = content(); self.content = { c }; self.isInserted = isInserted }
+    public init<S>(_ title: S, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) where S: StringProtocol { self.title = String(title); image = nil; let c = content(); self.content = { c }; self.isInserted = isInserted }
+    public init<S>(_ title: S, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) where S: StringProtocol { self.title = String(title); image = systemImage; let c = content(); self.content = { c }; self.isInserted = isInserted }
 }
 nonisolated(unsafe) var _mwKeepAlive: [AnyObject] = []
 

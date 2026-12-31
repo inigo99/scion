@@ -373,7 +373,7 @@ INERT(NSTextContentStorage) INERT(NSTextLayoutManager)
 NAME(kCAMediaTimingFunctionLinear, @"linear") NAME(kCAMediaTimingFunctionEaseIn, @"easeIn") NAME(kCAMediaTimingFunctionEaseOut, @"easeOut") NAME(kCAMediaTimingFunctionEaseInEaseOut, @"easeInEaseOut") NAME(kCAMediaTimingFunctionDefault, @"default")
 NAME(kCACornerCurveContinuous, @"continuous") NAME(kCACornerCurveCircular, @"circular")
 NAME(NSPasteboardTypeHTML, @"public.html") NAME(NSPasteboardTypePDF, @"com.adobe.pdf") NAME(NSPasteboardTypeRTF, @"public.rtf") NAME(NSPasteboardTypeTIFF, @"public.tiff")
-NAME(NSAboutPanelOptionCredits, @"Credits") KEY(NSPresentationIntentAttributeName)
+NAME(NSAboutPanelOptionCredits, @"Credits") NAME(NSAboutPanelOptionApplicationIcon, @"ApplicationIcon") NAME(NSAboutPanelOptionApplicationName, @"ApplicationName") NAME(NSAboutPanelOptionApplicationVersion, @"ApplicationVersion") KEY(NSPresentationIntentAttributeName)
 const int64_t NSURLSessionTransferSizeUnknown = -1;
 CGColorSpaceRef CGColorGetColorSpace(CGColorRef c) { static CGColorSpaceRef s; return c ? (s ?: (s = CGColorSpaceCreateWithName(kCGColorSpaceSRGB))) : NULL; }   /* every color is kept in sRGB */
 CFStringRef CGColorSpaceCopyName(CGColorSpaceRef s) { return s ? (CFStringRef)[(NSString *)kCGColorSpaceSRGB copy] : NULL; }

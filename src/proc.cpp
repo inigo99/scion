@@ -5,6 +5,7 @@
  * not exist names a program on the PATH ("/usr/bin/git" -> git.exe) and a shell without sh.exe falls back to cmd.exe.
  * Signal numbers, wait statuses and errnos crossing here are Darwin's. */
 #include "scion.h"
+#include "mactools.h"
 #include <algorithm>
 #include <mutex>
 #include <chrono>
@@ -102,6 +103,11 @@ static A proc_spawn(dspawn *s) {
         app = self; quote(cmd, app); quote(cmd, L"caffeinate");
         for (size_t i = 1; i < args.size(); i++) quote(cmd, wide(args[i]));
     }
+    if (std::string t = mactools::which(path, args, !on_path(base).empty()); !t.empty()) {   /* a program of macOS that scion stands in for (mactools.h) */
+        wchar_t self[MAX_PATH * 2]; GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
+        app = self; quote(cmd, app); quote(cmd, L"mac-tool"); quote(cmd, wide(t));
+        for (size_t i = 1; i < args.size(); i++) quote(cmd, wide(args[i]));
+    }
     bool unix_bin = false;
     for (const char *d : {"/bin/", "/usr/bin/", "/usr/local/bin/", "/sbin/", "/usr/sbin/", "/opt/homebrew/bin/"})
         if (path.rfind(d, 0) == 0 && slash == strlen(d) - 1) unix_bin = true;
@@ -136,7 +142,7 @@ static A proc_spawn(dspawn *s) {
             app = self;
         } else for (size_t i = 0; i < args.size(); i++) quote(cmd, wide(i == 0 && args[0].empty() ? base : args[i]));
         if (cmd.empty()) quote(cmd, app);
-    } else if (base != "caffeinate") app.clear();
+    } else if (cmd.rfind(L"cmd.exe", 0) == 0) app.clear();
 
     /* the descriptors after the file actions: only 0-2 reach the child */
     std::map<int, HANDLE> fds;
@@ -323,6 +329,10 @@ static A proc_spawn(dspawn *s) {
         args = {"systemd-inhibit", screen ? "--what=idle:sleep" : "--what=sleep", "--who=Scion", "--why=An app keeps the computer awake"};
         args.insert(args.end(), run.begin(), run.end());
         path = "/usr/bin/systemd-inhibit";
+    }
+    if (std::string t = mactools::which(path, args, !access(path.c_str(), X_OK)); !t.empty()) {   /* a program of macOS that scion stands in for (mactools.h) */
+        char self[4096]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); if (n <= 0) return -ENOENT;
+        path.assign(self, n); if (!args.empty()) args.erase(args.begin()); args.insert(args.begin(), {path, "mac-tool", t});
     }
     int f = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (f < 0) return -errno;

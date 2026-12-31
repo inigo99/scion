@@ -6,6 +6,7 @@
  * Files: $XDG_DATA_HOME/applications/scion-<id>.desktop, $XDG_DATA_HOME/icons/hicolor/<n>x<n>/apps/scion-<id>.png and,
  * for extensions no installed MIME type knows, $XDG_DATA_HOME/mime/packages/scion-<id>.xml. */
 #include "scion.h"
+#include "mactools.h"
 #include "bundle.h"
 #include "makebundle.h"
 #include "doctor.h"
@@ -462,6 +463,17 @@ bool mw_subcommand_linux(int argc, char **argv, int *rc) {
         args.push_back(nullptr);
         execv(self, args.data());
         perror("scion"); *rc = 1; return true;
+    }
+    if (!strcmp(argv[1], "mac-tool")) {   /* a program of macOS, as an app starts it (mactools.h) */
+        *rc = mactools::run(std::vector<std::string>(argv + 2, argv + argc), [](const std::string &what, const std::string &app) {
+            if (what.find("://") == std::string::npos && what.compare(0, 7, "mailto:") && !what.empty() && access(what.c_str(), F_OK)) return false;
+            pid_t p = fork(); if (p) return p > 0;
+            setsid(); int n = open("/dev/null", O_RDWR); for (int i = 0; i < 3; i++) dup2(n, i);
+            if (app.empty()) execlp("xdg-open", "xdg-open", what.c_str(), (char *)nullptr);
+            else execl("/proc/self/exe", "scion", app.c_str(), what.empty() ? (char *)nullptr : what.c_str(), (char *)nullptr);
+            _exit(127);
+        });
+        return true;
     }
     if (!strcmp(argv[1], "report")) { *rc = report(); return true; }
     if (!strcmp(argv[1], "diagnose")) {   /* run an app a while and list what it is missing (diagnose.h) */

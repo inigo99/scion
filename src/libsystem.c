@@ -1093,7 +1093,15 @@ long sysconf(int name) {
     if (name == 3) return 100;                    /* _SC_CLK_TCK */
     return fail(D_EINVAL);
 }
-size_t confstr(int n, char *b, size_t l) { return 0; }
+extern char *getenv(const char *); extern int snprintf(char *, size_t, const char *, ...);
+size_t confstr(int n, char *b, size_t l) {   /* the search path, and the user's folders: Darwin's (65536), temporary and for caches */
+    const char *h = getenv("HOME"), *t = getenv("TMPDIR"); if (!h) h = ""; if (!t) t = "/tmp"; size_t e = 0; while (t[e]) e++;
+    if (n == 1) return (size_t)snprintf(b, l, "/usr/bin:/bin:/usr/sbin:/sbin") + 1;
+    if (n == 65536) return (size_t)snprintf(b, l, "%s/Library/Caches/0/", h) + 1;
+    if (n == 65537) return (size_t)snprintf(b, l, "%s%s", t, e && t[e - 1] == '/' ? "" : "/") + 1;
+    if (n == 65538) return (size_t)snprintf(b, l, "%s/Library/Caches/", h) + 1;
+    fail(D_EINVAL); return 0;
+}
 struct timeval { int64_t tv_sec; int32_t tv_usec; };
 int gettimeofday(struct timeval *tv, void *tz) { int64_t ns = H(clock, 0); tv->tv_sec = ns / 1000000000; tv->tv_usec = (int32_t)(ns % 1000000000 / 1000); return 0; }
 int nanosleep(const struct timespec *ts, struct timespec *rem) { H(sleep, ts->tv_sec * 1000000000 + ts->tv_nsec); if (rem) rem->tv_sec = rem->tv_nsec = 0; return 0; }
@@ -1509,6 +1517,7 @@ double rint(double x) { /* round half to even, the default rounding mode */
 double nearbyint(double x) { return rint(x); }
 long lround(double x) { return (long)round(x); }
 long long llround(double x) { return (long long)round(x); }
+long long llroundf(float x) { return (long long)round((double)x); }
 long lrint(double x) { return (long)rint(x); }
 long long llrint(double x) { return (long long)rint(x); }
 double fmin(double a, double b) { return a != a ? b : b != b ? a : a < b ? a : b; }

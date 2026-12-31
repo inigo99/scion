@@ -152,6 +152,7 @@ size_t wcstombs(char *d, const wchar_t *s, size_t n) { return wcsrtombs(d, &s, n
 
 /* ---------------- wide strings ---------------- */
 size_t wcslen(const wchar_t *s) { const wchar_t *p = s; while (*p) p++; return (size_t)(p - s); }
+wchar_t *wcsdup(const wchar_t *s) { size_t n = (wcslen(s) + 1) * sizeof *s; wchar_t *d = malloc(n); if (d) memcpy(d, s, n); return d; }
 wchar_t *wmemchr(const wchar_t *s, wchar_t c, size_t n) { for (; n; n--, s++) if (*s == c) return (wchar_t *)s; return 0; }
 int wmemcmp(const wchar_t *a, const wchar_t *b, size_t n) { for (; n; n--, a++, b++) if (*a != *b) return *a < *b ? -1 : 1; return 0; }
 wchar_t *wmemcpy(wchar_t *d, const wchar_t *s, size_t n) { return memcpy(d, s, n * sizeof(wchar_t)); }
@@ -181,6 +182,7 @@ long double strtold_l(const char *s, char **e, locale_t l) { return strtold(s, e
 long long strtoll_l(const char *s, char **e, int b, locale_t l) { return strtoll(s, e, b); }
 unsigned long long strtoull_l(const char *s, char **e, int b, locale_t l) { return strtoull(s, e, b); }
 int snprintf_l(char *b, size_t n, locale_t l, const char *f, ...) { va_list ap; va_start(ap, f); int r = vsnprintf(b, n, f, ap); va_end(ap); return r; }
+int vasprintf_l(char **b, locale_t l, const char *f, va_list ap) { return vasprintf(b, f, ap); }
 int asprintf_l(char **b, locale_t l, const char *f, ...) { va_list ap; va_start(ap, f); int r = vasprintf(b, f, ap); va_end(ap); return r; }
 int sscanf_l(const char *s, locale_t l, const char *f, ...) { va_list ap; va_start(ap, f); int r = vsscanf(s, f, ap); va_end(ap); return r; }
 int vswprintf(wchar_t *ws, size_t n, const wchar_t *wf, va_list ap) {

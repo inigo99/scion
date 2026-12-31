@@ -303,6 +303,7 @@ static malloc_zone_t zone = {.size = zone_size, .malloc = malloc_zone_malloc, .c
     .destroy = malloc_destroy_zone, .zone_name = "DefaultMallocZone", .batch_malloc = zone_many, .batch_free = zone_free_many, .version = 8, .memalign = malloc_zone_memalign,
     .free_definite_size = zone_free_sized, .pressure_relief = zone_relief};
 malloc_zone_t *malloc_default_zone(void) { return &zone; }
+void malloc_zone_statistics(malloc_zone_t *z, malloc_statistics_t *s) { memset(s, 0, sizeof *s); }   /* ponytail: nothing is counted */
 malloc_zone_t *malloc_zone_from_ptr(const void *p) { return p ? &zone : 0; }   /* ponytail: every pointer is said to come from it */
 
 /* ---------------- network interfaces: the host's (net.cpp), each with its link entry, as Darwin lists them ---------------- */
@@ -375,6 +376,7 @@ static const char *digits(const char *s, int max, int lo, int hi, int *out) {
     if (!n || v < lo || v > hi) return 0;
     *out = v; return s;
 }
+char *strptime_l(const char *restrict s, const char *restrict f, struct tm *restrict t, void *l) { return strptime(s, f, t); }
 char *strptime(const char *restrict s, const char *restrict f, struct tm *restrict t) {
     static const char D[] = "Sunday\0Monday\0Tuesday\0Wednesday\0Thursday\0Friday\0Saturday", M[] = "January\0February\0March\0April\0May\0June\0July\0August\0September\0October\0November\0December";
     int v, pm = -1, century = -1, year = -1, md = 0, wd = 0, yd = 0;

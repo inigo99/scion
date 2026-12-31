@@ -736,8 +736,10 @@ public struct ProgressViewStyleConfiguration {
         public var body: Never { _primitive("Label") }
         func _mwNodes(_ c: _MWContext) -> [_MWNode] { make(c) }
     }
+    public struct CurrentValueLabel: View { public typealias Body = Never; public var body: Never { _primitive("CurrentValueLabel") } }
     public let fractionCompleted: Double?
     public var label: ProgressViewStyleConfiguration.Label?
+    public var currentValueLabel: ProgressViewStyleConfiguration.CurrentValueLabel? { nil }   // ponytail: a style of the app's own does not see it
 }
 @MainActor @preconcurrency public protocol ProgressViewStyle {
     associatedtype Body: View

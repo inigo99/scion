@@ -216,7 +216,7 @@ extension Publisher where Self.Failure == Never {
 // MARK: - type erasure
 
 @frozen public struct AnySubscriber<Input, Failure: Error>: Subscriber, CustomStringConvertible, CustomReflectable, CustomPlaygroundDisplayConvertible {
-    @usableFromInline internal let box: _AnySubscriberBox<Input, Failure>
+    @usableFromInline internal let box: AnySubscriberBase<Input, Failure>
     @usableFromInline internal let descriptionThunk: () -> String
     @usableFromInline internal let customMirrorThunk: () -> Mirror
     @usableFromInline internal let playgroundDescriptionThunk: () -> Any
@@ -226,7 +226,7 @@ extension Publisher where Self.Failure == Never {
     public var playgroundDescription: Any { playgroundDescriptionThunk() }
     public init<S>(_ s: S) where Input == S.Input, Failure == S.Failure, S: Subscriber {
         if let a = s as? AnySubscriber<Input, Failure> { self = a; return }
-        box = _AnySubscriberBox(s.receive(subscription:), s.receive(_:), s.receive(completion:))
+        box = AnySubscriberBox(s)
         combineIdentifier = s.combineIdentifier
         descriptionThunk = { String(describing: s) }; customMirrorThunk = { Mirror(reflecting: s) }; playgroundDescriptionThunk = { s }
     }
@@ -234,19 +234,34 @@ extension Publisher where Self.Failure == Never {
         self.init(receiveSubscription: { s.send(subscription: $0) }, receiveValue: { s.send($0); return .none }, receiveCompletion: { s.send(completion: $0) })
     }
     public init(receiveSubscription: ((Subscription) -> Void)? = nil, receiveValue: ((Input) -> Subscribers.Demand)? = nil, receiveCompletion: ((Subscribers.Completion<Failure>) -> Void)? = nil) {
-        box = _AnySubscriberBox({ receiveSubscription?($0) }, { receiveValue?($0) ?? .none }, { receiveCompletion?($0) })
+        box = _ClosureSubscriber({ receiveSubscription?($0) }, { receiveValue?($0) ?? .none }, { receiveCompletion?($0) })
         combineIdentifier = CombineIdentifier()
         descriptionThunk = { "Anonymous AnySubscriber" }; customMirrorThunk = { Mirror(reflecting: "Anonymous AnySubscriber") }; playgroundDescriptionThunk = { "Anonymous AnySubscriber" }
     }
-    public func receive(subscription: Subscription) { box.sub(subscription) }
-    public func receive(_ value: Input) -> Subscribers.Demand { box.value(value) }
-    public func receive(completion: Subscribers.Completion<Failure>) { box.completion(completion) }
+    public func receive(subscription: Subscription) { box.receive(subscription: subscription) }
+    public func receive(_ value: Input) -> Subscribers.Demand { box.receive(value) }
+    public func receive(completion: Subscribers.Completion<Failure>) { box.receive(completion: completion) }
 }
-@usableFromInline internal final class _AnySubscriberBox<Input, Failure: Error> {
+/// (by Apple's names: an app's own copy of AnySubscriber's code makes them and calls them)
+@usableFromInline internal class AnySubscriberBase<Input, Failure: Error>: Subscriber {
+    @usableFromInline internal init() {}
+    @usableFromInline internal func receive(subscription: Subscription) {}
+    @usableFromInline internal func receive(_ input: Input) -> Subscribers.Demand { .none }
+    @usableFromInline internal func receive(completion: Subscribers.Completion<Failure>) {}
+}
+@usableFromInline internal final class AnySubscriberBox<Base: Subscriber>: AnySubscriberBase<Base.Input, Base.Failure> {
+    @usableFromInline internal let base: Base
+    @usableFromInline internal init(_ base: Base) { self.base = base }
+    override func receive(subscription: Subscription) { base.receive(subscription: subscription) }
+    override func receive(_ input: Base.Input) -> Subscribers.Demand { base.receive(input) }
+    override func receive(completion: Subscribers.Completion<Base.Failure>) { base.receive(completion: completion) }
+}
+final class _ClosureSubscriber<Input, Failure: Error>: AnySubscriberBase<Input, Failure> {
     let sub: (Subscription) -> Void, value: (Input) -> Subscribers.Demand, completion: (Subscribers.Completion<Failure>) -> Void
-    init(_ s: @escaping (Subscription) -> Void, _ v: @escaping (Input) -> Subscribers.Demand, _ c: @escaping (Subscribers.Completion<Failure>) -> Void) {
-        sub = s; value = v; completion = c
-    }
+    init(_ s: @escaping (Subscription) -> Void, _ v: @escaping (Input) -> Subscribers.Demand, _ c: @escaping (Subscribers.Completion<Failure>) -> Void) { sub = s; value = v; completion = c }
+    override func receive(subscription: Subscription) { sub(subscription) }
+    override func receive(_ input: Input) -> Subscribers.Demand { value(input) }
+    override func receive(completion: Subscribers.Completion<Failure>) { self.completion(completion) }
 }
 
 @frozen public struct AnyPublisher<Output, Failure: Error>: CustomStringConvertible, CustomPlaygroundDisplayConvertible {
@@ -272,6 +287,9 @@ extension AnyPublisher: Publisher {
 }
 extension Publisher {
     public func eraseToAnyPublisher() -> AnyPublisher<Self.Output, Self.Failure> { AnyPublisher(self) }
+}
+extension Subscriber where Input == () {
+    public func receive() -> Subscribers.Demand { receive(()) }
 }
 extension Subscriber {
     public func eraseToAnySubscriber() -> AnySubscriber<Self.Input, Self.Failure> { AnySubscriber(self) }
@@ -415,7 +433,7 @@ public struct Fail<Output, Failure: Error>: Publisher {
     }
 }
 
-public struct Future<Output, Failure: Error>: Publisher {
+final public class Future<Output, Failure: Error>: Publisher {
     public typealias Promise = (Result<Output, Failure>) -> Void
     final class State {
         let lock = _Lock()
@@ -1179,6 +1197,7 @@ extension Publisher {
     public func flatMap<T, P>(maxPublishers: Subscribers.Demand = .unlimited, _ transform: @escaping (Output) -> P) -> Publishers.FlatMap<P, Self> where T == P.Output, P: Publisher, Failure == P.Failure { .init(upstream: self, maxPublishers: maxPublishers, transform: transform) }
 }
 extension Publisher where Failure == Never {
+    @_disfavoredOverload public func flatMap<P>(maxPublishers: Subscribers.Demand = .unlimited, _ transform: @escaping (Output) -> P) -> Publishers.FlatMap<P, Self> where P: Publisher, P.Failure == Never { .init(upstream: self, maxPublishers: maxPublishers, transform: transform) }
     public func setFailureType<E>(to failureType: E.Type) -> Publishers.SetFailureType<Self, E> where E: Error { .init(upstream: self) }
 }
 extension Result {

@@ -192,7 +192,17 @@ public struct GroupBox<Label, Content>: View where Label: View, Content: View {
     @_alwaysEmitIntoClient public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.init(label: label(), content: content)
     }
-    public var body: some View {
+    public var body: some View { _MWGroupBox(label: label, content: content) }
+}
+struct _MWGroupBox<Label: View, Content: View>: View, _MWResolvable {
+    let label: Label, content: Content
+    typealias Body = Never
+    var body: Never { _primitive("GroupBox") }
+    func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        if let f = c.env._mwGroupBoxStyle { return f(.init(label: .init(part: _MWPart(label, "l")), content: .init(part: _MWPart(content, "c"))), c) }
+        return _mwResolve(plain, c)
+    }
+    var plain: some View {
         VStack(alignment: .leading, spacing: 4) {
             label.font(.headline)
             VStack(alignment: .leading, spacing: 6) { content }
