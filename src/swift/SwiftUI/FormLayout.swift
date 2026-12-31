@@ -47,11 +47,13 @@ final class _MWColumnsNode: _MWNode {
     private var column: CGFloat = 0
     override init(_ children: [_MWNode]) {
         super.init(children)
-        for case let n as _MWLabeledNode in children { column = max(column, n.label.size(.ideal).width) }
-        for case let n as _MWLabeledNode in children { n.column = column }
+        for n in children.compactMap(labeled) { column = max(column, n.label.size(.ideal).width) }
+        for n in children.compactMap(labeled) { n.column = column }
     }
+    /// a row with a label, which may have room around it (.padding)
+    private func labeled(_ n: _MWNode) -> _MWLabeledNode? { n as? _MWLabeledNode ?? (n as? _MWPaddingNode).flatMap { labeled($0.children[0]) } }
     private var visible: [_MWNode] { children.filter { !$0.isHidden } }
-    private func start(_ n: _MWNode) -> CGFloat { n is _MWLabeledNode || column == 0 || n.traits["formHeader"] != nil ? 0 : column + 8 }
+    private func start(_ n: _MWNode) -> CGFloat { labeled(n) != nil || column == 0 || n.traits["formHeader"] != nil ? 0 : column + 8 }
     private func size(_ n: _MWNode, _ w: CGFloat?) -> CGSize { n.size(_MWProposal(width: w.map { max(0, $0 - start(n)) }, height: nil)) }
     override func size(_ p: _MWProposal) -> CGSize {
         var w: CGFloat = 0, h: CGFloat = 0

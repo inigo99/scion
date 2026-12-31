@@ -530,7 +530,7 @@ final class _MWTextNode: _MWNode {
         return CGSize(width: min(w, ceil(r.width) + 1), height: max(h, single.height))
     }
     override func draw(_ g: CGContext) {
-        guard !isHidden else { return }
+        guard !isHidden, frame.width > 0 else { return }   // (a layout hides one by giving it no width)
         var string = self.string
         if onSelection { let m = NSMutableAttributedString(attributedString: string); m.addAttribute(.foregroundColor, value: NSColor.white, range: NSRange(location: 0, length: m.length)); string = m }
         if lineLimit == 1 || frame.height < single.height * 1.5 {   // one line: it never wraps, and ends in "..." where it does not fit
@@ -605,7 +605,7 @@ extension Image: View, _MWResolvable {
         let n = _MWDrawNode(ideal: b.resizable ? nil : natural) { _, r in
             (me?.onSelection == true && (b.template || b.symbol) ? _mwTinted(b.image, .white, natural) : img).draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        me = n; n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
+        me = n; n.onLine = b.symbol && !b.resizable; n.traits["aspect"] = natural.height > 0 ? natural.width / natural.height : 1
         return [n]
     }
 }

@@ -479,6 +479,15 @@ final class _MWGridNode: _MWNode {
         if let pw = p.width, pw.isFinite {
             let left = pw - w.reduce(0, +) - hs * CGFloat(columns - 1), n = flex.filter { $0 }.count
             if left > 0 && n > 0 { for i in 0..<columns where flex[i] { w[i] += left / CGFloat(n) } }
+            if left < 0 {   // too narrow: the wide columns wrap, down to what cannot
+                var least = [CGFloat](repeating: 0, count: columns)
+                for r in rows where !r.full {
+                    var col = 0
+                    for (cell, span) in zip(r.cells, r.spans) { if span == 1, col < columns { least[col] = max(least[col], min(w[col], cell.size(_MWProposal(width: 0, height: nil)).width)) }; col += span }
+                }
+                var rest = pw - hs * CGFloat(columns - 1)
+                for (k, i) in w.indices.sorted(by: { w[$0] < w[$1] }).enumerated() { w[i] = max(least[i], min(w[i], rest / CGFloat(columns - k))); rest -= w[i] }
+            }
         }
         return w
     }
@@ -489,10 +498,18 @@ final class _MWGridNode: _MWNode {
     private func heights(_ w: [CGFloat]) -> [CGFloat] {
         rows.map { r in
             if r.full { return (r.cells[0].traits["gridUnsized"] as? Axis.Set ?? []).contains(.vertical) ? 0 : r.cells[0].size(_MWProposal(width: span(w, 0, columns), height: nil)).height }
-            var col = 0, h: CGFloat = 0
-            for (cell, s) in zip(r.cells, r.spans) { h = max(h, cell.size(_MWProposal(width: span(w, col, s), height: nil)).height); col += s }
-            return h
+            var col = 0, up: CGFloat = 0, down: CGFloat = 0
+            for (cell, s) in zip(r.cells, r.spans) {
+                let sz = cell.size(_MWProposal(width: span(w, col, s), height: nil)), b = line(r, cell, sz); col += s
+                up = max(up, b); down = max(down, sz.height - b)
+            }
+            return up + down
         }
+    }
+    /// a cell's baseline, in a row that lines its cells up by it (0: it does not)
+    private func line(_ r: Row, _ cell: _MWNode, _ s: CGSize) -> CGFloat {
+        let v = r.alignment ?? gridAlignment.vertical
+        return v == .firstTextBaseline || v == .lastTextBaseline ? cell.measuredBaseline(s) ?? s.height : 0
     }
     override func size(_ p: _MWProposal) -> CGSize {
         let w = widths(p), h = heights(w)
@@ -512,12 +529,16 @@ final class _MWGridNode: _MWNode {
                 let box = CGRect(x: r.minX, y: y, width: span(w, 0, columns), height: h[i])
                 row.cells[0].place(_mwAlign(row.cells[0].size(_MWProposal(box.size)), in: box, gridAlignment))
             } else {
-                var x = r.minX, col = 0
+                var x = r.minX, col = 0, base: CGFloat = 0
+                for (cell, s) in zip(row.cells, row.spans) { base = max(base, line(row, cell, cell.size(_MWProposal(width: span(w, col, s), height: nil)))); col += s }
+                col = 0
                 for (cell, s) in zip(row.cells, row.spans) {
                     let box = CGRect(x: x, y: y, width: span(w, col, s), height: h[i])
                     let a = Alignment(horizontal: col < columns ? colAlign[col] : gridAlignment.horizontal, vertical: row.alignment ?? gridAlignment.vertical)
                     let sz = cell.size(_MWProposal(box.size))
-                    cell.place(_mwAlign(CGSize(width: min(sz.width, box.width), height: min(sz.height, box.height)), in: box, a))
+                    var at = _mwAlign(CGSize(width: min(sz.width, box.width), height: min(sz.height, box.height)), in: box, a)
+                    if base > 0 { at.origin.y = (y + base - line(row, cell, sz)).rounded() }
+                    cell.place(at)
                     x += box.width + hs; col += s
                 }
             }

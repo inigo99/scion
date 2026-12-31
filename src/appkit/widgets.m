@@ -879,7 +879,10 @@ ANCHORS(NSView)
     objc_setAssociatedObject(self, @selector(layoutGuides), a, OBJC_ASSOCIATION_RETAIN); self.needsLayout = YES;
 }
 - (NSArray *)layoutGuides { return objc_getAssociatedObject(self, @selector(layoutGuides)) ?: @[]; }
-- (NSLayoutGuide *)safeAreaLayoutGuide { NSLayoutGuide *g = [[[NSLayoutGuide alloc] init] autorelease]; g.owningView = self; g->_mwSafeArea = YES; return g; }
+- (NSLayoutGuide *)safeAreaLayoutGuide {   /* one for good: constraints do not keep their items */
+    NSLayoutGuide *g = objc_getAssociatedObject(self, "mw_safe"); if (g) return g;
+    g = [[[NSLayoutGuide alloc] init] autorelease]; g.owningView = self; g->_mwSafeArea = YES; objc_setAssociatedObject(self, "mw_safe", g, OBJC_ASSOCIATION_RETAIN); return g;
+}
 - (NSLayoutGuide *)layoutMarginsGuide { return [self safeAreaLayoutGuide]; }
 @end
 @implementation NSAnimationContext

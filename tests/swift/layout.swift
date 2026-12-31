@@ -111,6 +111,25 @@ struct Content: View {
     }
 }
 
+/// a settings page: cells that wrap and stand on one line, forms in a scroll view
+struct Page: View {
+    @State var on = true
+    var body: some View {
+        VStack(alignment: .leading) {
+            HStack(spacing: 0) { Text("M1").frame(minWidth: 60, alignment: .leading); Text("M2"); Spacer() }
+            Grid(alignment: .leadingFirstTextBaseline) {
+                GridRow { Text("G1"); Toggle(isOn: $on) { Text("G2"); Text("what it does, in a line that is much longer than the window and so has to wrap in it") } }
+                GridRow { Text("G3"); VStack(alignment: .leading) { Text("G4"); Text("G5") } }
+            }
+            ScrollView { VStack {
+                Form { Text("S1"); Text("S2"); Text("S3") }.formStyle(.grouped)
+                Form { Text("S4") }.formStyle(.grouped)
+                Form { Text("S5") }.formStyle(.grouped)
+            } }
+        }.frame(width: 300, height: 400)
+    }
+}
+
 enum Test {
     static var failures: [String] = []
     static func ok(_ c: Bool, _ what: String) { if !c { print("FAIL: \(what)"); failures.append(what) } }
@@ -154,6 +173,15 @@ enum Test {
         t = _mwTestDump(v)
         a1 = f("A1"); a2 = f("A2")
         ok(a2[0] == a1[0] && a2[1] > a1[1], "AnyLayout switched to VStackLayout (\(a1) \(a2))")
+
+        let pw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered, defer: false), pv = NSHostingView(rootView: Page())
+        pw.contentView = pv; pw.makeKeyAndOrderFront(nil); pause(); t = _mwTestDump(pv)
+        if ProcessInfo.processInfo.environment["SCION_SWIFTUI_DUMP"] != nil { print(t) }
+        ok(near(f("M2")[0], f("M1")[0] + 60), "a frame with only a minimum takes no more (\(f("M1")) \(f("M2")))")
+        let long = frame(t, "what it does, in a line that is much longer than the window and so has to wrap in it")
+        ok(long[0] == f("G2")[0] && long[1] >= f("G2")[1] + 14 && long[3] > 20 && long[0] + long[2] <= 300, "a grid's cell wraps, and a toggle's second text is under the first (\(f("G2")) \(long))")
+        ok(near(f("G1")[1], f("G2")[1]) && near(f("G3")[1], f("G4")[1]) && f("G5")[1] > f("G4")[1], "a grid's cells on one baseline (\(f("G1")) \(f("G3")) \(f("G4")))")
+        ok(f("S4")[1] > f("S3")[1] + 30 && near(f("S5")[1] - f("S4")[1], f("S4")[1] - f("S3")[1]), "forms in a scroll view are as tall as they need (\(f("S3")) \(f("S4")) \(f("S5")))")
 
         if let e = getenv("SWIFTUI_WAIT"), let s = Double(String(cString: e)) { pause(s) }   // for screenshots
         print(failures.isEmpty ? "LAYOUT OK" : "LAYOUT: \(failures.count) FAILURES: \(failures.joined(separator: "; "))")

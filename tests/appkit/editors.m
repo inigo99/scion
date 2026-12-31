@@ -30,6 +30,12 @@ static int bad;
 @interface Asks : NSView @end   /* its own of a call that scion's class lacks, and that asks super */
 @implementation Asks - (NSInteger)aCallOfLaterVersions { return [super aCallOfLaterVersions] + 7; } @end
 
+@interface NSSplitViewItem : NSObject + (instancetype)inspectorWithViewController:(NSViewController *)c; + (instancetype)splitViewItemWithViewController:(NSViewController *)c; @property (getter=isCollapsed) BOOL collapsed; @end
+@interface NSSplitViewController : NSViewController - (void)addSplitViewItem:(NSSplitViewItem *)i; - (void)toggleInspector:(id)s; - (void)toggleSidebar:(id)s; @end
+@interface NSTabViewController : NSViewController @property (retain) NSTabView *tabView; @property NSInteger selectedTabViewItemIndex; - (void)addTabViewItem:(NSTabViewItem *)i; @end
+@interface OwnTabs : NSTabView @end @implementation OwnTabs - (NSRect)contentRect { NSRect b = self.bounds; b.origin.y += 40; b.size.height -= 40; return b; } @end
+static NSViewController *page(void) { NSViewController *c = [[NSViewController alloc] init]; c.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)]; return c; }
+
 int main(void) { @autoreleasepool {
     [NSApplication sharedApplication];
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
@@ -47,6 +53,14 @@ int main(void) { @autoreleasepool {
     NSView *l = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)], *r = [[NSView alloc] initWithFrame:NSMakeRect(101, 0, 100, 100)]; [s addSubview:l]; [s addSubview:r]; [s adjustSubviews];
     CHECK(NSWidth(l.frame) == 100 && NSWidth(r.frame) == 100 && NSHeight(r.frame) == 100);
     [s setPosition:150 ofDividerAtIndex:0]; CHECK(NSWidth(l.frame) == 150 && NSMinX(r.frame) == 151 && NSWidth(r.frame) == 50); [s setPosition:10 ofDividerAtIndex:0]; CHECK(NSWidth(l.frame) == 50);
+
+    /* a document window's: an inspector of 270 points, opened by the toolbar's button; and pages in a tab view of the program's own kind */
+    NSSplitViewController *sc = [[NSSplitViewController alloc] init]; NSSplitViewItem *in = [NSSplitViewItem inspectorWithViewController:page()]; NSViewController *mainPage = page();
+    [sc addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:mainPage]]; [sc addSplitViewItem:in]; in.collapsed = YES; sc.view.frame = NSMakeRect(0, 0, 800, 200); [sc.view layoutSubtreeIfNeeded]; CHECK(NSWidth(mainPage.view.frame) == 800);
+    CHECK([sc respondsToSelector:@selector(toggleInspector:)] && ![sc respondsToSelector:@selector(toggleSidebar:)]); [sc toggleInspector:nil]; [sc.view layoutSubtreeIfNeeded]; CHECK(!in.collapsed && NSWidth(mainPage.view.frame) == 529);
+    NSTabViewController *tc = [[NSTabViewController alloc] init]; tc.tabView = [[OwnTabs alloc] initWithFrame:NSZeroRect]; NSViewController *one = page(), *twoPage = page(); [tc addTabViewItem:[NSTabViewItem tabViewItemWithViewController:one]]; [tc addTabViewItem:[NSTabViewItem tabViewItemWithViewController:twoPage]];
+    tc.view.frame = NSMakeRect(0, 0, 300, 200); tc.selectedTabViewItemIndex = 1; CHECK(tc.selectedTabViewItemIndex == 1 && twoPage.view.superview == tc.tabView && !one.view.superview && NSEqualRects(twoPage.view.frame, NSMakeRect(0, 40, 300, 160)));
+    CHECK(tc.view.safeAreaLayoutGuide == tc.view.safeAreaLayoutGuide);   /* constraints do not keep it */
 
     /* the focus, given to a view that does not ask for it; a window's undo */
     Quiet *q = [[Quiet alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)]; [w.contentView addSubview:q]; CHECK([w makeFirstResponder:q] && w.firstResponder == q);
