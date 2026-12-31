@@ -377,7 +377,7 @@ jobs:
           SCION_SKIP: Metal|MSL|AppKit|2D drawing
         run: powershell -ExecutionPolicy Bypass -File tests\run.ps1
       - name: Web pages, with Edge
-        run: powershell -ExecutionPolicy Bypass -File tests\run.ps1 'web pages [xa]'
+        run: powershell -ExecutionPolicy Bypass -File tests\run.ps1 'web pages'
       - name: What a screen reader gets (UI Automation)
         run: |
           $p = Start-Process bin\scion.exe -ArgumentList 'out\tests\access_x86_64', '60' -PassThru -NoNewWindow
