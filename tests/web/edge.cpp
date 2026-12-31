@@ -18,7 +18,7 @@ typedef std::vector<std::string> Msg;
 static void tell(const Msg &m) { std::string b; for (auto &f : m) { uint32_t n = (uint32_t)f.size(); b.append((char *)&n, 4); b += f; } cdp_op(WEB_SEND, (uint64_t)(uintptr_t)b.data(), b.size()); }
 int main(void) {
     if (!cdp_op(WEB_OPEN, 0, 0)) { puts("no browser"); return 77; }
-    std::thread([] { std::this_thread::sleep_for(std::chrono::seconds(60)); puts("EDGE FAILED: too slow"); fflush(stdout); _Exit(1); }).detach();
+    std::thread([] { std::this_thread::sleep_for(std::chrono::seconds(20)); puts("EDGE FAILED: too slow"); fflush(stdout); _Exit(1); }).detach();
     tell({"new", "1", "300", "200", "1", "", "0", "", ""}); tell({"content", "1", "s", "window.early = 40", "0", "1", "", "h", "note", ""}); tell({"focus", "1", "1"});
     tell({"html", "1", "<title>T</title><input id=i><script>webkit.messageHandlers.note.postMessage(early + 2)</script>", "file:///x/"}); bool message = false, picture = false, typed = false;
     for (;;) {
@@ -27,7 +27,8 @@ int main(void) {
         if (m[0] == "policy" || m[0] == "message") tell({"answer", m[2], "1"}); if (m[0] == "message") message = m[5] == "42"; if (m[0] == "frame") { picture = true; tell({"ack", "1"}); }
         if (m[0] == "load" && m[2] == "3") tell({"eval", "1", "6", "", "document.getElementById('i').focus()"});
         if (m[0] == "result" && m[2] == "6") { tell({"key", "1", "1", "0", "97", "0"}); tell({"key", "1", "0", "0", "97", "0"}); tell({"eval", "1", "7", "", "document.activeElement.value + document.title"}); }
-        if (m[0] == "result" && m[2] == "7") { typed = m[4] == "\"aT\""; break; }
+        if (m[0] == "result" && m[2] == "7") { typed = m[4] == "\"aT\""; }
+        if (typed && picture) break;
     }
     bool ok = message && picture && typed; printf("message %d picture %d typed %d\n%s\n", message, picture, typed, ok ? "EDGE OK" : "EDGE FAILED"); fflush(stdout); _Exit(!ok);
 }
