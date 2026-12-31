@@ -419,6 +419,7 @@ static NSTextInputContext *g_input;
 @interface NSApplication () { BOOL _launched, _finished, _active, _hidden, _stop, _running; NSApplicationActivationPolicy _policy; NSEvent *_current; NSInteger _modal; } @end
 static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in a window */
     printf("%*s%s %s%s\n", level * 2, "", [NSStringFromClass([v class]) UTF8String], [NSStringFromRect(v.frame) UTF8String], v.isHidden ? " hidden" : "");
+    if (atoi(getenv("SCION_TEST_VIEWS")) > 1) { printf("%*s  mask %lu%s\n", level * 2, "", (unsigned long)v.autoresizingMask, v.translatesAutoresizingMaskIntoConstraints ? "" : ", constraints"); for (NSLayoutConstraint *c in v.constraints) printf("%*s  %s\n", level * 2, "", c.description.UTF8String); }
     for (NSView *s in v.subviews) view_tree(s, level + 1);
 }
 @implementation NSApplication

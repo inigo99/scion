@@ -313,7 +313,7 @@ IMP _scion_objc_lookup(id self, SEL sel, Class cls) {
     if (trace < 0) { const char *e = getenv("SCION_TRACE_MSG"); trace = !e ? 0 : *e == '2' ? 2 : 1; }
     if (trace > 1) { char b[300]; int n = snprintf(b, sizeof b, "[to] %p %s\n", (void *)self, (const char *)sel); write(2, b, (size_t)n); }   /* (before its class is looked at: an object that was freed ends here) */
     /* first message to a class goes to its metaclass: realize the class itself too (categories, +initialize) */
-    if (IS_META(cls) && self && self->isa == cls) realize((Class)self);
+    if (IS_META(cls) && self && IS_META(self->isa)) realize((Class)self);   /* (with [super x], a class above it) */
     realize(cls);
     initialize_class(cls);
     IMP imp = find_method(cls, sel);
@@ -439,7 +439,7 @@ id _scion_objc_forward_target(id self, SEL sel, void *frame) {
     SEL f = S("forwardingTargetForSelector:");
     IMP fi = find_method(self->isa, f);
     if (fi && sel != f) { id t = ((id (*)(id, SEL, SEL))fi)(self, f, sel); if (t && t != self) return t; }
-    if (_scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;
+    if (!find_method(self->isa, sel) && _scion_forward_invocation_hook && _scion_forward_invocation_hook(self, sel, frame)) return 0;   /* (found: it is [super sel], which a class of the system lacks) */
     if (shim_lookup(self, sel, frame)) return 0;
     /* a message that a class of the system does not know here is one that Scion lacks, not the program's mistake: it is said
        once, and answered with 0 (nil, NO), which programs survive far more often than an exception. A class of the

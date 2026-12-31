@@ -177,6 +177,12 @@ static CGFloat bar(NSSplitViewItemAccessoryViewController *c) { return c.isHidde
     [_items enumerateObjectsUsingBlock:^(NSSplitViewItem *x, NSUInteger k, BOOL *stop) { if (k < _split.arrangedSubviews.count) [_split setHoldingPriority:x.holdingPriority forSubviewAtIndex:(NSInteger)k]; }];
 }
 - (void)loadView { self.view = [self splitView]; NSInteger n = 0; for (NSSplitViewItem *i in [self splitViewItems]) [self _place:i at:n++]; }
+/* a program may put the split view into a view of its own: it fills it */
+- (void)viewDidLoad {
+    [super viewDidLoad]; NSView *v = self.view, *s = [self splitView]; if (s == v || s.superview != v) return;
+    s.translatesAutoresizingMaskIntoConstraints = NO; for (NSNumber *a in @[@(NSLayoutAttributeLeft), @(NSLayoutAttributeRight), @(NSLayoutAttributeTop), @(NSLayoutAttributeBottom)])
+        [NSLayoutConstraint constraintWithItem:s attribute:a.integerValue relatedBy:NSLayoutRelationEqual toItem:v attribute:a.integerValue multiplier:1 constant:0].active = YES;
+}
 - (NSArray *)splitViewItems { return _items ? [[_items copy] autorelease] : @[]; }
 - (void)setSplitViewItems:(NSArray *)a { while ([_items count]) [self removeSplitViewItem:[_items lastObject]]; for (id i in a) [self addSplitViewItem:i]; }
 - (void)insertSplitViewItem:(NSSplitViewItem *)i atIndex:(NSInteger)n {

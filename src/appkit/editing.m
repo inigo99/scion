@@ -66,3 +66,4 @@ BOTH(moveToBeginningOfParagraph, [self _from:i]) BOTH(moveToEndOfParagraph, [sel
 @implementation NSFontDescriptor (ScionDesign)   /* monospaced, or the system's own */
 - (NSFontDescriptor *)fontDescriptorWithDesign:(NSString *)d { return [d isEqualToString:@"NSCTFontUIFontDesignMonospaced"] ? [NSFont monospacedSystemFontOfSize:self.pointSize > 0 ? self.pointSize : 13 weight:0].fontDescriptor : self; }
 @end
+@implementation NSWindow (ScionTabs) + (NSInteger)userTabbingPreference { return 0; } @end   /* never, as the windows here have no tabs */

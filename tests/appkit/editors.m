@@ -26,6 +26,10 @@ static int bad;
 @interface Panes : NSObject @end
 @implementation Panes - (CGFloat)splitView:(NSSplitView *)s constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i { return 50; } @end
 
+@interface NSView (Later) - (NSInteger)aCallOfLaterVersions; @end
+@interface Asks : NSView @end   /* its own of a call that scion's class lacks, and that asks super */
+@implementation Asks - (NSInteger)aCallOfLaterVersions { return [super aCallOfLaterVersions] + 7; } @end
+
 int main(void) { @autoreleasepool {
     [NSApplication sharedApplication];
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
@@ -63,6 +67,7 @@ int main(void) { @autoreleasepool {
 
     /* a message that scion's class lacks gives nil and goes on; one that the program's own class lacks is its mistake */
     CHECK(((id (*)(id, SEL))objc_msgSend)(w, sel_registerName("aCallThatNoWindowHas")) == nil);
+    CHECK([[[Asks alloc] init] aCallOfLaterVersions] == 7);
     @try { ((void (*)(id, SEL))objc_msgSend)(d, sel_registerName("aCallThatNobodyHas")); CHECK(0); } @catch (NSException *e) { CHECK([e.name isEqual:NSInvalidArgumentException]); }
     puts(bad ? "EDITORS FAIL" : "EDITORS OK"); return bad != 0;
 } }
