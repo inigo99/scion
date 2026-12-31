@@ -18,6 +18,7 @@ if ($env:SCION_TEST_TIMEOUT -and [int]::TryParse($env:SCION_TEST_TIMEOUT, [ref]$
 
 if (-not (Test-Path $tests)) { Write-Host "$tests is missing: build the tests first (tests/build.sh)"; exit 1 }
 Set-Location $tests
+$env:LANG = 'en_US.UTF-8'; Remove-Item Env:SCION_GLASS -ErrorAction SilentlyContinue   # the same numbers and look on every machine
 [Console]::OutputEncoding = [Text.Encoding]::UTF8   # scion writes UTF-8
 if (Test-Path $failLogDir) { Remove-Item -Recurse -Force $failLogDir }
 New-Item -ItemType Directory -Force -Path $failLogDir | Out-Null
