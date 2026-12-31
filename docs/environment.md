@@ -11,6 +11,7 @@ own (`HOME` points to your user profile).
 | `SCION_LIBRARY_SHOT=<file.bmp>` | `scion library` draws its window once, saves it as a BMP and exits (the tests, screenshots); `SCION_LIBRARY_SIZE=800x500` gives its size, `SCION_SCALE=2` the scale. |
 | `SCION_APPEARANCE=light\|dark` | The appearance apps see, instead of the system's. |
 | `SCION_GLASS=1\|0` | The glass look (buttons, bars and side panels like those of macOS 26) for this run, whatever Settings and the app's menu in Scion's window say. Those are kept in the file `glass` of [the configuration folder](shims.md). |
+| `SCION_WEB_BROWSER=NAME` | The browser that paints the web pages of apps: a program in the `PATH`, or its whole path. Without it: Edge or Chrome on Windows; on Linux WebKitGTK, and Chromium or Chrome where there is none. `SCION_WEB_LOG=1` shows what it prints (Linux). |
 | `SCION_MACOS=26.0` | The version of macOS that apps are told, instead of 14.6: those that ask before they use what is new (glass, for one) do. What Scion does not have yet of it makes them fail. For one app only, an `env SCION_MACOS=26.0` line in [its profile](shims.md). |
 | `SCION_UPDATE_TEST=http://127.0.0.1:PORT` | Tests: `scion update` asks that server instead of GitHub (`tests/update.py`). |
 | `SCION_NO_PORTAL=1` | Linux: do not use the desktop's portals: dialogs are zenity's, and apps are light. |

@@ -7,3 +7,4 @@
 enum { WEB_OPEN = 0, /* -> 1 there is WebKitGTK, 0 not */ WEB_SEND, /* message, bytes -> 1 */ WEB_NEXT /* void **out (UI_FREE) -> bytes of the next message, waits; 0: there is no more */ };
 int web_view_main(void);   /* the process that shows them */
 int64_t web_op(int op, uint64_t a, uint64_t b);
+int64_t cdp_op(int op, uint64_t a, uint64_t b);   /* the same with Edge or Chromium (web_cdp.cpp): Windows, and Linux with no WebKitGTK */

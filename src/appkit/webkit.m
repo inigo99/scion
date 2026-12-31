@@ -108,7 +108,7 @@ static void *listen_web(void *x) {   /* a thread of its own: each message goes t
 static BOOL has_web(void) {
     static int has = -1; if (has >= 0) return has;
     has = ui(UI_WEB, WEB_OPEN, 0, 0, 0, 0) == 1; if (has) { g_webs = [[NSMutableDictionary alloc] init]; [NSThread detachNewThreadWithBlock:^{ listen_web(NULL); }]; }
-    else fprintf(stderr, "[scion] this program shows web pages. Their place stays empty: on Linux they need WebKitGTK (the package libwebkit2gtk-4.1-0, webkit2gtk-4.1 or webkit2gtk4.1), on Windows Scion does not show them yet\n"); return has;
+    else fprintf(stderr, "[scion] this program shows web pages. Their place stays empty: on Linux they need WebKitGTK (the package libwebkit2gtk-4.1-0, webkit2gtk-4.1 or webkit2gtk4.1) or Chromium, on Windows Edge or Chrome\n"); return has;
 }
 static id from_json(NSString *s) { if (!s.length) return nil; NSArray *a = [NSJSONSerialization JSONObjectWithData:[[NSString stringWithFormat:@"[%@]", s] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL]; return a.count ? a[0] : nil; }
 static NSString *to_json(id o) { if (!o || ![NSJSONSerialization isValidJSONObject:@[o]]) return nil; NSString *s = [[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@[o] options:0 error:NULL] encoding:NSUTF8StringEncoding] autorelease]; return [s substringWithRange:NSMakeRange(1, s.length - 2)]; }

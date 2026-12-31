@@ -34,7 +34,7 @@ architectures unless noted.
 | [Boop](https://github.com/IvanMathy/Boop) 1.4.0 | AppKit in Swift, storyboard | edits and colors text, and its 72 scripts run (on JavaScriptCore) |
 | [Keka](https://www.keka.io/) | AppKit, Objective-C | compresses and extracts with its own tools; asks once for each folder it writes to, as a sandboxed app does on a Mac |
 | [Sequel Ace](https://sequel-ace.com/) 6.1.0 | AppKit, Objective-C and Swift, SwiftUI, the MySQL client | on Linux, by hand, with a MariaDB server: connects, lists tables, shows their structure and contents, runs queries with the SQL in colors. No SSH tunnel tried; each tab is a window |
-| [NetNewsWire](https://github.com/Ranchero-Software/NetNewsWire) | AppKit in Swift, frameworks, SQLite | refreshes its feeds; smart feeds, the list of articles and what is read. The article itself, with WebKitGTK (Linux; not on Windows yet) |
+| [NetNewsWire](https://github.com/Ranchero-Software/NetNewsWire) | AppKit in Swift, frameworks, SQLite | refreshes its feeds; smart feeds, the list of articles and what is read. The article itself, with WebKitGTK or Chromium (on Windows with Edge, not tested yet) |
 | [Syntax Highlight](https://github.com/sbarex/SourceCodeSyntaxHighlight) 2.1.24 | AppKit in Swift, storyboard | its settings window, empty: its settings come from an XPC service inside the app, which Scion does not start |
 | [TomatoBar](https://github.com/ivoronin/TomatoBar) 3.5.0 | SwiftUI, menu bar | status icon and its popover; the timer starts |
 | [eul](https://github.com/gao-sun/eul) 1.6.2 | SwiftUI menu bar app, IOKit, x86_64 and arm64 | shows its icon (no SMC: no temperatures or fans) |

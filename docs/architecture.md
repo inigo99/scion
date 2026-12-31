@@ -135,6 +135,7 @@ program first uses Metal or compiles MSL.
   it, hands over what is to be opened and ends (`mw_open_running` in `src/ui.cpp`). If the app's main thread does not take it in 5 seconds, it offers to close the app.
   On Linux a socket does the same (`src/ui_linux.cpp`), and `scion open`.
 - A web page (`src/appkit/webkit.m`) is WebKitGTK's on Linux: the host starts itself again (`--web-view`, `src/web_linux.cpp`), and that process paints the page out of sight and sends its pixels through a socket;
+- On Windows, and on Linux where there is no WebKitGTK, it is the Edge, Chrome or Chromium of the machine (`src/web_cdp.cpp`), with no window, driven with the Chrome DevTools Protocol through two pipes. It sends pictures of the page as it changes. A page of a scheme of the app's lives at `https://HOST.SCHEME.scion.invalid/`: the app is told its own address, the page's `location` says the other.
   the mouse, the keys and the scripts go the other way (`src/web.h`). Nothing links with it: it is loaded with `dlopen` when an app shows a page.
 - Global shortcuts are `RegisterHotKey`'s, with the Windows key for Command, or Ctrl+Alt when another program has that one.
 
