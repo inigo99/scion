@@ -1,29 +1,18 @@
-/* calendar.m — time zones (fixed offsets, no daylight saving rules), locales (their identifier and the en_US
+/* calendar.m — time zones, locales (their identifier and the en_US
  * conventions), the Gregorian calendar, date components and date formatters (Unicode date patterns), for Foundation and
  * Swift's Foundation overlay. Written from Apple's public documentation. */
 #include "internal.h"
 double floor(double);
 
-/* ======================================================================= time zones (fixed offsets) */
+/* ======================================================================= time zones */
 struct tm_ { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; char *tm_zone; };
 struct tm_ *localtime_r(const long *, struct tm_ *); long time(long *);
-static const struct { const char *name, *abbr; int offset; } known_zones[] = {
-    {"GMT", "GMT", 0}, {"UTC", "UTC", 0}, {"Europe/London", "GMT", 0}, {"Europe/Lisbon", "WET", 0}, {"Europe/Madrid", "CET", 3600},
-    {"Europe/Paris", "CET", 3600}, {"Europe/Berlin", "CET", 3600}, {"Europe/Rome", "CET", 3600}, {"Europe/Amsterdam", "CET", 3600},
-    {"Europe/Brussels", "CET", 3600}, {"Europe/Vienna", "CET", 3600}, {"Europe/Zurich", "CET", 3600}, {"Europe/Stockholm", "CET", 3600},
-    {"Europe/Warsaw", "CET", 3600}, {"Europe/Athens", "EET", 7200}, {"Europe/Helsinki", "EET", 7200}, {"Europe/Kiev", "EET", 7200},
-    {"Europe/Istanbul", "TRT", 10800}, {"Europe/Moscow", "MSK", 10800}, {"Atlantic/Canary", "WET", 0}, {"Africa/Cairo", "EET", 7200},
-    {"Africa/Johannesburg", "SAST", 7200}, {"Africa/Lagos", "WAT", 3600}, {"Asia/Dubai", "GST", 14400}, {"Asia/Karachi", "PKT", 18000},
-    {"Asia/Kolkata", "IST", 19800}, {"Asia/Dhaka", "BST", 21600}, {"Asia/Bangkok", "ICT", 25200}, {"Asia/Shanghai", "CST", 28800},
-    {"Asia/Hong_Kong", "HKT", 28800}, {"Asia/Singapore", "SGT", 28800}, {"Asia/Tokyo", "JST", 32400}, {"Asia/Seoul", "KST", 32400},
-    {"Australia/Sydney", "AEST", 36000}, {"Pacific/Auckland", "NZST", 43200}, {"America/Sao_Paulo", "BRT", -10800},
-    {"America/Argentina/Buenos_Aires", "ART", -10800}, {"America/Halifax", "AST", -14400}, {"America/New_York", "EST", -18000},
-    {"America/Toronto", "EST", -18000}, {"America/Chicago", "CST", -21600}, {"America/Mexico_City", "CST", -21600},
-    {"America/Denver", "MST", -25200}, {"America/Phoenix", "MST", -25200}, {"America/Los_Angeles", "PST", -28800},
-    {"America/Anchorage", "AKST", -32400}, {"Pacific/Honolulu", "HST", -36000},
-};
-#define NZONES (sizeof known_zones / sizeof *known_zones)
-@implementation NSTimeZone { NSString *_name, *_abbr; NSInteger _off; }
+/* a zone with a name: ICU's rules for it (libSystem's mw_zone_at); one made of an offset: that offset, always */
+long long mw_zone_at(const char *name, long long t, char *abbr); void mw_system_zone(char *name);
+#define NO_ZONE (-0x7fffffffffffffffLL - 1)
+void *dlopen(const char *, int); void *dlsym(void *, const char *);
+#define ICU(ret, name, ...) static ret (*name)(__VA_ARGS__); if (!name) name = (ret (*)(__VA_ARGS__))dlsym(dlopen("/usr/lib/libicucore.A.dylib", 1), #name)
+@implementation NSTimeZone { NSString *_name, *_abbr; NSInteger _off; }   /* _abbr: nil when the zone has rules */
 - (instancetype)initWithName:(NSString *)n offset:(NSInteger)off abbreviation:(NSString *)a {
     _name = [n copy]; _off = off; _abbr = [a copy]; return self;
 }
@@ -51,11 +40,10 @@ static NSInteger parse_gmt(const char *s, BOOL *ok) { /* GMT+2, GMT-0530, UTC+01
     *ok = YES; return sign * (h * 3600 + m * 60);
 }
 - (instancetype)initWithName:(NSString *)n {
-    const char *c = [n UTF8String];
-    for (unsigned i = 0; i < NZONES; i++) if (!strcmp(c, known_zones[i].name))
-        return [self initWithName:n offset:known_zones[i].offset abbreviation:[NSString stringWithUTF8String:known_zones[i].abbr]];
+    const char *c = [n UTF8String]; if (!c) { [self release]; return nil; }
     BOOL ok; NSInteger off = parse_gmt(c, &ok);
-    if (ok) return [self initWithName:gmt_name(off) offset:off abbreviation:gmt_name(off)];
+    if (ok) return [self initWithName:off || strcmp(c, "UTC") ? gmt_name(off) : @"UTC" offset:off abbreviation:off || strcmp(c, "UTC") ? gmt_name(off) : @"UTC"];
+    if (mw_zone_at(c, 0, NULL) != NO_ZONE) return [self initWithName:n offset:0 abbreviation:nil];
     [self release]; return nil;
 }
 - (instancetype)initWithName:(NSString *)n data:(NSData *)d { return [self initWithName:n]; }
@@ -71,15 +59,14 @@ static NSTimeZone *system_tz, *default_tz;
 + (NSTimeZone *)systemTimeZone {
     @synchronized(self) {
         if (!system_tz) {
-            const char *tz = getenv("TZ");
-            if (tz && *tz) system_tz = [[NSTimeZone alloc] initWithName:[NSString stringWithUTF8String:tz]];
-            if (!system_tz) {
-                long now = time(0); struct tm_ t; memset(&t, 0, sizeof t); localtime_r(&now, &t);
-                for (unsigned i = 0; i < NZONES && !system_tz; i++) if (known_zones[i].offset == t.tm_gmtoff - (t.tm_isdst > 0 ? 3600 : 0) && i > 1)
-                    system_tz = [[NSTimeZone alloc] initWithName:[NSString stringWithUTF8String:known_zones[i].name] offset:t.tm_gmtoff
-                                                     abbreviation:t.tm_zone ? [NSString stringWithUTF8String:t.tm_zone] : gmt_name(t.tm_gmtoff)];
-                if (!system_tz) system_tz = [[NSTimeZone alloc] initWithName:gmt_name(t.tm_gmtoff) offset:t.tm_gmtoff abbreviation:gmt_name(t.tm_gmtoff)];
+            char name[64] = ""; mw_system_zone(name); NSString *n = [NSString stringWithUTF8String:name];
+            system_tz = [n length] ? [[NSTimeZone alloc] initWithName:n] : nil;
+            if (!system_tz && [n length]) {   /* Windows' own name for it */
+                ICU(int, ucal_getTimeZoneIDForWindowsID, const unichar *, int, const char *, unichar *, int, int *); unichar w[64], z[64]; int e = 0; NSString *region = [[NSLocale currentLocale] objectForKey:NSLocaleCountryCode];
+                [n getCharacters:w range:NSMakeRange(0, [n length])]; int k = ucal_getTimeZoneIDForWindowsID ? ucal_getTimeZoneIDForWindowsID(w, (int)[n length], [region UTF8String], z, 64, &e) : 0;
+                if (e <= 0 && k > 0) system_tz = [[NSTimeZone alloc] initWithName:[NSString stringWithCharacters:z length:(NSUInteger)k]];
             }
+            if (!system_tz) { long now = time(0); struct tm_ t; memset(&t, 0, sizeof t); localtime_r(&now, &t); system_tz = [[NSTimeZone alloc] initWithName:gmt_name(t.tm_gmtoff) offset:t.tm_gmtoff abbreviation:gmt_name(t.tm_gmtoff)]; }
         }
         return system_tz;
     }
@@ -89,9 +76,10 @@ static NSTimeZone *system_tz, *default_tz;
 + (void)setDefaultTimeZone:(NSTimeZone *)tz { [default_tz release]; default_tz = [tz retain]; }
 + (void)resetSystemTimeZone { @synchronized(self) { [system_tz release]; system_tz = nil; } }
 + (NSArray<NSString *> *)knownTimeZoneNames {
-    NSMutableArray *a = [NSMutableArray array];
-    for (unsigned i = 2; i < NZONES; i++) [a addObject:[NSString stringWithUTF8String:known_zones[i].name]];
-    return a;
+    ICU(void *, ucal_openTimeZones, int *); ICU(const unichar *, uenum_unext, void *, int *, int *); ICU(void, uenum_close, void *); int e = 0, n; const unichar *u; NSMutableArray *a = [NSMutableArray array];
+    void *all = ucal_openTimeZones ? ucal_openTimeZones(&e) : NULL;
+    while (all && (u = uenum_unext(all, &n, &e))) { NSString *z = [NSString stringWithCharacters:u length:(NSUInteger)n]; if ([z rangeOfString:@"/"].length && ![z hasPrefix:@"Etc/"] && ![z hasPrefix:@"SystemV/"] && ![z hasPrefix:@"US/"]) [a addObject:z]; }
+    if (all) uenum_close(all); return [a sortedArrayUsingSelector:@selector(compare:)];
 }
 static NSDictionary *abbr_dict;
 + (NSDictionary<NSString *, NSString *> *)abbreviationDictionary {
@@ -110,21 +98,32 @@ static NSDictionary *abbr_dict;
 + (NSString *)timeZoneDataVersion { return @"2024a"; }
 - (NSString *)name { return _name; }
 - (NSData *)data { return [NSData data]; }
-- (NSInteger)secondsFromGMTForDate:(NSDate *)d { return _off; }
-- (NSInteger)secondsFromGMT { return _off; }
-- (NSString *)abbreviationForDate:(NSDate *)d { return _abbr; }
-- (NSString *)abbreviation { return _abbr; }
-- (BOOL)isDaylightSavingTimeForDate:(NSDate *)d { return NO; }
-- (BOOL)isDaylightSavingTime { return NO; }
-- (NSTimeInterval)daylightSavingTimeOffsetForDate:(NSDate *)d { return 0; }
-- (NSTimeInterval)daylightSavingTimeOffset { return 0; }
-- (NSDate *)nextDaylightSavingTimeTransitionAfterDate:(NSDate *)d { return nil; }
-- (NSDate *)nextDaylightSavingTimeTransition { return nil; }
-- (BOOL)isEqualToTimeZone:(NSTimeZone *)o { return [_name isEqualToString:[o name]] && _off == [o secondsFromGMT]; }
+- (long long)_mwAt:(NSDate *)d abbr:(char *)a { return _abbr ? _off * 2 : mw_zone_at([_name UTF8String], (long long)floor((d ? [d timeIntervalSinceReferenceDate] : [NSDate timeIntervalSinceReferenceDate]) + 978307200.0), a); }
+- (NSInteger)secondsFromGMTForDate:(NSDate *)d { return (NSInteger)([self _mwAt:d abbr:NULL] >> 1); }
+- (NSInteger)secondsFromGMT { return [self secondsFromGMTForDate:nil]; }
+- (NSString *)abbreviationForDate:(NSDate *)d { if (_abbr) return _abbr; char a[16] = ""; [self _mwAt:d abbr:a]; return [NSString stringWithUTF8String:a]; }
+- (NSString *)abbreviation { return [self abbreviationForDate:nil]; }
+- (BOOL)isDaylightSavingTimeForDate:(NSDate *)d { return [self _mwAt:d abbr:NULL] & 1; }
+- (BOOL)isDaylightSavingTime { return [self isDaylightSavingTimeForDate:nil]; }
+- (NSTimeInterval)daylightSavingTimeOffsetForDate:(NSDate *)d { return [self isDaylightSavingTimeForDate:d] ? [_name isEqualToString:@"Australia/Lord_Howe"] ? 1800 : 3600 : 0; }
+- (NSTimeInterval)daylightSavingTimeOffset { return [self daylightSavingTimeOffsetForDate:nil]; }
+- (NSDate *)nextDaylightSavingTimeTransitionAfterDate:(NSDate *)d {
+    if (_abbr) return nil;
+    ICU(void *, ucal_open, const unichar *, int, const char *, int, int *); ICU(void, ucal_setMillis, void *, double, int *); ICU(signed char, ucal_getTimeZoneTransitionDate, void *, int, double *, int *); ICU(void, ucal_close, void *);
+    unichar u[64]; int e = 0; NSUInteger n = [_name length]; [_name getCharacters:u range:NSMakeRange(0, n)]; void *c = ucal_open(u, (int)n, "en_US", 1, &e); if (!c) return nil;
+    double at = 0; ucal_setMillis(c, ([d ?: [NSDate date] timeIntervalSinceReferenceDate] + 978307200.0) * 1000, &e); BOOL ok = ucal_getTimeZoneTransitionDate(c, 0 /* UCAL_TZ_TRANSITION_NEXT */, &at, &e) && e <= 0; ucal_close(c);
+    return ok ? [NSDate dateWithTimeIntervalSinceReferenceDate:at / 1000 - 978307200.0] : nil;
+}
+- (NSDate *)nextDaylightSavingTimeTransition { return [self nextDaylightSavingTimeTransitionAfterDate:nil]; }
+- (BOOL)isEqualToTimeZone:(NSTimeZone *)o { return [_name isEqualToString:[o name]] && [self secondsFromGMT] == [o secondsFromGMT]; }
 - (BOOL)isEqual:(id)o { return o == self || ([o isKindOfClass:[NSTimeZone class]] && [self isEqualToTimeZone:o]); }
 - (NSUInteger)hash { return [_name hash]; }
-- (NSString *)localizedName:(NSTimeZoneNameStyle)style locale:(NSLocale *)l { return style == NSTimeZoneNameStyleShortStandard ? _abbr : _name; }
-- (NSString *)description { return [NSString stringWithFormat:@"%@ (%@) offset %ld", _name, _abbr, (long)_off]; }
+- (NSString *)localizedName:(NSTimeZoneNameStyle)style locale:(NSLocale *)l { if (_abbr) return _abbr;
+    ICU(void *, ucal_open, const unichar *, int, const char *, int, int *); ICU(int, ucal_getTimeZoneDisplayName, void *, int, const char *, unichar *, int, int *); ICU(void, ucal_close, void *);
+    unichar u[128]; int e = 0; NSUInteger n = [_name length]; [_name getCharacters:u range:NSMakeRange(0, n)]; void *c = ucal_open(u, (int)n, "en_US", 1, &e); if (!c) return _name;
+    BOOL now = [self isDaylightSavingTime]; static const int kind[] = {0, 1, 2, 3, 0, 1}; int k = style >= 0 && style < 6 ? kind[style] + (style > 3 && now ? 2 : 0) : 0, m = ucal_getTimeZoneDisplayName(c, k, [[(l ?: [NSLocale currentLocale]) localeIdentifier] UTF8String], u, 128, &e); ucal_close(c);
+    return e <= 0 && m > 0 ? [NSString stringWithCharacters:u length:(NSUInteger)m] : _name; }
+- (NSString *)description { return [NSString stringWithFormat:@"%@ (%@) offset %ld", _name, [self abbreviation], (long)[self secondsFromGMT]]; }
 @end
 
 /* ======================================================================= locales */

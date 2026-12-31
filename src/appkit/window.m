@@ -786,7 +786,10 @@ static void appear_end(NSArray *a, BOOL on) { for (NSViewController *c in a) if 
 - (BOOL)isHiddenOrHasHiddenAncestor { for (NSView *v = self; v; v = v->_super) if (v.isHidden) return YES; return NO; }
 - (NSAppearance *)effectiveAppearance { return _appearance ? _appearance : _super ? _super.effectiveAppearance : _win ? _win.effectiveAppearance : [NSApp effectiveAppearance] ?: mw_system_appearance(); }
 - (void)setAppearance:(NSAppearance *)a { [a retain]; [_appearance release]; _appearance = a; self.needsDisplay = YES; }
-- (NSRect)visibleRect { return _bounds; }
+- (NSRect)visibleRect {   /* what the views around it leave to be seen */
+    NSRect r = _bounds; for (NSView *v = self, *p; (p = v.superview); v = p) r = NSIntersectionRect([v convertRect:r toView:p], p.bounds);
+    NSView *top = self; while (top.superview) top = top.superview; return NSIsEmptyRect(r) ? NSZeroRect : top == self ? r : [top convertRect:r toView:self];
+}
 - (NSSize)intrinsicContentSize { return NSMakeSize(-1, -1); } /* NSViewNoIntrinsicMetric */
 - (NSSize)fittingSize { NSSize s = [self intrinsicContentSize]; return s.width >= 0 && s.height >= 0 ? s : mw_fitting_size(self); }
 - (NSEdgeInsets)safeAreaInsets { return self.additionalSafeAreaInsets; }   /* no title bar overlaps the content here */

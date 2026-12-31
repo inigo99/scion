@@ -373,6 +373,16 @@ HCABI A hc_clock(A kind, A, A, A, A, A) {
     struct timespec t; clock_gettime(ids[kind >= 0 && kind < 4 ? kind : 1], &t);
     return (A)t.tv_sec * 1000000000 + t.tv_nsec;
 }
+HC hc_tz(A t, A abbr, A name, A, A, A) {
+    abbr = G(abbr); name = G(name); time_t at = (time_t)t; struct tm m{}; localtime_r(&at, &m);
+    if (abbr) snprintf((char *)abbr, 16, "%s", m.tm_zone ? m.tm_zone : "");
+    if (name) {   /* what TZ says, else where /etc/localtime leads */
+        const char *z = getenv("TZ"); char p[PATH_MAX] = "", *q = nullptr; if (z && *z == ':') z++;
+        if (z && *z) snprintf((char *)name, 64, "%s", z);
+        else snprintf((char *)name, 64, "%s", realpath("/etc/localtime", p) && (q = strstr(p, "/zoneinfo/")) ? q + 10 : "");
+    }
+    return (A)m.tm_gmtoff * 2 + (m.tm_isdst > 0);
+}
 HC hc_random(A buf, A n, A, A, A, A) {
     buf = G(buf);
     for (A got = 0; got < n;) { ssize_t r = getrandom((char *)buf + got, (size_t)(n - got), 0); if (r > 0) got += r; else if (errno != EINTR) return derr(); }

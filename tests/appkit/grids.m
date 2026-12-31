@@ -33,6 +33,21 @@ extern MSet CFSetCreateMutable(CFAllocatorRef, CFIndex, CP); extern void CFSetAd
 static int kept, eq; static const void *up(CFAllocatorRef a, const void *p) { kept++; return p; } static void down(CFAllocatorRef a, const void *p) { kept--; }
 static Boolean ci(const void *a, const void *b) { eq++; return !strcasecmp(a, b); } static CFHashCode ch(const void *a) { return strlen(a); }
 static CFComparisonResult less(const void *a, const void *b, void *c) { return a < b ? kCFCompareLessThan : a > b; }
+/* a table of 5000 rows made of views: only those near what is seen get theirs, and the rest when they come */
+@interface Tall : NSObject <NSTableViewDataSource, NSTableViewDelegate> { @public int made, heights; } @end
+@implementation Tall
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return 5000; }
+- (CGFloat)tableView:(NSTableView *)t heightOfRow:(NSInteger)r { heights++; return r % 2 ? 20 : 30; }
+- (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)r { made++; NSTextField *f = [NSTextField labelWithString:[NSString stringWithFormat:@"%ld", (long)r]]; return f; }
+@end
+static void tall(NSWindow *w) {
+    NSScrollView *s = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)]; NSTableView *t = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)]; [t addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"a"]];
+    Tall *d = [Tall new]; t.dataSource = d; t.delegate = d; s.documentView = t; [w.contentView addSubview:s]; [t reloadData];
+    CHECK(NSHeight(t.visibleRect) <= 200 && NSHeight(t.visibleRect) > 150); CHECK(d->made > 5 && d->made < 60 && d->heights < 60000);
+    CHECK([t rowViewAtRow:4000 makeIfNecessary:NO] == nil); d->made = 0; [t scrollRowToVisible:4000]; CHECK(d->made > 5 && d->made < 60); NSTableRowView *v = [t rowViewAtRow:4000 makeIfNecessary:NO]; CHECK(v && NSEqualRects(v.frame, [t rectOfRow:4000]) && [t rowForView:v] == 4000);
+    CHECK([[[t viewAtColumn:0 row:2000 makeIfNecessary:YES] stringValue] isEqual:@"2000"]); [t selectRowIndexes:[NSIndexSet indexSetWithIndex:4000] byExtendingSelection:NO]; CHECK(v.isSelected); __block int n = 0; [t enumerateAvailableRowViewsUsingBlock:^(NSTableRowView *q, NSInteger r) { n++; }]; CHECK(n > 10 && n < 130);
+    [s removeFromSuperview];
+}
 int main(void) { @autoreleasepool {
     [NSApplication sharedApplication]; Owner *o = [[Owner alloc] init]; NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     NSButtonCell *p = [[NSButtonCell alloc] init]; NSMatrix *m = [[NSMatrix alloc] initWithFrame:NSMakeRect(0, 0, 200, 60) mode:0 prototype:p numberOfRows:3 numberOfColumns:1]; [w.contentView addSubview:m]; m.target = o; m.action = @selector(pick:);
@@ -55,6 +70,7 @@ int main(void) { @autoreleasepool {
     NSNumberFormatter *f = [[NSNumberFormatter alloc] init]; f.numberStyle = 1; CHECK([[f stringFromNumber:@(-1234.5)] isEqual:@"-1,234.5"]); id fx = f; [fx setValue:@"(" forKey:@"negativePrefix"]; [fx setValue:@")" forKey:@"negativeSuffix"]; [fx setValue:@2 forKey:@"minimumFractionDigits"]; CHECK([[f stringFromNumber:@(-1234.5)] isEqual:@"(1,234.50)"]);
     f = fx = [[NSNumberFormatter alloc] init]; [fx setValue:@3 forKey:@"maximumSignificantDigits"]; CHECK([[f stringFromNumber:@123456] isEqual:@"123000"] && [[f stringFromNumber:@0.0012345] isEqual:@"0.00123"]);
 
+    tall(w);
     /* types of files: what they conform to, and one that nothing declares */
     UTType *py = [UTType typeWithFilenameExtension:@"PY"], *txt = [UTType typeWithIdentifier:@"public.text"], *odd = [UTType typeWithFilenameExtension:@"zzy"]; CHECK([py.identifier isEqual:@"public.python-script"] && ((BOOL (*)(id, SEL, id))objc_msgSend)(py, sel_registerName("conformsToType:"), txt) && ![UTType typeWithIdentifier:@"no.such.type"]);
     CHECK([odd.preferredFilenameExtension isEqual:@"zzy"] && [odd.identifier hasPrefix:@"dyn."] && !((BOOL (*)(id, SEL, id))objc_msgSend)(odd, sel_registerName("conformsToType:"), txt)); CHECK([((id (*)(id, SEL, id, id))objc_msgSend)([NSWorkspace sharedWorkspace], sel_registerName("typeOfFile:error:"), @"/", nil) isEqual:@"public.folder"]);

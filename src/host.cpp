@@ -522,6 +522,24 @@ static A hc_cond(A cv, A l, A op, A timeout, A, A) {
         return GetLastError() == ERROR_TIMEOUT ? -D_ETIMEDOUT : -D_EINVAL;
     return 0;
 }
+A hc_tz(A t, A abbr, A name, A, A, A) {
+    DYNAMIC_TIME_ZONE_INFORMATION z{}; TIME_ZONE_INFORMATION y{}; GetDynamicTimeZoneInformation(&z);
+    ULARGE_INTEGER u; u.QuadPart = (ULONGLONG)(t + 11644473600LL) * 10000000; FILETIME ft{u.LowPart, u.HighPart}, back; SYSTEMTIME utc, loc; long off = -z.Bias * 60;
+    if (t > -11644473600LL && t < 200000000000LL && FileTimeToSystemTime(&ft, &utc) && GetTimeZoneInformationForYear(utc.wYear, &z, &y) && SystemTimeToTzSpecificLocalTime(&y, &utc, &loc) && SystemTimeToFileTime(&loc, &back)) {
+        ULARGE_INTEGER l; l.LowPart = back.dwLowDateTime; l.HighPart = back.dwHighDateTime; off = (long)((LONGLONG)(l.QuadPart / 10000000) - (t + 11644473600LL));
+    }
+    bool summer = off != -(z.Bias + z.StandardBias) * 60 && z.DaylightBias != z.StandardBias; char key[128] = ""; WideCharToMultiByte(CP_UTF8, 0, z.TimeZoneKeyName, -1, key, sizeof key, nullptr, nullptr);
+    if (name) snprintf((char *)name, 64, "%s", key);
+    if (abbr) {   /* Windows has names only */
+        static const struct { const char *key, *std, *dst; } known[] = {{"GMT Standard Time", "GMT", "BST"}, {"Greenwich", "GMT", "GMT"}, {"UTC", "UTC", "UTC"}, {"W. Europe", "CET", "CEST"}, {"Romance", "CET", "CEST"}, {"Central Europe", "CET", "CEST"},
+            {"GTB", "EET", "EEST"}, {"FLE", "EET", "EEST"}, {"E. Europe", "EET", "EEST"}, {"Eastern", "EST", "EDT"}, {"US Eastern", "EST", "EDT"}, {"Central Standard Time", "CST", "CDT"}, {"Mountain", "MST", "MDT"}, {"US Mountain", "MST", "MST"},
+            {"Pacific Standard Time", "PST", "PDT"}, {"Alaskan", "AKST", "AKDT"}, {"Hawaiian", "HST", "HST"}, {"Tokyo", "JST", "JST"}, {"Korea", "KST", "KST"}, {"China", "CST", "CST"}, {"India", "IST", "IST"}, {"Russian", "MSK", "MSK"},
+            {"AUS Eastern", "AEST", "AEDT"}, {"New Zealand", "NZST", "NZDT"}};
+        long a = labs(off); if (a % 3600) snprintf((char *)abbr, 16, "%c%02ld%02ld", off < 0 ? '-' : '+', a / 3600, a / 60 % 60); else snprintf((char *)abbr, 16, "%c%02ld", off < 0 ? '-' : '+', a / 3600);
+        for (auto &k : known) if (!strncmp(key, k.key, strlen(k.key))) snprintf((char *)abbr, 16, "%s", summer ? k.dst : k.std);
+    }
+    return (A)off * 2 + summer;
+}
 A hc_clock(A kind, A, A, A, A, A) {
     if (kind == 0) { FILETIME ft; GetSystemTimePreciseAsFileTime(&ft); return filetime_ns(ft); }
     if (kind == 2 || kind == 3) {   /* CPU time of the calling thread / of the process (user + kernel) */

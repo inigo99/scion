@@ -1367,6 +1367,10 @@ BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
     if (!en) c = [c colorWithAlphaComponent:c.alphaComponent * 0.35];
     if (![s length] && [_placeholderString length]) { s = _placeholderString; c = [NSColor placeholderTextColor]; }
     BOOL wrap = [self _mwWrapping] && !field;
+    if (wrap) {   /* no more lines than it may have, or than fit */
+        NSRect t = [self _mwTextArea]; NSUInteger fit = (NSUInteger)fmax(1, floor(t.size.height / text_size(@"X", f).height + 0.3)), most = _maximumNumberOfLines > 0 ? (NSUInteger)_maximumNumberOfLines : fit;
+        s = mw_cut_lines(s, f, t.size.width, MIN(fit, most));
+    }
     mw_draw_text_in(s, [self _mwTextArea], f, c, self.alignment, wrap ? self.lineBreakMode : (self.lineBreakMode == NSLineBreakByWordWrapping ? NSLineBreakByClipping : self.lineBreakMode),
                     wrap, field || !wrap);
 }

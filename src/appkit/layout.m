@@ -340,6 +340,7 @@ static void stack_terms(Sys *s, NSStackView *k) {
     double clip = fmin(STACK, [k clippingResistancePriorityForOrientation:h ? 0 : 1]);
     T(first, aLow, k, aLow, -lo, gravity_of(k, first) == NSStackViewGravityLeading ? EQ : GE, STACK);
     T(last, aHigh, k, aHigh, hi, !areas || gravity_of(k, last) == NSStackViewGravityTrailing ? EQ : LE, areas ? clip : STACK);
+    if (areas && gravity_of(k, last) == NSStackViewGravityLeading && [k huggingPriorityForOrientation:h ? 0 : 1] > 0) T(last, aHigh, k, aHigh, hi, EQ, 1);   /* it hugs its views: one with no size of its own takes the room that is left */
     NSView *mid0 = nil, *mid1 = nil;
     for (NSUInteger i = 0; i < n; i++) {
         NSView *v = shown[i], *next = i + 1 < n ? shown[i + 1] : nil;
@@ -364,6 +365,7 @@ static void stack_terms(Sys *s, NSStackView *k) {
         BOOL low = al == NSLayoutAttributeTop || al == NSLayoutAttributeLeading || al == NSLayoutAttributeLeft, high = al == NSLayoutAttributeBottom || al == NSLayoutAttributeTrailing || al == NSLayoutAttributeRight;
         T(v, cLow, k, cLow, -clo, fill || low ? EQ : GE, STACK);
         T(v, cHigh, k, cHigh, chi, fill || high ? EQ : LE, STACK);
+        if (!fill && [k huggingPriorityForOrientation:h ? 1 : 0] > 0) { T(v, cLow, k, cLow, -clo, EQ, 1); T(v, cHigh, k, cHigh, chi, EQ, 1); }   /* the same, across */
         if (al == NSLayoutAttributeCenterX || al == NSLayoutAttributeCenterY) T(v, cMid, k, cMid, (chi - clo) / 2, EQ, STACK);
         if (h && i && (al == NSLayoutAttributeFirstBaseline || al == NSLayoutAttributeLastBaseline)) T(v, al, first, al, 0, EQ, STACK);
     }
@@ -384,7 +386,7 @@ static void grid_terms(Sys *s, NSGridView *g) {
             double head = axis ? [line topPadding] : [line leadingPadding], want = axis ? [(NSGridRow *)line height] : [(NSGridColumn *)line width];
             if (before) T(u, lo, before, hi, -(gap + pad + head), EQ, STACK); else T(u, lo, g, lo, -head, EQ, STACK);
             Expr e = {{0}, {0}, 0, 0}; attr(s, &e, u, size, 1, nil);
-            if (want > 0 && want != NSGridViewSizeForContent) { e.k = -want; term(s, e, EQ, STACK - 1); } else termw(s, e, EQ, NSLayoutPriorityDefaultLow, .5 * (1 - 1e-3 * (double)i));   /* as small as its views; what is left over goes to the last */
+            if (want > 0 && want != NSGridViewSizeForContent) { e.k = -want; term(s, e, EQ, STACK - 1); } else termw(s, e, EQ, axis ? NSLayoutPriorityDefaultLow : .5, .5 * (1 - 1e-3 * (double)i));   /* as small as its views; what is left over goes to the last. A stack makes it as wide as itself, not as high */
             before = u; pad = axis ? [line bottomPadding] : [line trailingPadding];
         }
         if (before) T(before, hi, g, hi, pad, EQ, STACK);
@@ -436,10 +438,17 @@ static void mask_terms(Sys *s, NSView *v) {
         #define T(k, at, n, on, want) do { Expr e = {{0}, {0}, 0, -(want)}; attr(s, &e, k, at, 1, nil); if (n) attr(s, &e, n, on, -1, nil); term(s, e, NSLayoutRelationEqual, STACK); } while (0)
         if (!size) T(v, S, (id)nil, S, b - a);
         if (!size && lo && hi) { T(v, M, u, M, (a + b) / 2 - (c + d) / 2); continue; }
+        if (!size && !lo && !hi && up) lo = YES;   /* an empty mask keeps it by the lower left corner */
         if (size || !lo) T(v, L, u, L, a - c);
         if (size || lo) T(v, H, u, H, b - d);
         #undef T
     }
+}
+/* does a constraint say anything about v? cons: the active ones of the views above it, which were collected first */
+static BOOL named(NSView *v, NSArray *cons) {
+    if ([v.constraints count] || [v.layoutGuides count] || [v isKindOfClass:[NSStackView class]] || [v isKindOfClass:[NSGridView class]]) return YES;
+    for (NSLayoutConstraint *c in cons) if (c.firstItem == v || c.secondItem == v) return YES;
+    return NO;
 }
 /* moves: the solution can change its frame */
 static void collect(Sys *s, NSView *v, NSMutableArray *cons, NSMutableArray *stacks, NSMutableArray *masked, BOOL isRoot, BOOL moves) {
@@ -449,7 +458,8 @@ static void collect(Sys *s, NSView *v, NSMutableArray *cons, NSMutableArray *sta
         for (NSInteger i = 0; i < g.numberOfRows; i++) [s->views addObject:[g _mwGuide:[g rowAtIndex:i]]];
         for (NSArray *row in [g _mwCells]) for (NSGridCell *k in row) if (k.customPlacementConstraints) [cons addObjectsFromArray:k.customPlacementConstraints];
     }
-    if (!isRoot && !v.translatesAutoresizingMaskIntoConstraints) { [s->views addObject:v]; moves = YES; }
+    if (!isRoot && !v.translatesAutoresizingMaskIntoConstraints && [v.superview methodForSelector:@selector(layout)] != [NSView instanceMethodForSelector:@selector(layout)] && !named(v, cons)) moves = NO;   /* its superview's -layout gives it its frame: that stays */
+    else if (!isRoot && !v.translatesAutoresizingMaskIntoConstraints) { [s->views addObject:v]; moves = YES; }
     else if (!isRoot && moves && !places(v.superview) && has_layout(v)) { [s->views addObject:v]; [masked addObject:v]; }
     else if (!isRoot) moves = NO;
     for (NSLayoutGuide *g in v.layoutGuides) [s->views addObject:g];

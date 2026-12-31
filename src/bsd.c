@@ -315,3 +315,27 @@ void *launch_data_new_string(const char *s) { struct launch_data *d = launch_dat
 void *launch_data_new_bool(bool b) { struct launch_data *d = launch_data_alloc(5); d->n = b; return d; } void *launch_data_new_integer(long long n) { struct launch_data *d = launch_data_alloc(3); d->n = n; return d; } int launch_data_get_errno(const void *d) { return ESRCH; } mach_port_t launch_data_get_machport(const void *d) { return 0; }
 bool launch_data_dict_insert(void *d, const void *v, const char *k) { launch_data_free((void *)v); return 1; } void *launch_data_dict_lookup(const void *d, const char *k) { return 0; } void launch_data_dict_iterate(const void *d, void (*f)(const void *, const char *, void *), void *c) {}   /* (nothing reads them: they are not sent) */
 size_t launch_data_array_get_count(const void *d) { return 0; } void *launch_data_array_get_index(const void *d, size_t i) { return 0; } bool launch_data_array_set_index(void *d, const void *v, size_t i) { launch_data_free((void *)v); return 1; } void *launch_msg(const void *m) { errno = ECONNREFUSED; return 0; }
+
+/* ---------------- time zones by their names, with ICU's rules: 2 x seconds east of GMT + 1 in summer time; INT64_MIN when there is no such zone */
+int64_t mw_zone_at(const char *name, int64_t t, char *abbr) {
+    ICU(void *, ucal_open, const uint16_t *, int32_t, const char *, int, int *); ICU(void, ucal_setMillis, void *, double, int *); ICU(int32_t, ucal_get, void *, int, int *); ICU(int32_t, ucal_getTimeZoneDisplayName, const void *, int, const char *, uint16_t *, int32_t, int *);
+    ICU(int32_t, ucal_getCanonicalTimeZoneID, const uint16_t *, int32_t, uint16_t *, int32_t, int8_t *, int *); if (!ucal_open) return INT64_MIN;
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static struct { char name[64], abbr[16]; void *cal; int64_t from, r; } kept[4]; static int next;
+    size_t n = strlen(name); if (!n || n > 63) return INT64_MIN;
+    pthread_mutex_lock(&mu); int k = 0, e = 0; while (k < 4 && strcmp(kept[k].name, name)) k++;
+    if (k == 4) {
+        uint16_t u[64], c[128]; int8_t known = 0; for (size_t i = 0; i <= n; i++) u[i] = (uint8_t)name[i];
+        ucal_getCanonicalTimeZoneID(u, (int32_t)n, c, 128, &known, &e); void *cal = e <= 0 && known ? ucal_open(u, (int32_t)n, "en_US", 1 /* UCAL_GREGORIAN */, &e) : 0;
+        if (!cal || e > 0) { pthread_mutex_unlock(&mu); return INT64_MIN; }
+        k = next; next = (next + 1) % 4; ICU(void, ucal_close, void *); if (kept[k].cal) ucal_close(kept[k].cal);
+        strcpy(kept[k].name, name); kept[k].cal = cal; kept[k].from = INT64_MIN;
+    }
+    int64_t q = t - (t % 900 + 900) % 900;   /* no zone changes within a quarter of an hour */
+    if (kept[k].from != q) {
+        e = 0; ucal_setMillis(kept[k].cal, (double)q * 1000, &e); int32_t z = ucal_get(kept[k].cal, 15 /* UCAL_ZONE_OFFSET */, &e), d = ucal_get(kept[k].cal, 16 /* UCAL_DST_OFFSET */, &e);
+        uint16_t u[64]; int a = 0, m = ucal_getTimeZoneDisplayName(kept[k].cal, d ? 3 : 1 /* UCAL_SHORT_DST, UCAL_SHORT_STANDARD */, !strncmp(name, "America/", 8) || !strcmp(name, "Pacific/Honolulu") ? "en_US" : !strncmp(name, "Australia/", 10) ? "en_AU" : "en_150", u, 64, &a);
+        if (a > 0) m = 0; if (m > 15) m = 15; for (int i = 0; i < m; i++) kept[k].abbr[i] = u[i] < 128 ? (char)u[i] : '-'; kept[k].abbr[m] = 0;
+        kept[k].from = q; kept[k].r = (int64_t)((z + d) / 1000) * 2 + (d != 0);
+    }
+    if (abbr) strcpy(abbr, kept[k].abbr); int64_t r = kept[k].r; pthread_mutex_unlock(&mu); return r;
+}
