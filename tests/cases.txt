@@ -88,6 +88,7 @@ AppKit: a program's own strings, threads, old archives {arch} | SUBCLASSES OK | 
 AppKit: images kept as PDF and SVG {arch} | VECTORS OK | 0 | - | vectors_{arch}
 AppKit: web pages {arch} | WEB OK | 0 | - | web_{arch}
 AppKit: web pages, Chrome {arch} | WEB OK | 0 | SCION_WEB_BROWSER=google-chrome | web_{arch}
+AppKit: web pages, WebView2 {arch} | WEB OK | 0 | SCION_WEB_BROWSER=webview2 | web_{arch}
 AppKit: dates to pick {arch}       | DATEPICKER OK        | 0   | - | datepicker_{arch}
 AppKit: glass {arch}               | GLASS OK             | 0   | SCION_GLASS=1 | glass_{arch}
 AppKit: glass, off {arch}          | GLASS OFF            | 0   | - | glass_{arch}
