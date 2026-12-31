@@ -84,7 +84,7 @@ static bool is_file(const Str &p) { DWORD a = GetFileAttributesW(wide(p).c_str()
 static const char WEBVIEW2[] = "webview2";   /* web_view2.h: not a program */
 namespace wv2 { static std::wstring runtime(void); }
 static Str browser(void) {   /* Edge, and those made of the same (not Vivaldi: its pages never come to be seen) */
-    if (const char *e = getenv("SCION_WEB_BROWSER")) return !strcmp(e, WEBVIEW2) ? (wv2::runtime().empty() ? "" : WEBVIEW2) : is_file(e) ? e : "";
+    if (const char *e = getenv("SCION_WEB_BROWSER"); e && *e) return !strcmp(e, WEBVIEW2) ? (wv2::runtime().empty() ? "" : WEBVIEW2) : is_file(e) ? e : "";
     static const struct { const wchar_t *exe; const char *dir; } B[] = {{L"msedge.exe", "\\Microsoft\\Edge\\Application\\"}, {L"chrome.exe", "\\Google\\Chrome\\Application\\"}, {L"brave.exe", "\\BraveSoftware\\Brave-Browser\\Application\\"}, {L"opera.exe", "\\Programs\\Opera\\"}, {L"opera.exe", "\\Opera\\"}, {L"chrome.exe", "\\Chromium\\Application\\"}};
     for (auto &b : B) {
         for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) { wchar_t v[MAX_PATH] = L""; DWORD n = sizeof v; if (!RegGetValueW(root, (std::wstring(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + b.exe).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, v, &n)) { Str p = thin(v); if (p.size() > 1 && p[0] == '"') p = p.substr(1, p.find('"', 1) - 1); if (is_file(p)) return p; } }
@@ -118,7 +118,7 @@ static int g_in = -1, g_out = -1;
 static bool put(const char *p, size_t n) { while (n) { ssize_t k = write(g_in, p, n); if (k < 0 && errno == EINTR) continue; if (k <= 0) return false; p += k; n -= (size_t)k; } return true; }
 static long get(char *p, size_t n) { for (;;) { ssize_t k = read(g_out, p, n); if (k < 0 && errno == EINTR) continue; return (long)k; } }
 static Str browser(void) {
-    const char *path = getenv("PATH"), *own = getenv("SCION_WEB_BROWSER"); Str all = path ? path : "/usr/bin:/bin"; if (own && strchr(own, '/')) return access(own, X_OK) ? "" : own;
+    const char *path = getenv("PATH"), *own = getenv("SCION_WEB_BROWSER"); Str all = path ? path : "/usr/bin:/bin"; if (own && !*own) own = nullptr; if (own && strchr(own, '/')) return access(own, X_OK) ? "" : own;
     for (const char *x : own ? std::vector<const char *>{own} : std::vector<const char *>{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "opera"}) for (size_t i = 0; i <= all.size();) { size_t e = std::min(all.find(':', i), all.size()); Str f = all.substr(i, e - i) + "/" + x; if (!access(f.c_str(), X_OK)) return f; i = e + 1; }
     return "";
 }

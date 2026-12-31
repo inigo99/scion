@@ -27,7 +27,7 @@ static int g_sock = -1; static std::mutex g_sendmu;
 static const char *const LIBS[] = {"libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37"};
 int64_t web_op(int op, uint64_t a, uint64_t b) {
     static bool other;   /* no WebKitGTK, or SCION_WEB_BROWSER names the browser: web_cdp.cpp */
-    if (op == WEB_OPEN && getenv("SCION_WEB_BROWSER")) return other = cdp_op(op, a, b);
+    if (const char *e = getenv("SCION_WEB_BROWSER"); op == WEB_OPEN && e && *e) return other = cdp_op(op, a, b);
     if (other) return cdp_op(op, a, b);
     if (op == WEB_OPEN) {
         static std::once_flag once; std::call_once(once, [] {
