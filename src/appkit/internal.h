@@ -20,6 +20,8 @@ static inline int64_t ui(int op, uint64_t a, uint64_t b, uint64_t c, uint64_t d,
  * ponytail: global positions use the primary screen's scale; sizes use each window's own. Fine on one monitor or same-DPI
  * monitors; exact mixed-DPI placement would need per-monitor origins. */
 CGFloat mw_scale0(void);      /* primary screen: points -> pixels */
+@interface NSObject (MWBindingInfo) - (NSDictionary *)_mwInfoForBinding:(NSString *)b; @end   /* misc.m */
+void mw_ask_trust(void);   /* others.m: may the app move other programs' windows? */
 CGFloat mw_height0(void);     /* primary screen height in points */
 void mw_screens_changed(void);
 

@@ -73,6 +73,7 @@ AppKit: editing text fields x86_64 | TEXT FIELDS OK       | 0   | DISPLAY=:86 | 
 AppKit: editing text fields arm64  | TEXT FIELDS OK       | 0   | DISPLAY=:87 | text_fields_arm64
 AppKit: tabs, panes, glyphs, undo x86_64 | EDITORS OK        | 0   | DISPLAY=:84 | editors_x86_64
 AppKit: tabs, panes, glyphs, undo arm64  | EDITORS OK        | 0   | DISPLAY=:85 | editors_arm64
+AppKit: windows of other programs {arch} | OTHERS OK        | 0   | - | others_{arch}
 AppKit: a code editor's text {arch}  | TEXT SYSTEM OK       | 0   | - | textsystem_{arch}
 Carbon calls: text, regions, events {arch} | CARBON OK         | 0   | - | carbon_{arch}
 Time zones, summer time {arch}     | TIMEZONE OK          | 0   | - | timezone_{arch}

@@ -51,8 +51,9 @@ folder up, serve a file...), on Intel and Apple Silicon builds.
 - HTTPS works, for Go programs too: whether a server's certificate is good is asked of the host (Windows' own store; on Linux, OpenSSL with the system's CA files). Revocation is not looked at.
 - zellij has no libcurl to download plugins with.
 
-Apps that work on the rest of the Mac start at most, and cannot do their work here: there are no accessibility
-permission, event taps, other apps' windows or list of the Mac's processes (Rectangle, KeyCastr, Sloth, Amethyst...).
+The windows of other programs can be found, read (title, place, size) and moved, once the user allows it to the app: Rectangle does
+its work on Linux with X11, and the same is there for Windows. What is in those windows, the notifications about them, the keys pressed in other programs (event
+taps) and the Mac's list of processes are not, so KeyCastr, Sloth or Amethyst cannot do theirs yet.
 
 If you get another app running, please add it here (and, if it can be fetched from an official release, to
 `tests/apps/fetch.sh` and `tests/cases.txt`).

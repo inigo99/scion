@@ -723,9 +723,7 @@ void NSBeep(void) { }
 @implementation NSWorkspace { NSNotificationCenter *_nc; }
 + (NSWorkspace *)sharedWorkspace { static NSWorkspace *w; if (!w) w = [[self alloc] init]; return w; }
 - (NSNotificationCenter *)notificationCenter { if (!_nc) _nc = [[NSNotificationCenter alloc] init]; return _nc; }
-- (NSRunningApplication *)frontmostApplication { return [NSRunningApplication currentApplication]; }
 - (NSRunningApplication *)menuBarOwningApplication { return [NSRunningApplication currentApplication]; }
-- (NSArray *)runningApplications { return @[[NSRunningApplication currentApplication]]; }
 - (BOOL)accessibilityDisplayShouldReduceMotion { return NO; }
 - (BOOL)accessibilityDisplayShouldIncreaseContrast { return NO; }
 - (BOOL)accessibilityDisplayShouldReduceTransparency { return NO; }
@@ -737,6 +735,7 @@ void NSBeep(void) { }
 - (BOOL)openURL:(NSURL *)u {
     if (!u) return NO;
     if (u.isFileURL) return [self openFile:u.path];
+    if ([u.absoluteString hasPrefix:@"x-apple.systempreferences:"] && [u.absoluteString containsString:@"Accessibility"]) { mw_ask_trust(); return YES; }   /* (System Settings, where a Mac gives that permission) */
     return ui(UI_OPEN, U(u.absoluteString.UTF8String), 0, 0, 0, 0) == 1;
 }
 - (BOOL)openFile:(NSString *)f {

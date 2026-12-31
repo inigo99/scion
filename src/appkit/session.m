@@ -1,5 +1,5 @@
 /* session.m — what menu bar utilities ask of the Mac around them and has no counterpart here, answered as a Mac answers when
- * the permission is not given or the thing is not there: other apps' windows and accessibility tree (not trusted), event taps
+ * the permission is not given or the thing is not there: what other apps show in their windows (others.m has the windows), event taps
  * (none), the keychain (nothing stored), input sources, the Touch Bar, power assertions of others. Also the small classes and
  * the names (constants) that come with them. An app that only looks starts; one that lives off these cannot do its work. */
 #import "internal.h"
@@ -7,28 +7,7 @@
 /* ======================================================================= accessibility and events of other apps */
 #define KEY(n) NSString *const n = @#n;
 KEY(kAXTrustedCheckOptionPrompt)
-unsigned char AXIsProcessTrusted(void) { return 0; }
-unsigned char AXIsProcessTrustedWithOptions(CFDictionaryRef o) { return 0; }
-unsigned char AXAPIEnabled(void) { return 0; }
 enum { AX_DISABLED = -25211 };   /* kAXErrorAPIDisabled */
-/* an element of an app that cannot be looked into: every question about it fails the same way */
-@interface _MWAXElement : NSObject { @public int pid; } @end
-@implementation _MWAXElement @end
-CFTypeRef AXUIElementCreateApplication(int pid) { _MWAXElement *e = [[_MWAXElement alloc] init]; e->pid = pid; return (CFTypeRef)e; }
-CFTypeRef AXUIElementCreateSystemWide(void) { return AXUIElementCreateApplication(0); }
-unsigned long AXUIElementGetTypeID(void) { return 0x4158; }
-int AXUIElementGetPid(CFTypeRef e, int *pid) { if (e && pid) *pid = ((_MWAXElement *)e)->pid; return e ? 0 : AX_DISABLED; }
-int AXUIElementCopyAttributeValue(CFTypeRef e, CFStringRef a, CFTypeRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyAttributeValues(CFTypeRef e, CFStringRef a, long i, long n, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyMultipleAttributeValues(CFTypeRef e, CFArrayRef a, unsigned o, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyElementAtPosition(CFTypeRef e, float x, float y, CFTypeRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementIsAttributeSettable(CFTypeRef e, CFStringRef a, unsigned char *s) { if (s) *s = 0; return AX_DISABLED; }
-int AXUIElementSetAttributeValue(CFTypeRef e, CFStringRef a, CFTypeRef v) { return AX_DISABLED; }
-int AXUIElementCopyActionNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyActionDescription(CFTypeRef e, CFStringRef a, CFStringRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-unsigned long AXValueGetTypeID(void) { return 0x4159; }
-int AXUIElementPerformAction(CFTypeRef e, CFStringRef a) { return AX_DISABLED; }
-int AXUIElementSetMessagingTimeout(CFTypeRef e, float t) { return 0; }
 int AXObserverCreate(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return AX_DISABLED; }
 int AXObserverAddNotification(CFTypeRef o, CFTypeRef e, CFStringRef n, void *ctx) { return AX_DISABLED; }
 int AXObserverRemoveNotification(CFTypeRef o, CFTypeRef e, CFStringRef n) { return AX_DISABLED; }
@@ -41,9 +20,6 @@ double CGEventSourceSecondsSinceLastEventType(int state, uint32_t type) { return
 uint64_t CGEventSourceFlagsState(int state) { return [NSEvent modifierFlags]; }
 void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CFTypeRef s, uint32_t f, uint32_t st) { }
 int AXObserverCreateWithInfoCallback(int pid, void *cb, CFTypeRef *o) { if (o) *o = NULL; return AX_DISABLED; }
-int AXUIElementCopyAttributeNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyParameterizedAttributeNames(CFTypeRef e, CFArrayRef *v) { if (v) *v = NULL; return AX_DISABLED; }
-int AXUIElementCopyParameterizedAttributeValue(CFTypeRef e, CFStringRef a, CFTypeRef p, CFTypeRef *v) { if (v) *v = NULL; return AX_DISABLED; }
 bool CGEventTapIsEnabled(CFTypeRef t) { return false; }
 void CGEventSourceSetLocalEventsSuppressionInterval(CFTypeRef s, double t) { } double CGEventSourceGetLocalEventsSuppressionInterval(CFTypeRef s) { return .25; }
 bool CGPreflightPostEventAccess(void) { return false; }
@@ -51,8 +27,6 @@ bool CGRequestPostEventAccess(void) { return false; }
 bool CGPreflightScreenCaptureAccess(void) { return false; }
 
 /* ======================================================================= other windows, the login session, displays */
-KEY(kCGWindowNumber) KEY(kCGWindowBounds) KEY(kCGWindowAlpha) KEY(kCGWindowLayer) KEY(kCGWindowName) KEY(kCGWindowOwnerName) KEY(kCGWindowOwnerPID) KEY(kCGWindowIsOnscreen)
-CFArrayRef CGWindowListCopyWindowInfo(uint32_t o, uint32_t rel) { return (CFArrayRef)[[NSArray alloc] init]; }
 CFArrayRef CGWindowListCreateDescriptionFromArray(CFArrayRef a) { return (CFArrayRef)[[NSArray alloc] init]; }
 CFStringRef SCDynamicStoreCopyConsoleUser(CFTypeRef store, uint32_t *uid, uint32_t *gid) {
     if (uid) *uid = 501; if (gid) *gid = 20;
@@ -267,7 +241,7 @@ INERT(NSTouchBarItem)
     BOOL inBar = self.tabStyle == 2 /* NSTabViewControllerTabStyleToolbar */ && names.count > 1; if (inBar) [self _toolbar:names];
     CGFloat bh = names.count > 1 && !inBar && self.tabStyle != -1 /* unspecified: the program shows them */ ? 40 : 0, w = fmax(s.width, bh ? _bar.frame.size.width + 20 : 0);
     [self.view setFrameSize:NSMakeSize(w, s.height + bh)]; self.preferredContentSize = NSMakeSize(w, s.height + bh);
-    if (v) { v.frame = NSMakeRect((w - s.width) / 2, 0, s.width, s.height); if (!v.autoresizingMask) v.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin; self.view.autoresizesSubviews = YES; [self.view addSubview:v]; }
+    if (v) { v.frame = NSMakeRect((w - s.width) / 2, 0, s.width, s.height); if (!v.autoresizingMask) v.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | (v.constraints.count && !bh ? NSViewHeightSizable : NSViewMinYMargin); self.view.autoresizesSubviews = YES; [self.view addSubview:v]; }
     if (bh) { [_bar setFrameOrigin:NSMakePoint(floor((w - _bar.frame.size.width) / 2), s.height + 8)]; [self.view addSubview:_bar]; }
     if (self.view.window && self.view.window.contentView == self.view) [self.view.window setContentSize:NSMakeSize(w, s.height + bh)];
     if (other) [self tabView:self.tabView didSelectTabViewItem:now];

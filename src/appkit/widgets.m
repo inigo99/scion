@@ -918,6 +918,7 @@ static NSRect center_rect(NSRect b, CGFloat w, CGFloat h) { return NSMakeRect(b.
 #define SET_VAL(Name, ivar, Type) - (void)set##Name:(Type)v { ivar = v; self.needsDisplay = YES; }
 
 @implementation NSCell { NSString *_title; NSAttributedString *_attributedStringValue; }
+- (NSFont *)font { return _font ?: [NSFont systemFontOfSize:13]; }
 - (instancetype)init { if ((self = [super init])) { _enabled = YES; _type = 1; } return self; }
 - (instancetype)initTextCell:(NSString *)s { if ((self = [self init])) self.stringValue = s; return self; }
 - (instancetype)initImageCell:(NSImage *)i { if ((self = [self init])) { _type = 2; self.image = i; } return self; }
@@ -1715,13 +1716,13 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 }
 /* bindings: content (the objects), contentValues (their titles), and the one selected, by object or title */
 - (BOOL)_mwBound:(NSString *)b value:(id)v {
-    if ([b isEqualToString:@"content"] || ([b isEqualToString:@"contentValues"] && ![self infoForBinding:@"content"])) {
+    if ([b isEqualToString:@"content"] || ([b isEqualToString:@"contentValues"] && ![self _mwInfoForBinding:@"content"])) {
         BOOL titles = [b isEqualToString:@"contentValues"];
         [_menu removeAllItems];
         for (id o in [v isKindOfClass:[NSArray class]] ? v : @[]) { NSMenuItem *i = [[[NSMenuItem alloc] initWithTitle:[o description] action:NULL keyEquivalent:@""] autorelease]; if (!titles) i.representedObject = o; [_menu addItem:i]; }
-        for (NSString *k in titles ? @[] : @[@"contentValues"]) { NSDictionary *d = [self infoForBinding:k]; if (d) [self _mwBound:k value:[d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]]]; }
+        for (NSString *k in titles ? @[] : @[@"contentValues"]) { NSDictionary *d = [self _mwInfoForBinding:k]; if (d) [self _mwBound:k value:[d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]]]; }
         for (NSString *k in @[@"selectedObject", @"selectedValue", @"selectedIndex", @"selectedTag"]) {
-            NSDictionary *d = [self infoForBinding:k]; id s = d ? [d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]] : nil;
+            NSDictionary *d = [self _mwInfoForBinding:k]; id s = d ? [d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]] : nil;
             if (!d || [self _mwBound:k value:s]) continue;
             if ([k isEqualToString:@"selectedIndex"]) [self selectItemAtIndex:[s integerValue]]; else [self selectItemWithTag:[s integerValue]];
         }

@@ -21,7 +21,7 @@ inline const App *find(const std::string &id) {
         {"com.hicknhacksoftware.MacPass", WORKS, "It does not type passwords into other apps."},
         {"com.abhishek.Clocker", PROBLEMS, "Its setup and its panel work; some details of the list are out of place."},
         {"org.alacritty", PROBLEMS, "It opens a shell on Linux. On Windows it does not."},
-        {"com.knollsoft.Rectangle", PROBLEMS, mac}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
+        {"com.knollsoft.Rectangle", PROBLEMS, "It moves and resizes the windows of any program on Linux with X11; on Windows it is not tested yet. On Wayland no program may do that."}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
         {"com.uranusjr.macdown", PROBLEMS, "It edits with its colors. The preview shows on Linux with WebKitGTK or Chromium, and on Windows with Edge."},
         {"io.github.keycastr", PROBLEMS, "It opens, but it does not see the keys pressed in other apps."},
         {"com.okatbest.boop", WORKS, ""},

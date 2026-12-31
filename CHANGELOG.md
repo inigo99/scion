@@ -18,6 +18,8 @@
 - In a light window, AppKit's buttons, pop-ups and check boxes are white, as SwiftUI's were. Web pages know when the app is dark.
 - **JavaScriptCore**: apps that run scripts of their own work, Boop's 72 among them. It is there whole for Objective-C, Swift and C, on QuickJS-ng.
 - **Core Image**: some thirty filters, transforms, compositing and QR codes.
+- **Rectangle moves the windows of your other programs.** Apps that arrange windows on a Mac find them, read their titles, places and sizes and change them, on Windows and on Linux with X11 (on Wayland no program may do that).
+  Scion asks once for each app before it may, as a Mac does. For it, too: tables whose one column follows the width of the window, rows that were cut off, and shortcuts of an app's own that were forgotten the first time it ran.
 - **Clipy keeps what is copied, and MonitorControl, Pearcleaner and Hot open.** A constant that Scion lacks is a string with its own name now, so an app that only passes it on goes on; `open`, `sw_vers` and a few more
   programs of macOS answer when an app starts them, SQLite has the `uuid()` that macOS's has, and the clipboard offers text under its older name too. New: the times of Core Media, `Future` as a class, styles for group boxes,
   text underlined and struck through in SwiftUI, and what a display tells about itself.

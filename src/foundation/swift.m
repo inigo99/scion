@@ -915,6 +915,7 @@ CFTypeID CFDateGetTypeID(void) { return 42; }
 CFTypeID CFURLGetTypeID(void) { return 29; }
 CFTypeID CFErrorGetTypeID(void) { return 43; }
 CFTypeID CFCharacterSetGetTypeID(void) { return 25; }
+@interface NSObject (ScionCFType) - (CFTypeID)_mwCFTypeID; @end
 CFTypeID CFGetTypeID(CFTypeRef o) {
     id x = (id)o;
     if ([x isKindOfClass:[NSString class]]) return 7;
@@ -927,6 +928,7 @@ CFTypeID CFGetTypeID(CFTypeRef o) {
     if ([x isKindOfClass:[NSURL class]]) return 29;
     if ([x isKindOfClass:[NSError class]]) return 43;
     if ([x isKindOfClass:[NSCharacterSet class]]) return 25;
+    if ([x respondsToSelector:@selector(_mwCFTypeID)]) return [x _mwCFTypeID];   /* those of the other frameworks */
     return 1;
 }
 /* both must agree with -[NSString hash] (FNV-1a over UTF-16 units) */

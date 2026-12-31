@@ -44,7 +44,7 @@
   {"name": "Reminders MenuBar", "state": "problems", "note": "It opens, but there is no Reminders app to read from.", "id": "br.com.damascenorafael.reminders-menubar"},
   {"name": "Whisky", "state": "problems", "note": "It opens, but what it manages only runs on a Mac.", "id": "com.isaacmarovitz.Whisky"},
   {"name": "PureMac", "state": "problems", "note": "It opens, but what it cleans is a Mac's.", "id": "com.puremac.app"},
-  {"name": "Rectangle", "state": "problems", "note": "It opens, but it moves other Mac apps' windows and there are none here.", "id": "com.knollsoft.Rectangle"},
+  {"name": "Rectangle", "state": "problems", "note": "It moves and resizes the windows of any program on Linux with X11; on Windows it is not tested yet. On Wayland no program may do that.", "id": "com.knollsoft.Rectangle"},
   {"name": "LinearMouse", "state": "problems", "note": "It opens, but it needs a Mac's mouse events.", "id": "com.lujjjh.LinearMouse"},
   {"name": "Sloth", "state": "problems", "note": "It opens, but it needs a Mac's lsof.", "id": "org.sveinbjorn.Sloth"},
   {"name": "Ghostty", "state": "no", "note": "It stops while starting: it needs more of SwiftUI and App Intents."},

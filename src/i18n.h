@@ -106,6 +106,7 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"It opens, but there are no apps in a Mac's folders for it to clean.", L"Se abre, pero no hay apps en las carpetas de un Mac que pueda limpiar."},
         {L"It keeps the text that is copied and shows it in its menu. Pictures from other programs do not reach it yet.", L"Guarda el texto que se copia y lo muestra en su menú. Las imágenes de otros programas todavía no le llegan."},
         {L"It starts, but it reads no temperatures.", L"Se inicia, pero no lee temperaturas."},
+        {L"It moves and resizes the windows of any program on Linux with X11; on Windows it is not tested yet. On Wayland no program may do that.", L"Mueve y cambia de tamaño las ventanas de cualquier programa en Linux con X11; en Windows no está probado todavía. En Wayland ningún programa puede hacerlo."},
         {L"It edits with its colors. The preview shows on Linux with WebKitGTK or Chromium, and on Windows with Edge.", L"Edita con sus colores. La vista previa sale en Linux con WebKitGTK o Chromium, y en Windows con Edge."},
         {L"It opens, but it does not see the keys pressed in other apps.", L"Se abre, pero no ve las teclas que se pulsan en otras apps."},
         {L"It asks once for each folder it writes to, as on a Mac.", L"Pregunta una vez por cada carpeta en la que escribe, como en un Mac."},

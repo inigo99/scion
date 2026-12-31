@@ -160,7 +160,7 @@
 /* bound to "arrangedObjects.title" of a controller: the table shows that controller's rows (and its order and selection, unless they are bound elsewhere) */
 - (BOOL)_mwBound:(NSString *)b value:(id)v {
     if (![b isEqualToString:NSValueBinding] || !mw_column_bound(self)) return NO;
-    NSDictionary *d = [self infoForBinding:b]; id from = d[NSObservedObjectKey]; NSString *p = d[NSObservedKeyPathKey];
+    NSDictionary *d = [self _mwInfoForBinding:b]; id from = d[NSObservedObjectKey]; NSString *p = d[NSObservedKeyPathKey];
     if (!_sortDescriptorPrototype && p.length > 16 && ![d[NSOptionsKey][@"NSCreatesSortDescriptor"] isEqual:@NO]) self.sortDescriptorPrototype = [NSSortDescriptor sortDescriptorWithKey:[p substringFromIndex:16] ascending:YES selector:@selector(compare:)];
     [_tableView _mwBindTo:from];
     [_tableView reloadData];
@@ -273,7 +273,7 @@ NSColor *mw_selected_color(NSColor *c) {
 - (id)objectValue { return _objectValue; }
 - (void)setObjectValue:(id)v {
     [v retain]; [_objectValue release]; _objectValue = v;
-    if (_textField && v && ![_textField infoForBinding:NSValueBinding]) { if ([v isKindOfClass:[NSString class]] || [v isKindOfClass:[NSNumber class]] || [v isKindOfClass:[NSAttributedString class]]) _textField.objectValue = v; }
+    if (_textField && v && ![_textField _mwInfoForBinding:NSValueBinding]) { if ([v isKindOfClass:[NSString class]] || [v isKindOfClass:[NSNumber class]] || [v isKindOfClass:[NSAttributedString class]]) _textField.objectValue = v; }
 }
 - (void)setBackgroundStyle:(NSBackgroundStyle)b {
     _backgroundStyle = b;
@@ -295,7 +295,7 @@ NSColor *mw_selected_color(NSColor *c) {
     NSArray *_bound;                           /* the rows' objects, from a content binding */
 }
 - (instancetype)initWithFrame:(NSRect)r {
-    if ((self = [super initWithFrame:r])) {
+    if ((self = [super initWithFrame:r])) { _columnAutoresizingStyle = NSTableViewUniformColumnAutoresizingStyle;
         _cols = [[NSMutableArray alloc] init]; _sel = [[NSMutableIndexSet alloc] init];
         _rowHeight = 17; _intercellSpacing = NSMakeSize(3, 2); _allowsEmptySelection = YES; _allowsColumnSelection = NO;
         _clickedRow = _clickedCol = -1; _anchor = _wanted = -1; _editRow = _editCol = -1;
@@ -350,9 +350,9 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 /* bindings */
 - (void)_mwBindTo:(id)o {
-    if (![self infoForBinding:@"content"]) [self bind:@"content" toObject:o withKeyPath:@"arrangedObjects" options:nil];
+    if (![self _mwInfoForBinding:@"content"]) [self bind:@"content" toObject:o withKeyPath:@"arrangedObjects" options:nil];
     NSString *sel = [o respondsToSelector:@selector(selectionIndexPaths)] ? @"selectionIndexPaths" : @"selectionIndexes";
-    for (NSString *b in @[sel, @"sortDescriptors"]) if (![self infoForBinding:b] && [o respondsToSelector:NSSelectorFromString(b)]) [self bind:b toObject:o withKeyPath:b options:nil];
+    for (NSString *b in @[sel, @"sortDescriptors"]) if (![self _mwInfoForBinding:b] && [o respondsToSelector:NSSelectorFromString(b)]) [self bind:b toObject:o withKeyPath:b options:nil];
 }
 - (BOOL)_mwBound:(NSString *)b value:(id)v {
     if ([b isEqualToString:@"content"]) { NSArray *a = [v isKindOfClass:[NSArray class]] ? [v copy] : nil; [_bound release]; _bound = a; [self reloadData]; return YES; }
@@ -419,8 +419,9 @@ NSColor *mw_selected_color(NSColor *c) {
     NSClipView *clip = [self.superview isKindOfClass:[NSClipView class]] ? (NSClipView *)self.superview : nil;
     if (clip) { w = fmax(w, clip.bounds.size.width); h = fmax(h, clip.bounds.size.height); }
     else { w = fmax(w, self.frame.size.width); h = fmax(h, self.frame.size.height); }
-    if ([_cols count] && clip && (_columnAutoresizingStyle == NSTableViewLastColumnOnlyAutoresizingStyle || _columnAutoresizingStyle == NSTableViewUniformColumnAutoresizingStyle)) {
-        NSTableColumn *last = nil; for (NSTableColumn *c in _cols) if (!c.isHidden) last = c;
+    if ([_cols count] && clip && _columnAutoresizingStyle != NSTableViewNoColumnAutoresizing) {   /* ponytail: one column takes the difference: the first in the styles that begin there, or the last */
+        BOOL first = _columnAutoresizingStyle == NSTableViewFirstColumnOnlyAutoresizingStyle || _columnAutoresizingStyle == NSTableViewSequentialColumnAutoresizingStyle;
+        NSTableColumn *last = nil; for (NSTableColumn *c in _cols) if (!c.isHidden && !(first && last)) last = c;
         CGFloat used = 0; for (NSTableColumn *c in _cols) if (!c.isHidden && c != last) used += c.width + _intercellSpacing.width;
         if (last) [last _mwSetWidthRaw:fmax(last.minWidth, fmin(last.maxWidth, clip.bounds.size.width - used - _intercellSpacing.width))];
     }
@@ -428,6 +429,11 @@ NSColor *mw_selected_color(NSColor *c) {
     NSRect hf = _headerView.frame; if (hf.size.width != w) [_headerView setFrameSize:NSMakeSize(w, hf.size.height ?: 23)];
     self.needsDisplay = YES; _headerView.needsDisplay = YES;
     [self _mwLayoutViews];
+}
+/* never shorter than its rows, whatever it is told */
+- (void)setFrameSize:(NSSize)s { NSInteger n = [self.superview isKindOfClass:[NSClipView class]] && s.height < self.frame.size.height ? [self numberOfRows] : 0; if (n) s.height = fmax(s.height, NSMaxY([self rectOfRow:n - 1]));
+    CGFloat was = self.frame.size.width; [super setFrameSize:s];
+    static BOOL tiling; if (was != s.width && !tiling && [self.superview isKindOfClass:[NSClipView class]]) { tiling = YES; [self tile]; tiling = NO; }   /* (its columns share the new width) */
 }
 - (void)viewDidMoveToSuperview { [super viewDidMoveToSuperview]; [self tile]; }
 - (void)resizeWithOldSuperviewSize:(NSSize)s { [super resizeWithOldSuperviewSize:s]; [self tile]; }
@@ -860,7 +866,7 @@ static void draw_triangle(NSRect t, BOOL open, BOOL sel) {
     return [super _mwBound:b value:v];
 }
 - (void)_mwStoreSelection {
-    if (![self infoForBinding:@"selectionIndexPaths"]) return;
+    if (![self _mwInfoForBinding:@"selectionIndexPaths"]) return;
     NSMutableArray *a = [NSMutableArray array]; [[self selectedRowIndexes] enumerateIndexesUsingBlock:^(NSUInteger r, BOOL *stop) { [a addObject:[[self itemAtRow:(NSInteger)r] indexPath]]; }];
     mw_store_binding(self, @"selectionIndexPaths", a);
 }

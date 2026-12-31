@@ -72,8 +72,18 @@ enum {
     UI_AX,               /* what a screen reader is told of window a: UTF-8 text b, a line for each thing it shows (UI_AX_*, below), sent when
                             it changes and only after UI_EV_AX asked for it; a = 0: say b */
     UI_WEB,              /* web pages: op (web.h), a, b */
+    UI_OTHERS,           /* other programs' windows (others.h): op (UI_O_*), window, MwOther* or int32_t[4], count -> -1: not on this system */
     UI_OP_COUNT
 };
+/* LIST: into MwOther[count], the one in front first -> how many; FRAME: to int32_t x, y, w, h; MINIMIZE: count 1, or 0 to bring it back */
+enum { UI_O_LIST, UI_O_FRAME, UI_O_FRONT, UI_O_MINIMIZE, UI_O_CLOSE };
+enum { UI_OF_MINIMIZED = 1, UI_OF_RESIZES = 2, UI_OF_FRONT = 4, UI_OF_ZOOMED = 8 };
+typedef struct {
+    uint64_t id;
+    int32_t pid, flags;
+    int32_t x, y, w, h;          /* what is seen of it, with its title bar, screen pixels */
+    char title[256], app[128];   /* app: its program's name */
+} MwOther;
 
 /* Fixed-function OpenGL. The guest submits batches on the context thread. */
 enum {

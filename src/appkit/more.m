@@ -98,8 +98,6 @@ bool CGRectMakeWithDictionaryRepresentation(CFDictionaryRef d, CGRect *r) {
     if (r) *r = CGRectMake([x[@"X"] doubleValue], [x[@"Y"] doubleValue], [x[@"Width"] doubleValue], [x[@"Height"] doubleValue]);
     return true;
 }
-bool AXValueGetValue(CFTypeRef v, uint32_t t, void *out) { return false; }
-int AXUIElementGetAttributeValueCount(CFTypeRef e, CFStringRef a, CFIndex *n) { if (n) *n = 0; return -25211; }   /* kAXErrorAPIDisabled */
 
 /* ---------------- Quartz transforms (row vectors, as Apple's) ---------------- */
 const CATransform3D CATransform3DIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -321,6 +319,5 @@ struct ScionSession { NSWindow *w; NSInteger level; id outer; };
 - (void)endModalSession:(void *)p { struct ScionSession *s = p; if ([self _mwModalLevel:0] >= s->level) [self _mwModalLevel:-1]; objc_setAssociatedObject(self, "mw_modal_window", s->outer, OBJC_ASSOCIATION_RETAIN); [s->w release]; [s->outer release]; free(s); }
 @end
 @implementation NSRunningApplication (ScionOthers)   /* this program is the only one there is */
-+ (NSArray *)runningApplicationsWithBundleIdentifier:(NSString *)i { NSRunningApplication *a = [self currentApplication]; return [a.bundleIdentifier isEqual:i] ? @[a] : @[]; } + (instancetype)runningApplicationWithProcessIdentifier:(pid_t)p { return p == getpid() ? [self currentApplication] : nil; }
 + (void)terminateAutomaticallyTerminableApplications {} - (NSInteger)executableArchitecture { return 0x01000007; } - (BOOL)activateFromApplication:(id)a options:(NSUInteger)o { return [self activateWithOptions:o]; }
 @end
