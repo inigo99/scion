@@ -107,8 +107,11 @@ extension ShapeStyle where Self == PlaceholderTextShapeStyle { @_alwaysEmitIntoC
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
 }
-public struct _IndefiniteSymbolEffectModifier: ViewModifier, _MWModifier {   // ponytail: symbols stand still
-    public init<T>(effect: T, options: SymbolEffectOptions = .default, isActive: Bool = true) where T: IndefiniteSymbolEffect, T: SymbolEffect {}
+@frozen public struct _IndefiniteSymbolEffectModifier: ViewModifier, _MWModifier {   // ponytail: symbols stand still
+    @usableFromInline internal var effect: SymbolEffectConfiguration
+    @usableFromInline internal var options: SymbolEffectOptions
+    @usableFromInline internal var isActive: Bool
+    @_alwaysEmitIntoClient internal init(effect: SymbolEffectConfiguration, options: SymbolEffectOptions, isActive: Bool) { self.effect = effect; self.options = options; self.isActive = isActive }
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
 }
@@ -224,10 +227,12 @@ public struct TimelineView<Schedule, Content> where Schedule: TimelineSchedule {
     }
     let schedule: Schedule, content: (Context) -> Content
 }
+public typealias TimelineViewDefaultContext = TimelineView<EveryMinuteTimelineSchedule, Never>.Context
 extension TimelineView: View where Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("TimelineView") }
-    public init(_ schedule: Schedule, @ViewBuilder content: @escaping (TimelineView<Schedule, Content>.Context) -> Content) { self.schedule = schedule; self.content = content }
+    @_disfavoredOverload public init(_ schedule: Schedule, @ViewBuilder content: @escaping (TimelineView<Schedule, Content>.Context) -> Content) { self.schedule = schedule; self.content = content }
+    public init(_ schedule: Schedule, @ViewBuilder content: @escaping (TimelineViewDefaultContext) -> Content) { self.init(schedule) { (c: Context) in content(.init(date: c.date, cadence: c.cadence == .live ? .live : c.cadence == .seconds ? .seconds : .minutes)) } }
 }
 extension TimelineView: _MWResolvable where Content: View {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
@@ -238,4 +243,7 @@ extension TimelineView: _MWResolvable where Content: View {
         }
         return _mwResolve(content(Context(date: shown, cadence: .live)), c.child("t"))
     }
+}
+extension View {
+    @_alwaysEmitIntoClient public func symbolEffect<T>(_ effect: T, options: SymbolEffectOptions = .default, isActive: Bool = true) -> some View where T: IndefiniteSymbolEffect, T: SymbolEffect { modifier(_IndefiniteSymbolEffectModifier(effect: effect.configuration, options: options, isActive: isActive)) }
 }

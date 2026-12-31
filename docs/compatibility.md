@@ -140,13 +140,13 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`) and tables
   (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
-  `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
+  JSON5, attributes by key path, notifications as messages (`NotificationCenter.MainActorMessage`), `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
   interpolated `String(localized:)`, `Locale.Language`, CryptoKit (SHA-256 and SHA-512, HMAC, HKDF, ChaCha20-Poly1305, Curve25519; no AES or NIST curves) and
-  Network (TCP and UDP; no TLS or Bonjour); Swift Charts (`Chart`, line and point marks over
+  Network (TCP and UDP, also with the types of macOS 26: `NetworkListener`, `NetworkConnection`; no TLS or Bonjour); `Transferable` (CoreTransferable); StoreKit, which answers that there is no store and nothing is for sale; Swift Charts (`Chart`, line and point marks over
   numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
   rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
   `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color), and
-  split views cannot be resized yet), `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
+  split views cannot be resized yet), `LabeledContentStyle` and `DisclosureGroupStyle` of the app's own, `TableRow` and sections in tables, `Tab`, `TimelineView`, `ContentUnavailableView`, `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
   `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Focus, accessibility focus, move and exit commands, `openWindow`,
   context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Location:** CoreLocation (`CLLocationManager`: authorization, one-shot and continuous updates, the distance filter;

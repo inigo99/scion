@@ -131,7 +131,7 @@ struct _Changed<Base: TransferRepresentation>: TransferRepresentation {
 }
 extension TransferRepresentation {
     public func suggestedFileName(_ fileName: String) -> some TransferRepresentation<Item> { _Changed(base: self) { $0.name = { _ in fileName } } }
-    public func suggestedFileName(_ fileName: @escaping @Sendable (Item) -> String?) -> some TransferRepresentation { _Changed(base: self) { $0.name = { fileName($0 as! Item) } } }
+    public func suggestedFileName(_ fileName: @escaping @Sendable (Item) -> String?) -> some TransferRepresentation<Item> { _Changed(base: self) { $0.name = { fileName($0 as! Item) } } }
     public func exportingCondition(_ condition: @escaping @Sendable (Item) -> Bool) -> some TransferRepresentation<Item> { _Changed(base: self) { $0.allowed = { condition($0 as! Item) } } }
 }
 
