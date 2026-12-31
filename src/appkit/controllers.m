@@ -74,7 +74,7 @@ BOOL NSIsControllerMarker(id o) { return o && (o == NSNoSelectionMarker || o == 
 /* the array to change: the model's own (which announces it, and the binding brings it back here), or the one kept here */
 - (NSMutableArray *)_mwSource {
     for (NSString *b in @[@"contentArray", @"content"]) {
-        NSDictionary *i = [self infoForBinding:b];
+        NSDictionary *i = [self _mwInfoForBinding:b];
         if (i && !i[NSOptionsKey][NSValueTransformerNameBindingOption] && !i[NSOptionsKey][NSValueTransformerBindingOption]) return [i[NSObservedObjectKey] mutableArrayValueForKeyPath:i[NSObservedKeyPathKey]];
     }
     return nil;

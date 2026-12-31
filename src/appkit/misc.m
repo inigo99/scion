@@ -542,11 +542,12 @@ NSString *const NSMultipleValuesPlaceholderBindingOption = @"NSMultipleValuesPla
     [bi _mwApply];
 }
 - (void)unbind:(NSString *)b { [[self _mwBindings] removeObjectForKey:b]; }
-- (NSDictionary *)infoForBinding:(NSString *)b {
+- (NSDictionary *)_mwInfoForBinding:(NSString *)b {
     _MWBinding *bi = [self _mwBindings][b];
-    if (bi && bi->applying) return nil;   /* a view that passes on whatever it is given does not pass on what comes from there */
     return bi ? @{NSObservedObjectKey: bi->observed, NSObservedKeyPathKey: bi->keyPath, NSOptionsKey: bi->options ?: @{}} : nil;
 }
+/* none while its value is on the way in: a view of the app's own that passes on whatever it is given does not pass on what comes from there */
+- (NSDictionary *)infoForBinding:(NSString *)b { _MWBinding *bi = [self _mwBindings][b]; return bi && bi->applying ? nil : [self _mwInfoForBinding:b]; }
 @end
 void mw_store_binding(id o, NSString *b, id v) { NSDictionary *d = objc_getAssociatedObject(o, "mw_bindings"); [(_MWBinding *)d[b] _mwStore:v]; }
 /* a column bound to "arrangedObjects.title": the path in each row's object ("title"), what it shows of one, and an edit stored in one */

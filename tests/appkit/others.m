@@ -20,7 +20,7 @@ int main(void) { @autoreleasepool {
             CHECK(!AXUIElementCopyAttributeValue(win, CFSTR("AXTitle"), &t) && [(__bridge id)t isEqual:@"Mine to move"]); p = CGPointMake(120, 90); z = CGSizeMake(420, 330);
             CHECK(!AXUIElementSetAttributeValue(win, CFSTR("AXPosition"), AXValueCreate(1, &p)) && !AXUIElementSetAttributeValue(win, CFSTR("AXSize"), AXValueCreate(2, &z))); pass(1);
             CHECK(!AXUIElementCopyAttributeValue(win, CFSTR("AXPosition"), &t) && AXValueGetValue(t, 1, &q) && fabs(q.x - 120) < 2 && fabs(q.y - 90) < 2); CHECK(!AXUIElementCopyAttributeValue(win, CFSTR("AXSize"), &t) && AXValueGetValue(t, 2, &z) && fabs(z.width - 420) < 2 && fabs(z.height - 330) < 2);
-            CHECK(fabs(NSWidth(w.frame) - 420) < 3); CHECK([[NSWorkspace sharedWorkspace].runningApplications containsObject:[NSRunningApplication currentApplication]]);
+            CHECK(fabs(NSWidth(w.frame) - 420) < 12);   /* Wine counts the border */ CHECK([[NSWorkspace sharedWorkspace].runningApplications containsObject:[NSRunningApplication currentApplication]]);
         }
         [u removeObjectForKey:@"ScionMayMoveOtherWindows"];
     }

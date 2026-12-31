@@ -1716,13 +1716,13 @@ SET_OBJ(TrackFillColor, _trackFillColor, NSColor *)
 }
 /* bindings: content (the objects), contentValues (their titles), and the one selected, by object or title */
 - (BOOL)_mwBound:(NSString *)b value:(id)v {
-    if ([b isEqualToString:@"content"] || ([b isEqualToString:@"contentValues"] && ![self infoForBinding:@"content"])) {
+    if ([b isEqualToString:@"content"] || ([b isEqualToString:@"contentValues"] && ![self _mwInfoForBinding:@"content"])) {
         BOOL titles = [b isEqualToString:@"contentValues"];
         [_menu removeAllItems];
         for (id o in [v isKindOfClass:[NSArray class]] ? v : @[]) { NSMenuItem *i = [[[NSMenuItem alloc] initWithTitle:[o description] action:NULL keyEquivalent:@""] autorelease]; if (!titles) i.representedObject = o; [_menu addItem:i]; }
-        for (NSString *k in titles ? @[] : @[@"contentValues"]) { NSDictionary *d = [self infoForBinding:k]; if (d) [self _mwBound:k value:[d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]]]; }
+        for (NSString *k in titles ? @[] : @[@"contentValues"]) { NSDictionary *d = [self _mwInfoForBinding:k]; if (d) [self _mwBound:k value:[d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]]]; }
         for (NSString *k in @[@"selectedObject", @"selectedValue", @"selectedIndex", @"selectedTag"]) {
-            NSDictionary *d = [self infoForBinding:k]; id s = d ? [d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]] : nil;
+            NSDictionary *d = [self _mwInfoForBinding:k]; id s = d ? [d[NSObservedObjectKey] valueForKeyPath:d[NSObservedKeyPathKey]] : nil;
             if (!d || [self _mwBound:k value:s]) continue;
             if ([k isEqualToString:@"selectedIndex"]) [self selectItemAtIndex:[s integerValue]]; else [self selectItemWithTag:[s integerValue]];
         }

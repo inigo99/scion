@@ -43,7 +43,7 @@ static void defaults(NSRuleEditor *e) { e.rowHeight = 25; e.nestingMode = NSRule
 - (BOOL)isFlipped { return YES; }
 
 /* ---------------- the rows: their owner's array, when "rows" is bound ---------------- */
-- (NSMutableArray *)_roots { NSDictionary *b = [self infoForBinding:@"rows"]; return b ? [b[NSObservedObjectKey] mutableArrayValueForKeyPath:b[NSObservedKeyPathKey]] : _own; }
+- (NSMutableArray *)_roots { NSDictionary *b = [self _mwInfoForBinding:@"rows"]; return b ? [b[NSObservedObjectKey] mutableArrayValueForKeyPath:b[NSObservedKeyPathKey]] : _own; }
 - (BOOL)_mwBound:(NSString *)b value:(id)v { if (![b isEqualToString:@"rows"]) return NO; if (!_busy) [self _changed]; return YES; }
 - (void)unbind:(NSString *)b { [super unbind:b]; if ([b isEqualToString:@"rows"]) { [_own removeAllObjects]; [_rows makeObjectsPerformSelector:@selector(removeFromSuperview)]; [_rows removeAllObjects]; } }
 - (NSMutableArray *)_subrowsOf:(NSInteger)r { return r < 0 ? [self _roots] : [((_MWRuleRow *)_rows[(NSUInteger)r])->item mutableArrayValueForKeyPath:_subrowsKeyPath]; }
