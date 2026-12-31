@@ -9,8 +9,19 @@ static void keep(void *o) { ((ULONG(STDMETHODCALLTYPE *)(void *))(*(void ***)o)[
 static const GUID UNKNOWN = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}}, OPTIONS = {0x2fde08a8, 0x1e9a, 0x4766, {0x8c, 0x05, 0x95, 0xa9, 0xce, 0xb9, 0xd1, 0xc5}};
 /* a handler: each one of WebView2's has one method, Invoke, with two arguments */
 typedef std::function<void(uintptr_t, uintptr_t)> Do;
+static const GUID HANDLERS[] = {
+    {0x4e8a3389, 0xc9d8, 0x4bd2, {0xb6, 0xb5, 0x12, 0x4f, 0xee, 0x6c, 0xc1, 0x4d}},   /* CreateCoreWebView2EnvironmentCompletedHandler */
+    {0x6c4819f3, 0xc9b7, 0x4260, {0x81, 0x27, 0xc9, 0xf5, 0xbd, 0xe7, 0xf6, 0x8c}},   /* CreateCoreWebView2ControllerCompletedHandler */
+    {0x5c4889f0, 0x5ef6, 0x4c5a, {0x95, 0x2c, 0xd8, 0xf1, 0xb9, 0x2d, 0x05, 0x74}},   /* CallDevToolsProtocolMethodCompletedHandler */
+    {0xe2fda4be, 0x5456, 0x406c, {0xa2, 0x61, 0x3d, 0x45, 0x21, 0x38, 0x36, 0x2c}},   /* DevToolsProtocolEventReceivedEventHandler */
+    {0xef381bf9, 0xafa8, 0x4e37, {0x91, 0xc4, 0x8a, 0xc4, 0x85, 0x24, 0xbd, 0xfb}},   /* ScriptDialogOpeningEventHandler */
+    {0xd4c185fe, 0xc81c, 0x4989, {0x97, 0xaf, 0x2d, 0x3f, 0xa7, 0xab, 0x56, 0x51}},   /* NewWindowRequestedEventHandler */
+    {0xf5f2b923, 0x953e, 0x4042, {0x9f, 0x95, 0xf3, 0xa1, 0x18, 0xe1, 0xaf, 0xd4}},   /* DocumentTitleChangedEventHandler */
+    {0x5c19e9e0, 0x092f, 0x486b, {0xaf, 0xfa, 0xca, 0x82, 0x31, 0x91, 0x30, 0x39}},   /* WindowCloseRequestedEventHandler */
+    {0x79e0aea4, 0x990b, 0x42d9, {0xaa, 0x1d, 0x0f, 0xcc, 0x2e, 0x5b, 0xc7, 0xf1}},   /* ProcessFailedEventHandler */
+};
 struct Hook { void **vt; LONG refs; Do f; };
-static HRESULT STDMETHODCALLTYPE hook_query(Hook *h, const GUID *g, void **o) { if (memcmp(g, &UNKNOWN, sizeof *g)) { *o = nullptr; return E_NOINTERFACE; } InterlockedIncrement(&h->refs); *o = h; return S_OK; }
+static HRESULT STDMETHODCALLTYPE hook_query(Hook *h, const GUID *g, void **o) { bool ok = !memcmp(g, &UNKNOWN, sizeof *g); for (auto &x : HANDLERS) ok |= !memcmp(g, &x, sizeof *g); if (!ok) { *o = nullptr; return E_NOINTERFACE; } InterlockedIncrement(&h->refs); *o = h; return S_OK; }
 static ULONG STDMETHODCALLTYPE hook_keep(Hook *h) { return (ULONG)InterlockedIncrement(&h->refs); }
 static ULONG STDMETHODCALLTYPE hook_drop(Hook *h) { LONG n = InterlockedDecrement(&h->refs); if (!n) delete h; return (ULONG)n; }
 static HRESULT STDMETHODCALLTYPE hook_invoke(Hook *h, uintptr_t a, uintptr_t b) { h->f(a, b); return S_OK; }
