@@ -1906,6 +1906,7 @@ SET_VAL(Transparent, _transparent, BOOL)
 /* the scrollers lie over the right and bottom edges, as thin bars that can be dragged, and only while there is something to
  * scroll to: they take no room (as macOS's overlay scrollers) */
 @interface NSTableView (MWFloats) - (BOOL)_mwFloats; @end
+@interface NSTextView (ScionFill) - (void)_mwLayout; @end
 @interface NSView (ScionRuler) - (CGFloat)requiredThickness; - (instancetype)initWithScrollView:(NSScrollView *)s orientation:(NSUInteger)o; @end
 @implementation NSScrollView { NSScroller *_v, *_h; NSClipView *_head; BOOL _tiling; NSView *_ruler[2]; BOOL _hasRuler[2], _rulers, _ruled; }
 - (instancetype)initWithFrame:(NSRect)r {
@@ -1948,12 +1949,13 @@ SET_VAL(Transparent, _transparent, BOOL)
         [_contentView setFrame:NSMakeRect(0, self.isFlipped ? h : 0, b.size.width, fmax(0, b.size.height - h))];
     }
     CGFloat room[2] = {0, 0}; for (int i = 0; i < 2; i++) { NSView *q = _ruler[i]; BOOL on = _rulers && _hasRuler[i] && q && [q class] != NSClassFromString(@"NSRulerView"); q.hidden = !on; if (on) { if (q.superview != self) [self addSubview:q]; room[i] = [q requiredThickness]; } }
-    if (!hv && (_ruled || room[0] > 0 || room[1] > 0)) {
+    if (!hv && ![self _mwFloating]) {
         _ruled = room[0] > 0 || room[1] > 0; BOOL f = self.isFlipped; CGFloat in = fmax(0, b.size.height - room[0]);
         _contentView.frame = NSMakeRect(room[1], f ? room[0] : 0, fmax(0, b.size.width - room[1]), in); if (room[1] > 0) _ruler[1].frame = NSMakeRect(0, f ? room[0] : 0, room[1], in); if (room[0] > 0) _ruler[0].frame = NSMakeRect(room[1], f ? 0 : in, fmax(0, b.size.width - room[1]), room[0]);
     }
     if (!hv && [self _mwFloating]) [_contentView setFrame:NSInsetRect(b, 8, 10)];   /* inside its pane of glass */
     _tiling = NO;
+    if ([doc isKindOfClass:[NSTextView class]]) [(NSTextView *)doc _mwLayout];   /* it fills what is seen, at least */
     [self _mwShowScrollers];
 }
 - (BOOL)_mwFloating { return [self.documentView isKindOfClass:[NSTableView class]] && [(NSTableView *)self.documentView _mwFloats]; }
@@ -2031,7 +2033,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     NSTextStorage *_storage; NSLayoutManager *_lm; NSTextContainer *_tc; NSDictionary *_typing; NSColor *_ipColor;
     NSRange _sel; id<NSTextViewDelegate> _tvDelegate; BOOL _allowsUndo, _fieldEditor, _ending, _vres, _hres; NSInteger _movement; NSSize _minSize, _maxSize, _inset;
     _MWTextLayout *_layout; CGFloat _layoutWidth; NSUInteger _anchor;
-    BOOL _single, _secure; NSTextAlignment _align; CGFloat _scrollX; _MWEdit *_edit; uint64_t _of; NSUndoManager *_undo;
+    BOOL _single, _secure, _ours; NSTextAlignment _align; CGFloat _scrollX; _MWEdit *_edit; uint64_t _of; NSUndoManager *_undo;
 }
 @synthesize allowsUndo = _allowsUndo, fieldEditor = _fieldEditor, verticallyResizable = _vres, horizontallyResizable = _hres, minSize = _minSize, maxSize = _maxSize, textContainerInset = _inset;
 /* a text view of this class inside a scroll view (macOS 10.14) */
@@ -2107,7 +2109,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 - (NSArray *)selectedRanges { return @[[NSValue valueWithRange:_sel]]; }
 - (BOOL)hasMarkedText { return NO; } - (NSRange)markedRange { return NSMakeRange(NSNotFound, 0); } - (NSAttributedString *)attributedString { return _storage; }
 - (NSUndoManager *)undoManager {   /* ponytail: none for a window's field editor */
-    if (_fieldEditor) return nil; if ([(id)_tvDelegate respondsToSelector:@selector(undoManagerForTextView:)]) return [(id)_tvDelegate undoManagerForTextView:self]; return [super undoManager];
+    if (_ours) return nil; if ([(id)_tvDelegate respondsToSelector:@selector(undoManagerForTextView:)]) return [(id)_tvDelegate undoManagerForTextView:self]; return [super undoManager];
 }
 - (void)breakUndoCoalescing { [_edit release]; _edit = nil; }
 - (void)_mwUndoable:(NSRange)r with:(NSString *)t moved:(NSInteger)d {
@@ -2127,7 +2129,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 }
 /* geometry: the text wrapped at the view's width less the insets and the container's line padding */
 - (void)_mwEditorForSingleLine:(BOOL)single secure:(BOOL)secure alignment:(NSTextAlignment)a {
-    _single = single; _secure = secure; _align = a; _scrollX = 0; self.drawsBackground = !single; self.editable = YES; _tc.lineFragmentPadding = 5;
+    _ours = YES; _single = single; _secure = secure; _align = a; _scrollX = 0; self.drawsBackground = !single; self.editable = YES; _tc.lineFragmentPadding = 5;
 }
 - (BOOL)isFieldEditor { return _fieldEditor; }
 /* one line: how far it is scrolled so that the caret shows, or where its alignment puts it */
@@ -2163,7 +2165,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     return NSMakeSize(0, fmax(t->height, ceil(a + d)));
 }
 - (void)_mwLayout {
-    if (_vres) {   /* grow with the text, like a text view in a scroll view */
+    if (_vres || [self _mwLong]) {   /* grow with the text, like a text view in a scroll view */
         CGFloat h = [self _mwTextSize:_storage.string].height + 2 * _inset.height;
         CGFloat want = fmin(fmax(h, _minSize.height), _maxSize.height), min = self.superview ? self.superview.bounds.size.height : 0;
         CGFloat w = self.frame.size.width; if ([self _mwLong]) w = fmin(fmax([_lm usedRectForTextContainer:_tc].size.width + 2 * _inset.width, self.superview ? self.superview.bounds.size.width : _minSize.width), _maxSize.width);
@@ -2386,7 +2388,7 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
 - (void)paste:(id)s { NSString *t = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString]; if (t) [self insertText:t]; }
 - (void)pasteAsPlainText:(id)s { [self paste:s]; }
 - (void)scrollRangeToVisible:(NSRange)r {
-    if (_fieldEditor || ![self.superview isKindOfClass:[NSClipView class]]) return;
+    if (_ours || ![self.superview isKindOfClass:[NSClipView class]]) return;
     NSRect t = [self _mwTextRect], c = mw_text_caret([self _mwLayoutNow], r.location, self.font);
     [self scrollRectToVisible:NSOffsetRect(c, t.origin.x, t.origin.y)];
 }

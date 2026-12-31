@@ -19,6 +19,12 @@ struct Card: Codable, Transferable, Equatable {
 struct Ping: NotificationCenter.MainActorMessage { typealias Subject = NSObject; let n: Int }
 struct Pong: NotificationCenter.AsyncMessage { typealias Subject = NSObject; let n: Int }
 
+/// watched by key, and called through its class's table: the class that key-value observing puts below it must have the same one
+class Animal: NSObject { @objc dynamic var age = 1; func says() -> String { "?" } }
+class Dog: Animal { override func says() -> String { "woof \(age)" } }
+@inline(never) func ask(_ a: Animal) -> String { a.says() }
+@Observable final class Counter { var n = 0 }
+
 struct Boxed: LabeledContentStyle { func makeBody(configuration: Configuration) -> some View { VStack { configuration.label; Text("over"); configuration.content } } }
 struct Arrow: DisclosureGroupStyle { func makeBody(configuration: Configuration) -> some View { VStack { Button("turn") { configuration.isExpanded.toggle() }; configuration.label; if configuration.isExpanded { configuration.content } } } }
 struct Fruit: Identifiable { let id: Int; let name: String }
@@ -63,6 +69,13 @@ struct Root: View {
         let t1 = center.addObserver(of: who, for: Ping.self) { got.append($0.n) }, t2 = center.addObserver(for: Pong.self) { more.yield($0.n) }
         center.post(Ping(n: 4), subject: who); center.post(Ping(n: 5), subject: NSObject()); center.removeObserver(t1); center.post(Ping(n: 6), subject: who); ok(got == [4], "a message to the main actor (\(got))")
         center.post(Pong(n: 7), subject: who); var i = later.makeAsyncIterator(); let seven = await i.next(); ok(seven == 7, "an asynchronous one"); center.removeObserver(t2)
+        // key-value observing of a Swift class, and values as they change
+        let dog: Animal = Dog(); var ages: [Int] = []; let watch = dog.observe(\.age, options: [.new]) { _, c in ages.append(c.newValue ?? 0) }
+        dog.age = 5; ok(ask(dog) == "woof 5" && ages == [5] && type(of: dog) == Dog.self, "a Swift class that is observed (\(ask(dog)), \(ages))"); watch.invalidate()
+        if #available(macOS 15.0, *) {
+            let count = Counter(); var seen: [Int] = [], values = Observations { count.n }.makeAsyncIterator()
+            for _ in 0..<3 { if let v = await values.next(isolation: MainActor.shared) { seen.append(v) }; count.n += 10 }; ok(seen == [0, 10, 20], "Observations (\(seen))")
+        } else { ok(false, "the test asks for macOS 26") }
         // Transferable
         let card = Card(name: "Ana"), ways = card._exports; ok(ways.map(\.type) == [.json, .utf8PlainText] && ways[1].name?(card) == "Ana.txt", "what a value goes out as (\(ways.map(\.type)))")
         ok(try await Card._make(.data(card._data(ways[0])), ways[0]) == card, "there and back"); ok(try await card._data(ways[1]) == Data("Ana".utf8), "as another type")

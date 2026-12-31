@@ -202,6 +202,7 @@ static CGFloat bar(NSSplitViewItemAccessoryViewController *c) { return c.isHidde
 - (NSArray *)_items_shown { NSMutableArray *a = [NSMutableArray array]; for (NSSplitViewItem *i in _items) if (!i.collapsed) [a addObject:i]; return a; }
 - (CGFloat)splitView:(NSSplitView *)s constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)n { NSArray *a = [self _items_shown]; if ((NSUInteger)n + 1 >= [a count]) return p; NSSplitViewItem *l = a[(NSUInteger)n], *r = a[(NSUInteger)n + 1]; if (l.minimumThickness > 0) p += l.minimumThickness; if (r.maximumThickness > 0) p = MAX(p, start(s, r._mwView.frame) + along(s, r._mwView.frame) - r.maximumThickness - s.dividerThickness); return p; }
 - (CGFloat)splitView:(NSSplitView *)s constrainMaxCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)n { NSArray *a = [self _items_shown]; if ((NSUInteger)n + 1 >= [a count]) return p; NSSplitViewItem *l = a[(NSUInteger)n], *r = a[(NSUInteger)n + 1]; if (r.minimumThickness > 0) p -= r.minimumThickness; if (l.maximumThickness > 0) p = MIN(p, start(s, l._mwView.frame) + l.maximumThickness); return p; }
+- (void)splitViewDidResizeSubviews:(NSNotification *)n { } - (void)splitViewWillResizeSubviews:(NSNotification *)n { }
 - (void)toggleSidebar:(id)sender { for (NSSplitViewItem *i in _items) if (i.behavior == 1) { i.collapsed = !i.collapsed; return; } }
 @end
 

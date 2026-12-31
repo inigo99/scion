@@ -134,7 +134,7 @@ SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_tran
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
 SwiftUI canvas, own styles {arch}  | DRAWING OK           | 0   | - | swift_drawing_{arch}
 SwiftUI windows, dialogs, focus {arch} | WINDOWS OK          | 0   | - | swift_windows_{arch}
-SwiftUI and Swift of macOS 13-26 {arch} | MODERN OK            | 0   | - | swift_modern_{arch}
+SwiftUI and Swift of macOS 13-26 {arch} | MODERN OK            | 0   | SCION_MACOS=26.0 | swift_modern_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}
 Swift: Foundation {arch}           | FOUNDATION OK        | 0   | - | swift_foundation_{arch}
 Swift: numbers, dates, Markdown {arch} | FORMATS OK       | 0   | - | swift_formats_{arch}

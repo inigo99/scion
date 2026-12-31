@@ -22,7 +22,7 @@ static NSRect px2pt(int x, int y, int w, int h, CGFloat sc) {
 @interface NSWindow () {
     uint32_t _wid; uint64_t _hwnd; MwWindowInfo _info; NSRect _frameRect, _contentRect; CGFloat _scale;
     NSView *_around; _MWToolbarView *_stripView; CGFloat _strip; BOOL _arranging, _noStrip;   /* a window with a toolbar */
-    BOOL _isKey, _isVisible, _isMini, _isFS, _closed, _needsRender; NSString *_frameAutosaveName; NSResponder *_first; NSView *_mouseDownView; NSMutableSet *_inside; NSRect _unzoomed;
+    BOOL _isKey, _toldKey, _isVisible, _isMini, _isFS, _closed, _needsRender; NSString *_frameAutosaveName; NSResponder *_first; NSView *_mouseDownView; NSMutableSet *_inside; NSRect _unzoomed;
 }
 @end
 
@@ -94,7 +94,18 @@ static void appear_end(NSArray *a, BOOL on);
     _first = self;
     return self;
 }
+/* the main window: the last one with the keys that is not a panel. A panel (find, colors) takes the keys and its actions go on to the main one */
+static NSWindow *g_main;
+static void _mw_main(NSWindow *w, BOOL is) { NSWindow *was = g_main; if ((was == w) == is) return; g_main = is ? w : nil; if (was) [was resignMainWindow]; if (is) [w becomeMainWindow]; }
+NSWindow *mw_main_window(void) { return g_main; }
+- (void)_mwTellKey {   /* the keys came or went: said once each time */
+    if (_isKey == _toldKey || _closed) return; _toldKey = _isKey;
+    if (_isKey) { [NSApp performSelector:@selector(_mwSetActive:) withObject:self]; [self becomeKeyWindow]; if ([self canBecomeMainWindow]) _mw_main(self, YES); }
+    else { [self resignKeyWindow]; if (g_main == self) [self performSelector:@selector(_mwLeft) withObject:nil afterDelay:0]; mw_tracking_update(self, nil, YES); }
+}
+- (void)_mwLeft { if (g_main == self && !_isKey && ![NSApp keyWindow]) _mw_main(self, NO); }   /* the keys went to another program */
 - (void)dealloc {
+    if (g_main == self) g_main = nil;
     if (!_closed && _wid) ui(UI_WINDOW_SET, _wid, UI_W_CLOSE, 0, 0, 0);
     [[NSNotificationCenter defaultCenter] removeObserver:(id)_delegate name:nil object:self];
     [_contentView _mwSetWindow:nil];
@@ -114,7 +125,7 @@ static void appear_end(NSArray *a, BOOL on);
 - (BOOL)_mwRefresh {
     MwWindowInfo i;
     if (ui(UI_WINDOW_INFO, _wid, U(&i), 0, 0, 0) < 0) return NO;
-    _isKey = i.key != 0; _isVisible = i.visible != 0; _isFS = i.fullscreen != 0;
+    _isKey = i.key != 0; if (_isKey != _toldKey) [self performSelector:@selector(_mwTellKey) withObject:nil afterDelay:0]; _isVisible = i.visible != 0; _isFS = i.fullscreen != 0;
     if (i.minimized || i.w <= 0 || i.h <= 0) { _isMini = i.minimized != 0; return NO; }
     _info = i;
     _scale = i.dpi ? i.dpi / 96.0 : mw_scale0();
@@ -155,16 +166,12 @@ static void appear_end(NSArray *a, BOOL on);
         break;
     case UI_EV_MOVE: case UI_EV_DPI: [self _mwGeometry]; break;
     case UI_EV_FOCUS:
-        if (e->a && !_isKey) {
-            _isKey = YES;
-            [NSApp performSelector:@selector(_mwSetActive:) withObject:self];
-            [self becomeKeyWindow]; [self becomeMainWindow];
-        } else if (!e->a && _isKey) {
+        if (e->a) {
+            _isKey = YES; [self _mwTellKey];
+        } else if (_isKey) {
             MwWindowInfo now;   /* hidden and shown again at once: the news of the first is old by now */
             if (ui(UI_WINDOW_INFO, _wid, U(&now), 0, 0, 0) >= 0 && now.key && now.visible) break;
-            _isKey = NO;
-            [self resignKeyWindow]; [self resignMainWindow];
-            mw_tracking_update(self, nil, YES);
+            _isKey = NO; [self _mwTellKey];
         }
         break;
     case UI_EV_CLOSE_REQUEST: [self performClose:nil]; break;
@@ -355,7 +362,7 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
 - (NSScreen *)deepestScreen { return [self screen]; }
 - (NSInteger)windowNumber { return _wid; }
 - (BOOL)isKeyWindow { return _isKey; }
-- (BOOL)isMainWindow { return _isKey; }
+- (BOOL)isMainWindow { return g_main == self; }
 - (BOOL)isVisible { return _isVisible && !_closed; }
 - (BOOL)isMiniaturized { return _isMini; }
 - (BOOL)isZoomed { return !NSIsEmptyRect(_unzoomed); }
@@ -415,13 +422,13 @@ static void set_size_limit(NSWindow *w, uint32_t wid, int what, NSSize s, CGFloa
     [self _mwPost:NSWindowWillCloseNotification];
     if (_releasedWhenClosed) {
         NSArray *gone = _isVisible ? appear_begin([self _mwRootView], NO) : nil;
-        _closed = YES; _isVisible = NO;
+        _closed = YES; _isVisible = NO; _mw_main(self, NO);
         appear_end(gone, NO);
         [_contentView _mwDetachLayers]; /* Metal stops presenting before the host window goes */
         ui(UI_WINDOW_SET, _wid, UI_W_CLOSE, 0, 0, 0);
     } else { /* only hidden: its owner can show it again (a Preferences window). -dealloc destroys the host window */
         [self _mwShow:0];
-        if (_isKey) { _isKey = NO; [self resignKeyWindow]; [self resignMainWindow]; } /* off the list, it gets no more host events */
+        if (_isKey) { _isKey = NO; [self _mwTellKey]; } _mw_main(self, NO); /* off the list, it gets no more host events */
     }
     [g_windows removeObjectIdenticalTo:self];
     /* ponytail: "released when closed" gives up no reference of its creator's: code built with ARC releases its own,
@@ -657,7 +664,7 @@ static void mw_key_views(NSView *v, NSMutableArray *out) {
 - (instancetype)animator { return self; }
 - (void)setAppearance:(NSAppearance *)a { if (a == _appearance) return; [a retain]; [_appearance release]; _appearance = a; mw_appearance_changed(self); }
 @end
-@implementation NSPanel @end
+@implementation NSPanel - (BOOL)canBecomeMainWindow { return NO; } @end
 
 void mw_window_event(NSWindow *w, const MwEvent *e) { [w _mwHandle:e]; }
 

@@ -13,6 +13,10 @@ static int bad;
 @interface NSTextView (Calls) - (void)breakUndoCoalescing; - (BOOL)shouldChangeTextInRanges:(NSArray *)r replacementStrings:(NSArray *)s; @end
 @interface Manager : NSLayoutManager { @public NSRange drawn; NSPoint at; } @end
 @implementation Manager - (void)drawGlyphsForGlyphRange:(NSRange)r atPoint:(NSPoint)p { drawn = r; at = p; [super drawGlyphsForGlyphRange:r atPoint:p]; } @end
+@interface NSRulerView : NSView - (instancetype)initWithScrollView:(NSScrollView *)s orientation:(NSUInteger)o; @end
+@interface NSScrollView (Rulers) - (void)setHasVerticalRuler:(BOOL)f; - (void)setVerticalRulerView:(NSView *)v; - (void)setRulersVisible:(BOOL)f; @end
+@interface Ruler : NSRulerView @end
+@implementation Ruler - (CGFloat)requiredThickness { return 40; } @end
 static NSBitmapImageRep *shot(NSView *v) { NSBitmapImageRep *b = [v bitmapImageRepForCachingDisplayInRect:v.bounds]; [v cacheDisplayInRect:v.bounds toBitmapImageRep:b]; return b; }
 static int red(NSBitmapImageRep *b, NSRect r) { int n = 0; for (int y = (int)NSMinY(r); y < NSMaxY(r) && y < b.pixelsHigh; y++) for (int x = (int)NSMinX(r); x < NSMaxX(r) && x < b.pixelsWide; x++) { NSColor *c = [b colorAtX:x y:y]; if (c.redComponent > c.greenComponent + .4 && c.redComponent > c.blueComponent + .4) n++; } return n; }
 
@@ -55,5 +59,13 @@ int main(void) { @autoreleasepool {
     Manager *m2 = [[Manager alloc] init]; NSTextContainer *c2 = [[NSTextContainer alloc] initWithSize:NSMakeSize(100, 1e7)]; c2.widthTracksTextView = YES; [m2 addTextContainer:c2]; NSTextView *v2 = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 100, 50) textContainer:c2];
     [s addLayoutManager:m2]; CHECK(v2.textStorage == s); [v2 insertText:@"!" replacementRange:NSMakeRange(0, 0)]; CHECK([v.string hasPrefix:@"!wide"]); [m2 lineFragmentRectForGlyphAtIndex:0 effectiveRange:&line]; CHECK(line.length < 30);
     [s removeLayoutManager:m2]; CHECK(s.layoutManagers.count == 1);
+    /* line numbers: a ruler of the program's own beside the text, which leaves it room */
+    Ruler *numbers = [[Ruler alloc] initWithScrollView:nil orientation:1]; NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 300, 100)]; NSTextView *inside = [[NSTextView alloc] initWithFrame:NSZeroRect]; sv.documentView = inside;
+    [sv setHasVerticalRuler:YES]; [sv setVerticalRulerView:numbers]; [sv setRulersVisible:YES]; CHECK(NSEqualRects(sv.contentView.frame, NSMakeRect(40, 0, 260, 100)) && NSEqualRects(numbers.frame, NSMakeRect(0, 0, 40, 100)));
+    [sv setRulersVisible:NO]; CHECK(NSEqualRects(sv.contentView.frame, sv.bounds) && inside.frame.size.height >= 100);
+    /* the actions of a panel go on to the main window; its controller's content is its window's */
+    NSPanel *p = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 50, 50) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO]; CHECK(![p canBecomeMainWindow] && [w canBecomeMainWindow]);
+    NSViewController *vc = [[NSViewController alloc] init]; vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)]; p.contentViewController = vc; CHECK([[NSWindowController alloc] initWithWindow:p].contentViewController == vc);
+    NSView *flat = [[NSView alloc] init]; flat.frame = NSMakeRect(5, 5, -3, 4); CHECK(flat.frame.size.width == 0);
     puts(bad ? "TEXT SYSTEM FAIL" : "TEXT SYSTEM OK"); return bad != 0;
 } }
