@@ -68,6 +68,7 @@ extension NSEvent {
         public static var pageUp: SpecialKey { .init(rawValue: 0xF72C) }
         public static var pageDown: SpecialKey { .init(rawValue: 0xF72D) }
         public static var clearLine: SpecialKey { .init(rawValue: 0xF739) }
+        public static var clearDisplay: SpecialKey { .init(rawValue: 0xF73A) }
         public static var help: SpecialKey { .init(rawValue: 0xF746) }
         public static var enter: SpecialKey { .init(rawValue: 0x03) }
         public static var backspace: SpecialKey { .init(rawValue: 0x08) }
@@ -183,4 +184,21 @@ extension AttributeScopes.AppKitAttributes {
     public var foregroundColor: ForegroundColorAttribute { fatalError("only a name for a key path") }
     public var backgroundColor: BackgroundColorAttribute { fatalError("only a name for a key path") }
     public var font: FontAttribute { fatalError("only a name for a key path") }
+}
+extension AttributeDynamicLookup {
+    public subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.AppKitAttributes, T>) -> T { self[T.self] }
+}
+extension NSStoryboard {
+    public func instantiateInitialController<Controller: NSViewController>(creator: ((NSCoder) -> Controller?)? = nil) -> Controller? { __instantiateInitialController(creator: creator.map { c in { c($0) } }) as? Controller }
+    public func instantiateController<Controller: NSViewController>(identifier: NSStoryboardSceneIdentifier, creator: ((NSCoder) -> Controller?)? = nil) -> Controller { __instantiateController(withIdentifier: identifier, creator: creator.map { c in { c($0) } }) as! Controller }
+}
+extension NSView {
+    /// a part of the view to lay things out in; a PC's windows have no round corners to keep clear of
+    public struct LayoutRegion {
+        public enum AdaptivityAxis: Sendable { case horizontal, vertical }
+        let kind: Int
+        public static func safeArea(cornerAdaptation: AdaptivityAxis? = nil) -> LayoutRegion { .init(kind: 0) }
+        public static func margins(cornerAdaptation: AdaptivityAxis? = nil) -> LayoutRegion { .init(kind: 1) }
+    }
+    public func edgeInsets(for region: LayoutRegion) -> NSEdgeInsets { let s = safeAreaInsets, m: CGFloat = region.kind == 1 ? 8 : 0; return NSEdgeInsets(top: s.top + m, left: s.left + m, bottom: s.bottom + m, right: s.right + m) }
 }

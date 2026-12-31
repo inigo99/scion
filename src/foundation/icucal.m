@@ -216,6 +216,12 @@ NSString *_scion_number(NSString *digits, NSString *skeleton, NSLocale *l) {
         return e > 0 ? digits : [NSString stringWithCharacters:out length:(NSUInteger)m];
     }
 }
+/* a language with the script and the region that go without saying, for Locale.Language */
+NSString *_scion_likely(NSString *id) {
+    ICU(int, uloc_addLikelySubtags, const char *, char *, int, int *); ICU(int, uloc_toLanguageTag, const char *, char *, int, signed char, int *); if (!uloc_addLikelySubtags || !uloc_toLanguageTag) return id;
+    char a[160], b[160]; int e = 0; uloc_addLikelySubtags([[id stringByReplacingOccurrencesOfString:@"-" withString:@"_"] UTF8String], a, sizeof a, &e); if (e > 0) return id;
+    uloc_toLanguageTag(a, b, sizeof b, 0, &e); return e > 0 ? id : [NSString stringWithUTF8String:b];
+}
 /* type: 0 and, 1 or, 2 units; width: 0 wide, 1 short, 2 narrow */
 NSString *_scion_list(NSArray *a, int type, int width, NSLocale *l) {
     ICU(void *, ulistfmt_openForType, const char *, int, int, int *); ICU(int, ulistfmt_format, void *, const unichar *const *, const int *, int, unichar *, int, int *); ICU(void, ulistfmt_close, void *);

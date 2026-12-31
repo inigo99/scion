@@ -296,6 +296,9 @@ func _mwColor<S: ShapeStyle>(_ s: S, _ env: EnvironmentValues) -> NSColor { (s a
         }
         public mutating func appendInterpolation(_ text: Text) { format += "%@"; arguments.append(_MWFormatArgument(text._mwPlain)) }
         public mutating func appendInterpolation(_ image: Image) {}
+        public mutating func appendInterpolation<F>(_ input: F.FormatInput, format: F) where F: FormatStyle, F.FormatInput: Equatable, F.FormatOutput == String { appendInterpolation(format.format(input)) }
+        public mutating func appendInterpolation(_ attributedString: AttributedString) { appendInterpolation(String(attributedString.characters)) }
+        @_disfavoredOverload public mutating func appendInterpolation(_ resource: LocalizedStringResource) { appendInterpolation(String(localized: resource)) }
     }
     /// the text after looking up the key and filling its arguments
     func resolved(_ table: String?, _ bundle: Bundle?) -> String {

@@ -45,6 +45,8 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
 }
 @end
 /* "Custom Class" set on a standard object: decoded as the original class's data, made as the custom class */
+static id (^g_creator)(NSCoder *);   /* what makes the controller of the scene that is being read, in place of its initWithCoder: */
+static BOOL g_creating;   /* what is made there is what the archive's own references mean, and it has to know before it goes on */
 @interface NSClassSwapper : NSObject @end
 @implementation NSClassSwapper
 - (instancetype)initWithCoder:(NSCoder *)c {
@@ -52,6 +54,7 @@ static id real(id o) { return [o isKindOfClass:[_MWFirstResponder class]] ? nil 
     Class cls = name ? NSClassFromString(name) : Nil;
     if (!cls) { if (name) NSLog(@"Unknown class %@ in Interface Builder file.", name); cls = orig ? NSClassFromString(orig) : [NSObject class]; }
     [self release];
+    if (g_creator && ([cls isSubclassOfClass:[NSViewController class]] || [cls isSubclassOfClass:[NSWindowController class]])) { id (^b)(NSCoder *) = g_creator, r; g_creator = nil; g_creating = YES; r = b(c); g_creating = NO; if (r) return [r retain]; }
     id o = [cls alloc]; [(NSKeyedUnarchiver *)c _mwIsReally:o];
     return [o respondsToSelector:@selector(initWithCoder:)] ? [o initWithCoder:c] : [o init];
 }
@@ -673,7 +676,7 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
 
 /* ======================================================================= storyboards: a folder with a nib for each scene, whose owner
  * is told its controller. The segues between them are in segues.m */
-@interface NSStoryboard : NSObject { @public NSString *_dir; NSBundle *_bundle; } @end
+@interface NSStoryboard () { @public NSString *_dir; NSBundle *_bundle; } @end
 static NSMutableArray *g_made;   /* the controllers of the scene being read: finished once its outlets are set */
 static NSStoryboard *g_scene; static NSDictionary *g_outside;   /* the storyboard whose scene is being read; what a scene's view refers to outside itself */
 @interface _MWSceneOwner : NSObject { @public id controller; } @end
@@ -689,6 +692,7 @@ void mw_take_segues(id controller, NSCoder *c);   /* segues.m */
 @end
 @implementation NSViewController (MWNib)
 - (instancetype)initWithCoder:(NSCoder *)c {
+    if (g_creating) { g_creating = NO; [(NSKeyedUnarchiver *)c _mwIsReally:self]; }
     NSString *n = [c decodeObjectForKey:@"NSNibName"], *b = [c decodeObjectForKey:@"NSNibBundleIdentifier"]; if (g_scene && [n length]) n = [g_scene->_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]];
     self = [self initWithNibName:n bundle:g_scene ? g_scene->_bundle : [b length] ? [NSBundle bundleWithIdentifier:b] : nil]; NSString *t = [c decodeObjectForKey:@"NSTitle"]; if ([t isKindOfClass:[NSString class]]) self.title = t; if (g_scene) objc_setAssociatedObject(self, "mw_storyboard", g_scene, OBJC_ASSOCIATION_RETAIN);
     id out = [c decodeObjectForKey:@"NSExternalObjectsTableForViewLoading"]; if ([out isKindOfClass:[NSDictionary class]] && [out count]) objc_setAssociatedObject(self, "mw_outside", out, OBJC_ASSOCIATION_RETAIN);
@@ -719,7 +723,7 @@ void mw_take_segues(id controller, NSCoder *c);   /* segues.m */
 - (void)dealloc { [_dir release]; [_bundle release]; [super dealloc]; }
 - (NSDictionary *)_info { return [NSDictionary dictionaryWithContentsOfFile:[_dir stringByAppendingPathComponent:@"Info.plist"]]; }
 - (id)instantiateInitialController { NSString *i = [self _info][@"NSStoryboardDesignatedEntryPointIdentifier"]; return i ? [self instantiateControllerWithIdentifier:i] : nil; }
-- (id)instantiateInitialControllerWithCreator:(id)b { return [self instantiateInitialController]; } - (id)instantiateControllerWithIdentifier:(NSString *)i creator:(id)b { return [self instantiateControllerWithIdentifier:i]; }
+- (id)instantiateInitialControllerWithCreator:(id)b { g_creator = b; id c = [self instantiateInitialController]; g_creator = nil; return c; } - (id)instantiateControllerWithIdentifier:(NSString *)i creator:(id)b { g_creator = b; id c = [self instantiateControllerWithIdentifier:i]; g_creator = nil; return c; }
 - (id)instantiateControllerWithIdentifier:(NSString *)i {
     NSString *n = [self _info][@"NSViewControllerIdentifiersToNibNames"][i], *p = n ? mw_nib_path([_dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"nib"]], nil) : nil; if (!p) [NSException raise:NSInvalidArgumentException format:@"Storyboard (%@) doesn't contain a controller with identifier '%@'", self, i];
     _MWSceneOwner *o = [[[_MWSceneOwner alloc] init] autorelease]; NSNib *nib = [[[NSNib alloc] initWithNibData:[NSData dataWithContentsOfFile:p] bundle:_bundle] autorelease]; NSStoryboard *was = g_scene; NSMutableArray *made = g_made; g_scene = self; g_made = [NSMutableArray array]; NSArray *top = nil;

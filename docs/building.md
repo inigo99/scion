@@ -123,7 +123,7 @@ src/build_swift_overlays.sh    # Darwin, ObjectiveC, Dispatch, CoreFoundation, C
 src/build_swift_concurrency.sh # _Concurrency
 src/build_swift_extra.sh       # SwiftOnoneSupport (unoptimized builds), Observation (@Observable) and Regex
 FOUNDATION_ONLY=1 src/build_swift_overlays.sh   # Foundation again, now with its async APIs (URLSession.data(for:)...)
-src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, DeveloperToolsSupport, SwiftUI (uses Symbols and UniformTypeIdentifiers), Charts, CryptoKit, WidgetKit, SwiftData, _AppIntents_SwiftUI and AppIntents
+src/build_swiftui.sh           # Scion's Combine, Symbols, UniformTypeIdentifiers, DeveloperToolsSupport, CoreTransferable, Accessibility, SwiftUI (uses them), Charts, CryptoKit, WidgetKit, SwiftData, AppIntents, _AppIntents_SwiftUI, Network, StoreKit and _StoreKit_SwiftUI
 ```
 
 Intermediate files go to `out/swift-build`.

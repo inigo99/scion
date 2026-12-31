@@ -31,7 +31,7 @@ public struct ModelConfiguration: Identifiable, Hashable {
     public static func == (a: Self, b: Self) -> Bool { a.url == b.url && a.isStoredInMemoryOnly == b.isStoredInMemoryOnly }
     public func hash(into h: inout Hasher) { h.combine(url) }
     private static func standard(_ name: String?) -> URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, inDomains: .userDomainMask)[0]
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent((name ?? "default") + ".store")
     }
     public init(_ name: String? = nil, schema: Schema? = nil, isStoredInMemoryOnly: Bool = false, allowsSave: Bool = true,

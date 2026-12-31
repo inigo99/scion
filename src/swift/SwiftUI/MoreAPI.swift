@@ -32,7 +32,7 @@ extension View {
 
 // MARK: - drag and drop (files from the desktop; ponytail: nothing can be dragged from a SwiftUI view)
 
-public enum DropOperation: Int, Sendable { case cancel, forbidden, copy, move }
+public enum DropOperation: Int, Sendable { case cancel, forbidden, copy, move, delete }
 public struct DropProposal {
     public var operation: DropOperation
     public init(operation: DropOperation) { self.operation = operation }

@@ -48,6 +48,7 @@ extension Never: TableRowContent {   // (TableRowValue: above)
 /// a column, as the table draws it
 struct _MWColumn {
     let label: AnyView, width: CGFloat?, cell: (Any) -> AnyView
+    var alignment = Alignment.leading
 }
 protocol _MWTableColumns { func _mwColumns(_ into: inout [_MWColumn]) }
 protocol _MWTableRows { func _mwValues() -> [Any] }
@@ -283,19 +284,24 @@ extension Table: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         var cols: [_MWColumn] = []
         (columns as? _MWTableColumns)?._mwColumns(&cols)
-        let values = ((rows as? _MWTableRows)?._mwValues() ?? []).compactMap { $0 as? Value }
+        let rows = _mwRowsOf(self.rows).filter { $0.value is Value }
         func cell(_ v: AnyView, _ col: _MWColumn) -> some View {
-            v.frame(minWidth: col.width, maxWidth: col.width ?? .infinity, alignment: .leading)
+            v.frame(minWidth: col.width, maxWidth: col.width ?? .infinity, alignment: col.alignment)
         }
         let header = HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].label, cols[i]) } }
             .font(.headline).padding(.horizontal, 8).padding(.vertical, 4)
-        func row(_ v: Value) -> some View {
-            HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].cell(v), cols[i]) } }.tag(v.id)
+        func row(_ r: _MWRow) -> some View {
+            let v = r.value as! Value
+            return HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].cell(v), cols[i]) } }.tag(v.id)
+        }
+        let all = ForEach(rows.indices, id: \.self) { i in
+            if let h = rows[i].header { h.font(.system(size: 11, weight: .bold)).foregroundColor(.secondary) }
+            row(rows[i])
         }
         let list: AnyView
-        if let s = selection { list = AnyView(List(selection: s) { ForEach(values) { row($0) } }) }
-        else if let m = multi { list = AnyView(List(selection: m) { ForEach(values) { row($0) } }) }
-        else { list = AnyView(List { ForEach(values) { row($0) } }) }
-        return _mwResolve(VStack(alignment: .leading, spacing: 0) { header; Divider(); list }, c)
+        if let s = selection { list = AnyView(List(selection: s) { all }) }
+        else if let m = multi { list = AnyView(List(selection: m) { all }) }
+        else { list = AnyView(List { all }) }
+        return _mwResolve(VStack(alignment: .leading, spacing: 0) { if c.env._mwColumnHeaders != .hidden { header; Divider() }; list }, c)
     }
 }

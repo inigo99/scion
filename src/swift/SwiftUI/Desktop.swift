@@ -3,6 +3,7 @@
 // window actions and the environment values that go with them.
 import Foundation
 import AppKit
+import CoreTransferable
 import UniformTypeIdentifiers
 
 // MARK: - containers
@@ -54,6 +55,7 @@ extension DisclosureGroup: _MWResolvable {
             c.host.store[k] = loc
             shown = Binding(get: { loc.get() }, set: { loc.set($0, transaction: Transaction()) })
         }
+        if let f = c.env._mwDisclosureStyle { return f(.init(label: .init(part: _MWPart(label, "l")), content: .init(part: _MWPart(content(), "c")), isExpanded: shown), c) }
         let header = Button { shown.wrappedValue.toggle() } label: {
             HStack(spacing: 4) { Text(verbatim: shown.wrappedValue ? "▾" : "▸").foregroundColor(.secondary); label }
         }.buttonStyle(.plain)
@@ -85,6 +87,7 @@ extension ViewThatFits: _MWResolvable {
 public struct Stepper<Label>: View where Label: View {
     let label: Label
     let increment: (() -> Void)?, decrement: (() -> Void)?
+    var field: Binding<String>? = nil
     public typealias Body = Never
     public var body: Never { _primitive("Stepper") }
 }
@@ -106,6 +109,17 @@ extension Stepper {
                                         @ViewBuilder label: () -> Label) where V: Strideable {
         self.init(onIncrement: { value.wrappedValue = Swift.min(value.wrappedValue.advanced(by: step), bounds.upperBound) },
                   onDecrement: { value.wrappedValue = Swift.max(value.wrappedValue.advanced(by: -step), bounds.lowerBound) }, label: label)
+    }
+}
+extension Stepper {   // with a field, whose text is the value in the format
+    init<F>(_ value: Binding<F.FormatInput>, _ format: F, _ label: Label, _ move: @escaping (Bool) -> Void) where F: ParseableFormatStyle, F.FormatOutput == String {
+        self.label = label; increment = { move(true) }; decrement = { move(false) }; field = _mwFormatted(value, format)
+    }
+    public init<F>(value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F: ParseableFormatStyle, F.FormatInput: BinaryFloatingPoint, F.FormatOutput == String {
+        self.init(value, format, label()) { up in value.wrappedValue = Swift.min(Swift.max(value.wrappedValue.advanced(by: up ? step : -step), bounds.lowerBound), bounds.upperBound); onEditingChanged(false) }
+    }
+    public init<F>(value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ViewBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F: ParseableFormatStyle, F.FormatInput: BinaryFloatingPoint, F.FormatOutput == String {
+        self.init(value, format, label()) { up in value.wrappedValue = value.wrappedValue.advanced(by: up ? step : -step); onEditingChanged(false) }
     }
 }
 extension Stepper where Label == Text {
@@ -131,9 +145,10 @@ extension Stepper: _MWResolvable {
             Button { f?() } label: { Image(systemName: up ? "chevron.up" : "chevron.down").resizable().frame(width: 7, height: 7).frame(width: 15, height: 11).contentShape(Rectangle()) }
                 .buttonStyle(.plain).disabled(f == nil).accessibilityLabel(up ? "Increment" : "Decrement")
         }
-        let arrows = VStack(spacing: 0) { half(true, inc); half(false, dec) }
+        let both = VStack(spacing: 0) { half(true, inc); half(false, dec) }
                 .background { if _mwGlassOn() { _MWGlassView(shape: RoundedRectangle(cornerRadius: 7), glass: .regular) } else { RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: _mwGray(0.36, 1))) } }
                 .overlay { if !_mwGlassOn() { RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: _mwGray(0.25, 0.78)), lineWidth: 1).allowsHitTesting(false) } }
+        let arrows = HStack(spacing: 4) { if let field { TextField(text: field, label: EmptyView(), prompt: "", onCommit: {}, secure: false).frame(width: 56) }; both }
         if c.env._mwForm != 0, let row = _mwLabeled(c, _mwResolve(label, c.child("l")), _mwOne(_mwResolve(arrows, c.child("a")))) { return row }
         return _mwResolve(HStack(spacing: 6) { label; arrows }, c)
     }
@@ -199,30 +214,44 @@ extension FileDocumentWriteConfiguration {
     @_spi(ScionTest) public static var _test: FileDocumentWriteConfiguration { .init(contentType: .data, existingFile: nil) }
 }
 extension View {
-    /// a save panel while isPresented is true; the document is written where the user picks
     public func fileExporter<D>(isPresented: Binding<Bool>, document: D?, contentType: UTType, defaultFilename: String? = nil,
                                 onCompletion: @escaping (_ result: Result<URL, any Error>) -> Void) -> some View where D: FileDocument {
+        _mwExporter(isPresented, document, [contentType], defaultFilename, onCompletion) { onCompletion(.failure(CocoaError(.userCancelled))) }
+    }
+    public func fileExporter<D>(isPresented: Binding<Bool>, document: D?, contentTypes: [UTType] = [], defaultFilename: String? = nil, onCompletion: @escaping (Result<URL, any Error>) -> Void, onCancellation: @escaping () -> Void = {}) -> some View where D: FileDocument {
+        _mwExporter(isPresented, document, contentTypes.isEmpty ? D.writableContentTypes : contentTypes, defaultFilename, onCompletion, onCancellation)
+    }
+    public func fileExporter<T>(isPresented: Binding<Bool>, item: T?, contentTypes: [UTType] = [], defaultFilename: String? = nil, onCompletion: @escaping (Result<URL, any Error>) -> Void, onCancellation: @escaping () -> Void = {}) -> some View where T: Transferable {
+        let ways = item?._exports.filter { e in contentTypes.isEmpty || contentTypes.contains { e.type.conforms(to: $0) } } ?? []
+        return _mwExporter(isPresented, contentTypes.isEmpty ? ways.map(\.type) : contentTypes, defaultFilename ?? item.flatMap { i in ways.first?.name?(i) }, onCancellation) { url, type in
+            guard let item, let way = ways.first(where: { $0.type.conforms(to: type) }) ?? ways.first else { return }
+            nonisolated(unsafe) let i = item, done = onCompletion
+            Task { @MainActor in done(await Result.of { try await i._data(way).write(to: url); return url }) }
+        }
+    }
+    func _mwExporter<D>(_ shown: Binding<Bool>, _ document: D?, _ types: [UTType], _ name: String?, _ done: @escaping (Result<URL, any Error>) -> Void, _ cancelled: @escaping () -> Void) -> some View where D: FileDocument {
+        _mwExporter(shown, types, name, cancelled) { url, type in
+            guard let document else { return }
+            done(Result { try document.fileWrapper(configuration: FileDocumentWriteConfiguration(contentType: type, existingFile: nil)).write(to: url, options: [], originalContentsURL: nil); return url })
+        }
+    }
+    /// a save panel while isPresented is true; what is exported is written where the user picks
+    func _mwExporter(_ shown: Binding<Bool>, _ types: [UTType], _ name: String?, _ cancelled: @escaping () -> Void, _ write: @escaping (URL, UTType) -> Void) -> some View {
         modifier(_MWWrap { n, c in
-            guard isPresented.wrappedValue else { c.host.dismissed(c.path + "#export"); return n }
+            guard shown.wrappedValue else { c.host.dismissed(c.path + "#export"); return n }
             c.host.presentOnce(c.path + "#export") {
-                isPresented.wrappedValue = false
-                let p = NSSavePanel()
-                var name = defaultFilename ?? "Untitled"
-                if let e = contentType.preferredFilenameExtension, !name.hasSuffix("." + e) { name += "." + e }
+                shown.wrappedValue = false
+                let p = NSSavePanel(), type = types.first ?? .data; var name = name ?? "Untitled"
+                if let e = type.preferredFilenameExtension, !name.hasSuffix("." + e) { name += "." + e }
                 p.nameFieldStringValue = name
-                guard Int(p.runModal()) == 1, let url = p.url, let doc = document else {
-                    return onCompletion(.failure(NSError(domain: NSCocoaErrorDomain, code: 3072)))   // NSUserCancelledError
-                }
-                do {
-                    try doc.fileWrapper(configuration: FileDocumentWriteConfiguration(contentType: contentType, existingFile: nil))
-                        .write(to: url, options: [], originalContentsURL: nil)
-                    onCompletion(.success(url))
-                } catch { onCompletion(.failure(error)) }
+                guard Int(p.runModal()) == 1, let url = p.url else { return cancelled() }
+                write(url, types.first { $0.preferredFilenameExtension == url.pathExtension } ?? type)
             }
             return n
         })
     }
 }
+extension Result where Failure == any Error { static func of(_ f: () async throws -> Success) async -> Self { do { return .success(try await f()) } catch { return .failure(error) } } }
 
 // MARK: - styles
 

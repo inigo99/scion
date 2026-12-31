@@ -10,7 +10,7 @@ public enum AttributeScopes {}
 func _attribute<T>(_ v: Any) -> T? { v as? T ?? (v as? NSNumber).flatMap { InlinePresentationIntent(rawValue: $0.uintValue) as? T } }
 func _nsAttribute(_ v: Any) -> Any { (v as? InlinePresentationIntent).map { NSNumber(value: $0.rawValue) } ?? v }
 
-public struct AttributeContainer: Equatable, Hashable {
+@dynamicMemberLookup public struct AttributeContainer: Equatable, Hashable {
     var values: [NSAttributedString.Key: AnyHashable] = [:]
     public init() {}
     public init(_ dictionary: [NSAttributedString.Key: Any]) { for (k, v) in dictionary { if let h = v as? AnyHashable { values[k] = h } } }
@@ -35,7 +35,7 @@ extension AttributedStringProtocol {
     }
 }
 
-public struct AttributedString: Equatable, Hashable, CustomStringConvertible, AttributedStringProtocol, ExpressibleByStringLiteral, @unchecked Sendable {
+@dynamicMemberLookup public struct AttributedString: Equatable, Hashable, CustomStringConvertible, AttributedStringProtocol, ExpressibleByStringLiteral, @unchecked Sendable {
     public struct Index: Comparable, Hashable, Sendable {
         let utf16: Int
         init(utf16: Int) { self.utf16 = utf16 }
@@ -99,7 +99,7 @@ public struct AttributedString: Equatable, Hashable, CustomStringConvertible, At
     }
     public mutating func mergeAttributes(_ a: AttributeContainer) { for (k, v) in a.values { _set(k.rawValue, v.base, NSRange(location: 0, length: ns.length)) } }
 }
-public struct AttributedSubstring: AttributedStringProtocol, CustomStringConvertible {
+@dynamicMemberLookup public struct AttributedSubstring: AttributedStringProtocol, CustomStringConvertible {
     var base: AttributedString, range: NSRange
     public var _whole: NSAttributedString { base.ns }
     public var startIndex: AttributedString.Index { .init(utf16: range.location) }

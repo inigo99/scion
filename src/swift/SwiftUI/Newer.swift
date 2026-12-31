@@ -85,6 +85,7 @@ struct _MWLabeledContent<Label: View, Content: View>: View, _MWResolvable {
     typealias Body = Never
     var body: Never { _primitive("LabeledContent") }
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        if let f = c.env._mwLabeledStyle { return f(.init(l: _MWPart(label, "l"), k: _MWPart(content, "c")), c) }
         var e = c.env; if e._mwForm == 2 { e.foregroundColor = .secondary }
         if e._mwForm != 0, let row = _mwLabeled(c, _mwResolve(label, c.child("l")), _mwOne(_mwResolve(content, c.child("c").with(env: e)))) { return row }
         return _mwResolve(HStack { label; Spacer(); content }, c)

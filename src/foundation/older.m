@@ -167,7 +167,6 @@ uint32_t CFStringGetFastestEncoding(CFStringRef s) { return kCFStringEncodingUTF
 NSString *NSOpenStepRootDirectory(void) { return @"/"; } void *NSAllocateMemoryPages(NSUInteger n) { return calloc(1, (n + 16383) & ~16383ul); } void NSDeallocateMemoryPages(void *p, NSUInteger n) { free(p); }
 
 /* there is no Spotlight index here: a search does not start, and startQuery says so */
-@interface NSMetadataQuery : NSObject @property (copy) NSPredicate *predicate; @property (copy) NSArray *sortDescriptors, *searchScopes, *valueListAttributes, *groupingAttributes, *searchItems; @property double notificationBatchingInterval; @property (retain) NSOperationQueue *operationQueue; @property (assign) id delegate; @end
 @implementation NSMetadataQuery
 - (void)dealloc { [_predicate release]; [_sortDescriptors release]; [_searchScopes release]; [_valueListAttributes release]; [_groupingAttributes release]; [_searchItems release]; [_operationQueue release]; [super dealloc]; }
 - (BOOL)startQuery { return NO; } - (void)stopQuery { } - (void)disableUpdates { } - (void)enableUpdates { }

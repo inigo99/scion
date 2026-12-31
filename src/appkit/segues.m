@@ -3,7 +3,6 @@
  * ponytail: no animations; a custom segue is one of the app's class, asked to -perform. */
 #import "internal.h"
 
-@interface NSStoryboard : NSObject - (id)instantiateControllerWithIdentifier:(NSString *)i; @end
 @interface NSStoryboardSegue : NSObject { void (^_how)(void); }
 @property (copy) NSString *identifier; @property (retain) id sourceController, destinationController; - (void)perform;
 @end

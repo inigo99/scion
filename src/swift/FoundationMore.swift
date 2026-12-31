@@ -437,7 +437,8 @@ extension AttributedString {
         public func index(after i: AttributedString.Index) -> AttributedString.Index { .init(utf16: Swift.min(text.index(after: at(i)).utf16Offset(in: text), endIndex.utf16)) }
         public func index(before i: AttributedString.Index) -> AttributedString.Index { .init(utf16: Swift.max(text.index(before: at(i)).utf16Offset(in: text), range.location)) }
         public subscript(i: AttributedString.Index) -> Character { text[at(i)] }
-        func _index(_ i: AttributedString.Index, offsetBy n: Int) -> AttributedString.Index { index(i, offsetBy: n) }
+        public func _index(_ i: AttributedString.Index, offsetBy n: Int) -> AttributedString.Index { index(i, offsetBy: n) }
+        public func _distance(from a: AttributedString.Index, to b: AttributedString.Index) -> Int { distance(from: a, to: b) }
     }
     public var characters: CharacterView { CharacterView(text: ns.string, range: NSRange(location: 0, length: ns.length)) }
     public struct Runs: BidirectionalCollection, Sendable {

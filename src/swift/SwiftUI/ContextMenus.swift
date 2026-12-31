@@ -97,6 +97,7 @@ extension Section where Parent: View, Content: View, Footer: View {
 public struct OutlineSubgroupChildren: View { let make: () -> AnyView; public var body: some View { make() } }
 public struct OutlineGroup<Data, ID, Parent, Leaf, Subgroup> where Data: RandomAccessCollection, ID: Hashable {
     let data: Data, id: KeyPath<Data.Element, ID>, view: () -> AnyView
+    var values: () -> [Any] = { [] }   // of a table's rows
 }
 extension OutlineGroup: View where Parent: View, Leaf: View, Subgroup: View { public var body: some View { view() } }
 private func outline<E, ID, C, V>(_ data: C, _ id: KeyPath<E, ID>, _ children: @escaping (E) -> C?, _ content: @escaping (E) -> V) -> AnyView where C: RandomAccessCollection, C.Element == E, ID: Hashable, V: View {

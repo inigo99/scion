@@ -82,6 +82,8 @@ if [ -s $MW/patches/swift-foundation-overlay.patch ] && ! (cd $F && patch -s -f 
 fi
 python3 $G -DCMAKE_SIZEOF_VOID_P=8 --line-directive '' -o $F/NSValue.swift $F/NSValue.swift.gyb
 sed -i 's/self.failWithError(error)/self.failWithError(error as NSError)/; s/error.code != NSCoderValueNotFoundError/error.code != 4865/' $F/NSCoder.swift
+# JSON5, which the overlay of 5.4 does not know
+sed -i '/^open class JSONDecoder/,$ s/options: .fragmentsAllowed)/options: allowsJSON5 ? [.fragmentsAllowed, .json5Allowed] : .fragmentsAllowed)/; /^open class JSONDecoder/,$ s/^    open var keyDecodingStrategy: .*/&\n    open var allowsJSON5 = false/' $F/JSONEncoder.swift
 FOUNDATION_SOURCES="Foundation.swift Boxing.swift ReferenceConvertible.swift CheckClass.swift NSError.swift Data.swift
   DataProtocol.swift ContiguousBytes.swift Collections+DataProtocol.swift Pointers+DataProtocol.swift NSData+DataProtocol.swift
   DispatchData+DataProtocol.swift NSString.swift String.swift NSStringAPI.swift NSStringEncodings.swift NSRange.swift
@@ -92,12 +94,14 @@ FOUNDATION_SOURCES="Foundation.swift Boxing.swift ReferenceConvertible.swift Che
   Publishers+Locking.swift Publishers+NotificationCenter.swift Publishers+Timer.swift
   Schedulers+Date.swift Schedulers+RunLoop.swift Schedulers+OperationQueue.swift Publishers+KeyValueObserving.swift
   AffineTransform.swift Scanner.swift URLCache.swift NSCoder.swift NSValue.swift
-  $MW/src/swift/AttributedString.swift $MW/src/swift/LocalizedStringResource.swift $MW/src/swift/FoundationModern.swift $MW/src/swift/FoundationMore.swift $MW/src/swift/Predicate.swift"
+  $MW/src/swift/AttributedString.swift $MW/src/swift/LocalizedStringResource.swift $MW/src/swift/FoundationModern.swift $MW/src/swift/FoundationMore.swift $MW/src/swift/FoundationNewer.swift $MW/src/swift/Predicate.swift"
 for a in ${FOUNDATION_ARCHS:-x86_64 arm64}; do
   # the async APIs (src/swift/FoundationAsync.swift) need _Concurrency, built after the overlays: the Swift workflow
   # rebuilds Foundation once more afterwards (FOUNDATION_ONLY=1)
-  async=; [ -f $MW/out/swift/$a/_Concurrency.swiftmodule ] && async="$MW/src/swift/FoundationAsync.swift $MW/out/swift/$a/libswift_Concurrency.dylib"
-  ov $a Foundation $(for f in $FOUNDATION_SOURCES; do case $f in /*) echo $f;; *) echo $F/$f;; esac; done) $async $MW/bin/lib/Foundation.dylib $MW/out/swift/$a/Combine.dylib
+  async=; [ -f $MW/out/swift/$a/_Concurrency.swiftmodule ] && async="$MW/src/swift/FoundationAsync.swift $MW/src/swift/NotificationMessages.swift $MW/out/swift/$a/libswift_Concurrency.dylib"
+  # (the conformances of FoundationNewer.swift that the standard library itself has from Swift 6.2 on)
+  same=$(for k in l K k; do echo "-Xlinker -alias -Xlinker _\$ss18EnumeratedSequenceVyxGS${k}10FoundationS${k}RzrlMc -Xlinker _\$ss18EnumeratedSequenceVyxGS${k}sS${k}RzrlMc"; done)
+  ov $a Foundation $(for f in $FOUNDATION_SOURCES; do case $f in /*) echo $f;; *) echo $F/$f;; esac; done) $async $same $MW/bin/lib/Foundation.dylib $MW/out/swift/$a/Combine.dylib
   # AppKit after Foundation: its methods that return String bridge through Foundation's overlay (without it, Swift
   # 6.1's IRGen crashes lowering them)
   ov $a AppKit $MW/src/swift/AppKitOverlay.swift ${async:+$MW/src/swift/WebKitOverlay.swift $MW/out/swift/$a/libswift_Concurrency.dylib} $MW/bin/lib/AppKit.dylib

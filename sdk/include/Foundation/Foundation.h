@@ -763,8 +763,8 @@ NS_SWIFT_NAME(FileHandle)
 - (BOOL)setAttributes:(NSDictionary *)a ofItemAtPath:(NSString *)p error:(NSError **)error;
 @property (readonly, copy) NSURL *temporaryDirectory; @property (readonly, copy) NSURL *homeDirectoryForCurrentUser;
 - (nullable NSURL *)homeDirectoryForUser:(NSString *)userName;
-- (NSArray<NSURL *> *)URLsForDirectory:(NSSearchPathDirectory)d inDomains:(NSSearchPathDomainMask)m;
-- (nullable NSURL *)URLForDirectory:(NSSearchPathDirectory)d inDomain:(NSSearchPathDomainMask)m appropriateForURL:(nullable NSURL *)u create:(BOOL)c error:(NSError **)error;
+- (NSArray<NSURL *> *)URLsForDirectory:(NSSearchPathDirectory)d inDomains:(NSSearchPathDomainMask)m NS_SWIFT_NAME(urls(for:in:));
+- (nullable NSURL *)URLForDirectory:(NSSearchPathDirectory)d inDomain:(NSSearchPathDomainMask)m appropriateForURL:(nullable NSURL *)u create:(BOOL)c error:(NSError **)error NS_SWIFT_NAME(url(for:in:appropriateFor:create:));
 @end
 @class NSURL;
 /* NSTask: a Mach-O program runs in its own scion, others natively (on Windows, .exe programs: see posix_spawn) */
@@ -1834,8 +1834,17 @@ FOUNDATION_EXPORT NSValueTransformerName const NSNegateBooleanTransformerName, N
 + (Class)transformedValueClass; + (BOOL)allowsReverseTransformation;
 - (nullable id)transformedValue:(nullable id)v; - (nullable id)reverseTransformedValue:(nullable id)v;
 @end
+@class NSPredicate;
+@interface NSMetadataQuery : NSObject
+@property (nullable, copy) NSPredicate *predicate; @property (nullable, copy) NSArray *sortDescriptors, *searchScopes, *valueListAttributes, *groupingAttributes, *searchItems;
+@property NSTimeInterval notificationBatchingInterval; @property (nullable, retain) NSOperationQueue *operationQueue; @property (nullable, assign) id delegate;
+- (BOOL)startQuery; - (void)stopQuery; - (void)disableUpdates; - (void)enableUpdates;
+@property (readonly, getter=isStarted) BOOL started; @property (readonly, getter=isGathering) BOOL gathering; @property (readonly, getter=isStopped) BOOL stopped;
+@property (readonly) NSUInteger resultCount; @property (readonly, copy) NSArray *results; - (id)resultAtIndex:(NSUInteger)i; - (NSUInteger)indexOfResult:(id)result;
+@end
 /* scion's own: ICU's numbers (by skeleton), lists and relative dates (src/foundation/icucal.m) */
 FOUNDATION_EXPORT NSString *_scion_number(NSString *digits, NSString *skeleton, NSLocale *locale);
+FOUNDATION_EXPORT NSString *_scion_likely(NSString *language);
 FOUNDATION_EXPORT NSString *_scion_list(NSArray<NSString *> *items, int type, int width, NSLocale *locale);
 FOUNDATION_EXPORT NSString *_scion_relative(double offset, int unit, int style, BOOL named, NSLocale *locale);
 typedef NS_ENUM(NSInteger, NSRelativeDateTimeFormatterStyle) { NSRelativeDateTimeFormatterStyleNumeric = 0, NSRelativeDateTimeFormatterStyleNamed } NS_SWIFT_NAME(RelativeDateTimeFormatter.DateTimeStyle);
