@@ -293,6 +293,12 @@ static void handle(const MwEvent *h) {
     if (h->type == UI_EV_AX) { mw_ax_event(h); return; }
     if (h->type == UI_EV_OPEN) { mw_open_again(); return; }
     if (h->type == UI_EV_HOTKEY) { mw_hotkey_event((uint32_t)h->a, h->b != 0); return; }
+    if (h->window == UI_EVERYWHERE) {
+        NSEvent *e = mw_event_from_host(h, nil); if (!e) return;
+        e->_loc = [NSEvent mouseLocation]; e->_mods = h->modifiers; e->_ts = [NSProcessInfo processInfo].systemUptime;   /* (Control stays Control: it was not for this program's menus) */
+        if (e->_type == NSEventTypeMouseMoved && [NSEvent pressedMouseButtons]) e->_type = [NSEvent pressedMouseButtons] & 1 ? NSEventTypeLeftMouseDragged : [NSEvent pressedMouseButtons] & 2 ? NSEventTypeRightMouseDragged : NSEventTypeOtherMouseDragged;
+        mw_heard(e); return;
+    }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;
     if (h->type == UI_EV_DROP) { mw_drop_event(w, mw_event_location(h, w)); return; }

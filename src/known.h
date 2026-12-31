@@ -23,7 +23,7 @@ inline const App *find(const std::string &id) {
         {"org.alacritty", PROBLEMS, "It opens a shell on Linux. On Windows it does not."},
         {"com.knollsoft.Rectangle", PROBLEMS, "It moves and resizes the windows of any program on Linux with X11; on Windows it is not tested yet. On Wayland no program may do that."}, {"com.lujjjh.LinearMouse", PROBLEMS, mac},
         {"com.uranusjr.macdown", PROBLEMS, "It edits with its colors. The preview shows on Linux with WebKitGTK or Chromium, and on Windows with Edge."},
-        {"io.github.keycastr", PROBLEMS, "It opens, but it does not see the keys pressed in other apps."},
+        {"io.github.keycastr", PROBLEMS, "It shows the keys pressed in any program, once you allow it, on Linux with X11; on Windows it is not tested yet. Unlike on a Mac, it sees passwords too. On Wayland no program may do that."},
         {"com.okatbest.boop", WORKS, ""},
         {"com.coteditor.CotEditor", PROBLEMS, "It opens, colors, edits, finds and saves, and its panels and settings work on Linux. On Windows it is not tested yet."},
         {"com.aone.keka", WORKS, "It asks once for each folder it writes to, as on a Mac."},

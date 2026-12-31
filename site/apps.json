@@ -63,7 +63,7 @@
   {"name": "Syntax Highlight", "state": "problems", "note": "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet.", "id": "org.sbarex.SourceCodeSyntaxHighlight"},
   {"name": "Stats", "state": "problems", "note": "Its icons and panels show. It reads no temperatures, fans or processes.", "id": "eu.exelban.Stats"},
   {"name": "MonitorControl", "state": "problems", "note": "It opens, but it does not reach the brightness of a display yet.", "id": "app.monitorcontrol.MonitorControl"},
-  {"name": "KeyCastr", "state": "problems", "note": "It opens, but it does not see the keys pressed in other apps.", "id": "io.github.keycastr"},
+  {"name": "KeyCastr", "state": "problems", "note": "It shows the keys pressed in any program, once you allow it, on Linux with X11; on Windows it is not tested yet. Unlike on a Mac, it sees passwords too. On Wayland no program may do that.", "id": "io.github.keycastr"},
   {"name": "Amethyst", "state": "no", "note": "It does not start yet, and it moves other Mac apps' windows.", "id": "com.amethyst.Amethyst"},
   {"name": "MarkEdit", "state": "problems", "note": "It edits, saves and its settings work on Linux with WebKitGTK or Chromium. On Windows, with Edge, it opens and shows documents; the rest is not tested yet.", "id": "app.cyan.markedit"},
   {"name": "Ice", "state": "problems", "note": "It opens and asks for permissions, but there is no Mac menu bar for it to tidy.", "id": "com.jordanbaird.Ice"},
