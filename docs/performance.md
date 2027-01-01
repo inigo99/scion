@@ -67,6 +67,24 @@ for plain CPU work, plus the cost of whatever leaves the JIT (host calls, instru
 - **The current thread without a host call.** libSystem reads its thread structure from `%gs` (x86_64) or `TPIDRRO_EL0`
   (arm64) instead of asking the host: `errno`, `pthread_getspecific` and the `malloc` caches use it.
 
+- **Nothing that grows with the square of its size.** Weak tables (`NSMapTable`, `NSHashTable`), attributed strings, index sets, notifications and searches in a string went through all they
+  had at each step. They have an index, or go on from where they were. Milliseconds for 8000 elements, x86_64:
+
+  | | before | now |
+  |---|---:|---:|
+  | `NSMapTable`, weak keys: set and get | 33900 | 5 |
+  | `NSNotificationCenter`: add, post and remove an observer of its own name | 3370 | 9 |
+  | `NSAttributedString`: append a run | 2140 | 9 |
+  | `componentsSeparatedByString:` | 148 | 2 |
+  | numbers as keys, multiples of 1024 | 120 | 2 |
+
+- **A text is laid out again only where it changed.** A key in a text view of 8000 lines took 420 ms, and takes 3; opening it took 430 and takes 75, because on Linux each letter is asked of
+  FreeType once for each font and size.
+- **Strings that go from Objective-C to Swift** are read where they are, when they are ASCII, not by a message for each character: hashing one is 14 times as fast, and `uppercased()` 30.
+- **The event loop of an app at rest goes round four times a second**, not twenty.
+
+`tests/objc/grows.m` and `tests/appkit/relayout.m` check that the quick way gives what the plain one does.
+
 ## Shaders
 
 Two caches keep shader work off the second start of a Metal app, both under `~/.cache/scion` (Windows:
@@ -88,8 +106,7 @@ start and its first frame tells the gain.
 
 In order of expected effect:
 
-1. **Foundation's collections and strings** go through messages for every element and keep strings as UTF-16 copies;
-   `NSDictionary` builds an `NSNumber` and hashes it through messages. Direct access to the concrete classes' storage
+1. **Foundation's collections and strings** go through messages for every element and keep strings as UTF-16 copies. Direct access to the concrete classes' storage
    would help, as the `NSString` fix did.
 2. **The arm64 JIT.** dynarmic's code is about 3 times slower than native. Its optimization passes and the size of
    blocks (calls, returns, `check_halt_on_memory_access`) are the levers; the code cache already saves compile time

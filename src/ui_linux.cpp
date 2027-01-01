@@ -1120,6 +1120,20 @@ static FT_Face glyph_face(FT_Face f, uint32_t c, int px) {
     FT_Set_Pixel_Sizes(o, 0, (FT_UInt)px);
     return o;
 }
+/* a character of a font at a size, kept: FreeType hints and fills its outline each time it is asked (under g_tmu) */
+struct Glyph { bool ok, drawn; long advance; int left, top, w, h; std::vector<uint8_t> cover; };
+static const Glyph &glyph(FT_Face f, uint32_t cp, int px, bool draw) {
+    static std::map<std::pair<FT_Face, int>, std::unordered_map<uint32_t, Glyph>> cache; static size_t bytes;
+    if (bytes > 32u << 20) { cache.clear(); bytes = 0; }
+    Glyph &g = cache[{f, px}][cp];
+    if (g.ok && (g.drawn || !draw)) return g;
+    FT_Face o = glyph_face(f, cp, px); if (!bytes || !g.ok) bytes += sizeof g;
+    g.ok = true; if (FT_Load_Char(o, cp, draw ? FT_LOAD_RENDER : FT_LOAD_DEFAULT)) { g.drawn = true; return g; }
+    g.advance = o->glyph->advance.x; if (!draw) return g;
+    FT_Bitmap &b = o->glyph->bitmap; g.drawn = true; g.left = o->glyph->bitmap_left; g.top = o->glyph->bitmap_top; g.w = (int)b.width; g.h = (int)b.rows;
+    g.cover.resize((size_t)g.w * g.h); bytes += g.cover.size(); for (int y = 0; y < g.h; y++) memcpy(&g.cover[(size_t)y * g.w], b.buffer + y * b.pitch, (size_t)g.w);
+    return g;
+}
 static A text_op(MwText *t) {
     std::lock_guard<std::mutex> l(g_tmu);
     int px = std::max(1, (int)(t->size + 0.5f));
@@ -1128,9 +1142,7 @@ static A text_op(MwText *t) {
     int asc = (int)(f->size->metrics.ascender >> 6), desc = (int)(-f->size->metrics.descender >> 6);
     long width = 0;   /* 26.6 */
     for (const unsigned char *s = (const unsigned char *)t->text; s && *s;) {
-        uint32_t cp = next_cp(s);
-        FT_Face g = glyph_face(f, cp, px);
-        if (!FT_Load_Char(g, cp, FT_LOAD_DEFAULT)) width += g->glyph->advance.x;
+        width += glyph(f, next_cp(s), px, false).advance;
     }
     t->width = (float)width / 64; t->ascent = (float)asc; t->descent = (float)desc;
     t->pad = (uint32_t)(px / 4 + 2);
@@ -1139,18 +1151,15 @@ static A text_op(MwText *t) {
         memset(t->mask, 0, (size_t)t->w * t->h);
         long pen = (long)t->pad << 6;
         for (const unsigned char *s = (const unsigned char *)t->text; *s;) {
-            uint32_t cp = next_cp(s);
-            FT_Face g = glyph_face(f, cp, px);
-            if (FT_Load_Char(g, cp, FT_LOAD_RENDER)) continue;
-            FT_Bitmap &b = g->glyph->bitmap;
-            int x0 = (int)(pen >> 6) + g->glyph->bitmap_left, y0 = asc - g->glyph->bitmap_top;
-            for (unsigned r = 0; r < b.rows; r++) for (unsigned c = 0; c < b.width; c++) {
-                int x = x0 + (int)c, y = y0 + (int)r;
+            const Glyph &g = glyph(f, next_cp(s), px, true);
+            int x0 = (int)(pen >> 6) + g.left, y0 = asc - g.top;
+            for (int r = 0; r < g.h; r++) for (int c = 0; c < g.w; c++) {
+                int x = x0 + c, y = y0 + r;
                 if (x < 0 || y < 0 || x >= (int)t->w || y >= (int)t->h) continue;
-                uint8_t v = b.buffer[r * b.pitch + c], &d = t->mask[(size_t)y * t->w + x];
+                uint8_t v = g.cover[(size_t)r * g.w + c], &d = t->mask[(size_t)y * t->w + x];
                 if (v > d) d = v;
             }
-            pen += g->glyph->advance.x;
+            pen += g.advance;
         }
     }
     return 1;

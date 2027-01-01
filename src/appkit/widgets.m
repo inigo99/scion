@@ -2175,7 +2175,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     uint64_t of = [_storage _mwSerial] + ([_lm _mwSerial] << 32);
     if (!_layout || w != _layoutWidth || of != _of) {
         NSAttributedString *shown = _secure && [_storage length] ? [[[NSAttributedString alloc] initWithString:mw_dots([_storage length]) attributes:_typing] autorelease] : [_lm _mwShown];
-        [_layout release]; _layout = [mw_text_layout(shown, w) retain]; _of = of; _layoutWidth = w;
+        _MWTextLayout *t = [mw_text_layout(shown, w, _layout) retain]; [_layout release]; _layout = t; _of = of; _layoutWidth = w;
     }
     return _layout;
 }

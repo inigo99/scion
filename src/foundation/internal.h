@@ -24,7 +24,7 @@ id objc_msgSend(id, SEL, ...); id class_createInstance(Class, size_t); id object
 void *objc_autoreleasePoolPush(void); void objc_autoreleasePoolPop(void *);
 
 @interface NSString (MWPrivate) - (instancetype)_initTakingUTF16:(unichar *)u length:(NSUInteger)n; @end
-@interface __NSStringImpl : NSString { @public unichar *_u; NSUInteger _n; char *_utf8; } @end
+@interface __NSStringImpl : NSString { @public unichar *_u; NSUInteger _n; char *_utf8, _kind; /* ASCII: 1, not: 2, not looked at: 0 */ } @end
 @interface __NSCFConstantString : NSString { @public uint32_t _info, _pad; const void *_str; long _len; } @end
 
 id mw_error_value(NSError *e, NSString *key);   /* swift.m: from its userInfo, or the provider of its domain */

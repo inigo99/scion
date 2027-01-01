@@ -1,6 +1,6 @@
 /* layoutmanager.m — NSLayoutManager: where each glyph is, the attributes kept over the text (syntax colors, found words) and drawing it. The lines
  * are those of the text view when there is one, so that both agree. One glyph per UTF-16 unit, as the rest of scion counts them.
- * ponytail: a text is laid out whole after each change (fast enough for some thousands of lines), and the delegate is not asked about glyphs or lines. */
+ * ponytail: the delegate is not asked about glyphs or lines. */
 #import "internal.h"
 #import <CoreText/CoreText.h>
 #import <objc/runtime.h>
@@ -19,7 +19,7 @@ static _MWTextLayout *layout_of(NSLayoutManager *m, NSTextContainer *c) {
     if (!c) c = m.textContainers.firstObject;
     if (c.textView.layoutManager == m) return [c.textView _mwLayoutNow];
     _MWOver *o = over(m); uint64_t s = [m.textStorage _mwSerial] + o->serial * 0x100000000ull; CGFloat w = c && c.size.width < 1e6 && c.size.width > 0 ? MAX(c.size.width - 2 * c.lineFragmentPadding, 1) : 0;
-    if (!o->layout || o->of != s || o->width != w) { [o->layout release]; o->layout = [mw_text_layout([m _mwShown], w) retain]; o->of = s; o->width = w; }
+    if (!o->layout || o->of != s || o->width != w) { _MWTextLayout *t = [mw_text_layout([m _mwShown], w, o->layout) retain]; [o->layout release]; o->layout = t; o->of = s; o->width = w; }
     return o->layout;
 }
 static _MWLines *lines_of(NSLayoutManager *m, NSTextContainer *c) {

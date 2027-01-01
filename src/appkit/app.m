@@ -552,19 +552,20 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     NSRunLoop *rl = [NSRunLoop currentRunLoop];
     g_collect++;
     NSEvent *found = nil; NSInteger level = _modal;
+    static int idle;   /* passes since the last event of a window */
     for (;;) {
         /* a pool per pass: with no input the loop can run timers and redraw windows for hours before returning
          * (each redraw autoreleases its bitmap context: 2 MB for a 960x540 window) */
         void *pool = objc_autoreleasePoolPush();
-        [rl _passInMode:mode]; /* timers of this mode, the main queue and (through the pump hook) window events */
+        idle++; [rl _passInMode:mode]; /* timers of this mode, the main queue and (through the pump hook) window events */
         for (NSEvent *e in g_queue)
             if (mask & NSEventMaskFromType([e type])) { found = [e retain]; if (dq) [g_queue removeObjectIdenticalTo:e]; break; }
         NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
         if (found || t >= deadline || _stop || _modal < level /* a timer or a block ended the modal loop */) { objc_autoreleasePoolPop(pool); break; }
         NSTimeInterval wait = fmin(deadline, [rl _nextTimerInMode:mode]) - t;
-        if (wait > 0.05) wait = 0.05;  /* ponytail: wake at least every 50 ms (sources the wake hook does not cover) */
+        double most = idle > 40 ? 0.25 : 0.05; if (wait > most) wait = most;  /* ponytail: wake at least every 50 ms, or 250 when there was no event for some 40 passes (sources the wake hook does not cover) */
         MwEvent h;
-        if (wait > 0 && ui(UI_NEXT_EVENT, U(&h), (uint64_t)(wait * 1e9), 0, 0, 0) == 1) { handle(&h); }
+        if (wait > 0 && ui(UI_NEXT_EVENT, U(&h), (uint64_t)(wait * 1e9), 0, 0, 0) == 1) { handle(&h); idle = 0; }
         objc_autoreleasePoolPop(pool);
     }
     [found autorelease];

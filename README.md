@@ -18,8 +18,8 @@ work today, for a growing set of programs.
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend and a spinning Metal cube running on Linux with Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) and a Metal window: unmodified macOS binaries on the native Linux host. Recorded by <a href=".github/workflows/demo.yml">a workflow</a>.</sub></p>
 
-> **Status: experimental.** Scion runs real third-party apps (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake, Reminders
-> MenuBar, SwiftFormat, esbuild, Biome) and passes its own test suite, but most macOS apps still need something it does not have yet. It grows
+> **Status: experimental.** Scion runs real third-party apps (Maccy, Hex Fiend, Itsycal, CalendarX, FancyTool; tried on Linux so far, MacPass, Boop, Keka,
+> Sequel Ace, iTerm2, TextMate and CotEditor) and some forty command-line programs, and passes its own test suite, but most macOS apps still need something it does not have yet. It grows
 > app by app, the way Wine did. Contributions are very welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). See
 > [whether your app works](https://inigo99.github.io/scion/apps.html), and tried one? [Report it](../../issues/new?template=app_compatibility.yml).
 
@@ -31,6 +31,7 @@ work today, for a growing set of programs.
 | **Its own macOS runtime** | dyld, libSystem (POSIX, Mach, GCD, signals), the Objective-C runtime, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox and more, written from scratch. |
 | **Metal on Vulkan** | Apple-compiled shaders (`.metallib`, AIR bitcode) are translated to SPIR-V; Metal Shading Language source is compiled at run time with Clang. Compute, render, windows (`CAMetalLayer`, `MTKView`), parts of Metal 4 and MetalFX. |
 | **Swift** | Swift's runtime and standard library, the Darwin/Dispatch/Foundation overlays, Swift Concurrency, and Scion's own Combine and SwiftUI. |
+| **What apps lean on** | Web pages (`WKWebView`, painted by the Edge or Chromium you have, or WebKitGTK on Linux), JavaScriptCore, RTF and HTML text, spelling with your system's languages, Core Image filters, PDF and SVG images, ICU, SQLite, and the services an app carries with it (XPC). |
 | **Feels like Windows** | Real Win32 windows, menus, file dialogs, notification-area icons, keyboard, mouse, XInput gamepads with rumble, WASAPI audio. A one-file installer, a window with your Mac apps (add one by dropping it), Start menu entries with each app's icon and file types, and plain-words errors. |
 | **Part of your desktop** | An app opens once, with its own links (`myapp://`), global shortcuts and "open at login". It follows light and dark mode and your keyboard layout, takes files dragged onto it, and tells screen readers what is in its windows (UI Automation, AT-SPI). |
 | **Native on Linux** | No Wine: SDL2 windows, a window with your apps (add, run, remove), a menu bar, status items in the desktop's tray with D-Bus menus, HiDPI with a scale per screen, notifications, `scion install` menu entries. x86_64 and aarch64 (Raspberry Pi, ARM laptops), as a tarball or an AppImage. See [On Linux](#on-linux). |
@@ -196,7 +197,7 @@ All of them run macOS software on another system, in different ways:
 | Before the first app | a 36 MB installer | about 20 GB and 40 to 60 minutes, by its README | a package | preparing the installation |
 | Apps that run | [a short list](https://inigo99.github.io/scion/apps.html) | far more, Apple's own included; not those only for Apple Silicon | more, and growing fast: Steam, VLC, games, old Mac apps, the first steps of Xcode | far more |
 
-Whatever has macOS inside runs more apps. Scion has none of it: it is small, opens an app in under a second, and an app is a window like any other, with your
+Whatever has macOS inside runs more apps. Scion has none of it: it is small, opens most apps in under a second, and an app is a window like any other, with your
 menus, tray and dialogs. The price is that each app needs what Scion has written so far. If you need Xcode or GarageBand on Windows, use WSM;
 if you are on Linux and an app does not open with Scion, try Darling, which [moves fast](https://blog.darlinghq.org/). (As of December 2026.)
 

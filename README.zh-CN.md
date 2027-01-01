@@ -18,8 +18,8 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac、Hex Fiend 和一个旋转的 Metal 立方体在 Linux 上通过 Scion 运行" width="900"><br><sub>PureMac (SwiftUI)、Hex Fiend (AppKit) 和一个 Metal 窗口：未经修改的 macOS 二进制文件在原生 Linux 主机上运行。由<a href=".github/workflows/demo.yml">一条 workflow</a> 录制。</sub></p>
 
-> **状态：实验阶段。** Scion 能运行真实的第三方应用（Maccy、Hex Fiend、Itsycal、Whisky、PureMac、KeepingYouAwake、Reminders MenuBar、
-> SwiftFormat、esbuild、Biome）并通过自己的测试套件，但大多数 macOS 应用仍然需要它尚不具备的东西。它会像
+> **状态：实验阶段。** Scion 能运行真实的第三方应用（Maccy、Hex Fiend、Itsycal、CalendarX、FancyTool；目前只在 Linux 上试过的有 MacPass、Boop、Keka、Sequel Ace、iTerm2、TextMate 和 CotEditor）
+> 和约四十个命令行程序，并通过自己的测试套件，但大多数 macOS 应用仍然需要它尚不具备的东西。它会像
 > Wine 那样一个应用一个应用地成长。非常欢迎贡献，见 [CONTRIBUTING.md](CONTRIBUTING.md)。查看
 > [已知可用的应用](docs/compatibility.md#known-to-work)，试用过某个应用？[反馈给我们](../../issues/new?template=app_compatibility.yml)。
 
@@ -31,6 +31,7 @@ Windows 或 Linux 进程：不需要 Mac，不需要虚拟机，不需要安装 
 | **自己的 macOS 运行时** | dyld、libSystem（POSIX、Mach、GCD、信号）、Objective-C 运行时、Foundation、CoreFoundation、libc++、AppKit、CoreGraphics、GameController、AudioToolbox 等等，全部从头编写。 |
 | **基于 Vulkan 的 Metal** | Apple 编译的着色器（`.metallib`、AIR 位码）被翻译成 SPIR-V；Metal Shading Language 源码在运行时用 Clang 编译。Compute、render、窗口（`CAMetalLayer`、`MTKView`）、部分 Metal 4 和 MetalFX。 |
 | **Swift** | Swift 运行时和标准库、Darwin/Dispatch/Foundation 覆盖层、Swift Concurrency，以及 Scion 自研的 Combine 和 SwiftUI。 |
+| **应用依赖的功能** | 网页（`WKWebView`，由你已有的 Edge 或 Chromium 绘制，Linux 上也可用 WebKitGTK）、JavaScriptCore、RTF 和 HTML 文本、使用系统语言的拼写检查、Core Image 滤镜、PDF 和 SVG 图像、ICU、SQLite，以及应用自带的服务（XPC）。 |
 | **像 Windows 一样自然** | 真正的 Win32 窗口、菜单、文件对话框、通知区域图标、键盘、鼠标、带震动的 XInput 手柄、WASAPI 音频。单文件安装器，一个列出你 Mac 应用的窗口（拖入即可添加），带每个应用图标和文件类型的开始菜单项，以及大白话的错误提示。 |
 | **融入你的桌面** | 应用只会打开一次，支持自己的链接（`myapp://`）、全局快捷键和“登录时打开”。它跟随浅色/深色模式和你的键盘布局，接受拖到窗口上的文件，并把窗口内容告诉屏幕阅读器（UI Automation、AT-SPI）。 |
 | **Linux 原生运行** | 不用 Wine：SDL2 窗口，一个管理你应用的窗口（添加、运行、移除），菜单栏，带 D-Bus 菜单的桌面托盘状态项，逐屏幕缩放的 HiDPI，通知，`scion install` 菜单项。x86_64 和 aarch64（Raspberry Pi、ARM 笔记本），以 tarball 或 AppImage 形式提供。见 [在 Linux 上](#在-linux-上)。 |

@@ -18,8 +18,8 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend y un cubo Metal girando en Linux con Scion" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) y una ventana Metal: binarios de macOS sin modificar en el host nativo de Linux. Grabado por <a href=".github/workflows/demo.yml">un workflow</a>.</sub></p>
 
-> **Estado: experimental.** Scion ejecuta apps reales de terceros (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake,
-> Reminders MenuBar, SwiftFormat, esbuild, Biome) y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
+> **Estado: experimental.** Scion ejecuta apps reales de terceros (Maccy, Hex Fiend, Itsycal, CalendarX, FancyTool; probadas solo en Linux por ahora, MacPass, Boop,
+> Keka, Sequel Ace, iTerm2, TextMate y CotEditor) y unos cuarenta programas de línea de comandos, y pasa su propia batería de pruebas, pero a la mayoría de las apps de macOS todavía les falta algo. Crece
 > app a app, como hizo Wine. Las contribuciones son muy bienvenidas: mira [CONTRIBUTING.md](CONTRIBUTING.md). Mira
 > [qué apps funcionan](docs/compatibility.md#known-to-work), y si pruebas una, [cuéntanos cómo va](../../issues/new?template=app_compatibility.yml).
 
@@ -31,6 +31,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
 | **Su propio runtime de macOS** | dyld, libSystem (POSIX, Mach, GCD, señales), el runtime de Objective-C, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox y más, escritos desde cero. |
 | **Metal sobre Vulkan** | Los shaders compilados por Apple (`.metallib`, bitcode AIR) se traducen a SPIR-V; el código Metal Shading Language se compila en tiempo de ejecución con Clang. Cómputo, render, ventanas (`CAMetalLayer`, `MTKView`), parte de Metal 4 y MetalFX. |
 | **Swift** | El runtime y la biblioteca estándar de Swift, los overlays de Darwin, Dispatch y Foundation, Swift Concurrency, y Combine y SwiftUI propios de Scion. |
+| **Lo que usan las apps** | Páginas web (`WKWebView`, que pinta el Edge o el Chromium que tengas, o WebKitGTK en Linux), JavaScriptCore, texto RTF y HTML, ortografía con los idiomas de tu sistema, filtros de Core Image, imágenes PDF y SVG, ICU, SQLite y los servicios que una app lleva dentro (XPC). |
 | **Se siente como Windows** | Ventanas Win32 reales, menús, diálogos de archivo, iconos en el área de notificación, teclado, ratón, mandos XInput con vibración y audio WASAPI. Un instalador de un solo archivo, una ventana con tus apps de Mac (para añadir una, suéltala), accesos en el menú Inicio con el icono y los tipos de archivo de cada app, y errores en palabras claras. |
 | **Parte de tu escritorio** | Una app se abre una sola vez, con sus propios enlaces (`myapp://`), atajos globales y «abrir al iniciar sesión». Sigue el modo claro u oscuro y la distribución de tu teclado, acepta archivos que sueltes sobre ella y cuenta a los lectores de pantalla qué hay en sus ventanas (UI Automation, AT-SPI). |
 | **Nativo en Linux** | Sin Wine: ventanas SDL2, una ventana con tus apps (añadir, ejecutar, quitar), barra de menús, iconos en la bandeja del escritorio con menús D-Bus, HiDPI con una escala por pantalla, notificaciones y entradas de menú con `scion install`. x86_64 y aarch64 (Raspberry Pi, portátiles ARM), en tarball o AppImage. Mira [En Linux](#en-linux). |
@@ -44,7 +45,7 @@ comandos, apps de AppKit y SwiftUI y gráficos Metal, para un conjunto de progra
    **Open with Scion** al hacer clic derecho en una carpeta `.app` y los `.dmg` que se abren con Scion al hacer doble clic. El instalador aún no está firmado, así que
    Windows puede avisar de que no conoce al editor: comprueba el archivo ([más abajo](#comprueba-tu-descarga)) y elige **Más información** > **Ejecutar de todas formas**.
 2. Abre **Scion** desde el menú Inicio (o haz doble clic en `scion.exe`). Una ventana muestra tus apps de macOS con sus iconos.
-3. Suelta tu app de Mac sobre la ventana, tal como la descargaste: un `.dmg`, un `.zip`, un `.pkg` o una carpeta `App.app`. Scion
+3. ¿No tienes ninguna app de Mac a mano? **Conseguir apps** trae algunas que funcionan, con un clic, de sus autores. O suelta la tuya sobre la ventana, tal como la descargaste: un `.dmg`, un `.zip`, un `.pkg` o una carpeta `App.app`. Scion
    la añade y te ofrece abrirla. (**Añadir una app** hace lo mismo desde un diálogo; un doble clic en un `.dmg` en el Explorador la añade y la abre). Haz doble clic en ella en la lista para
    ejecutarla; el clic derecho tiene lo demás: su versión Intel o Apple Silicon, arreglos que probar, su registro, sus ajustes. **Ejecutar un archivo una vez** ejecuta un programa sin
    añadirlo, y **Quitar** deshace una instalación.
@@ -60,6 +61,11 @@ sobre la app se vuelve a ella. **Informar de un problema** (`scion report`) escr
 encuentra doctor, tus apps instaladas y las últimas líneas del registro, listo para pegar en un issue. Con una app elegida ofrece además **Esta app no funciona**: la ejecuta 20 segundos, anota lo que
 pide y Scion no tiene, y abre el formulario de compatibilidad. Las ventanas y los errores de Scion están en inglés, o en español cuando tu sistema lo está
 (`SCION_LANG=es` o `en` fuerza uno).
+
+**El aspecto de cristal** de macOS 26, para cualquier app: se activa en **Ajustes**, o en el menú de una sola app. Los botones, las barras y los paneles laterales son de cristal y, en Windows 11 (22H2 o
+posterior), el escritorio se ve a través de las ventanas.
+
+<p align="center"><img src="docs/images/glass.png" alt="La ventana de Scion y NetNewsWire con el aspecto de cristal, en Linux" width="760"><br><sub>La ventana de Scion y NetNewsWire con el aspecto de cristal, en Linux</sub></p>
 
 **Atajos globales.** En ellos Command es la tecla Windows (Super): el de Maccy es Win+Mayús+C. En Windows, si otro programa tiene el atajo, Scion usa Ctrl+Alt en
 lugar de la tecla Windows (Ctrl+Alt+Mayús+C) y te lo dice.
@@ -80,6 +86,7 @@ scion.exe install "ruta\a\Una App.app"       # acceso en el menú Inicio, icono,
 scion.exe uninstall "ruta\a\Una App.app"
 scion.exe library --list                      # las apps instaladas (también en Linux)
 scion.exe doctor                              # lo que Scion necesita y qué arreglar
+scion.exe get                                 # apps que funcionan, de sus autores ("get maccy")
 scion.exe update                              # la última versión de Scion
 scion.exe update apps                         # versiones nuevas de tus apps ("all" las instala)
 ```
@@ -105,7 +112,7 @@ libjpeg, libcurl, Vulkan y LLVM 20, y un driver de Vulkan para las apps que usan
 
 ```sh
 sudo apt install libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16 libjpeg-turbo8 libcurl4 libvulkan1 libllvm20 \
-                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils   # Debian/Ubuntu
+                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils libwebkit2gtk-4.1-0 hunspell-es   # Debian/Ubuntu
 tar xf scion-<versión>-linux-x86_64.tar.xz && cd scion-<versión>-linux-x86_64
 ./scion ruta/a/herramienta --help           # un programa de línea de comandos
 ./scion "ruta/a/Una App.app"                # una app
@@ -137,6 +144,20 @@ En máquinas Linux ARM (aarch64), como una Raspberry Pi o un portátil ARM, Scio
 Silicon) y la mitad arm64 de los universales, Metal incluido: descarga `scion-<versión>-linux-aarch64.tar.xz` o
 `scion-<versión>-aarch64.AppImage` desde [Releases](../../releases) (desde la 0.3.0), o compila el host como explica
 [docs/building.md](docs/building.md).
+
+## Programas de Mac en tu CI, sin un Mac
+
+¿Publicas un programa en Go, Rust o Swift para Mac y lo compilas en Linux? Scion lo ejecuta en ese mismo trabajo de Linux o Windows, para que sepas que arranca antes que tus
+usuarios. Un runner de macOS cuesta [unas diez veces](https://docs.github.com/en/billing/reference/actions-runner-pricing) lo que uno de Linux.
+
+```yaml
+- run: GOOS=darwin GOARCH=arm64 go build -o mitool .
+- uses: inigo99/scion@v0.7.0
+- run: scion ./mitool --version
+```
+
+[Para desarrolladores](docs/for-developers.md#in-your-ci-without-a-mac-runner) lo cuenta para Rust y para apps con ventanas. `gh`, `ripgrep`, `jq`, `fzf`, `deno`, `pandoc` y unos treinta más
+[funcionan](docs/compatibility.md#command-line-programs).
 
 ## Cómo funciona
 
