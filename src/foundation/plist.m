@@ -564,12 +564,17 @@ static NSString *bundle_root_of_executable(NSString *exe) {
         return [[dir stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
     return dir;
 }
+int _NSGetExecutablePath(char *, uint32_t *);
+/* this program's file, from the root. ponytail: a relative one is from where the program is at the first call, not from where it started */
+static NSString *main_executable(void) {
+    static NSString *e; if (e) return e; char b[1024]; uint32_t n = sizeof b; NSString *p = _NSGetExecutablePath(b, &n) ? @"" : [NSString stringWithUTF8String:b] ?: @"";
+    if (!p.isAbsolutePath) p = [[NSFileManager defaultManager].currentDirectoryPath stringByAppendingPathComponent:p]; return e = [p.stringByStandardizingPath copy];
+}
 + (NSBundle *)mainBundle {
     static NSBundle *m;
     @synchronized(self) {
         if (!m) {
-            char **av = *_NSGetArgv(); NSString *exe = av && av[0] ? [NSString stringWithUTF8String:av[0]] : @"";
-            m = [[NSBundle bundleWithPath:bundle_root_of_executable(exe)] retain];
+            m = [[NSBundle bundleWithPath:bundle_root_of_executable(main_executable())] retain];
             if (!m) m = [[NSBundle bundleWithPath:@"."] retain];
         }
     }
@@ -647,7 +652,7 @@ static BOOL is_framework(NSBundle *b) { return [[b bundlePath] rangeOfString:@".
 - (NSString *)bundleIdentifier { return [self infoDictionary][@"CFBundleIdentifier"]; }
 - (id)objectForInfoDictionaryKey:(NSString *)k { id v = [self localizedInfoDictionary][k]; return v ? v : [self infoDictionary][k]; }
 - (NSString *)executablePath {
-    NSString *name = [self infoDictionary][@"CFBundleExecutable"]; if (!name) name = [[_path lastPathComponent] stringByDeletingPathExtension];
+    NSString *name = [self infoDictionary][@"CFBundleExecutable"]; if (!name && self == [NSBundle mainBundle]) return main_executable(); if (!name) name = [[_path lastPathComponent] stringByDeletingPathExtension];
     NSFileManager *fm = [NSFileManager defaultManager];
     for (NSString *c in @[[[self _contents] stringByAppendingPathComponent:[@"MacOS" stringByAppendingPathComponent:name]], [_path stringByAppendingPathComponent:name]])
         if ([fm fileExistsAtPath:c]) return c;

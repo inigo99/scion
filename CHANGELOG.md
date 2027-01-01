@@ -29,6 +29,7 @@
 - **RTF and HTML are read and written as text with its looks** (`NSAttributedString`): notes, licenses, previews and credits, which stayed empty. The About panel has the app's icon and its credits.
 - Bold and italic from the font manager: italic did nothing, and bold left what it had.
 - **An app's own services run** (XPC: `NSXPCConnection` to what is in its `XPCServices`): each in a process of its own, started again if it ends. Syntax Highlight has its settings and themes with it.
+- A program started by a relative path knows its folder and its own file (`NSBundle.mainBundle`).
 - A window without a title shows the app's name, in the bar and in the task bar.
 - **Files that an app opens with secure decoding cannot make it create objects it did not ask for** (`NSSecureCoding`): a class of the app that is not in its list, or is not ready for that, is refused before it is made.
 - **Spelling**: apps that check it underline what is wrong as you type, and the right button gives the words it could be. It uses the languages of Windows, or the dictionaries of your Linux (enchant, with hunspell's).
