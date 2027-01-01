@@ -104,7 +104,7 @@ fi
 [ -n "$RUN" ] && { wineserver -k 2>/dev/null; wineserver -w 2>/dev/null; }
 
 # Tests run in parallel, JOBS at a time (default: the number of CPUs); `scion install` and `scion uninstall` run last, in
-# order, and so do those that need the focus for themselves. Each writes its result to $RES/<index>; they are reported in the order of cases.txt.
+# order, and so do those that need the focus or the clipboard for themselves. Each writes its result to $RES/<index>; they are reported in the order of cases.txt.
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 RES=$(mktemp -d); trap 'rm -rf "$RES"; [ -n "$RUN" ] || rm -rf "$XDG_DATA_HOME"' EXIT
 mkfifo "$RES/slots"; exec 3<>"$RES/slots"; rm "$RES/slots"; i=0; while [ $i -lt "$JOBS" ]; do echo >&3; i=$((i + 1)); done   # one token per free slot
@@ -179,7 +179,7 @@ n=0
 queue() {  # NAME EXPECTED_OUT EXPECTED_EXIT ENV ARGS
   n=$((n + 1))
   printf '%s' "$1" > "$RES/$n.name"
-  case $5 in install*|uninstall*|library*|popover_*|swift_windows_*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
+  case $5 in install*|uninstall*|library*|popover_*|swift_windows_*|text_fields_*|editors_*|older_calls_*|hotkey_*|carbon_*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
   read -r _ <&3
   (run_case "$n" "$1" "$2" "$3" "$4" "$5" 3>&-; echo >&3) &
 }
