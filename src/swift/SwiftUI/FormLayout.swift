@@ -111,7 +111,7 @@ extension Form: _MWResolvable {
         for n in nodes { if n is _MWFormGroupNode { flush(); groups.append(n) } else { loose.append(n) } }
         flush()
         let all = _MWStackNode(.vertical, spacing: 20, cross: Alignment(horizontal: .leading, vertical: .center), groups)
-        return [_MWScrollNode(_MWPaddingNode(EdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20), all), axes: .vertical, key: c.path + "#form", host: c.host)]
+        return [_MWScrollNode(_MWPaddingNode(EdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20), all), axes: .vertical, key: c.path + "#form", host: c.host, env: c.env)]
     }
 }
 extension Slider where ValueLabel == EmptyView {

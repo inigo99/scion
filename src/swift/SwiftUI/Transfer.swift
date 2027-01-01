@@ -78,7 +78,13 @@ extension View {
     public func dragConfiguration(_ configuration: DragConfiguration) -> some View { self }
     public func dragPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View { self }
     public func onDragSessionUpdated(_ onUpdate: @escaping (DragSession) -> Void) -> some View { self }
-    public func copyable<T>(_ payload: @autoclosure @escaping () -> [T]) -> some View where T: Transferable { self }
+    public func copyable<T>(_ payload: @autoclosure @escaping () -> [T]) -> some View where T: Transferable {
+        modifier(_MWWrap { n, _ in
+            n.commands.append(("copy:", { let all = payload(); if all.isEmpty { return }; let p = NSPasteboard.general; _ = p.clearContents()
+                if let s = all as? [String] { _ = p.setString(s.joined(separator: "\n"), forType: "public.utf8-plain-text") } else { _ = p.write(all.map { _MWDragged($0).item }) } }))
+            return n
+        })
+    }
     public func dropDestination<T>(for payloadType: T.Type = T.self, isEnabled: Bool = true, action: @escaping ([T], DropSession) -> Void) -> some View where T: Transferable {
         _mwDropDestination(T.self, isEnabled, nil) { items, at in action(items, DropSession(location: at)) }
     }
@@ -213,7 +219,7 @@ public struct MenuOrder: Hashable, Sendable { let kind: Int; public static var a
 extension View {
     public func safeAreaBar<V>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View where V: View { safeAreaInset(edge: edge, alignment: alignment, spacing: spacing, content: content) }
     public func scenePadding(_ edges: Edge.Set = .all) -> some View { padding(edges, 20) }
-    public func contentMargins(_ length: CGFloat, for placement: ContentMarginPlacement = .automatic) -> some View { self }
+    public func contentMargins(_ length: CGFloat, for placement: ContentMarginPlacement = .automatic) -> some View { contentMargins(.all, length, for: placement) }
     public func lineLimit(_ limit: ClosedRange<Int>) -> some View { environment(\.lineLimit, limit.upperBound) }
     public func textScale(_ scale: Text.Scale, isEnabled: Bool = true) -> some View { transformEnvironment(\.font) { if scale.small && isEnabled { $0 = .caption } } }
     public func labelsVisibility(_ visibility: Visibility) -> some View { environment(\._mwLabelsHidden, visibility == .hidden) }
@@ -222,15 +228,26 @@ extension View {
     // ponytail: these have no effect
     public func focusScope(_ namespace: Namespace.ID) -> some View { self }
     public func prefersDefaultFocus(_ prefersDefaultFocus: Bool = true, in namespace: Namespace.ID) -> some View { self }
-    public func fileDialogMessage(_ message: Text?) -> some View { self }
-    public func fileDialogConfirmationLabel(_ label: Text?) -> some View { self }
+    public func fileDialogMessage(_ message: Text?) -> some View { transformEnvironment(\._mwDialog) { $0.message = message?._mwPlain } }
+    public func fileDialogConfirmationLabel(_ label: Text?) -> some View { transformEnvironment(\._mwDialog) { $0.button = label?._mwPlain } }
     public func containerCornerOffset(_ edges: Edge.Set, sizeToFit: Bool = false) -> some View { self }
-    public func onModifierKeysChanged(mask: EventModifiers = .all, initial: Bool = true, _ action: @escaping (EventModifiers, EventModifiers) -> Void) -> some View { self }
+    public func onModifierKeysChanged(mask: EventModifiers = .all, initial: Bool = true, _ action: @escaping (EventModifiers, EventModifiers) -> Void) -> some View {
+        modifier(_MWWrap { n, c in
+            let key = c.path + "#keys", host = c.host
+            func now(_ f: NSEventModifierFlags) -> EventModifiers {
+                var m = EventModifiers(); if f.contains(.shift) { m.insert(.shift) }; if f.contains(.control) { m.insert(.control) }; if f.contains(.option) { m.insert(.option) }
+                if f.contains(.command) { m.insert(.command) }; if f.contains(.capsLock) { m.insert(.capsLock) }; return m.intersection(mask)
+            }
+            if host.store[key] == nil { let m = now(NSEvent.modifierFlags); host.store[key] = m; if initial { DispatchQueue.main.async { action(m, m) } } }
+            n.onKeys = { f in let m = now(f), old = host.store[key] as? EventModifiers ?? []; if m != old { host.store[key] = m; action(old, m) } }
+            return n
+        })
+    }
     public func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> some View { self }
     public func labelReservedIconWidth(_ value: CGFloat) -> some View { self }
     public func labelIconToTitleSpacing(_ value: CGFloat) -> some View { self }
     public func menuOrder(_ order: MenuOrder) -> some View { self }
-    public func onCommand(_ selector: Selector, perform action: (() -> Void)?) -> some View { self }
+    public func onCommand(_ selector: Selector, perform action: (() -> Void)?) -> some View { modifier(_MWWrap { n, _ in if let f = action { n.commands.append((NSStringFromSelector(selector), f)) }; return n }) }
 }
 
 // MARK: - sheets of AppKit's windows

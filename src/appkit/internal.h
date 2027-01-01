@@ -27,6 +27,7 @@ void mw_screens_changed(void);
 
 /* dragging.m, and the pasteboards */
 @class NSDraggingSession;
+id mw_swiftui_host(NSWindow *w);                         /* window.m: the SwiftUI view that fills the window, if one does */
 NSString *mw_other_type(NSString *t);                    /* widgets.m: the older or the newer name of a pasteboard type */
 NSPasteboardItem *mw_pasteboard_item(id writer, NSPasteboard *p); id mw_pasteboard_read(NSPasteboardItem *i, Class k, NSDictionary *options, NSPasteboard *p);
 @interface NSPasteboardItem (MWDeclare) - (void)_mwDeclare:(NSString *)t; @end

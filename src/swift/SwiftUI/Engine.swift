@@ -211,6 +211,8 @@ class _MWNode {
     var help: String?
     var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
     var drop: _MWDrop?              // .onDrop
+    var commands: [(name: String, act: () -> Void)] = []   // .onCommand, .copyable: what menus and keys ask of the view
+    var onKeys: ((NSEventModifierFlags) -> Void)?   // .onModifierKeysChanged
     var drag: (() -> [_MWDragged])?   // .draggable, .onDrag
     var move: _MWRowMove?           // a row of a ForEach with .onMove
     var hover: [(key: String, tell: (CGPoint?) -> Void, moves: Bool)] = []   // .onHover, .onContinuousHover: the point in the view, nil when the mouse leaves
@@ -578,7 +580,7 @@ func _mwGray(_ dark: CGFloat, _ light: CGFloat, _ alpha: CGFloat = 1) -> NSColor
 var _mwIsDark: Bool { NSAppearance.current.name.contains("Dark") }
 
 /// an AppKit view inside the SwiftUI tree (text fields, NSViewRepresentable)
-final class _MWAppKitNode: _MWNode {
+class _MWAppKitNode: _MWNode {
     let view: NSView
     var sizer: ((_MWProposal) -> CGSize)?
     /// a material behind SwiftUI's content (VisualEffectView().background): drawn here, in its turn, since AppKit views are
@@ -767,6 +769,7 @@ final class _MWHostView: NSView {
         let old = root
         root = _mwWithToolbar(nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes), c)
         applyPreference()
+        learn()
         var drops: Set<String> = []; root?.all { if let d = $0.drop { drops.formUnion(d.types.map(\.identifier) + ["public.file-url", "public.utf8-plain-text", _MWDragged.mark]) } else if $0.move != nil { drops.insert(_MWDragged.mark) } }
         if !drops.isEmpty { register(forDraggedTypes: Array(drops)) } else { unregisterDraggedTypes() }
         for (k, v) in embedded where !usedEmbedded.contains(k) { v.removeFromSuperview(); embedded[k] = nil }
@@ -926,6 +929,26 @@ final class _MWHostView: NSView {
         }
         return root.map(ask) ?? false
     }
+    // MARK: commands
+    /// a method of this class for each command that some view has asked for; it answers only while one of its own has it
+    nonisolated(unsafe) private static var known: Set<String> = []
+    private func command(_ name: String) -> (() -> Void)? { var f: (() -> Void)?; root?.all { if !$0.isHidden, let c = $0.commands.first(where: { $0.name == name }) { f = c.act } }; return f }
+    override func responds(to s: Selector!) -> Bool {
+        guard let s, !_MWHostView.known.isEmpty else { return super.responds(to: s) }
+        let n = NSStringFromSelector(s); return _MWHostView.known.contains(n) ? command(n) != nil : super.responds(to: s)
+    }
+    private func learn() {
+        root?.all { n in
+            for c in n.commands where _MWHostView.known.insert(c.name).inserted {
+                let name = c.name, act: @convention(block) (AnyObject, AnyObject?) -> Void = { me, _ in (me as? _MWHostView)?.command(name)?() }
+                class_replaceMethod(_MWHostView.self, NSSelectorFromString(name), imp_implementationWithBlock(act), "v@:@")
+            }
+            if n.onKeys != nil && keyMonitor == nil {
+                keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in self?.root?.all { $0.onKeys?(e.modifierFlags) }; return e }
+            }
+        }
+    }
+    private var keyMonitor: Any?
     override func performKeyEquivalent(with e: NSEvent) -> Bool { _mwPerformShortcut(root, e) || super.performKeyEquivalent(with: e) }
 }
 

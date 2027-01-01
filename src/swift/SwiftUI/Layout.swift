@@ -133,6 +133,18 @@ final class _MWDividerNode: _MWNode {
 
 // MARK: - scrolling
 
+struct _MWScrollLook: Equatable { var margins = EdgeInsets(), still = false, anchor: UnitPoint?, stripes = false }
+struct _MWDialogLook { var directory: URL?, message: String?, button: String?
+    func set(_ p: NSSavePanel) { if let d = directory { p.directoryURL = d }; if let m = message { p.message = m }; if let b = button { p.prompt = b } } }
+private struct _ScrollLookKey: EnvironmentKey { static var defaultValue: _MWScrollLook { _MWScrollLook() } }
+private struct _DialogLookKey: EnvironmentKey { static var defaultValue: _MWDialogLook { _MWDialogLook() } }
+private struct _RadioRowKey: EnvironmentKey { static var defaultValue: Bool { false } }
+extension EnvironmentValues {
+    var _mwScroll: _MWScrollLook { get { self[_ScrollLookKey.self] } set { self[_ScrollLookKey.self] = newValue } }
+    var _mwDialog: _MWDialogLook { get { self[_DialogLookKey.self] } set { self[_DialogLookKey.self] = newValue } }
+    var _mwRadioRow: Bool { get { self[_RadioRowKey.self] } set { self[_RadioRowKey.self] = newValue } }
+}
+
 public struct ScrollView<Content>: View where Content: View {
     public var content: Content
     public var axes: Axis.Set
@@ -147,7 +159,7 @@ extension ScrollView: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let inner = _mwResolve(content, c.child("s"))
         let n = _MWScrollNode(inner.count == 1 ? inner[0] : _MWStackNode(axes.contains(.horizontal) ? .horizontal : .vertical, spacing: nil, cross: .center, inner),
-                              axes: axes, key: c.path, host: c.host)
+                              axes: axes, key: c.path, host: c.host, env: c.env)
         return [n]
     }
 }
@@ -155,15 +167,15 @@ final class _MWScrollNode: _MWNode {
     let axes: Axis.Set
     let key: String
     weak var host: _MWHostView?
-    var contentSize = CGSize.zero
+    var contentSize = CGSize.zero, still = false, anchor: UnitPoint?   // .scrollDisabled, .defaultScrollAnchor
     var offset: CGPoint {
         get { host?.store[key + "#scroll"] as? CGPoint ?? .zero }
         set { host?.store[key + "#scroll"] = newValue }
     }
-    init(_ content: _MWNode, axes: Axis.Set, key: String, host: _MWHostView) {
+    init(_ content: _MWNode, axes: Axis.Set, key: String, host: _MWHostView, env: EnvironmentValues) {
         self.axes = axes; self.key = key; self.host = host
-        super.init([content])
-        if axes.contains(.vertical) { content.stackAxis = nil }
+        let m = env._mwScroll; still = m.still; anchor = m.anchor; if axes.contains(.vertical) { content.stackAxis = nil }
+        super.init([m.margins == EdgeInsets() ? content : _MWPaddingNode(m.margins, content)])
     }
     private func contentProposal(_ p: _MWProposal) -> _MWProposal {
         _MWProposal(width: axes.contains(.horizontal) ? nil : p.width, height: axes.contains(.vertical) ? nil : p.height)
@@ -178,6 +190,11 @@ final class _MWScrollNode: _MWNode {
         let cs = children[0].size(contentProposal(_MWProposal(r.size)))
         contentSize = CGSize(width: max(cs.width, r.width), height: max(cs.height, r.height))
         var o = offset
+        if let a = anchor, let h = host {   // where it begins; and it stays at its end as that grows
+            let was = h.store[key + "#end"] as? CGPoint, end = CGPoint(x: contentSize.width - r.width, y: contentSize.height - r.height)
+            if was == nil { o = CGPoint(x: end.x * a.x, y: end.y * a.y) } else if let w = was { if a.y == 1 && o.y >= w.y - 1 { o.y = end.y }; if a.x == 1 && o.x >= w.x - 1 { o.x = end.x } }
+            h.store[key + "#end"] = end
+        }
         o.x = min(max(0, o.x), max(0, contentSize.width - r.width))
         o.y = min(max(0, o.y), max(0, contentSize.height - r.height))
         offset = o
@@ -200,7 +217,7 @@ final class _MWScrollNode: _MWNode {
     override func hit(_ p: CGPoint) -> _MWNode? { frame.contains(p) ? super.hit(p) : nil }
     override func scroll(_ p: CGPoint, dx: CGFloat, dy: CGFloat) -> Bool {
         if super.scroll(p, dx: dx, dy: dy) { return true }
-        guard frame.contains(p) else { return false }
+        guard !still, frame.contains(p) else { return false }
         var o = offset
         if axes.contains(.vertical) { o.y -= dy }
         if axes.contains(.horizontal) { o.x -= dx }
@@ -724,7 +741,6 @@ extension View {
     public func font(_ font: Font?) -> some View { environment(\.font, font) }
     public func fontWeight(_ weight: Font.Weight?) -> some View { transformEnvironment(\.font) { f in if let w = weight { f = (f ?? .body).weight(w) } } }
     public func bold(_ isActive: Bool = true) -> some View { fontWeight(isActive ? .bold : nil) }
-    public func italic(_ isActive: Bool = true) -> some View { self }
     public func hidden() -> some View { modifier(_MWWrap { n, _ in n.isHidden = true; return n }) }
     @inlinable public func shadow(color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View {
         modifier(_ShadowEffect(color: color, radius: radius, offset: CGSize(width: x, height: y)))

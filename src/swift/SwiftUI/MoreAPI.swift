@@ -81,7 +81,7 @@ extension View {
 
 extension View {
     public func dialogSuppressionToggle(isSuppressed: Binding<Bool>) -> some View { self }
-    public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View { self }
+    public func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View { transformEnvironment(\._mwDialog) { $0.directory = defaultDirectory } }
     public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], onCompletion: @escaping (Result<URL, any Error>) -> Void) -> some View {
         _mwImporter(isPresented, allowedContentTypes, many: false) { if let u = $0.first { onCompletion(.success(u)) } }
     }
@@ -92,9 +92,10 @@ extension View {
     func _mwImporter(_ shown: Binding<Bool>, _ types: [UTType], many: Bool, _ done: @escaping ([URL]) -> Void) -> some View {
         modifier(_MWWrap { n, c in
             guard shown.wrappedValue else { c.host.dismissed(c.path + "#import"); return n }
+            let dialog = c.env._mwDialog
             c.host.presentOnce(c.path + "#import") {
                 shown.wrappedValue = false
-                let p = NSOpenPanel()
+                let p = NSOpenPanel(); dialog.set(p)
                 p.allowsMultipleSelection = many
                 p.canChooseDirectories = types.contains(.folder) || types.contains(.directory)
                 p.canChooseFiles = types.contains { $0 != .folder && $0 != .directory }
@@ -105,7 +106,12 @@ extension View {
         })
     }
     public func disableAutocorrection(_ disable: Bool?) -> some View { self }
-    public func onDeleteCommand(perform action: (() -> Void)?) -> some View { self }
+    public func onDeleteCommand(perform action: (() -> Void)?) -> some View {
+        modifier(_MWWrap { n, _ in
+            guard let f = action else { return n }
+            n.keyPress.append((.down, { guard $0.modifiers.isEmpty, $0.key == .delete || $0.key == .deleteForward || $0.key.character == "\u{7f}" else { return .ignored }; f(); return .handled })); n.commands.append(("delete:", f)); return n
+        })
+    }
 }
 
 // MARK: - controls and layout
@@ -123,7 +129,7 @@ public struct ContentMarginPlacement: Hashable, Sendable {
     public static let scrollIndicators = ContentMarginPlacement(kind: 2)
 }
 extension View {
-    public func contentMargins(_ edges: Edge.Set = .all, _ length: CGFloat?, for placement: ContentMarginPlacement = .automatic) -> some View { self }
+    public func contentMargins(_ edges: Edge.Set = .all, _ length: CGFloat?, for placement: ContentMarginPlacement = .automatic) -> some View { contentMargins(edges, EdgeInsets(top: length ?? 0, leading: length ?? 0, bottom: length ?? 0, trailing: length ?? 0), for: placement) }
 }
 
 extension EnvironmentValues {

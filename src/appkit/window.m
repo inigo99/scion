@@ -495,6 +495,7 @@ static id host_in(NSView *v) {
     for (NSView *x in v.subviews) { id h = host_in(x); if (h) return h; }
     return nil;
 }
+id mw_swiftui_host(NSWindow *w) { return host_in(w.contentView); }
 static BOOL key_press(NSWindow *w, NSEvent *e) {
     id r = [w firstResponder];
     for (id v = [r isKindOfClass:[NSView class]] ? r : host_in(w.contentView); v; v = [v superview]) if ([v respondsToSelector:@selector(_mwKeyPress:)] && [v _mwKeyPress:e]) return YES;

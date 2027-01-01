@@ -145,7 +145,7 @@ finish
 if [ -n "$SWIFT_TC" ] && [ -d out/swift ]; then
   for a in x86_64 arm64; do
     for t in language combine system foundation formats observation regex crypto; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift; done
-    for t in concurrency swiftui navigation animation layout toolbar keyframes transitions shapes forms tables charts desktop swiftdata drawing windows modern effects drags; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift -parse-as-library; done   # @main
+    for t in concurrency swiftui navigation animation layout toolbar keyframes transitions shapes forms tables charts desktop swiftdata drawing windows modern effects drags behaviors; do sh $T/swift/swiftc.sh $a $O/swift_${t}_$a $T/swift/$t.swift -parse-as-library; done   # @main
     sh $T/swift/swiftc.sh $a $O/swift_synchronization_$a $T/swift/synchronization.swift -target $a-apple-macosx15.0
     sh $T/swift/swiftc.sh $a $W/Sample_$a $T/swift/plist.swift
   done

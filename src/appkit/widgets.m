@@ -235,7 +235,9 @@ static NSFont *font(NSString *name, CGFloat size, NSFontWeight w, BOOL fixed) {
 + (NSFont *)preferredFontForTextStyle:(NSString *)st { return [self preferredFontForTextStyle:st options:@{}]; }
 + (NSFont *)boldSystemFontOfSize:(CGFloat)s { return font(@".AppleSystemUIFontBold", s, NSFontWeightBold, NO); }
 + (NSFont *)monospacedSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w { return font(@".AppleSystemUIFontMonospaced", s, w, YES); }
-+ (NSFont *)monospacedDigitSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w { return font(@".AppleSystemUIFont", s, w, NO); }
+/* (by the names the host knows what is slanted and whose digits are as wide as each other) */
++ (NSFont *)monospacedDigitSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w { return [self _mwSystemFontOfSize:s weight:w italic:NO digits:YES]; }
++ (NSFont *)_mwSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w italic:(BOOL)i digits:(BOOL)d { return font([NSString stringWithFormat:@".AppleSystemUIFont%@%@%@", w >= NSFontWeightBold ? @"Bold" : w >= NSFontWeightSemibold ? @"Semibold" : @"", i ? @"Italic" : @"", d ? @"Tabular" : @""], s, w, NO); }
 + (NSFont *)userFixedPitchFontOfSize:(CGFloat)s { return font(@"Menlo-Regular", s, NSFontWeightRegular, YES); }
 + (NSFont *)userFontOfSize:(CGFloat)s { return font(@"Helvetica", s, NSFontWeightRegular, NO); }
 + (NSFont *)labelFontOfSize:(CGFloat)s { return [self systemFontOfSize:s]; }
@@ -250,6 +252,7 @@ static NSFont *font(NSString *name, CGFloat size, NSFontWeight w, BOOL fixed) {
     uint32_t t = d.symbolicTraits;
     if (!name && family) name = (t & 3) ? [NSString stringWithFormat:@"%@-%@%@", family, (t & 2) ? @"Bold" : @"", (t & 1) ? @"Italic" : @""] : family;
     if (name && (t & 2) && [name rangeOfString:@"Bold"].location == NSNotFound && ![name hasPrefix:@"."]) name = [name stringByAppendingString:@"-Bold"];
+    if ((t & 1) && (!name || [name hasPrefix:@".AppleSystemUIFont"])) return [self _mwSystemFontOfSize:size weight:(t & 2) ? NSFontWeightBold : NSFontWeightRegular italic:YES digits:NO];
     if (!name) return (t & 2) ? [self boldSystemFontOfSize:size] : [self systemFontOfSize:size];
     if ([name hasPrefix:@".AppleSystemUIFont"] && (t & 2)) return [self boldSystemFontOfSize:size];
     return [self fontWithName:name size:size];

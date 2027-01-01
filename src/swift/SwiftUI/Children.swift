@@ -138,15 +138,22 @@ extension EnvironmentValues {
 // MARK: - modifiers (ponytail: those that give the view back have no effect here)
 
 extension View {
-    public func contentMargins(_ edges: Edge.Set = .all, _ insets: EdgeInsets, for placement: ContentMarginPlacement = .automatic) -> some View { self }
-    public func defaultScrollAnchor(_ anchor: UnitPoint?) -> some View { self }
+    /// ponytail: every scroll view inside has them, also one in another; those of the scroll bars are not kept
+    public func contentMargins(_ edges: Edge.Set = .all, _ insets: EdgeInsets, for placement: ContentMarginPlacement = .automatic) -> some View {
+        transformEnvironment(\._mwScroll) {
+            guard placement != .scrollIndicators else { return }
+            if edges.contains(.top) { $0.margins.top = insets.top }; if edges.contains(.bottom) { $0.margins.bottom = insets.bottom }
+            if edges.contains(.leading) { $0.margins.leading = insets.leading }; if edges.contains(.trailing) { $0.margins.trailing = insets.trailing }
+        }
+    }
+    public func defaultScrollAnchor(_ anchor: UnitPoint?) -> some View { transformEnvironment(\._mwScroll) { $0.anchor = anchor } }
     public func menuIndicator(_ visibility: Visibility) -> some View { self }
     public func scrollContentBackground(_ visibility: Visibility) -> some View { self }
     public func scrollIndicatorsFlash<T>(trigger value: T) -> some View where T: Equatable { self }
     public func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> some View { self }
     public func buttonSizing(_ sizing: ButtonSizing) -> some View { self }
     public func pointerStyle(_ style: PointerStyle?) -> some View { self }
-    public func horizontalRadioGroupLayout() -> some View { self }
+    public func horizontalRadioGroupLayout() -> some View { environment(\._mwRadioRow, true) }
     public func badge(_ count: Int) -> some View { modifier(BadgeModifier(text: count == 0 ? nil : Text(verbatim: "\(count)"))) }
     public func badge(_ label: Text?) -> some View { modifier(BadgeModifier(text: label)) }
     public func accessibilityHint<S>(_ hint: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S: StringProtocol { let t = String(hint); return modifier(AccessibilityAttachmentModifier { $0.hint = t }) }

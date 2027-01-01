@@ -517,7 +517,7 @@ extension Picker: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let options = _mwResolve(content, c.child("o"))
         let sel = selection
-        let p = _MWPickerNode(options: options, kind: c.env._mwPickerKind,
+        let p = _MWPickerNode(options: options, kind: c.env._mwPickerKind, row: c.env._mwRadioRow,
                               selected: options.firstIndex { _mwTag($0, sel.wrappedValue) } ?? -1,
                               choose: { i in if let t = options[i].tag?.base as? SelectionValue { sel.wrappedValue = t } })
         p.enabled = c.env.isEnabled
@@ -532,7 +532,7 @@ func _mwTag<V: Hashable>(_ n: _MWNode, _ v: V) -> Bool { n.tag.map { $0 == AnyHa
 final class _MWPickerNode: _MWTapNode {
     let options: [_MWNode], kind: Int, selectedIndex: Int
     let chooseIndex: (Int) -> Void
-    init(options: [_MWNode], kind: Int, selected: Int, choose: @escaping (Int) -> Void) {
+    init(options: [_MWNode], kind: Int, row: Bool = false, selected: Int, choose: @escaping (Int) -> Void) {
         self.options = options; self.kind = kind; selectedIndex = selected; chooseIndex = choose
         let shown: [_MWNode]
         switch kind {
@@ -540,7 +540,7 @@ final class _MWPickerNode: _MWTapNode {
         case 2: shown = options.enumerated().map { i, o in _MWStackNode(.horizontal, spacing: 6, cross: .center, [_MWRadioMark(on: i == selected), o]) }
         default: shown = [_MWPaddingNode(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 24), selected >= 0 ? options[selected] : _MWSpacerNode(40))]
         }
-        super.init([kind == 1 ? _MWStackNode(.horizontal, spacing: 0, cross: .center, shown) : kind == 2 ? _MWStackNode(.vertical, spacing: 6, cross: Alignment(horizontal: .leading, vertical: .center), shown) : shown[0]])
+        super.init([kind == 1 ? _MWStackNode(.horizontal, spacing: 0, cross: .center, shown) : kind == 2 && row ? _MWStackNode(.horizontal, spacing: 12, cross: .center, shown) : kind == 2 ? _MWStackNode(.vertical, spacing: 6, cross: Alignment(horizontal: .leading, vertical: .center), shown) : shown[0]])
         onTap = { [unowned self] _ in self.clicked() }
     }
     func choose(_ i: Int) { chooseIndex(i) }
@@ -911,7 +911,7 @@ extension List: _MWResolvable {
         }
         if let m = multi { for r in rows { if let t = r.tag?.base as? SelectionValue, m.wrappedValue.contains(t) { r.traits["selected"] = true } } }
         for r in rows where r.traits["selected"] as? Bool == true { r.all { $0.onSelection = true } }
-        let scroll = _MWScrollNode(stack, axes: .vertical, key: c.path, host: c.host)
+        let scroll = _MWScrollNode(stack, axes: .vertical, key: c.path, host: c.host, env: c.env)
         let anchor = c.path + "#anchor", host = c.host
         let list = _MWListNode([scroll], selection: { row, keys in
             guard let t = row.tag?.base as? SelectionValue else { return }
@@ -922,11 +922,11 @@ extension List: _MWResolvable {
             } else { m.wrappedValue = [t] }
             host.store[anchor] = AnyHashable(t)
         }, rows: rows)
-        return [list]
+        list.stripes = c.env._mwScroll.stripes; return [list]
     }
 }
 final class _MWListNode: _MWTapNode {
-    let rows: [_MWNode]
+    let rows: [_MWNode]; var stripes = false   // .alternatingRowBackgrounds
     let select: (_MWNode, NSEventModifierFlags) -> Void
     private var last = CGPoint.zero, keys: NSEventModifierFlags = []
     init(_ ch: [_MWNode], selection: @escaping (_MWNode, NSEventModifierFlags) -> Void, rows: [_MWNode]) {
@@ -943,6 +943,7 @@ final class _MWListNode: _MWTapNode {
     override func size(_ p: _MWProposal) -> CGSize { children[0].size(p) }
     override func place(_ r: CGRect) { frame = r; children[0].place(r) }
     override func draw(_ g: CGContext) {
+        if stripes { CGContextSaveGState(g); CGContextClipToRect(g, frame); _mwGray(1, 0, 0.05).setFill(); for (i, r) in rows.enumerated() where i % 2 == 1 { CGContextFillRect(g, CGRect(x: frame.minX, y: r.frame.minY, width: frame.width, height: r.frame.height)) }; CGContextRestoreGState(g) }
         for r in rows where r.traits["selected"] as? Bool == true { _mwRounded(g, r.frame.insetBy(dx: 4, dy: 0), _mwGlassOn() ? 8 : 4, fill: .controlAccentColor) }
         super.draw(g)
     }

@@ -74,15 +74,15 @@ import CoreText
     public init(_ font: CTFont) { let f = unsafeBitCast(font, to: NSFont.self); let b = _MWFontBox(size: f.pointSize, weight: .regular, design: .default, key: f.fontName); b.name = f.fontName; provider = b }
     func modified(_ f: (_MWFontBox) -> Void) -> Font {
         let b = _MWFontBox(size: provider.size, weight: provider.weight, design: provider.design, key: provider.key)
-        b.name = provider.name; b.italic = provider.italic
+        b.name = provider.name; b.italic = provider.italic; b.digits = provider.digits
         f(b)
-        b.key = "\(b.name ?? "")\(b.size)\(b.weight.value)\(b.design)\(b.italic)"
+        b.key = "\(b.name ?? "")\(b.size)\(b.weight.value)\(b.design)\(b.italic)\(b.digits)"
         return Font(b)
     }
     public func weight(_ weight: Font.Weight) -> Font { modified { $0.weight = weight } }
     public func bold() -> Font { weight(.bold) }
     public func italic() -> Font { modified { $0.italic = true } }
-    public func monospacedDigit() -> Font { self }
+    public func monospacedDigit() -> Font { modified { $0.digits = true } }
     public func monospaced() -> Font { modified { $0.design = .monospaced } }
     public func smallCaps() -> Font { self }
     public func leading(_ leading: Font.Leading) -> Font { self }
@@ -93,12 +93,12 @@ import CoreText
 @usableFromInline internal final class _MWFontBox {
     var size: CGFloat, weight: Font.Weight, design: Font.Design, key: String
     var name: String?
-    var italic = false
+    var italic = false, digits = false
     init(size: CGFloat, weight: Font.Weight, design: Font.Design, key: String) { self.size = size; self.weight = weight; self.design = design; self.key = key }
     var nsFont: NSFont {
-        if let n = name, let f = NSFont(name: n, size: size) { return f }
-        if design == .monospaced { return NSFont.userFixedPitchFont(ofSize: size) ?? NSFont.systemFont(ofSize: size) }
-        return weight.value >= 0.3 ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        if let n = name, let f = NSFont(name: n, size: size) { return f }   // ponytail: its weight and slant are those of its name
+        if design == .monospaced { return NSFont(name: weight.value >= 0.4 ? (italic ? "Menlo-BoldItalic" : "Menlo-Bold") : italic ? "Menlo-Italic" : "Menlo-Regular", size: size) ?? NSFont.systemFont(ofSize: size) }
+        return NSFont._mwSystemFont(ofSize: size, weight: weight.value, italic: italic, digits: digits)
     }
 }
 
@@ -421,8 +421,8 @@ extension Float: _FormatSpecifiable { public var _arg: Float { self }; public va
     public func baselineOffset(_ baselineOffset: CGFloat) -> Text { adding(.baseline(baselineOffset)) }
     public func strikethrough(_ active: Bool = true, color: Color? = nil) -> Text { adding(.anyTextModifier(_MWLineModifier(strike: true, active: active, color: color))) }
     public func underline(_ active: Bool = true, color: Color? = nil) -> Text { adding(.anyTextModifier(_MWLineModifier(strike: false, active: active, color: color))) }
-    public func monospacedDigit() -> Text { self }
-    public func monospaced(_ isActive: Bool = true) -> Text { isActive ? font(.body.monospaced()) : self }
+    public func monospacedDigit() -> Text { adding(.anyTextModifier(_MWFontModifier { $0.monospacedDigit() })) }
+    public func monospaced(_ isActive: Bool = true) -> Text { isActive ? adding(.anyTextModifier(_MWFontModifier { $0.monospaced() })) : self }
 
     /// the plain characters
     var _mwPlain: String {
@@ -433,18 +433,22 @@ extension Float: _FormatSpecifiable { public var _arg: Float { self }; public va
     }
     /// the attributed string in an environment
     func _mwAttributed(_ env: EnvironmentValues) -> NSAttributedString {
-        var font = env.font ?? .body, color = env.foregroundColor, lines = env._mwLines
+        var font = env.font ?? .body, color = env.foregroundColor, lines = env._mwLines, kern = env._mwKern, up = env._mwUp
         for m in modifiers {
             switch m {
             case .color(let c): color = c ?? color
             case .font(let f): font = f ?? font
             case .weight(let w): if let w = w { font = font.weight(w) }
             case .italic: font = font.italic()
+            case .kerning(let k): kern = k
+            case .tracking(let k): kern = k
+            case .baseline(let b): up = b
+            case .anyTextModifier(let m as _MWFontModifier): font = m.change(font)
             case .anyTextModifier(let m): (m as? _MWLineModifier).map { l in if l.strike { lines.strike = l.active ? l.color ?? color ?? .primary : nil } else { lines.under = l.active ? l.color ?? color ?? .primary : nil } }
             default: break
             }
         }
-        var e = env; e.font = font; e.foregroundColor = color; e._mwLines = lines
+        var e = env; e.font = font; e.foregroundColor = color; e._mwLines = lines; e._mwKern = kern; e._mwUp = up
         switch storage {
         case .verbatim(let s): return _mwAttr(s, e)
         case .anyTextStorage(let s): return s.attributed(e)
@@ -456,22 +460,39 @@ func _mwAttr(_ s: String, _ env: EnvironmentValues) -> NSAttributedString {
     p.alignment = env.multilineTextAlignment == .center ? .center : env.multilineTextAlignment == .trailing ? .right : .left
     let color = env.isEnabled ? (env.foregroundColor?.nsColor ?? .labelColor) : .disabledControlTextColor
     var a: [NSAttributedString.Key: Any] = [.font: (env.font ?? .body).nsFont, .foregroundColor: color, .paragraphStyle: p]
+    if env._mwKern != 0 { a[NSAttributedString.Key(rawValue: "NSKern")] = Double(env._mwKern) }
+    if env._mwUp != 0 { a[NSAttributedString.Key(rawValue: "NSBaselineOffset")] = Double(env._mwUp) }
     if let u = env._mwLines.under { a[.underlineStyle] = 1; a[.underlineColor] = u.nsColor }
     if let k = env._mwLines.strike { a[.strikethroughStyle] = 1; a[.strikethroughColor] = k.nsColor }
     return NSAttributedString(string: env.textCase == .uppercase ? s.uppercased() : env.textCase == .lowercase ? s.lowercased() : s, attributes: a)
 }
 /// a line under text or through it (ponytail: always a plain one, whatever its pattern)
 final class _MWLineModifier: _MWTextModifier { let strike: Bool, active: Bool, color: Color?; init(strike: Bool, active: Bool, color: Color?) { self.strike = strike; self.active = active; self.color = color } }
+final class _MWFontModifier: _MWTextModifier { let change: (Font) -> Font; init(_ c: @escaping (Font) -> Font) { change = c } }
 struct _MWLines { var under: Color?, strike: Color? }
 private struct _LinesKey: EnvironmentKey { static var defaultValue: _MWLines { _MWLines() } }
+private struct _KernKey: EnvironmentKey { static var defaultValue: CGFloat { 0 } }
+private struct _UpKey: EnvironmentKey { static var defaultValue: CGFloat { 0 } }
+private struct _SelectableKey: EnvironmentKey { static var defaultValue: Bool { false } }
+private struct _VariantKey: EnvironmentKey { static var defaultValue: SymbolVariants { .none } }
 private struct _TextCaseKey: EnvironmentKey { static var defaultValue: Text.Case? { nil } }
 extension EnvironmentValues {
     var _mwLines: _MWLines { get { self[_LinesKey.self] } set { self[_LinesKey.self] = newValue } }
+    var _mwKern: CGFloat { get { self[_KernKey.self] } set { self[_KernKey.self] = newValue } }
+    var _mwUp: CGFloat { get { self[_UpKey.self] } set { self[_UpKey.self] = newValue } }
+    var _mwSelectable: Bool { get { self[_SelectableKey.self] } set { self[_SelectableKey.self] = newValue } }
+    public var symbolVariants: SymbolVariants { get { self[_VariantKey.self] } set { self[_VariantKey.self] = newValue } }
     public var textCase: Text.Case? { get { self[_TextCaseKey.self] } set { self[_TextCaseKey.self] = newValue } }
 }
 extension View {
     public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { transformEnvironment(\._mwLines) { $0.under = isActive ? color ?? .primary : nil } }
     public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { transformEnvironment(\._mwLines) { $0.strike = isActive ? color ?? .primary : nil } }
+    public func kerning(_ kerning: CGFloat) -> some View { environment(\._mwKern, kerning) }
+    public func tracking(_ tracking: CGFloat) -> some View { environment(\._mwKern, tracking) }
+    public func baselineOffset(_ baselineOffset: CGFloat) -> some View { environment(\._mwUp, baselineOffset) }
+    public func italic(_ isActive: Bool = true) -> some View { transformEnvironment(\.font) { if isActive { $0 = ($0 ?? .body).italic() } } }
+    public func monospacedDigit() -> some View { transformEnvironment(\.font) { $0 = ($0 ?? .body).monospacedDigit() } }
+    public func textSelection<S>(_ selectability: S) -> some View where S: TextSelectability { environment(\._mwSelectable, S.allowsSelection) }
     public func monospaced(_ isActive: Bool = true) -> some View { transformEnvironment(\.font) { if isActive { $0 = ($0 ?? .body).monospaced() } } }
 }
 @usableFromInline internal class _MWTextStorage {
@@ -536,7 +557,24 @@ final class _MWImageTextStorage: _MWTextStorage {
 extension Text: View, _MWResolvable {
     public typealias Body = Never
     public var body: Never { _primitive("Text") }
-    func _mwNodes(_ c: _MWContext) -> [_MWNode] { [_MWTextNode(_mwAttributed(c.env), lineLimit: c.env.lineLimit)] }
+    func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        let n = _MWTextNode(_mwAttributed(c.env), lineLimit: c.env.lineLimit)
+        return c.env._mwSelectable && c.env.lineLimit == nil && n.string.length > 0 ? [_MWSelectableNode(n, c)] : [n]
+    }
+}
+/// .textSelection(.enabled): a text view that is not edited, in the place of the text. ponytail: a text with a line limit is only drawn
+final class _MWSelectableNode: _MWAppKitNode {
+    let own: _MWTextNode
+    init(_ t: _MWTextNode, _ c: _MWContext) {
+        own = t
+        let v = c.host.embeddedView(c.path + "#select") { () -> NSTextView in
+            let v = NSTextView(frame: .zero); v.isEditable = false; v.isSelectable = true; v.drawsBackground = false; v.textContainerInset = .zero; v.textContainer?.lineFragmentPadding = 0; return v
+        }
+        if let s = v.textStorage, !s.isEqual(to: t.string) { s.setAttributedString(t.string) }
+        super.init(v); sizer = { t.size($0) }
+    }
+    override var text: String? { own.string.string }
+    override var ownBaseline: CGFloat? { own.ownBaseline }
 }
 
 final class _MWTextNode: _MWNode {
@@ -592,7 +630,7 @@ final class _MWTextNode: _MWNode {
     public init(nsImage: NSImage) { provider = _MWImageBox(nsImage, template: nsImage.isTemplate) }
     public init(systemName: String) {
         provider = _MWImageBox(NSImage(systemSymbolName: systemName, accessibilityDescription: nil) ?? NSImage(size: NSSize(width: 16, height: 16)), template: true)
-        provider.symbol = true
+        provider.symbol = true; provider.name = systemName
     }
     public init(_ name: String, bundle: Bundle? = nil) {
         let img = (bundle == nil ? NSImage(named: name) : bundle!.image(forResource: name)) ?? NSImage(size: NSSize(width: 16, height: 16))
@@ -610,7 +648,7 @@ final class _MWTextNode: _MWNode {
     public enum Scale: Hashable, Sendable { case small, medium, large }
     func copy(_ f: (_MWImageBox) -> Void) -> Image {
         let b = _MWImageBox(provider.image, template: provider.template)
-        b.resizable = provider.resizable; b.symbol = provider.symbol
+        b.resizable = provider.resizable; b.symbol = provider.symbol; b.name = provider.name
         f(b)
         return Image(b)
     }
@@ -621,16 +659,27 @@ final class _MWTextNode: _MWNode {
 }
 @usableFromInline internal final class _MWImageBox {
     let image: NSImage
+    var name: String?   // of a symbol
     var template: Bool
     var resizable = false
     var symbol = false
     init(_ i: NSImage, template: Bool) { image = i; self.template = template }
+    /// the symbol with the variant's words in its name, as many as there is a symbol for
+    func variant(_ v: SymbolVariants) -> _MWImageBox {
+        guard symbol, let n = name else { return self }
+        let shape = v.contains(.circle) ? ".circle" : v.contains(.square) ? ".square" : v.contains(.rectangle) ? ".rectangle" : "", slash = v.contains(.slash) ? ".slash" : "", fill = v.contains(.fill) ? ".fill" : ""
+        let base = n.hasSuffix(".fill") ? String(n.dropLast(5)) : n
+        for w in [shape + slash + fill, shape + fill, slash + fill, shape, fill, slash] where !w.isEmpty && !base.hasSuffix(w) {
+            if let i = NSImage(systemSymbolName: base + w, accessibilityDescription: nil) { let b = _MWImageBox(i, template: template); b.resizable = resizable; b.symbol = true; b.name = base + w; return b }
+        }
+        return self
+    }
 }
 extension Image: View, _MWResolvable {
     public typealias Body = Never
     public var body: Never { _primitive("Image") }
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
-        let b = provider, env = c.env
+        let env = c.env, b = env.symbolVariants == .none ? provider : provider.variant(env.symbolVariants)
         let fontSize = (env.font ?? .body).nsFont.pointSize
         let natural = b.symbol ? CGSize(width: ceil(fontSize * 1.25), height: ceil(fontSize * 1.25)) : b.image.size
         let tint = env.isEnabled ? (env.foregroundColor?.nsColor ?? .labelColor) : .disabledControlTextColor

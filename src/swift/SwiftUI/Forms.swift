@@ -228,7 +228,7 @@ extension GroupBox where Label == Text {
     @_disfavoredOverload public init<S>(_ title: S, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(label: Text(title), content: content) }
 }
 
-// MARK: - SF Symbols (ponytail: images are drawn the same whatever the variant or rendering mode)
+// MARK: - SF Symbols (ponytail: images are drawn the same whatever the rendering mode)
 
 public struct SymbolVariants: Hashable, Sendable {
     let bits: Int
@@ -260,7 +260,7 @@ extension EnvironmentValues {
     }
 }
 extension View {
-    public func symbolVariant(_ variant: SymbolVariants) -> some View { self }
+    public func symbolVariant(_ variant: SymbolVariants) -> some View { transformEnvironment(\.symbolVariants) { $0 = SymbolVariants(bits: $0.bits | variant.bits) } }
     @inlinable public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View { environment(\.symbolRenderingMode, mode) }
 }
 extension Image {
@@ -385,9 +385,8 @@ extension View {
     }
     public func lineLimit(_ limit: Int, reservesSpace: Bool) -> some View { environment(\.lineLimit, limit) }
     // behavior Scion does not have yet
-    public func scrollDisabled(_ disabled: Bool) -> some View { self }
-    public func monospacedDigit() -> some View { self }
-    public func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View { self }
+    public func scrollDisabled(_ disabled: Bool) -> some View { transformEnvironment(\._mwScroll) { $0.still = disabled } }
+    public func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View { transformEnvironment(\._mwScroll) { $0.stripes = behavior == .enabled } }
     public func interactiveDismissDisabled(_ isDisabled: Bool = true) -> some View { self }
     public func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> some View { self }
     public func onOpenURL(perform action: @escaping (URL) -> ()) -> some View {
