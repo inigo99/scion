@@ -2276,6 +2276,7 @@ NS_SWIFT_NAME(Progress)
 @protocol NSItemProviderReading <NSObject> @end   /* ponytail: only URLs and strings are given */
 @interface NSURL (MWItemProvider) <NSItemProviderReading> @end
 @interface NSString (MWItemProvider) <NSItemProviderReading> @end
+typedef NS_ENUM(NSInteger, NSItemProviderRepresentationVisibility) { NSItemProviderRepresentationVisibilityAll = 0, NSItemProviderRepresentationVisibilityTeam = 1, NSItemProviderRepresentationVisibilityGroup = 2, NSItemProviderRepresentationVisibilityOwnProcess = 3 };
 @interface NSItemProvider : NSObject <NSCopying>
 - (instancetype)init; - (instancetype)initWithObject:(id)object; - (nullable instancetype)initWithContentsOfURL:(NSURL *)u;
 @property (nullable, copy) NSString *suggestedName; @property (readonly, copy) NSArray<NSString *> *registeredTypeIdentifiers;
@@ -2283,6 +2284,9 @@ NS_SWIFT_NAME(Progress)
 - (void)loadItemForTypeIdentifier:(NSString *)t options:(nullable NSDictionary *)o completionHandler:(nullable void (^)(_Nullable id item, NSError *_Nullable error))h;
 - (NSProgress *)loadDataRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSData *_Nullable data, NSError *_Nullable error))h;
 - (NSProgress *)loadFileRepresentationForTypeIdentifier:(NSString *)t completionHandler:(void (^)(NSURL *_Nullable url, NSError *_Nullable error))h;
+- (instancetype)initWithItem:(nullable id)item typeIdentifier:(nullable NSString *)t;
+- (void)registerObject:(id)o visibility:(NSItemProviderRepresentationVisibility)v;
+- (void)registerDataRepresentationForTypeIdentifier:(NSString *)t visibility:(NSItemProviderRepresentationVisibility)v loadHandler:(NSProgress *_Nullable (^)(void (^)(NSData *_Nullable, NSError *_Nullable)))h;
 - (BOOL)canLoadObjectOfClass:(Class)c NS_SWIFT_NAME(canLoadObject(ofClass:));
 - (NSProgress *)loadObjectOfClass:(Class)c completionHandler:(void (^)(_Nullable id object, NSError *_Nullable error))h NS_SWIFT_NAME(loadObject(ofClass:completionHandler:));
 @end

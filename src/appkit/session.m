@@ -397,7 +397,6 @@ ASSOC(NSWindow, NSString *, identifier, setIdentifier)
 ASSOC(NSSearchFieldCell, id, cancelButtonCell, setCancelButtonCell)
 ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
 @implementation NSWindow (MWRecent) - (void)setTitlebarSeparatorStyle:(NSInteger)s { } - (NSInteger)titlebarSeparatorStyle { return 0; } - (void)toggleToolbarShown:(id)s { } - (void)runToolbarCustomizationPalette:(id)s { } @end
-@implementation NSView (MWDragOut) - (id)beginDraggingSessionWithItems:(NSArray *)i event:(NSEvent *)e source:(id)s { return nil; } @end   /* ponytail: nothing can be dragged out of an app yet */
 @implementation NSWorkspace (MWBundles) - (NSURL *)URLForApplicationWithBundleIdentifier:(NSString *)b { return [b isEqualToString:[[NSBundle mainBundle] bundleIdentifier]] ? [[NSBundle mainBundle] bundleURL] : nil; } @end
 @implementation NSCursor (MWRecent) + (NSCursor *)columnResizeCursor { return [self resizeLeftRightCursor]; } + (NSCursor *)rowResizeCursor { return [self resizeUpDownCursor]; } @end
 @implementation NSMenu (MWAccess) - (NSString *)accessibilityLabel { return objc_getAssociatedObject(self, @selector(accessibilityLabel)); } - (void)setAccessibilityLabel:(NSString *)l { objc_setAssociatedObject(self, @selector(accessibilityLabel), l, OBJC_ASSOCIATION_COPY_NONATOMIC); } @end

@@ -323,7 +323,7 @@ extension Table: _MWResolvable {
             .font(.headline).padding(.horizontal, 8).padding(.vertical, 4)
         func row(_ r: _MWRow) -> some View {
             let v = r.value as! Value
-            return HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].cell(v), cols[i]) } }.tag(v.id)
+            return HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].cell(v), cols[i]) } }.modifier(_MWWrap { n, _ in n.drag = r.drag ?? n.drag; return n }).tag(v.id)
         }
         let all = ForEach(rows.indices, id: \.self) { i in
             if let h = rows[i].header { h.font(.system(size: 11, weight: .bold)).foregroundColor(.secondary) }

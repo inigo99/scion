@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 // MARK: - rows
 
 /// a value of a table, and the title over the rows of a section, which the first of them carries
-struct _MWRow { let value: Any; var header: AnyView? = nil }
+struct _MWRow { let value: Any; var header: AnyView? = nil; var drag: (() -> [_MWDragged])? = nil }
 protocol _MWRowSource { func _mwRows() -> [_MWRow] }
 func _mwRowsOf(_ x: Any) -> [_MWRow] { (x as? _MWRowSource)?._mwRows() ?? (x as? _MWTableRows)?._mwValues().map { _MWRow(value: $0) } ?? [] }
 
@@ -104,26 +104,29 @@ extension OutlineGroup where ID == Data.Element.ID, Parent: TableRowContent, Par
 extension OutlineGroup: _MWRowSource { func _mwRows() -> [_MWRow] { values().map { _MWRow(value: $0) } } }
 
 public protocol _TableRowContentModifier {}
-public struct OnInsertTableRowModifier: _TableRowContentModifier { let types: [UTType], act: (Int, [URL]) -> Void }
-struct _DragRowModifier: _TableRowContentModifier {}   // ponytail: nothing is dragged out of a SwiftUI view
+public struct OnInsertTableRowModifier: _TableRowContentModifier { let types: [UTType], act: (Int, DropInfo) -> Void }
+struct _DragRowModifier: _TableRowContentModifier { let drag: () -> [_MWDragged] }
 extension ModifiedContent: TableRowContent where Content: TableRowContent, Modifier: _TableRowContentModifier {
     public typealias TableRowValue = Content.TableRowValue
     public typealias TableRowBody = Never
     public var tableRowBody: Never { fatalError() }
 }
-extension ModifiedContent: _MWRowSource { func _mwRows() -> [_MWRow] { _mwRowsOf(content) } }
+extension ModifiedContent: _MWRowSource { func _mwRows() -> [_MWRow] { let r = _mwRowsOf(content); guard let d = (modifier as? _DragRowModifier)?.drag else { return r }; return r.map { var x = $0; x.drag = d; return x } } }
 extension TableRowContent {
-    public func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> some TableRowContent<Self.TableRowValue> where T: Transferable { ModifiedContent(content: self, modifier: _DragRowModifier()) }
+    public func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> some TableRowContent<Self.TableRowValue> where T: Transferable { ModifiedContent(content: self, modifier: _DragRowModifier(drag: { [_MWDragged(payload())] })) }
 }
 extension DynamicTableRowContent {
     public func dropDestination<T>(for payloadType: T.Type = T.self, action: @escaping (Int, [T]) -> Void) -> ModifiedContent<Self, OnInsertTableRowModifier> where T: Transferable {
-        ModifiedContent(content: self, modifier: OnInsertTableRowModifier(types: T._entries.map(\.type)) { i, urls in _mwReceive(T.self, urls) { action(i, $0) } })
+        ModifiedContent(content: self, modifier: OnInsertTableRowModifier(types: T._entries.map(\.type)) { i, info in _mwReceive(T.self, info) { action(i, $0) } })
     }
 }
 extension Table {
     public init(selection: Binding<Value.ID?>, @TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: selection, multi: nil) }
     public init(selection: Binding<Set<Value.ID>>, @TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: nil, multi: selection) }
     public init(@TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: nil, multi: nil) }
+    public init(of valueType: Value.Type, selection: Binding<Value.ID?>, @TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: selection, multi: nil) }
+    public init(of valueType: Value.Type, selection: Binding<Set<Value.ID>>, @TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: nil, multi: selection) }
+    public init(of valueType: Value.Type, @TableColumnBuilder<Value, Never> columns: () -> Columns, @TableRowBuilder<Value> rows: () -> Rows) { self.init(rows: rows(), columns: columns(), selection: nil, multi: nil) }
 }
 public struct TableColumnAlignment: Hashable, Sendable {
     let kind: Int

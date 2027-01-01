@@ -40,8 +40,9 @@ public struct DropProposal {
 public struct DropInfo {
     public let location: CGPoint
     let urls: [URL]
-    public func hasItemsConforming(to contentTypes: [UTType]) -> Bool { urls.contains { _mwAccepts($0, contentTypes) } }
-    public func itemProviders(for contentTypes: [UTType]) -> [NSItemProvider] { urls.filter { _mwAccepts($0, contentTypes) }.compactMap { NSItemProvider(contentsOf: $0) } }
+    var items: [_MWDragged] = []   // what is not a file: from a view, or from an AppKit view of the app
+    public func hasItemsConforming(to contentTypes: [UTType]) -> Bool { urls.contains { _mwAccepts($0, contentTypes) } || items.contains { $0.fits(contentTypes) } }
+    public func itemProviders(for contentTypes: [UTType]) -> [NSItemProvider] { urls.filter { _mwAccepts($0, contentTypes) }.compactMap { NSItemProvider(contentsOf: $0) } + items.filter { $0.fits(contentTypes) }.map(\.provider) }
 }
 /// a file is accepted as a file URL, or as what is in it
 func _mwAccepts(_ u: URL, _ types: [UTType]) -> Bool {
@@ -72,7 +73,8 @@ extension View {
     public func onDrop(of supportedContentTypes: [UTType], delegate: DropDelegate) -> some View {
         modifier(_MWWrap { n, _ in n.drop = _MWDrop(types: supportedContentTypes, targeted: nil, delegate: delegate) { delegate.performDrop(info: $0) }; return n })
     }
-    public func onDrag<V>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View where V: View { self }
+    /// ponytail: what follows the pointer is the view itself, whatever the preview
+    public func onDrag<V>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View where V: View { onDrag(data) }
 }
 
 // MARK: - dialogs, text input and commands

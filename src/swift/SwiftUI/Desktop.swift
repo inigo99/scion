@@ -306,7 +306,7 @@ extension View {
     public func onExitCommand(perform action: (() -> Void)?) -> some View {
         modifier(_MWWrap { n, _ in if let f = action { n.keyPress.append((.down, { guard $0.key == .escape else { return .ignored }; f(); return .handled })) }; return n })
     }
-    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { self }
+    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { modifier(_MWWrap { n, _ in n.drag = { [_MWDragged(provider: data())] }; return n }) }
     public func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> some View { self }
 }
 extension Scene {

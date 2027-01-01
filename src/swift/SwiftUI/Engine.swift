@@ -211,6 +211,8 @@ class _MWNode {
     var help: String?
     var keyPress: [(KeyPress.Phases, (KeyPress) -> KeyPress.Result)] = []   // .onKeyPress, innermost first
     var drop: _MWDrop?              // .onDrop
+    var drag: (() -> [_MWDragged])?   // .draggable, .onDrag
+    var move: _MWRowMove?           // a row of a ForEach with .onMove
     var hover: [(key: String, tell: (CGPoint?) -> Void, moves: Bool)] = []   // .onHover, .onContinuousHover: the point in the view, nil when the mouse leaves
     var focus: _MWFocus?            // .focused
     var ax: _MWAX?                  // .accessibilityLabel and the like
@@ -670,32 +672,85 @@ final class _MWHostView: NSView {
         hadPreference = preferredScheme != nil
         w.appearance = preferredScheme.flatMap { NSAppearance(named: $0 == .dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua) }
     }
-    private func dropZone(_ i: NSDraggingInfo) -> (_MWDrop, DropInfo)? {
-        let p = convert(i.draggingLocation, from: nil)
-        let urls = i.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [:]).compactMap { $0 as? URL }
-        func find(_ n: _MWNode) -> (_MWDrop, DropInfo)? {   // the deepest, topmost
+    // MARK: drops
+    private func dropZone(_ i: NSDraggingInfo) -> (key: String, drop: _MWDrop, info: DropInfo)? {
+        let p = convert(i.draggingLocation, from: nil), pb = i.draggingPasteboard, types = pb.types ?? []
+        let urls = types.contains("public.file-url") ? pb.readObjects(forClasses: [NSURL.self], options: [:]).compactMap { $0 as? URL } : []
+        let mine = types.contains(_MWDragged.mark) ? _MWDragged.now?.items : nil
+        let items = mine ?? (urls.isEmpty ? (pb.pasteboardItems ?? []).map { _MWDragged($0) } : [])
+        func find(_ n: _MWNode) -> (String, _MWDrop, DropInfo)? {   // the deepest, topmost
             if n.isHidden { return nil }
             for c in n.children.reversed() { if let f = find(c) { return f } }
             guard let d = n.drop, n.frame.contains(p) else { return nil }
-            let info = DropInfo(location: CGPoint(x: p.x - n.frame.minX, y: p.y - n.frame.minY), urls: urls)
-            return info.hasItemsConforming(to: d.types) && d.delegate?.validateDrop(info: info) != false ? (d, info) : nil
+            let info = DropInfo(location: CGPoint(x: p.x - n.frame.minX, y: p.y - n.frame.minY), urls: mine == nil ? urls : [], items: items)
+            return info.hasItemsConforming(to: d.types) && d.delegate?.validateDrop(info: info) != false ? (n.id ?? "\(n.frame)", d, info) : nil
         }
         return root.flatMap(find)
     }
-    override func draggingEntered(_ i: NSDraggingInfo) -> NSDragOperation {
-        guard let (d, info) = dropZone(i) else { return [] }
-        d.targeted?.wrappedValue = true; d.delegate?.dropEntered(info: info)
-        let op = d.delegate?.dropUpdated(info: info)?.operation
-        return op == .cancel || op == .forbidden ? [] : .copy
+    /// where the rows that move in their own list would go: a place among those of their ForEach, and the line that shows it
+    private func rowPlace(_ i: NSDraggingInfo) -> (to: Int, line: CGRect)? {
+        guard i.draggingSource as? NSView === self, let m = _MWDragged.now?.move else { return nil }
+        let p = convert(i.draggingLocation, from: nil); var found: (Int, CGRect)?
+        root?.all { l in
+            guard let l = l as? _MWListNode, l.frame.contains(p) else { return }
+            let own = l.rows.filter { $0.move?.group == m.group }; guard let first = own.first, let last = own.last, p.y > first.frame.minY - 20, p.y < last.frame.maxY + 20 else { return }
+            let r = own.first { p.y < $0.frame.midY }, y = r?.frame.minY ?? last.frame.maxY
+            found = (r?.move?.index ?? m.count, CGRect(x: l.frame.minX + 8, y: y - 1, width: l.frame.width - 16, height: 2))
+        }
+        return found
     }
-    override func draggingExited(_ i: NSDraggingInfo?) {
-        if let i = i, let (d, info) = dropZone(i) { d.targeted?.wrappedValue = false; d.delegate?.dropExited(info: info) }
+    private var zone: (key: String, drop: _MWDrop, info: DropInfo)?, dropLine: CGRect?
+    private func leave() { if let z = zone { z.drop.targeted?.wrappedValue = false; z.drop.delegate?.dropExited(info: z.info) }; zone = nil }
+    override func draggingEntered(_ i: NSDraggingInfo) -> NSDragOperation { zone = nil; return draggingUpdated(i) }
+    override func draggingUpdated(_ i: NSDraggingInfo) -> NSDragOperation {
+        let z = dropZone(i), place = z == nil ? rowPlace(i) : nil
+        if place?.line != dropLine { dropLine = place?.line; needsDisplay = true }
+        if z?.key != zone?.key { leave(); if let z { z.drop.targeted?.wrappedValue = true; z.drop.delegate?.dropEntered(info: z.info) } }
+        zone = z
+        guard let z else { return place == nil ? [] : .move }
+        let op = z.drop.delegate?.dropUpdated(info: z.info)?.operation
+        return op == .cancel || op == .forbidden ? [] : op == .move ? .move : .copy
     }
+    override func draggingExited(_ i: NSDraggingInfo?) { leave(); if dropLine != nil { dropLine = nil; needsDisplay = true } }
     override func performDragOperation(_ i: NSDraggingInfo) -> Bool {
-        guard let (d, info) = dropZone(i) else { return false }
-        d.targeted?.wrappedValue = false
-        return d.perform(info)
+        let place = rowPlace(i); dropLine = nil; needsDisplay = true
+        guard let z = dropZone(i) else {
+            guard let (to, _) = place, let n = _MWDragged.now, let m = n.move else { return false }
+            m.act(n.rows, to); return true
+        }
+        zone = nil; z.drop.targeted?.wrappedValue = false
+        return z.drop.perform(z.info)
     }
+    // MARK: drags
+    /// what the button went down on that can go elsewhere: the deepest view with something to give, and the row of a list that it is in
+    private var held: (at: CGPoint, node: _MWNode?, row: _MWNode?, list: _MWListNode?)?
+    private func hold(_ p: CGPoint) {
+        held = nil
+        if let t = tracking as? _MWTapNode, t.onDrag != nil || t.range != nil || t is _MWButtonNode { return }   // a gesture, a slider, a button
+        var node: _MWNode?, row: _MWNode?, list: _MWListNode?
+        func look(_ n: _MWNode) {
+            guard !n.isHidden, n.frame.contains(p) else { return }
+            if n.drag != nil { node = n }
+            if let l = n as? _MWListNode { list = l; row = l.rows.first { $0.move != nil && $0.frame.contains(p) } }
+            for c in n.children { look(c) }
+        }
+        root.map(look); if node != nil || row != nil { held = (p, node, row, row == nil ? nil : list) }
+    }
+    private func pull(_ p: CGPoint, _ e: NSEvent) -> Bool {
+        guard let h = held else { return false }
+        guard abs(p.x - h.at.x) > 4 || abs(p.y - h.at.y) > 4 else { return true }
+        held = nil; let items = h.node?.drag?() ?? []; if items.isEmpty && h.row == nil { return false }
+        var rows = h.row.map { [$0] } ?? []   // those chosen go together
+        if let r = h.row, r.traits["selected"] as? Bool == true { rows = h.list!.rows.filter { $0.traits["selected"] as? Bool == true && $0.move?.group == r.move!.group } }
+        _MWDragged.now = (items, h.row?.move, IndexSet(rows.compactMap { $0.move?.index }))
+        let what: [NSPasteboardItem] = items.isEmpty ? { let i = NSPasteboardItem(); i.setString("", forType: _MWDragged.mark); return [i] }() : items.map(\.item)
+        let frames = (rows.isEmpty ? [h.node!] : rows).map { NSValue(rect: $0.frame) }
+        if let t = tracking as? _MWTapNode, t.pressed { t.pressed = false; t.onPress?(false) }
+        tracking = nil
+        if !_mwDrag(what, frames: frames, event: e) { _MWDragged.now = nil }
+        return true
+    }
+    @objc(draggingSession:endedAtPoint:operation:) func _mwEnded(_ s: Any, at p: NSPoint, operation: NSDragOperation) { _MWDragged.now = nil; if dropLine != nil { dropLine = nil; needsDisplay = true } }
     func update() {
         pending = false
         guard let r = resolveRoot else { return }
@@ -712,8 +767,8 @@ final class _MWHostView: NSView {
         let old = root
         root = _mwWithToolbar(nodes.count == 1 ? nodes[0] : _MWStackNode(.vertical, spacing: nil, cross: .center, nodes), c)
         applyPreference()
-        var drops = false; root?.all { if $0.drop != nil { drops = true } }
-        if drops { register(forDraggedTypes: ["public.file-url"]) } else { unregisterDraggedTypes() }
+        var drops: Set<String> = []; root?.all { if let d = $0.drop { drops.formUnion(d.types.map(\.identifier) + ["public.file-url", "public.utf8-plain-text", _MWDragged.mark]) } else if $0.move != nil { drops.insert(_MWDragged.mark) } }
+        if !drops.isEmpty { register(forDraggedTypes: Array(drops)) } else { unregisterDraggedTypes() }
         for (k, v) in embedded where !usedEmbedded.contains(k) { v.removeFromSuperview(); embedded[k] = nil }
         let anim = updateAnimation
         updateAnimation = nil
@@ -831,6 +886,7 @@ final class _MWHostView: NSView {
         guard let g = NSGraphicsContext.current?.cgContext else { return }
         root?.render(g)
         for gh in animator?.ghosts ?? [] { gh.node.render(g) }
+        if let l = dropLine { _mwRounded(g, l, 1, fill: .controlAccentColor) }
     }
     private func point(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
     override func mouseDown(with e: NSEvent) {
@@ -840,14 +896,14 @@ final class _MWHostView: NSView {
         if e.clickCount == 2, root?.hit(p) is _MWListNode, rowAction(at: p) { needsDisplay = true; return }
         tracking = root?.hit(p)
         if _mwDumpUpdates { print("-- click \(p) -> \(tracking.map { "\(type(of: $0)) \($0.frame) tap: \(($0 as? _MWTapNode)?.onTap != nil)" } ?? "nothing")") }
-        tracking?.mouseDown(p, e)
+        tracking?.mouseDown(p, e); hold(p)
         needsDisplay = true
     }
     override func rightMouseDown(with e: NSEvent) { if !_mwPopContextMenu(e) { super.rightMouseDown(with: e) } }
-    override func mouseDragged(with e: NSEvent) { tracking?.mouseDragged(point(e), e); needsDisplay = true }
+    override func mouseDragged(with e: NSEvent) { if pull(point(e), e) { return }; tracking?.mouseDragged(point(e), e); needsDisplay = true }
     override func mouseUp(with e: NSEvent) {
         let t = tracking
-        tracking = nil
+        tracking = nil; held = nil
         t?.mouseUp(point(e), e)
         needsDisplay = true
     }

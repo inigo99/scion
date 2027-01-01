@@ -1,5 +1,5 @@
 // Transfer.swift: what goes in and out of a SwiftUI view as Transferable (macOS 13), and the modifiers and environment values of macOS 12
-// to 26 that apps ask for. ponytail: files dropped on a view arrive; nothing is dragged out of a view or copied from it by the menu yet.
+// to 26 that apps ask for. ponytail: drags go to other views of the app, not to other programs; nothing is copied from a view by the menu yet.
 import AppKit
 import CoreTransferable
 import Foundation
@@ -16,11 +16,35 @@ func _mwCopy<T: Transferable>(_ items: [T]) {
         for (t, d) in all { p.setData(d, forType: t) }
     }
 }
-/// dropped files as what the app wants
-func _mwReceive<T: Transferable>(_ type: T.Type, _ urls: [URL], _ done: @escaping ([T]) -> Void) {
-    nonisolated(unsafe) let done = done
+/// one thing that is dragged: in the app the value itself goes, and the provider for who wants data
+struct _MWDragged {
+    let provider: NSItemProvider; var value: Any? = nil
+    init(provider: NSItemProvider) { self.provider = provider }
+    init<T: Transferable>(_ v: T) { nonisolated(unsafe) let v = v; provider = NSItemProvider(); provider.register(v); value = v }
+    /// of an AppKit view's drag
+    init(_ i: NSPasteboardItem) {
+        provider = NSItemProvider()
+        for t in i.types { nonisolated(unsafe) let d = i.data(forType: t); provider.registerDataRepresentation(forTypeIdentifier: t, visibility: .all) { $0(d, nil); return nil } }
+    }
+    func fits(_ types: [UTType]) -> Bool { types.contains { provider.hasItemConforming(toTypeIdentifier: $0.identifier) } }
+    /// for the pasteboard: its types at once, what they hold as soon as it is made
+    var item: NSPasteboardItem {
+        let i = NSPasteboardItem(); i.setString("", forType: _MWDragged.mark); nonisolated(unsafe) let p = provider, out = i
+        for t in p.registeredTypeIdentifiers { i.setData(Data(), forType: t); _ = p.loadDataRepresentation(forTypeIdentifier: t) { d, _ in nonisolated(unsafe) let d = d; DispatchQueue.main.async { if let d { out.setData(d, forType: t) } } } }
+        return i
+    }
+    static let mark = "org.scion.drag"
+    /// the drag that began in a view, while it lasts
+    nonisolated(unsafe) static var now: (items: [_MWDragged], move: _MWRowMove?, rows: IndexSet)?
+}
+/// dropped files, or what was dragged from the app, as what the app wants
+func _mwReceive<T: Transferable>(_ type: T.Type, _ info: DropInfo, _ done: @escaping ([T]) -> Void) {
+    let own = info.items.compactMap { $0.value as? T }
+    if info.urls.isEmpty, own.count == info.items.count { done(own); return }
+    nonisolated(unsafe) let done = done, items = info.items, urls = info.urls
     Task { @MainActor in
         var got: [T] = []
+        for i in items { if let x = i.value as? T { got.append(x) } else if let x = try? await i.provider._load(T.self) { got.append(x) } }
         for u in urls {
             let mine = UTType(filenameExtension: u.pathExtension) ?? .data
             for e in T._entries where e.load != nil {
@@ -46,10 +70,10 @@ public struct DropSession {
     public var localSession: LocalSession? { nil }
 }
 extension View {
-    public func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> some View where T: Transferable { self }
+    public func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> some View where T: Transferable { modifier(_MWWrap { n, _ in n.drag = { [_MWDragged(payload())] }; return n }) }
     public func draggable<ID>(containerItemID: ID, containerNamespace: Namespace.ID? = nil) -> some View where ID: Hashable, ID: Sendable { self }
-    public func draggable<Item>(_ itemType: Item.Type = Item.self, containerNamespace: Namespace.ID? = nil, _ item: @escaping () -> Item?) -> some View where Item: Transferable, Item: Identifiable, Item.ID: Sendable { self }
-    public func draggable<Item>(_ itemType: Item.Type = Item.self, item: @autoclosure @escaping () -> Item?, containerNamespace: Namespace.ID? = nil) -> some View where Item: Transferable, Item: Identifiable, Item.ID: Sendable { self }
+    public func draggable<Item>(_ itemType: Item.Type = Item.self, containerNamespace: Namespace.ID? = nil, _ item: @escaping () -> Item?) -> some View where Item: Transferable, Item: Identifiable, Item.ID: Sendable { modifier(_MWWrap { n, _ in n.drag = { item().map { [_MWDragged($0)] } ?? [] }; return n }) }
+    public func draggable<Item>(_ itemType: Item.Type = Item.self, item: @autoclosure @escaping () -> Item?, containerNamespace: Namespace.ID? = nil) -> some View where Item: Transferable, Item: Identifiable, Item.ID: Sendable { draggable(itemType, containerNamespace: containerNamespace, item) }
     public func dragContainer<Item, C>(for itemType: Item.Type = Item.self, in namespace: Namespace.ID? = nil, _ payload: @escaping ([Item.ID]) -> C) -> some View where Item: Transferable, Item: Identifiable, Item == C.Element, C: Collection, Item.ID: Sendable { self }
     public func dragConfiguration(_ configuration: DragConfiguration) -> some View { self }
     public func dragPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View { self }
@@ -62,7 +86,7 @@ extension View {
         _mwDropDestination(T.self, true, Binding(get: { false }, set: { isTargeted($0) })) { items, at in _ = action(items, at) }
     }
     func _mwDropDestination<T: Transferable>(_ type: T.Type, _ on: Bool, _ over: Binding<Bool>?, _ act: @escaping ([T], CGPoint) -> Void) -> some View {
-        modifier(_MWWrap { n, _ in if on { n.drop = _MWDrop(types: T._entries.map(\.type), targeted: over, delegate: nil) { info in _mwReceive(T.self, info.urls) { act($0, info.location) }; return true } }; return n })
+        modifier(_MWWrap { n, _ in if on { n.drop = _MWDrop(types: T._entries.map(\.type), targeted: over, delegate: nil) { info in _mwReceive(T.self, info) { act($0, info.location) }; return true } }; return n })
     }
 }
 
@@ -71,7 +95,15 @@ extension View {
 public struct OnMoveTraitKey: _ViewTraitKey { public static var defaultValue: ((IndexSet, Int) -> Void)? { nil } }
 public struct OnDeleteTraitKey: _ViewTraitKey { public static var defaultValue: ((IndexSet) -> Void)? { nil } }
 extension ModifiedContent: DynamicViewContent where Content: DynamicViewContent, Modifier: ViewModifier { public var data: Content.Data { content.data } }
-extension DynamicViewContent {   // ponytail: rows are not dragged to another place
+/// a row that .onMove lets go elsewhere: which of its ForEach it is
+struct _MWRowMove { let group: String, index: Int, count: Int; let act: (IndexSet, Int) -> Void }
+/// ponytail: a view of a ForEach is a row of its own; where one gives several, each counts
+func _mwMovable(_ nodes: [_MWNode], _ act: @escaping (IndexSet, Int) -> Void, _ path: String) { for (i, n) in nodes.enumerated() where n.traits["still"] == nil { n.move = _MWRowMove(group: path, index: i, count: nodes.count, act: act) } }
+extension View {
+    public func moveDisabled(_ isDisabled: Bool) -> some View { modifier(_MWWrap { n, _ in if isDisabled { n.traits["still"] = true }; return n }) }
+    public func deleteDisabled(_ isDisabled: Bool) -> some View { self }
+}
+extension DynamicViewContent {
     @inlinable public func onMove(perform action: ((IndexSet, Int) -> Void)?) -> some DynamicViewContent { modifier(_TraitWritingModifier<OnMoveTraitKey>(value: action)) }
     @inlinable public func onDelete(perform action: ((IndexSet) -> Void)?) -> some DynamicViewContent { modifier(_TraitWritingModifier<OnDeleteTraitKey>(value: action)) }
 }

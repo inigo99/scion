@@ -436,24 +436,35 @@ static void defaults_changed(NSString *k, BOOL did) {   /* observers of values.<
 @end
 @implementation NSApplication (MWDocuments) - (NSArray *)orderedDocuments { id dc = mw_document_controller_if_any(); return dc ? [dc documents] : @[]; } @end
 /* the drag, find... pasteboards: data of any type, apart from the system's clipboard. ponytail: only within this process, no lazy owner */
-@interface _MWNamedPasteboard : NSPasteboard { NSMutableArray *_order; NSMutableDictionary *_data; NSInteger _count; } @end
+@interface _MWNamedPasteboard : NSPasteboard { NSMutableArray *_items; NSInteger _count; } @end
 @implementation _MWNamedPasteboard
-- (instancetype)init { if ((self = [super init])) { _order = [[NSMutableArray alloc] init]; _data = [[NSMutableDictionary alloc] init]; } return self; }
-- (void)dealloc { [_order release]; [_data release]; [super dealloc]; }
-- (NSArray *)types { return [[_order copy] autorelease]; }
+- (instancetype)init { if ((self = [super init])) _items = [[NSMutableArray alloc] init]; return self; }
+- (void)dealloc { [_items release]; [super dealloc]; }
+- (NSArray *)types {
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSPasteboardItem *i in _items) for (NSString *t in i.types) { if (![a containsObject:t]) [a addObject:t]; }
+    for (NSString *t in [[a copy] autorelease]) { NSString *o = mw_other_type(t); if (o && ![a containsObject:o]) [a addObject:o]; }
+    if ([a containsObject:NSPasteboardTypeFileURL] && ![a containsObject:@"NSFilenamesPboardType"]) [a addObject:@"NSFilenamesPboardType"];
+    return a;
+}
 - (NSInteger)changeCount { return _count; }
-- (NSInteger)clearContents { [_order removeAllObjects]; [_data removeAllObjects]; return ++_count; }
-- (NSInteger)declareTypes:(NSArray *)t owner:(id)o { [self clearContents]; [_order addObjectsFromArray:t]; return _count; }
+- (NSInteger)clearContents { [_items removeAllObjects]; return ++_count; }
+- (NSInteger)declareTypes:(NSArray *)t owner:(id)o { [self clearContents]; NSPasteboardItem *i = [[[NSPasteboardItem alloc] init] autorelease]; [_items addObject:i]; for (NSString *x in t) [i _mwDeclare:x]; return _count; }
 - (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t {
     if (!t) return NO;
-    if (![_order containsObject:t]) [_order addObject:t];
-    if (d) [_data setObject:d forKey:t]; else [_data removeObjectForKey:t];
-    return YES;
+    if (!_items.count) [_items addObject:[[[NSPasteboardItem alloc] init] autorelease]];
+    return d ? [_items[0] setData:d forType:t] : ([_items[0] _mwDeclare:t], YES);
 }
-- (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
-- (NSData *)dataForType:(NSPasteboardType)t { return t ? [_data objectForKey:t] : nil; }
+- (NSData *)dataForType:(NSPasteboardType)t {
+    if (!t) return nil;
+    for (NSPasteboardItem *i in _items) { NSData *d = [i dataForType:t] ?: [i dataForType:mw_other_type(t)]; if (d) return d; }
+    if (![t isEqualToString:@"NSFilenamesPboardType"]) return nil;
+    NSMutableArray *a = [NSMutableArray array]; for (NSPasteboardItem *i in _items) { NSString *u = [i stringForType:NSPasteboardTypeFileURL], *p = u ? [[NSURL URLWithString:u] path] : nil; if (p) [a addObject:p]; }
+    return a.count ? [NSPropertyListSerialization dataWithPropertyList:a format:NSPropertyListXMLFormat_v1_0 options:0 error:NULL] : nil;
+}
 - (NSString *)stringForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil; }
-- (NSPasteboardType)availableTypeFromArray:(NSArray *)a { for (NSString *t in a) if ([_order containsObject:t]) return t; return nil; }
+- (NSArray *)pasteboardItems { return [[_items copy] autorelease]; }
+- (BOOL)writeObjects:(NSArray *)o { BOOL any = NO; for (id x in o) { NSPasteboardItem *i = mw_pasteboard_item(x, self); if (i) { [_items addObject:i]; any = YES; } } return any; }
 @end
 @implementation NSPasteboard (MWMore)
 + (NSPasteboard *)pasteboardWithName:(NSPasteboardName)n {
@@ -786,118 +797,6 @@ static NSData *wav_decode(NSData *d, int *rate, int *channels) {
         else [container addSubview:toVC.view];
     }
     if (h) h();
-}
-@end
-/* ======================================================================= drags within a window */
-@interface _MWDrag : NSObject <NSDraggingInfo> @property(assign) NSPoint draggingLocation, draggedImageLocation; @property NSDragOperation draggingSourceOperationMask;
-@property(retain) NSPasteboard *draggingPasteboard; @property(retain) id draggingSource; @property(retain) NSWindow *draggingDestinationWindow; @property(retain) NSImage *draggedImage; @property NSInteger draggingSequenceNumber; @end
-@implementation _MWDrag
-- (void)dealloc { [_draggingPasteboard release]; [_draggingSource release]; [_draggingDestinationWindow release]; [_draggedImage release]; [super dealloc]; }
-@end
-@interface NSObject (MWDragSource) - (NSUInteger)draggingSourceOperationMaskForLocal:(BOOL)l; - (void)draggedImage:(NSImage *)i beganAt:(NSPoint)p;
-- (void)draggedImage:(NSImage *)i movedTo:(NSPoint)p; - (void)draggedImage:(NSImage *)i endedAt:(NSPoint)p operation:(NSDragOperation)o; @end
-/* what takes the drag where it is: the deepest view registered for one of its types, else the window, or its delegate for it */
-static id drag_target(NSWindow *w, _MWDrag *d) {
-    NSPasteboard *pb = d.draggingPasteboard;
-    for (NSView *v = [w.contentView hitTest:d.draggingLocation]; v; v = v.superview)
-        if ([pb availableTypeFromArray:objc_getAssociatedObject(v, "mw_drag_types") ?: @[]]) return v;
-    if (![pb availableTypeFromArray:objc_getAssociatedObject(w, "mw_drag_types") ?: @[]]) return nil;
-    return [w respondsToSelector:@selector(performDragOperation:)] ? (id)w : (id)w.delegate;
-}
-static NSDragOperation drop_on(id over, _MWDrag *d, NSDragOperation op) {   /* the button is up */
-    if (over && op) {
-        BOOL ok = ![over respondsToSelector:@selector(prepareForDragOperation:)] || [over prepareForDragOperation:d];
-        ok = ok && [over respondsToSelector:@selector(performDragOperation:)] && [over performDragOperation:d];
-        if (!ok) return NSDragOperationNone;
-        if ([over respondsToSelector:@selector(concludeDragOperation:)]) [over concludeDragOperation:d];
-        return op;
-    }
-    if ([over respondsToSelector:@selector(draggingExited:)]) [over draggingExited:d];
-    return op;
-}
-/* files dragged from the desktop */
-@interface _MWFilePasteboard : _MWNamedPasteboard { @public NSArray *_paths; } @end
-@implementation _MWFilePasteboard
-- (instancetype)initWithPaths:(NSArray *)p {
-    if ((self = [super init])) {
-        _paths = [p copy];
-        [self setString:[[NSURL fileURLWithPath:p[0]] absoluteString] forType:NSPasteboardTypeFileURL];
-        [self setPropertyList:p forType:@"NSFilenamesPboardType"];
-    }
-    return self;
-}
-- (void)dealloc { [_paths release]; [super dealloc]; }
-- (NSArray *)pasteboardItems {
-    NSMutableArray *a = [NSMutableArray array];
-    for (NSString *p in _paths) { NSPasteboardItem *i = [[[NSPasteboardItem alloc] init] autorelease]; [i setString:[[NSURL fileURLWithPath:p] absoluteString] forType:NSPasteboardTypeFileURL]; [a addObject:i]; }
-    return a;
-}
-/* ponytail: the options (only files of these types) are not looked at */
-- (NSArray *)readObjectsForClasses:(NSArray *)c options:(NSDictionary *)o {
-    NSMutableArray *a = [NSMutableArray array];
-    for (NSString *p in _paths) for (Class k in c) {
-        id x = k == [NSURL class] ? [NSURL fileURLWithPath:p] : k == [NSString class] ? p : k == [NSPasteboardItem class] ? self.pasteboardItems[[_paths indexOfObject:p]]
-             : k == [NSImage class] ? [[[NSImage alloc] initWithContentsOfFile:p] autorelease] : nil;
-        if (x) { [a addObject:x]; break; }
-    }
-    return a;
-}
-- (BOOL)canReadObjectForClasses:(NSArray *)c options:(NSDictionary *)o { return [self readObjectsForClasses:c options:o].count > 0; }
-@end
-/* UI_EV_DROP. ponytail: the app hears of the drag when the files are let go, so nothing lights up while they are over it. Where nothing
- * takes them they are opened, as when they are dropped on the app's icon in the Dock, which there is not here */
-void mw_drop_event(NSWindow *w, NSPoint at) {
-    char *s = (char *)(uintptr_t)ui(UI_DROPPED, 0, 0, 0, 0, 0);
-    if (!s) return;
-    NSMutableArray *paths = [NSMutableArray array];
-    for (NSString *p in [[NSString stringWithUTF8String:s] componentsSeparatedByString:@"\n"]) if (p.length) [paths addObject:p];
-    ui(UI_FREE, (uint64_t)(uintptr_t)s, 0, 0, 0, 0);
-    if (!paths.count) return;
-    static NSInteger number = 1 << 20;
-    _MWDrag *d = [[[_MWDrag alloc] init] autorelease];
-    d.draggingPasteboard = [[[_MWFilePasteboard alloc] initWithPaths:paths] autorelease]; d.draggingDestinationWindow = w; d.draggingSequenceNumber = ++number;
-    d.draggingLocation = d.draggedImageLocation = at; d.draggingSourceOperationMask = NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric;
-    id over = [[drag_target(w, d) retain] autorelease];
-    if (!over) { mw_open_files(paths); return; }
-    NSDragOperation op = [over respondsToSelector:@selector(draggingEntered:)] ? [over draggingEntered:d] : NSDragOperationCopy;
-    if ([over respondsToSelector:@selector(draggingUpdated:)]) op = [over draggingUpdated:d];
-    drop_on(over, d, op & d.draggingSourceOperationMask);
-    if ([over respondsToSelector:@selector(draggingEnded:)]) [over draggingEnded:d];
-}
-/* ponytail: only views of the source's own window are targets, and the image does not follow the pointer */
-@implementation NSView (MWDragging)
-- (void)dragImage:(NSImage *)i at:(NSPoint)p offset:(NSSize)o event:(NSEvent *)e pasteboard:(NSPasteboard *)pb source:(id)s slideBack:(BOOL)b {
-    NSWindow *w = [[self.window retain] autorelease];
-    if (!w) return;
-    static NSInteger number;
-    _MWDrag *d = [[[_MWDrag alloc] init] autorelease];
-    d.draggingPasteboard = pb; d.draggingSource = s; d.draggingDestinationWindow = w; d.draggedImage = i; d.draggingSequenceNumber = ++number;
-    d.draggingSourceOperationMask = [s respondsToSelector:@selector(draggingSourceOperationMaskForLocal:)] ? [s draggingSourceOperationMaskForLocal:YES] : NSDragOperationEvery;
-    NSPoint at = [self convertPoint:p toView:nil], from = e.locationInWindow;
-    if ([s respondsToSelector:@selector(draggedImage:beganAt:)]) [s draggedImage:i beganAt:[w convertPointToScreen:at]];
-    NSView *over = nil;
-    NSDragOperation op = NSDragOperationNone;
-    for (BOOL up = NO; !up;) {
-        void *pool = objc_autoreleasePoolPush();
-        NSEvent *m = [NSApp nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp untilDate:[NSDate distantFuture] inMode:NSEventTrackingRunLoopMode dequeue:YES];
-        up = !m || m.type == NSEventTypeLeftMouseUp;
-        if (m) {
-            NSPoint l = m.locationInWindow;
-            d.draggingLocation = l; d.draggedImageLocation = NSMakePoint(at.x + l.x - from.x, at.y + l.y - from.y);
-            if ([s respondsToSelector:@selector(draggedImage:movedTo:)]) [s draggedImage:i movedTo:[w convertPointToScreen:d.draggedImageLocation]];
-        }
-        NSView *v = m ? drag_target(w, d) : nil;
-        if (v != over) {
-            if ([over respondsToSelector:@selector(draggingExited:)]) [(id)over draggingExited:d];
-            [over release]; over = [v retain];
-            op = [over respondsToSelector:@selector(draggingEntered:)] ? [(id)over draggingEntered:d] : NSDragOperationNone;
-        }
-        if ([over respondsToSelector:@selector(draggingUpdated:)]) op = [(id)over draggingUpdated:d];
-        objc_autoreleasePoolPop(pool);
-    }
-    op = drop_on(over, d, op & d.draggingSourceOperationMask);
-    [over release];
-    if ([s respondsToSelector:@selector(draggedImage:endedAt:operation:)]) [s draggedImage:i endedAt:[w convertPointToScreen:d.draggedImageLocation] operation:op];
 }
 @end
 @implementation NSLayoutConstraint (MWAnimator) - (instancetype)animator { return self; } @end

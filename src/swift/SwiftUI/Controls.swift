@@ -895,7 +895,7 @@ extension List: _MWResolvable {
             let insets = (n.traits["ListRowInsetsTraitKey"] as? EdgeInsets?) ?? nil
             let f = _MWFrameNode(_MWPaddingNode(insets ?? EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8), n), alignment: .leading)
             f.maxW = .infinity
-            f.tag = n.tag
+            f.tag = n.tag; f.move = n.move
             if n.traits["selected"] as? Bool == true { f.traits["selected"] = true }   // a link whose destination shows
             return f
         }

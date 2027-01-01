@@ -70,6 +70,7 @@ OpenGL window {arch}               | OPENGL OK            | 0   | - | opengl_{ar
 AppKit {arch}                      | APPKIT OK            | 0   | - | appkit_{arch}
 AppKit: no permissions {arch}      | SESSION OK           | 0   | - | session_{arch}
 AppKit: light and dark {arch}      | APPEARANCE OK        | 0   | - | appearance_{arch}
+AppKit: drags in an app {arch} | DRAGS OK | 0 | - | dragging_{arch}
 AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch}
 # each with a clipboard of its own
 AppKit: editing text fields x86_64 | TEXT FIELDS OK       | 0   | DISPLAY=:86 | text_fields_x86_64
@@ -78,6 +79,7 @@ AppKit: tabs, panes, glyphs, undo x86_64 | EDITORS OK        | 0   | DISPLAY=:84
 AppKit: tabs, panes, glyphs, undo arm64  | EDITORS OK        | 0   | DISPLAY=:85 | editors_arm64
 AppKit: a text laid out after edits {arch} | RELAYOUT OK | 0 | - | relayout_{arch}
 AppKit: shadows {arch} | SHADOWS OK | 0 | - | shadows_{arch}
+AppKit: quick drawing {arch} | QUICK OK | 0 | - | quickdraw_{arch}
 AppKit: RTF and HTML {arch} | RICH TEXT OK     | 0   | - | richtext_{arch}
 AppKit: spelling {arch} | SPELLING OK      | 0   | LANG=en_US.UTF-8 | spelling_{arch}
 AppKit: progress, ordered sets, layers, paths {arch} | REACH OK         | 0   | - | reach_{arch}
@@ -148,6 +150,7 @@ SwiftUI transitions {arch}         | TRANSITIONS OK       | 0   | - | swift_tran
 SwiftUI animatable shapes {arch}   | SHAPES OK            | 0   | - | swift_shapes_{arch}
 SwiftUI canvas, own styles {arch}  | DRAWING OK           | 0   | - | swift_drawing_{arch}
 SwiftUI windows, dialogs, focus {arch} | WINDOWS OK          | 0   | - | swift_windows_{arch}
+SwiftUI: views and rows dragged {arch} | DRAGS OK | 0 | - | swift_drags_{arch}
 SwiftUI: effects, bars, sorted tables {arch} | EFFECTS OK | 0 | - | swift_effects_{arch}
 SwiftUI and Swift of macOS 13-26 {arch} | MODERN OK            | 0   | SCION_MACOS=26.0 | swift_modern_{arch}
 Swift: Darwin, Dispatch {arch}     | SYSTEM OK            | 0   | - | swift_system_{arch}

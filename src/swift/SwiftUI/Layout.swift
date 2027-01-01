@@ -855,6 +855,7 @@ public protocol _ViewTraitKey {
 extension _TraitWritingModifier: _MWModifier {
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let nodes = content(c)
+        if let m = value as? (IndexSet, Int) -> Void, Trait.self == OnMoveTraitKey.self { _mwMovable(nodes, m, c.path) }
         for n in nodes { (value as? _MWTagValue)?.apply(n); n.traits[String(describing: Trait.self)] = value; if Trait.self == LayoutPriorityTraitKey.self { n.priority = value as! Double } else if Trait.self == ZIndexTraitKey.self { _MWNode.anyZ = true } }
         return nodes
     }

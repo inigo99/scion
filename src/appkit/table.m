@@ -286,6 +286,7 @@ NSColor *mw_selected_color(NSColor *c) {
 }
 @end
 
+@interface NSTableView (MWDown) - (BOOL)_mwDown:(NSInteger)r event:(NSEvent *)e; @end   /* dragging.m */
 @implementation NSTableView {
     NSMutableArray *_cols; NSMutableIndexSet *_sel; NSInteger _rows, _clickedRow, _clickedCol, _anchor; BOOL _rowsValid;
     NSMutableArray *_rowViews;                 /* view-based: an NSTableRowView per row (index = row), or NSNull: not made yet */
@@ -636,7 +637,8 @@ NSColor *mw_selected_color(NSColor *c) {
     _clickedRow = r; _clickedCol = [self columnAtPoint:p];
     [self.window makeFirstResponder:self];
     if ([self _mwClickExtra:p row:r]) return;
-    if (r < 0) { if (_allowsEmptySelection) [self deselectAll:nil]; }
+    if ([self _mwDown:r event:e]) {}
+    else if (r < 0) { if (_allowsEmptySelection) [self deselectAll:nil]; }
     else if ([self _mwShouldSelect:r]) {
         NSEventModifierFlags m = e.modifierFlags;
         if (_allowsMultipleSelection && (m & NSEventModifierFlagCommand)) { if ([self isRowSelected:r]) { if ([_sel count] > 1 || _allowsEmptySelection) [self deselectRow:r]; } else [self selectRow:r byExtendingSelection:YES]; }
@@ -806,8 +808,6 @@ static char kColumn;
 - (void)unhideRowsAtIndexes:(NSIndexSet *)i withAnimation:(NSTableViewAnimationOptions)a {}
 - (void)setIndicatorImage:(NSImage *)i inTableColumn:(NSTableColumn *)c {}
 - (NSImage *)indicatorImageInTableColumn:(NSTableColumn *)c { return nil; }
-- (void)setDraggingSourceOperationMask:(NSDragOperation)m forLocal:(BOOL)l {}
-- (void)setDropRow:(NSInteger)r dropOperation:(NSTableViewDropOperation)o {}
 - (void)setHeaderView:(NSTableHeaderView *)h { [h retain]; [_headerView removeFromSuperview]; [_headerView release]; _headerView = h; h.tableView = self; [self.enclosingScrollView tile]; }
 @end
 
@@ -991,7 +991,6 @@ static id key_of(id item) { return item ? [NSValue valueWithPointer:item] : [NSN
     unichar k = [e.charactersIgnoringModifiers length] ? [e.charactersIgnoringModifiers characterAtIndex:0] : 0;
     if (k == NSRightArrowFunctionKey) [self moveRight:nil]; else if (k == NSLeftArrowFunctionKey) [self moveLeft:nil]; else [super keyDown:e];
 }
-- (void)setDropItem:(id)i dropChildIndex:(NSInteger)c {}
 @end
 
 NSNotificationName const NSTableViewSelectionDidChangeNotification = @"NSTableViewSelectionDidChangeNotification",

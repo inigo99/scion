@@ -155,3 +155,30 @@ extension URL: Transferable {
     }
     static func _from(_ d: Data) throws -> URL { guard let u = URL(dataRepresentation: d, relativeTo: nil) else { throw CocoaError(.coderReadCorrupt) }; return u }
 }
+
+// MARK: - to and from NSItemProvider
+
+extension NSItemProvider {
+    /// the value in each form in which it goes out, made when it is asked for
+    public func register<T>(_ transferable: @autoclosure @escaping @Sendable () -> T) where T: Transferable {
+        for e in T._entries where e.export != nil {
+            registerDataRepresentation(forTypeIdentifier: e.type.identifier, visibility: .all) { done in
+                nonisolated(unsafe) let done = done
+                Task { do { done(try await transferable()._data(e), nil) } catch { done(nil, error as NSError) } }
+                return nil
+            }
+        }
+    }
+    @discardableResult public func loadTransferable<T>(type transferableType: T.Type, completionHandler: @escaping @Sendable (Result<T, any Error>) -> Void) -> Progress where T: Transferable {
+        nonisolated(unsafe) let me = self
+        Task { do { completionHandler(.success(try await me._load(T.self))) } catch { completionHandler(.failure(error)) } }
+        return Progress(totalUnitCount: 1)
+    }
+    public func _load<T: Transferable>(_ type: T.Type) async throws -> T {
+        for e in T._entries where e.load != nil && hasItemConforming(toTypeIdentifier: e.type.identifier) {
+            let d: Data? = await withCheckedContinuation { c in _ = loadDataRepresentation(forTypeIdentifier: e.type.identifier) { d, _ in c.resume(returning: d) } }
+            if let d, let x = try await T._make(.data(d), e) { return x }
+        }
+        throw CocoaError(.featureUnsupported)
+    }
+}

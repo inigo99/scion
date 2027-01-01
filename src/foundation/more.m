@@ -1722,33 +1722,66 @@ INFO(NSNumber *, fileTotalCount, setFileTotalCount, @"NSProgressFileTotalCountKe
 - (void)publish {} - (void)unpublish {}   /* (no Finder to show it) */
 @end
 /* ======================================================================= NSItemProvider (drag and drop data) */
-@implementation NSItemProvider { id _object; NSString *_name; }
-- (instancetype)initWithObject:(id)o { if ((self = [super init])) _object = [o retain]; return self; }
+extern BOOL mw_uti_conforms(NSString *n, NSString *to);   /* uti.m */
+@interface NSObject (MWItemData) + (NSArray *)readableTypeIdentifiersForItemProvider; + (id)objectWithItemProviderData:(NSData *)d typeIdentifier:(NSString *)t error:(NSError **)e; - (NSArray *)writableTypeIdentifiersForItemProvider; + (NSArray *)writableTypeIdentifiersForItemProvider;
+- (NSProgress *)loadDataWithTypeIdentifier:(NSString *)t forItemProviderCompletionHandler:(void (^)(NSData *, NSError *))h; @end
+static NSError *no_item(void) { return [NSError errorWithDomain:@"NSItemProviderErrorDomain" code:-1000 userInfo:@{NSLocalizedDescriptionKey: @"Cannot load representation of that type"}]; }
+static NSProgress *item_done(void) { NSProgress *p = [NSProgress progressWithTotalUnitCount:1]; p.completedUnitCount = 1; return p; }
+@interface NSItemProvider (MWData) - (NSData *)_mwData; @end
+typedef NSProgress *(^Loader)(void (^)(NSData *, NSError *));
+@implementation NSItemProvider { id _object; NSString *_name; NSMutableArray *_types; NSMutableDictionary *_loaders; /* what the app gives by type, in its order */ }
+- (void)registerDataRepresentationForTypeIdentifier:(NSString *)t visibility:(NSItemProviderRepresentationVisibility)v loadHandler:(Loader)h {
+    if (!t || !h) return;
+    if (!_types) { _types = [[NSMutableArray alloc] init]; _loaders = [[NSMutableDictionary alloc] init]; }
+    if (![_types containsObject:t]) [_types addObject:t];
+    _loaders[t] = [[h copy] autorelease];
+}
+- (void)registerFileRepresentationForTypeIdentifier:(NSString *)t fileOptions:(NSInteger)o visibility:(NSItemProviderRepresentationVisibility)v loadHandler:(NSProgress *(^)(void (^)(NSURL *, BOOL, NSError *)))h {
+    [self registerDataRepresentationForTypeIdentifier:t visibility:v loadHandler:^NSProgress *(void (^done)(NSData *, NSError *)) { return h(^(NSURL *u, BOOL c, NSError *e) { NSData *d = u ? [NSData dataWithContentsOfURL:u] : nil; done(d, d ? nil : e ?: no_item()); }); }];
+}
+- (void)registerItemForTypeIdentifier:(NSString *)t loadHandler:(void (^)(void (^)(id, NSError *), Class, NSDictionary *))h {
+    [self registerDataRepresentationForTypeIdentifier:t visibility:0 loadHandler:^NSProgress *(void (^done)(NSData *, NSError *)) { h(^(id x, NSError *e) { done([[[[NSItemProvider alloc] initWithObject:x] autorelease] _mwData], e); }, [NSData class], nil); return nil; }];
+}
+- (void)registerObject:(id)o visibility:(NSItemProviderRepresentationVisibility)v {
+    if (!_object) _object = [o retain];
+    if ([o isKindOfClass:[NSString class]] || [o isKindOfClass:[NSURL class]]) return;
+    NSArray *all = [o respondsToSelector:@selector(writableTypeIdentifiersForItemProvider)] ? [o writableTypeIdentifiersForItemProvider] : [[o class] respondsToSelector:@selector(writableTypeIdentifiersForItemProvider)] ? [[o class] writableTypeIdentifiersForItemProvider] : nil;
+    for (NSString *t in all) [self registerDataRepresentationForTypeIdentifier:t visibility:v loadHandler:^NSProgress *(void (^done)(NSData *, NSError *)) { return [o loadDataWithTypeIdentifier:t forItemProviderCompletionHandler:done]; }];
+}
+- (instancetype)initWithItem:(id)x typeIdentifier:(NSString *)t {
+    if (!(self = [super init])) return nil;
+    if (!t) { _object = [x retain]; return self; }
+    NSData *d = [[[[NSItemProvider alloc] initWithObject:x] autorelease] _mwData]; _object = [x retain];
+    [self registerDataRepresentationForTypeIdentifier:t visibility:0 loadHandler:^NSProgress *(void (^done)(NSData *, NSError *)) { done(d, d ? nil : no_item()); return nil; }]; return self;
+}
+/* the type of those given that is `t`, or is a kind of it */
+- (NSString *)_mwTypeFor:(NSString *)t { if ([_types containsObject:t]) return t; for (NSString *x in _types) if (mw_uti_conforms(x, t)) return x; return nil; }
+- (instancetype)initWithObject:(id)o { if ((self = [super init])) [self registerObject:o visibility:0]; return self; }
 - (instancetype)initWithContentsOfURL:(NSURL *)u {
     if (!u) { [self release]; return nil; }
     self = [self initWithObject:u]; _name = [[[u lastPathComponent] stringByDeletingPathExtension] copy]; return self;
 }
-- (void)dealloc { [_object release]; [_name release]; [super dealloc]; }
+- (void)dealloc { [_object release]; [_name release]; [_types release]; [_loaders release]; [super dealloc]; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
 - (NSString *)suggestedName { return _name; }
 - (void)setSuggestedName:(NSString *)n { [_name release]; _name = [n copy]; }
 - (NSArray<NSString *> *)registeredTypeIdentifiers {
+    if (_types) return [[_types copy] autorelease];
     if ([_object isKindOfClass:[NSURL class]]) return @[[_object isFileURL] ? @"public.file-url" : @"public.url"];
     if ([_object isKindOfClass:[NSString class]]) return @[@"public.utf8-plain-text"];
     return _object ? @[@"public.data"] : @[];
 }
 /* ponytail: a dropped file is its URL: the type of what is in it (public.png) is not among its types; loadFileRepresentation gives the file for any */
 - (BOOL)hasItemConformingToTypeIdentifier:(NSString *)t {
-    if ([[self registeredTypeIdentifiers] containsObject:t]) return YES;
+    if ([[self registeredTypeIdentifiers] containsObject:t] || [self _mwTypeFor:t]) return YES;
     if ([_object isKindOfClass:[NSURL class]]) return [t isEqualToString:@"public.url"] || [t isEqualToString:@"public.data"] || [t isEqualToString:@"public.item"];
     return [_object isKindOfClass:[NSString class]] && ([t isEqualToString:@"public.plain-text"] || [t isEqualToString:@"public.text"] || [t isEqualToString:@"public.data"]);
 }
-static NSError *no_item(void) { return [NSError errorWithDomain:@"NSItemProviderErrorDomain" code:-1000 userInfo:@{NSLocalizedDescriptionKey: @"Cannot load representation of that type"}]; }
-static NSProgress *item_done(void) { NSProgress *p = [NSProgress progressWithTotalUnitCount:1]; p.completedUnitCount = 1; return p; }
 /* the answers come later, on another thread, as on macOS */
 - (void)_mwAnswer:(void (^)(void))b { dispatch_async(dispatch_get_global_queue(0, 0), b); }
 - (NSData *)_mwData { NSString *s = [_object isKindOfClass:[NSURL class]] ? [_object absoluteString] : [_object isKindOfClass:[NSString class]] ? _object : nil; return s ? [s dataUsingEncoding:NSUTF8StringEncoding] : [_object isKindOfClass:[NSData class]] ? _object : nil; }
 - (void)loadItemForTypeIdentifier:(NSString *)t options:(NSDictionary *)o completionHandler:(void (^)(id, NSError *))h {
+    NSString *mine = [self _mwTypeFor:t]; Loader l = mine ? _loaders[mine] : nil; if (l) { void (^done)(id, NSError *) = [[h copy] autorelease]; [self _mwAnswer:^{ l(^(NSData *d, NSError *e) { if (done) done(d, e); }); }]; return; }
     NSData *d = [self hasItemConformingToTypeIdentifier:t] ? [self _mwData] : nil;
     if (h) [self _mwAnswer:^{ h(d, d ? nil : no_item()); }];
 }
@@ -1757,8 +1790,11 @@ static NSProgress *item_done(void) { NSProgress *p = [NSProgress progressWithTot
     NSURL *u = [_object isKindOfClass:[NSURL class]] && [_object isFileURL] ? _object : nil;
     [self _mwAnswer:^{ h(u, u ? nil : no_item()); }]; return item_done();
 }
-- (BOOL)canLoadObjectOfClass:(Class)c { return [_object isKindOfClass:c] || (c == [NSString class] && [_object isKindOfClass:[NSURL class]]); }
+- (BOOL)canLoadObjectOfClass:(Class)c { return [_object isKindOfClass:c] || (c == [NSString class] && [_object isKindOfClass:[NSURL class]]) || [self _mwReadable:c]; }
+- (NSString *)_mwReadable:(Class)c { if ([c respondsToSelector:@selector(readableTypeIdentifiersForItemProvider)]) for (NSString *t in [c readableTypeIdentifiersForItemProvider]) if ([self _mwTypeFor:t]) return t; return c == [NSString class] ? [self _mwTypeFor:@"public.text"] : nil; }
 - (NSProgress *)loadObjectOfClass:(Class)c completionHandler:(void (^)(id, NSError *))h {
+    NSString *t = [_object isKindOfClass:c] ? nil : [self _mwReadable:c];
+    if (t) { [self loadItemForTypeIdentifier:t options:nil completionHandler:^(NSData *d, NSError *e) { NSError *bad = e; id x = !d ? nil : c == [NSString class] ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : [c objectWithItemProviderData:d typeIdentifier:t error:&bad]; h(x, x ? nil : bad ?: no_item()); }]; return item_done(); }
     id o = ![self canLoadObjectOfClass:c] ? nil : [_object isKindOfClass:c] ? _object : [_object absoluteString];
     [self _mwAnswer:^{ h(o, o ? nil : no_item()); }]; return item_done();
 }

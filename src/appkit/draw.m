@@ -1301,7 +1301,7 @@ static void render_window(NSWindow *w) {
         }
         else { CGContextSetFillColorWithColor(c, bg.CGColor); CGContextFillRect(c, root.frame); }
     }
-    mw_render_view_into(root, c, &metal);
+    mw_render_view_into(root, c, &metal); mw_drag_draw(w, c);
     const uint8_t *px = CGBitmapContextGetData(c);
     if (metal) {
         BOOL any = NO;
