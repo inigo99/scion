@@ -179,7 +179,7 @@ n=0
 queue() {  # NAME EXPECTED_OUT EXPECTED_EXIT ENV ARGS
   n=$((n + 1))
   printf '%s' "$1" > "$RES/$n.name"
-  case $5 in install*|uninstall*|library*|popover_*|swift_windows_*|text_fields_*|dragout_*|editors_*|older_calls_*|hotkey_*|carbon_*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
+  case $5 in install*|uninstall*|library*|popover_*|swift_windows_*|swift_behaviors_*|text_fields_*|dragout_*|editors_*|older_calls_*|hotkey_*|carbon_*) printf '%s|%s|%s|%s|%s|%s\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$RES/serial"; return;; esac
   read -r _ <&3
   (run_case "$n" "$1" "$2" "$3" "$4" "$5" 3>&-; echo >&3) &
 }

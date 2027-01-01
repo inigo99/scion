@@ -949,6 +949,7 @@ APPKIT_EXTERN NSFontTextStyle const NSFontTextStyleLargeTitle, NSFontTextStyleTi
 + (NSFont *)systemFontOfSize:(CGFloat)s weight:(NSFontWeight)w;
 + (NSFont *)boldSystemFontOfSize:(CGFloat)s;
 + (NSFont *)monospacedSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w;
++ (NSFont *)_mwSystemFontOfSize:(CGFloat)s weight:(CGFloat)w italic:(BOOL)i digits:(BOOL)d NS_SWIFT_NAME(_mwSystemFont(ofSize:weight:italic:digits:));   /* Scion's own, for SwiftUI */
 + (NSFont *)monospacedDigitSystemFontOfSize:(CGFloat)s weight:(NSFontWeight)w;
 + (nullable NSFont *)userFixedPitchFontOfSize:(CGFloat)s;
 + (nullable NSFont *)userFontOfSize:(CGFloat)s;

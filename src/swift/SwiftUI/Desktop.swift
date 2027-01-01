@@ -237,10 +237,11 @@ extension View {
     /// a save panel while isPresented is true; what is exported is written where the user picks
     func _mwExporter(_ shown: Binding<Bool>, _ types: [UTType], _ name: String?, _ cancelled: @escaping () -> Void, _ write: @escaping (URL, UTType) -> Void) -> some View {
         modifier(_MWWrap { n, c in
+            let dialog = c.env._mwDialog
             guard shown.wrappedValue else { c.host.dismissed(c.path + "#export"); return n }
             c.host.presentOnce(c.path + "#export") {
                 shown.wrappedValue = false
-                let p = NSSavePanel(), type = types.first ?? .data; var name = name ?? "Untitled"
+                let p = NSSavePanel(); dialog.set(p); let type = types.first ?? .data; var name = name ?? "Untitled"
                 if let e = type.preferredFilenameExtension, !name.hasSuffix("." + e) { name += "." + e }
                 p.nameFieldStringValue = name
                 guard Int(p.runModal()) == 1, let url = p.url else { return cancelled() }
@@ -295,7 +296,6 @@ extension TextSelectability where Self == EnabledTextSelectability {
 public enum MoveCommandDirection: Hashable, Sendable { case up, down, left, right }
 extension View {
     public func tableStyle<S>(_ style: S) -> some View where S: TableStyle { self }
-    public func textSelection<S>(_ selectability: S) -> some View where S: TextSelectability { self }
     public func onMoveCommand(perform action: ((MoveCommandDirection) -> Void)?) -> some View {
         modifier(_MWWrap { n, _ in
             let way: [KeyEquivalent: MoveCommandDirection] = [.upArrow: .up, .downArrow: .down, .leftArrow: .left, .rightArrow: .right]

@@ -602,6 +602,7 @@ static void view_tree(NSView *v, int level) {   /* SCION_TEST_VIEWS: what is in 
     for (int i = 0; i < 2; i++, k = m) {   /* the window with the keys, then the main one */
         if (!k || (i && m == [self keyWindow])) continue;
         for (NSResponder *r = k.firstResponder; r; r = r.nextResponder) if ([r respondsToSelector:a]) return r;
+        id host = k.firstResponder == (id)k ? mw_swiftui_host(k) : nil; if ([host respondsToSelector:a]) return host;   /* (nothing has the focus: SwiftUI's onCommand, copyable) */
         if ([k respondsToSelector:a]) return k;
         if ([(id)k.delegate respondsToSelector:a]) return k.delegate;
         if ([k.windowController respondsToSelector:a]) return k.windowController;

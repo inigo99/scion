@@ -1193,9 +1193,11 @@ static A text_op(MwText *t) {
     FT_Face f = text_face(t->font, px, t->weight ? (int)t->weight : 400, t->flags & UI_TEXT_ITALIC, t->flags & UI_TEXT_MONO);
     if (!f) return 0;
     int asc = (int)(f->size->metrics.ascender >> 6), desc = (int)(-f->size->metrics.descender >> 6);
-    long width = 0;   /* 26.6 */
+    long width = 0, digit = 0;   /* 26.6 */
+    if (t->font && strstr(t->font, "Tabular")) for (uint32_t c = '0'; c <= '9'; c++) digit = std::max(digit, (long)glyph(f, c, px, false).advance);   /* digits as wide as each other */
+    auto adv = [&](uint32_t c, const Glyph &g) { return digit && c >= '0' && c <= '9' ? digit : (long)g.advance; };
     for (const unsigned char *s = (const unsigned char *)t->text; s && *s;) {
-        width += glyph(f, next_cp(s), px, false).advance;
+        uint32_t c = next_cp(s); width += adv(c, glyph(f, c, px, false));
     }
     t->width = (float)width / 64; t->ascent = (float)asc; t->descent = (float)desc;
     t->pad = (uint32_t)(px / 4 + 2);
@@ -1204,15 +1206,15 @@ static A text_op(MwText *t) {
         memset(t->mask, 0, (size_t)t->w * t->h);
         long pen = (long)t->pad << 6;
         for (const unsigned char *s = (const unsigned char *)t->text; *s;) {
-            const Glyph &g = glyph(f, next_cp(s), px, true);
-            int x0 = (int)(pen >> 6) + g.left, y0 = asc - g.top;
+            uint32_t cp = next_cp(s); const Glyph &g = glyph(f, cp, px, true); long wide = adv(cp, g);
+            int x0 = (int)((pen + (wide - (long)g.advance) / 2) >> 6) + g.left, y0 = asc - g.top;
             for (int r = 0; r < g.h; r++) for (int c = 0; c < g.w; c++) {
                 int x = x0 + c, y = y0 + r;
                 if (x < 0 || y < 0 || x >= (int)t->w || y >= (int)t->h) continue;
                 uint8_t v = g.cover[(size_t)r * g.w + c], &d = t->mask[(size_t)y * t->w + x];
                 if (v > d) d = v;
             }
-            pen += g.advance;
+            pen += wide;
         }
     }
     return 1;

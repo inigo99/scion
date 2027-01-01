@@ -9,6 +9,9 @@
   (`draggable`, `onDrag`, `dropDestination`, `onMove`). What is dragged follows the pointer, a line shows where it would go, lists scroll at their edges and Esc cancels.
 - **Files and texts are dragged from a Mac app to other programs** (the file manager, a browser, an editor), and back: on Windows through OLE, on Linux through XDND. Views light up while files from
   other programs are over them, and they take texts too.
+- SwiftUI: **text can be selected and copied** (`textSelection`), the Delete key and the menus reach views (`onDeleteCommand`, `onCommand`, `copyable`, `onModifierKeysChanged`), and text has its slant, all its weights,
+  its spacing and baseline, and digits of one width. Also `symbolVariant`, `contentMargins`, `defaultScrollAnchor` (a chat that stays at its end), `scrollDisabled`, `alternatingRowBackgrounds`, radio buttons in a row
+  and the folder, message and button of file dialogs.
 - The clipboard and drags carry an app's own classes (`NSPasteboardWriting`, `NSPasteboardReading`) and several things at once, and `NSItemProvider` gives any data that an app registers.
 - **Windows are drawn two to five times as fast** where they fill, blend, write text or draw gradients, pictures and long lines: a page of text takes 8 ms instead of 17.
 - **Shadows and blur are drawn**, in SwiftUI, in AppKit (`NSShadow`, a view's or a layer's) and in Core Graphics, and what is half transparent is so as one picture: its parts do not show through each other.
