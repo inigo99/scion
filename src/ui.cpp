@@ -17,6 +17,7 @@
 #include <audioclient.h>
 #include <shobjidl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <wincodec.h>
 #include <algorithm>
 #include <atomic>
@@ -311,6 +312,11 @@ static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
     MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
 }
+static std::string g_over;   /* what another program's drag has, for UI_DROPPED 3 */
+static void drag_over(Win *w, const std::string *what, int x, int y, bool left) {
+    if (what) { std::lock_guard<std::mutex> l(g_dropmu); g_over = *what; }
+    MwEvent m = ev(w, UI_EV_DRAG); m.a = left; m.x = x; m.y = y; push(m);
+}
 
 static void mouse_event(Win *w, uint32_t type, LPARAM l, int button, WPARAM wp) {
     MwEvent e = ev(w, type);
@@ -421,6 +427,15 @@ static void set_fullscreen(Win *w, bool on) {
     push(e);
 }
 
+static std::string files_of(HDROP d) {
+    std::string all;
+    for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
+        std::wstring f(DragQueryFileW(d, i, nullptr, 0) + 1, 0); DragQueryFileW(d, i, f.data(), (UINT)f.size());
+        std::string u(f.size() * 3, 0); u.resize(strlen((WideCharToMultiByte(CP_UTF8, 0, f.c_str(), -1, u.data(), (int)u.size(), nullptr, nullptr), u.c_str())));
+        all += (all.empty() ? "" : "\n") + win_to_darwin(u);
+    }
+    return all;
+}
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     Win *w = win_by_hwnd(h);
     if (!w) return DefWindowProcW(h, m, wp, l);
@@ -506,12 +521,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     case WM_SETTINGCHANGE: if (l && !lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet")) appearance_changed(); break;
     case WM_GETOBJECT: { LRESULT r; if (mw_uia_object(w->id, h, wp, l, &r)) return r; break; }
     case WM_DROPFILES: {
-        HDROP d = (HDROP)wp; POINT p{}; DragQueryPoint(d, &p); std::string all;
-        for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
-            std::wstring f(DragQueryFileW(d, i, nullptr, 0) + 1, 0); DragQueryFileW(d, i, f.data(), (UINT)f.size());
-            std::string u(f.size() * 3, 0); u.resize(strlen((WideCharToMultiByte(CP_UTF8, 0, f.c_str(), -1, u.data(), (int)u.size(), nullptr, nullptr), u.c_str())));
-            all += (all.empty() ? "" : "\n") + win_to_darwin(u);
-        }
+        HDROP d = (HDROP)wp; POINT p{}; DragQueryPoint(d, &p); std::string all = files_of(d);
         DragFinish(d); dropped(w, all, p.x, p.y);
         return 0;
     }
@@ -776,9 +786,11 @@ static A status_item(int id, int op, const MwImage *img, const char *tip) {
 }
 
 static A ui_thread_op(Req *q);
+#include "dragout.h"
 static const ULONG_PTR OPEN_MAGIC = 0x53434F50, TAKEN_MAGIC = OPEN_MAGIC + 1;   /* TAKEN: has the app taken what it was given? 1 no, 2 yes */
 static LRESULT CALLBACK msgproc(HWND h, UINT m, WPARAM wp, LPARAM l) {
     if (m == WM_APP) { Req *q = (Req *)l; q->r = ui_thread_op(q); return 0; }
+    if (m == WM_APP + 1) { drag_out_run((DragJob *)l); return 0; }
     if (m == WM_INPUT) { raw_input((HRAWINPUT)l); return DefWindowProcW(h, m, wp, l); }
     if (m == WM_COPYDATA) {   /* mw_open_running */
         const COPYDATASTRUCT *c = (const COPYDATASTRUCT *)l;
@@ -814,7 +826,7 @@ static void ui_start() {
         if (HMODULE wm = LoadLibraryW(L"winmm.dll")) if (auto tbp = (tbp_t)GetProcAddress(wm, "timeBeginPeriod")) tbp(1); /* precise timers for games */
         HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         std::thread([ready] {
-            CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); /* the file dialogs need an STA */
+            OleInitialize(nullptr); /* the file dialogs need an STA, drags OLE */
             HINSTANCE hi = GetModuleHandleW(nullptr);
             WNDCLASSEXW wc{sizeof wc};
             wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
@@ -1056,7 +1068,7 @@ static A ui_thread_op(Req *q) {
         if (!w->hwnd) return 0;
         SetWindowLongPtrW(w->hwnd, GWLP_USERDATA, (LONG_PTR)w);
         keep_content_height(w->hwnd, d->h);
-        DragAcceptFiles(w->hwnd, TRUE);
+        { DropHere *t = new DropHere(w->id); if (FAILED(RegisterDragDrop(w->hwnd, t))) DragAcceptFiles(w->hwnd, TRUE); t->Release(); }
         BOOL dark = system_dark();
         DwmSetWindowAttribute(w->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
         if (d->style & UI_STYLE_POPOVER) { int round = 2; DwmSetWindowAttribute(w->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE, Windows 11 */, &round, sizeof round); }
@@ -1082,7 +1094,7 @@ static A ui_thread_op(Req *q) {
             else if (q->c == 1) ShowWindow(w->hwnd, IsWindowVisible(w->hwnd) ? SW_SHOWNOACTIVATE : SW_SHOWNA);
             else { ShowWindow(w->hwnd, SW_SHOW); SetForegroundWindow(w->hwnd); SetFocus(w->hwnd); }
             return 0;
-        case UI_W_CLOSE: mw_uia_closed(w->id, w->hwnd); DestroyWindow(w->hwnd); w->hwnd = nullptr; return 0;
+        case UI_W_CLOSE: mw_uia_closed(w->id, w->hwnd); RevokeDragDrop(w->hwnd); DestroyWindow(w->hwnd); w->hwnd = nullptr; return 0;
         case UI_W_MINIMIZE: ShowWindow(w->hwnd, q->c ? SW_MINIMIZE : SW_RESTORE); return 0;
         case UI_W_FULLSCREEN: set_fullscreen(w, q->c != 0); return 0;
         case UI_W_MIN_SIZE: w->minw = (int)q->c; w->minh = (int)q->d; return 0;
@@ -1733,6 +1745,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_TEST: {
         if (a == 13) { g_test_dark = (int)b; appearance_changed(); return 1; }
         if (a == 12) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; dropped(w, (const char *)c, (int)d, (int)e); return 1; }
+        if (a == 14) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; std::string s = c ? (const char *)c : ""; drag_over(w, c ? &s : nullptr, (int)d, (int)e, !c); return 1; }
         if (a == 4 || a == 5) return on_ui(UI_TEST, a, b, c);   /* status items live on the UI thread */
         std::lock_guard<std::mutex> l(g_test_mu);
         if (a == 7) { if (!b) { g_test_open_dry = true; return 1; } if (g_test_open.empty() || !c) return 0; snprintf((char *)b, (size_t)c, "%s", g_test_open.c_str()); return 1; }
@@ -1848,9 +1861,10 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_APPEARANCE: return system_dark();
     case UI_AX: { if (!a) { mw_uia_say((const char *)b); return 0; } Win *w = win_by_id((uint32_t)a); if (w && w->hwnd) mw_uia_tree((uint32_t)a, w->hwnd, (const char *)b); return 0; }
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (a == 3) return (A)strdup(g_over.c_str()); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_SPELL: return spell((int)a, (const char *)b, (const char *)c, (char *)d, (A)e);
     case UI_LISTEN: return listen_all((uint32_t)a);
+    case UI_DRAG_OUT: return mw_drag_out((int)a, (const char *)b, (const char *)c, (int)d);
     case UI_OTHERS: return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_CLIPBOARD: {

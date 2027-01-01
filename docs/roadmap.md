@@ -58,7 +58,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 **Easier still**
 - A signed Windows installer, so that Windows does not warn about it, and Scion in winget's own repository.
 - Screen readers: the menus Scion draws and its library window on Linux, `NSAccessibilityElement`, text by character on Windows (TextPattern).
-- Drags out to other programs, and views that light up while files from them are over them.
+- Pictures and the files that an app promises, dragged out to other programs.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 
 **Developers**

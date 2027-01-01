@@ -31,6 +31,8 @@ NSString *mw_other_type(NSString *t);                    /* widgets.m: the older
 NSPasteboardItem *mw_pasteboard_item(id writer, NSPasteboard *p); id mw_pasteboard_read(NSPasteboardItem *i, Class k, NSDictionary *options, NSPasteboard *p);
 @interface NSPasteboardItem (MWDeclare) - (void)_mwDeclare:(NSString *)t; @end
 BOOL mw_drag_rows(NSView *v, NSArray *writers, NSArray *frames, NSPasteboard *filled, NSEvent *e);   /* things of a list, with what they look like in it */
+void mw_drag_event(NSWindow *w, NSPoint at, BOOL left);   /* UI_EV_DRAG */
+void mw_drag_out_ended(uint32_t op);                     /* UI_EV_DRAG_END */
 BOOL mw_drag_pending(void);                              /* runs the drag that the event began */
 void mw_drag_draw(NSWindow *w, CGContextRef c);          /* what is dragged, over the window it is in */
 NSDragOperation mw_drag_mask(NSView *v, NSInteger context);

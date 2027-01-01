@@ -71,6 +71,8 @@ AppKit {arch}                      | APPKIT OK            | 0   | - | appkit_{ar
 AppKit: no permissions {arch}      | SESSION OK           | 0   | - | session_{arch}
 AppKit: light and dark {arch}      | APPEARANCE OK        | 0   | - | appearance_{arch}
 AppKit: drags in an app {arch} | DRAGS OK | 0 | - | dragging_{arch}
+AppKit: drags to another program x86_64 | DRAGS OUT OK | 0 | DISPLAY=:80 | dragout_x86_64
+AppKit: drags to another program arm64 | DRAGS OUT OK | 0 | DISPLAY=:81 | dragout_arm64
 AppKit: files dropped {arch}       | DROP OK              | 0   | - | drop_{arch}
 # each with a clipboard of its own
 AppKit: editing text fields x86_64 | TEXT FIELDS OK       | 0   | DISPLAY=:86 | text_fields_x86_64

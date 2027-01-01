@@ -301,6 +301,8 @@ static void handle(const MwEvent *h) {
     }
     NSWindow *w = mw_window_by_id(h->window);
     if (h->type != UI_EV_FOCUS) g_mods = h->modifiers;
+    if (h->type == UI_EV_DRAG_END) { mw_drag_out_ended(h->a); return; }
+    if (h->type == UI_EV_DRAG) { mw_drag_event(w, mw_event_location(h, w), h->a); return; }
     if (h->type == UI_EV_DROP) { mw_drop_event(w, mw_event_location(h, w)); return; }
     NSEvent *e = mw_event_from_host(h, w);
     if (e && w) { dispatch_input(e); return; }
