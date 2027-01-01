@@ -765,11 +765,71 @@ final class _MWAlphaNode: _MWNode, _MWAnimatableNode {
     override func place(_ r: CGRect) { frame = r; children[0].place(r) }
     override func draw(_ g: CGContext) {
         guard alpha > 0.001 else { return }
-        CGContextSaveGState(g); CGContextSetAlpha(g, alpha); super.draw(g); CGContextRestoreGState(g)
+        CGContextSaveGState(g); CGContextSetAlpha(g, alpha)
+        if alpha < 0.999 { CGContextBeginTransparencyLayer(g, nil); super.draw(g); CGContextEndTransparencyLayer(g) } else { super.draw(g) }   // (as one picture: what is under a part of it does not show through)
+        CGContextRestoreGState(g)
     }
     override var isClear: Bool { !solid && (alpha <= 0.001 || super.isClear) }
     override func hit(_ p: CGPoint) -> _MWNode? { alpha <= 0.001 && !solid ? nil : super.hit(p) }
     override var isSpacer: Bool { children[0].isSpacer }
+}
+/// one view, with something done to the picture of it
+class _MWPictureNode: _MWNode {
+    init(_ n: _MWNode) { super.init([n]) }
+    override func size(_ p: _MWProposal) -> CGSize { children[0].size(p) }
+    override func place(_ r: CGRect) { frame = r; children[0].place(r) }
+}
+@_silgen_name("_mwCGContextBeginBlur") func _mwCGContextBeginBlur(_ c: CGContext, _ radius: CGFloat)
+final class _MWBlurNode: _MWPictureNode, _MWAnimatableNode {
+    var radius: CGFloat
+    var animValues: [CGFloat] { get { [radius] } set { radius = newValue[0] } }
+    init(_ n: _MWNode, _ r: CGFloat) { radius = r; super.init(n) }
+    override func draw(_ g: CGContext) {
+        guard radius > 0.1 else { return super.draw(g) }
+        _mwCGContextBeginBlur(g, radius); super.draw(g); CGContextEndTransparencyLayer(g)
+    }
+}
+final class _MWShadowNode: _MWPictureNode, _MWAnimatableNode {
+    let color: CGColor; var animValues: [CGFloat]   // radius, x, y
+    init(_ n: _MWNode, _ c: CGColor, _ r: CGFloat, _ o: CGSize) { color = c; animValues = [r, o.width, o.height]; super.init(n) }
+    override func draw(_ g: CGContext) {
+        CGContextSaveGState(g); CGContextSetShadowWithColor(g, CGSize(width: animValues[1], height: -animValues[2]), animValues[0] * 2, color)
+        CGContextBeginTransparencyLayer(g, nil); super.draw(g); CGContextEndTransparencyLayer(g); CGContextRestoreGState(g)
+    }
+}
+/// panes side by side (or one over the other) whose dividers are dragged. What each was moved by is kept in the host
+final class _MWSplitNode: _MWNode {
+    let axis: Axis, key: String; unowned let host: _MWHostView
+    private var held: (i: Int, from: CGFloat, was: CGFloat)?
+    private var stack: _MWNode { children[0] }
+    private var bars: [Int] { stack.children.indices.filter { stack.children[$0] is _MWDividerNode } }
+    init(_ c: _MWContext, _ axis: Axis, _ nodes: [_MWNode]) { self.axis = axis; key = c.path + "#moved"; host = c.host; super.init([_MWStackNode(axis, spacing: 0, cross: .center, nodes)]) }
+    private var moved: [CGFloat] { get { host.store[key] as? [CGFloat] ?? [] } set { host.store[key] = newValue } }
+    override func size(_ p: _MWProposal) -> CGSize { stack.size(p) }
+    override func place(_ r: CGRect) {
+        frame = r; stack.place(r)
+        let by = moved, at = bars, n = stack.children; guard by.contains(where: { $0 != 0 }) else { return }
+        func lo(_ f: CGRect) -> CGFloat { axis == .horizontal ? f.minX : f.minY }; func long(_ f: CGRect) -> CGFloat { axis == .horizontal ? f.width : f.height }
+        func put(_ x: _MWNode, _ a: CGFloat, _ l: CGFloat) { x.place(axis == .horizontal ? CGRect(x: a, y: r.minY, width: l, height: r.height) : CGRect(x: r.minX, y: a, width: r.width, height: l)) }
+        func least(_ x: _MWNode) -> CGFloat { max(20, x.size(.along(axis, main: 0, cross: r.size.cross(axis))).main(axis)) }
+        var start = lo(r)
+        for (k, i) in at.enumerated() where i > 0 && i + 1 < n.count {
+            let bar = long(n[i].frame), next = k + 1 < at.count ? lo(n[at[k + 1]].frame) : lo(r) + long(r)
+            let x = max(start + least(n[i - 1]), min(lo(n[i].frame) + (k < by.count ? by[k] : 0), next - bar - least(n[i + 1])))
+            put(n[i - 1], start, x - start); put(n[i], x, bar); start = x + bar
+        }
+        if let l = n.last, !(l is _MWDividerNode) { put(l, start, lo(r) + long(r) - start) }
+    }
+    override func hit(_ p: CGPoint) -> _MWNode? { bar(p) != nil ? self : super.hit(p) }
+    private func bar(_ p: CGPoint) -> Int? { bars.firstIndex { let f = stack.children[$0].frame; return (axis == .horizontal ? f.insetBy(dx: -3, dy: 0) : f.insetBy(dx: 0, dy: -3)).contains(p) } }
+    private func along(_ p: CGPoint) -> CGFloat { axis == .horizontal ? p.x : p.y }
+    override func mouseDown(_ p: CGPoint, _ e: NSEvent) { held = bar(p).map { ($0, along(p), $0 < moved.count ? moved[$0] : 0) } }
+    override func mouseDragged(_ p: CGPoint, _ e: NSEvent) {
+        guard let h = held else { return }
+        var m = moved; while m.count <= h.i { m.append(0) }
+        m[h.i] = h.was + along(p) - h.from; moved = m; place(frame)
+    }
+    override func mouseUp(_ p: CGPoint, _ e: NSEvent) { held = nil }
 }
 final class _MWClipNode: _MWNode {
     let shape: (CGRect) -> Path
@@ -795,7 +855,7 @@ public protocol _ViewTraitKey {
 extension _TraitWritingModifier: _MWModifier {
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let nodes = content(c)
-        for n in nodes { (value as? _MWTagValue)?.apply(n); n.traits[String(describing: Trait.self)] = value; if Trait.self == LayoutPriorityTraitKey.self { n.priority = value as! Double } }
+        for n in nodes { (value as? _MWTagValue)?.apply(n); n.traits[String(describing: Trait.self)] = value; if Trait.self == LayoutPriorityTraitKey.self { n.priority = value as! Double } else if Trait.self == ZIndexTraitKey.self { _MWNode.anyZ = true } }
         return nodes
     }
 }
@@ -819,7 +879,7 @@ extension View {
 @usableFromInline struct LayoutPriorityTraitKey: _ViewTraitKey {
     @inlinable static var defaultValue: Double { 0 }
 }
-@usableFromInline struct ZIndexTraitKey: _ViewTraitKey {   /* ponytail: recorded, siblings still draw in order */
+@usableFromInline struct ZIndexTraitKey: _ViewTraitKey {
     @inlinable static var defaultValue: Double { 0.0 }
     @usableFromInline typealias Value = Double
 }
@@ -838,7 +898,10 @@ public protocol PreferenceKey {
     static func reduce(value: inout Self.Value, nextValue: () -> Self.Value)
     static var _isReadableByHost: Bool { get }
     static var _includesRemovedValues: Bool { get }
+    static func _preferenceValuesEqual(_ a: Self.Value, _ b: Self.Value) -> Bool
 }
+extension PreferenceKey { public static func _preferenceValuesEqual(_ a: Self.Value, _ b: Self.Value) -> Bool { false } }
+extension PreferenceKey where Self.Value: Equatable { public static func _preferenceValuesEqual(_ a: Self.Value, _ b: Self.Value) -> Bool { a == b } }
 extension PreferenceKey {
     public static var _isReadableByHost: Bool { false }
     public static var _includesRemovedValues: Bool { false }
@@ -961,15 +1024,14 @@ extension View {
     @inlinable public func coordinateSpace<T>(name: T) -> some View where T: Hashable { return modifier(_CoordinateSpaceModifier(name: name)) }
 }
 
-// visual effects the drawing here has no means for (CoreGraphics draws no shadows or filters): the view as it is.
-// ponytail: blur, brightness and shadow change nothing
+// effects on the view as a whole: it is drawn in a layer of its own. ponytail: brightness changes nothing, and controls that are AppKit's views are out of the layer
 @frozen public struct _BlurEffect: ViewModifier, Equatable, _MWModifier {
     public var radius: CGFloat
     public var isOpaque: Bool
     @inlinable public init(radius: CGFloat, opaque: Bool) { self.radius = radius; self.isOpaque = opaque }
     public var animatableData: CGFloat { get { radius } set { radius = newValue } }
     public typealias Body = Never
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c).map { _MWBlurNode($0, radius) } }
 }
 @frozen public struct _BrightnessEffect: ViewModifier, Equatable, _MWModifier {
     public var amount: Double
@@ -984,7 +1046,7 @@ extension View {
     public var offset: CGSize
     @inlinable public init(color: Color, radius: CGFloat, offset: CGSize) { self.color = color; self.radius = radius; self.offset = offset }
     public typealias Body = Never
-    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { content(c) }
+    func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] { let k = (color as _MWPaint)._mwColor(c.env).cgColor; return content(c).map { _MWShadowNode($0, k, radius, offset) } }
 }
 /// a rotation in 3D seen face on: each axis shrinks by the cosine of how far it turns (180 degrees mirrors)
 @frozen public struct _Rotation3DEffect: ViewModifier, Equatable, _MWModifier {

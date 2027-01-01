@@ -89,13 +89,15 @@ public struct Settings<Content>: Scene, _MWScene where Content: View {
 
 public struct MenuBarExtra<Label, Content>: Scene, _MWScene where Label: View, Content: View {
     let title: String, image: String?, content: () -> Content
-    var isInserted: Binding<Bool>? = nil
+    var isInserted: Binding<Bool>? = nil, label: AnyView? = nil
     public typealias Body = Never
     public var body: Never { _primitive("MenuBarExtra") }
     func _mwCollect(_ l: _MWSceneList) {
         if let b = isInserted, !b.wrappedValue { return }   // the item is only inserted while the binding is true
         let item = NSStatusBar.system.statusItem(withLength: -1)
-        if let i = image { item.button?.image = NSImage(systemSymbolName: i, accessibilityDescription: title) } else { item.button?.title = title }
+        if let l = label {   // ponytail: a picture of it, as it is when the app starts
+            let i = MainActor.assumeIsolated { ImageRenderer(content: l).nsImage }; i?.isTemplate = true; item.button?.image = i
+        } else if let i = image { item.button?.image = NSImage(systemSymbolName: i, accessibilityDescription: title) } else { item.button?.title = title }
         let c = content
         let target = _MWMenuTarget {
             guard let b = item.button else { return }
@@ -107,6 +109,10 @@ public struct MenuBarExtra<Label, Content>: Scene, _MWScene where Label: View, C
         item.button?.action = #selector(_MWMenuTarget.fire(_:))
         _mwKeepAlive.append(item)
     }
+}
+extension MenuBarExtra {
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) { title = ""; image = nil; let c = content(); self.content = { c }; self.label = AnyView(label()) }
+    public init(isInserted: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) { self.init(content: content, label: label); self.isInserted = isInserted }
 }
 extension MenuBarExtra where Label == Text {
     public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content) { title = Text(titleKey)._mwPlain; image = systemImage; let c = content(); self.content = { c } }

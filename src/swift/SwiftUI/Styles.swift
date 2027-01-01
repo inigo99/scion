@@ -124,11 +124,11 @@ public struct VSplitView<Content>: View where Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("VSplitView") }
 }
-extension VSplitView: _MWResolvable {   // ponytail: the divider does not move, as HSplitView's
+extension VSplitView: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         var nodes: [_MWNode] = []
         for (i, n) in _mwResolve(content, c).enumerated() { if i > 0 { nodes.append(_MWDividerNode()) }; nodes.append(n) }
-        return [_MWStackNode(.vertical, spacing: 0, cross: .center, nodes)]
+        return [_MWSplitNode(c, .vertical, nodes)]
     }
 }
 

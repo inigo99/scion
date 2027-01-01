@@ -5,6 +5,10 @@
 - **Long texts, large lists and Swift apps are much quicker.** A key in a text of 8000 lines took 420 ms and takes 3, and opening it is five times as fast on Linux. Weak tables, styled text,
   notifications, sets of indexes and searches no longer slow down with the square of what they hold, and Swift reads the strings of Objective-C where they are
   ([docs/performance.md](docs/performance.md#what-was-done)). An app at rest wakes the processor less than half as often.
+- **Shadows and blur are drawn**, in SwiftUI, in AppKit (`NSShadow`, a view's or a layer's) and in Core Graphics, and what is half transparent is so as one picture: its parts do not show through each other.
+- **SwiftUI**: shapes that an app draws from 0, 0 are where their view is (they went to the corner of the window). `zIndex` puts views in front, a click on a column's title sorts a table, the dividers of split views
+  are dragged, and label styles of the app's own, sliders with labels, and popovers for an item are there.
+- **Swift Charts**: bars, stacked or in groups, sectors, rectangles, rules, annotations and the legend.
 - **The glass look of macOS 26, for any app.** Turn it on in Scion's window, in **Settings**, or for one app in its menu: its buttons, fields, tabs, menus, bars, side panels and popovers are made of glass that blurs and
   bends what is behind, and so is Scion's own window. On Windows 11 (22H2 or newer) the desktop shows through the windows. It is off by default. The glass that apps draw
   themselves (`NSGlassEffectView`, SwiftUI's `glassEffect` and `.glass` buttons) is real too, on or off; most ask first whether this is macOS 26, and Scion says 14.6: `SCION_MACOS=26.0` tells them it is.

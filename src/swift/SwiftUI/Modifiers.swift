@@ -17,7 +17,7 @@ import AppKit
     public typealias Body = Never
     func _mwModify(_ c: _MWContext, _ content: @escaping (_MWContext) -> [_MWNode]) -> [_MWNode] {
         let s = shape
-        return content(c).map { _MWClipNode($0) { s.path(in: $0) } }
+        return content(c).map { _MWClipNode($0) { _mwPlaced(s, $0) } }
     }
 }
 @frozen public struct _BackgroundModifier<Background>: ViewModifier, _MWModifier where Background: View {

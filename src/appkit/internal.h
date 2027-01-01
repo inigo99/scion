@@ -47,7 +47,7 @@ void mw_get_last_mouse_delta(int32_t *dx, int32_t *dy);
 
 /* drawing (draw.m, cgdraw.m) */
 CGContextRef mw_cg(void);                                /* the current NSGraphicsContext's CGContext */
-void _mwCGContextSetCTM(CGContextRef c, CGAffineTransform t);
+void _mwCGContextSetCTM(CGContextRef c, CGAffineTransform t); void _mwCGContextSetUnit(CGContextRef c, CGFloat u); BOOL _mwCGContextShaded(CGContextRef c);
 void _mwCGContextClipToRectAligned(CGContextRef c, CGRect r); /* clip box rounded to device pixels (cheap) */
 NSSize mw_text_size(NSString *s, NSFont *f);             /* points; one line per '\n' */
 NSSize mw_text_size_wrapped(NSString *s, NSFont *f, CGFloat maxWidth);
@@ -87,6 +87,7 @@ void mw_stroke_round(NSRect r, CGFloat radius, CGFloat width, NSColor *c);
 @interface NSSplitView (MWLayout) - (NSSize)_mwLeast; - (void)_mwGrowWindow; @end
 @interface NSBox (MWLayout) - (NSEdgeInsets)_mwInsets; @end
 @interface NSStackView (MWLayout) - (NSArray *)_shown; - (NSStackViewGravity)_mwGravityOf:(NSView *)v; @end
+BOOL mw_layer_shadow(CALayer *l, CGContextRef c, BOOL flipped);   /* sets the layer's shadow in c, if it has one */
 void mw_clip_to_layer(CALayer *l, CGContextRef c);              /* layers.m: its mask */
 void mw_draw_sublayers(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped);
 void mw_solve_layout(NSView *root);                     /* layout.m: Auto Layout for the subtree */

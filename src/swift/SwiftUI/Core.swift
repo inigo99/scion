@@ -222,11 +222,13 @@ public struct _DynamicPropertyBuffer {}
 public protocol DynamicProperty {
     static func _makeProperty<V>(in buffer: inout _DynamicPropertyBuffer, container: _GraphValue<V>, fieldOffset: Int, inputs: inout _GraphInputs)
     static var _propertyBehaviors: UInt32 { get }
+    static var _propertyStorageSize: Int? { get }
     mutating func update()
 }
 extension DynamicProperty {
     public static func _makeProperty<V>(in buffer: inout _DynamicPropertyBuffer, container: _GraphValue<V>, fieldOffset: Int, inputs: inout _GraphInputs) {}
     public static var _propertyBehaviors: UInt32 { 0 }
+    public static var _propertyStorageSize: Int? { nil }
     public mutating func update() {}
 }
 

@@ -152,18 +152,18 @@ extension Animatable where Self.AnimatableData == EmptyAnimatableData {
     public mutating func addQuadCurve(to p: CGPoint, control cp: CGPoint) { CGPathAddQuadCurveToPoint(mutable(), nil, cp.x, cp.y, p.x, p.y) }
     public mutating func addCurve(to p: CGPoint, control1 a: CGPoint, control2 b: CGPoint) { CGPathAddCurveToPoint(mutable(), nil, a.x, a.y, b.x, b.y, p.x, p.y) }
     public mutating func closeSubpath() { CGPathCloseSubpath(mutable()) }
-    public mutating func addRect(_ r: CGRect, transform: CGAffineTransform = .identity) { CGPathAddRect(mutable(), nil, r) }
-    public mutating func addRects(_ rs: [CGRect], transform: CGAffineTransform = .identity) { for r in rs { addRect(r) } }
+    public mutating func addRect(_ r: CGRect, transform: CGAffineTransform = .identity) { var t = transform; CGPathAddRect(mutable(), &t, r) }
+    public mutating func addRects(_ rs: [CGRect], transform: CGAffineTransform = .identity) { for r in rs { addRect(r, transform: transform) } }
     public mutating func addRoundedRect(in r: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous, transform: CGAffineTransform = .identity) {
         let w = min(cornerSize.width, r.width / 2), h = min(cornerSize.height, r.height / 2)
-        CGPathAddRoundedRect(mutable(), nil, r, max(0, w), max(0, h))
+        var t = transform; CGPathAddRoundedRect(mutable(), &t, r, max(0, w), max(0, h))
     }
-    public mutating func addEllipse(in r: CGRect, transform: CGAffineTransform = .identity) { CGPathAddEllipseInRect(mutable(), nil, r) }
+    public mutating func addEllipse(in r: CGRect, transform: CGAffineTransform = .identity) { var t = transform; CGPathAddEllipseInRect(mutable(), &t, r) }
     public mutating func addArc(center: CGPoint, radius: CGFloat, startAngle: Angle, endAngle: Angle, clockwise: Bool, transform: CGAffineTransform = .identity) {
-        CGPathAddArc(mutable(), nil, center.x, center.y, radius, startAngle.radians, endAngle.radians, clockwise)
+        var t = transform; CGPathAddArc(mutable(), &t, center.x, center.y, radius, startAngle.radians, endAngle.radians, clockwise)
     }
     public mutating func addLines(_ ps: [CGPoint]) { guard let f = ps.first else { return }; move(to: f); for p in ps.dropFirst() { addLine(to: p) } }
-    public mutating func addPath(_ path: Path, transform: CGAffineTransform = .identity) { CGPathAddPath(mutable(), nil, path.cgPath) }
+    public mutating func addPath(_ path: Path, transform: CGAffineTransform = .identity) { var t = transform; CGPathAddPath(mutable(), &t, path.cgPath) }
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> Path { applying(CGAffineTransform(a: 1, b: 0, c: 0, d: 1, tx: dx, ty: dy)) }
     public func applying(_ t: CGAffineTransform) -> Path {
         let m: CGMutablePath = CGPathCreateMutable()
@@ -184,6 +184,8 @@ extension Animatable where Self.AnimatableData == EmptyAnimatableData {
     var path: Path, start: CGFloat, end: CGFloat
     @usableFromInline static func == (a: TrimmedPath, b: TrimmedPath) -> Bool { a.path == b.path && a.start == b.start && a.end == b.end }
 }
+/// a shape where it goes: it is asked for its path in a rectangle that starts at 0, 0, and many count on that
+func _mwPlaced<S: Shape>(_ s: S, _ r: CGRect) -> Path { let p = s.path(in: CGRect(origin: .zero, size: r.size)); return r.origin == .zero ? p : p.offsetBy(dx: r.minX, dy: r.minY) }
 extension Path: Shape {
     public func path(in rect: CGRect) -> Path { self }
 }
@@ -264,7 +266,7 @@ extension _ShapeView: _MWResolvable {
         if shape is _MWStroked {
             return [_MWShapeNode(shape) { g, r, s in if let st = s as? _MWStroked { _mwStroke(g, st._mwPath(r), color, st._mwStyle) } }]
         }
-        let n = _MWShapeNode(shape) { g, r, s in _mwFill(g, s.path(in: r), color, eo: eo, gradient: gradient, in: r) }
+        let n = _MWShapeNode(shape) { g, r, s in _mwFill(g, _mwPlaced(s, r), color, eo: eo, gradient: gradient, in: r) }
         n.clear = color.alphaComponent == 0 && gradient == nil
         return [n]
     }
@@ -297,7 +299,7 @@ public struct _MWStrokeView<S: Shape, Style: ShapeStyle>: View, _MWResolvable {
     public var body: Never { _primitive("stroke") }
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         let color = _mwColor(style, c.env), st = stroke, ins = inset
-        return [_MWShapeNode(shape) { g, r, s in _mwStroke(g, s.path(in: r.insetBy(dx: ins, dy: ins)), color, st) }]
+        return [_MWShapeNode(shape) { g, r, s in _mwStroke(g, _mwPlaced(s, r.insetBy(dx: ins, dy: ins)), color, st) }]
     }
 }
 func _mwStroke(_ g: CGContext, _ p: Path, _ color: NSColor, _ st: StrokeStyle) {
@@ -439,7 +441,7 @@ final class _MWPolylines {
 protocol _MWStroked { var _mwStyle: StrokeStyle { get }; func _mwPath(_ r: CGRect) -> Path }
 extension _StrokedShape: _MWStroked {
     var _mwStyle: StrokeStyle { style }
-    func _mwPath(_ r: CGRect) -> Path { shape.path(in: r) }
+    func _mwPath(_ r: CGRect) -> Path { _mwPlaced(shape, r) }
 }
 extension InsettableShape {
     @inlinable public func strokeBorder<S>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View where S: ShapeStyle {

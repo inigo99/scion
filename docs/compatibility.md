@@ -70,7 +70,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   battery, `IOPSCopyPowerSourcesInfo`).
 - **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2, libxml2, QuickJS (behind JavaScriptCore) and libncurses' terminfo calls.
 - **AppKit for document apps:** Cocoa bindings (`NSArrayController`, `NSTreeController`, `NSObjectController`; KVO along a whole key path; no Core Data), tables and outlines of cells or views with
-  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views, grid views and layout guides, layers added to a view (no shadows).
+  headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views, grid views and layout guides, layers added to a view, with their shadows.
 - **Web pages:** `WKWebView` and the older `WebView`, with scripts both ways and the app's own schemes, painted by WebKitGTK (Linux) or by the Edge, Chrome, Brave, Opera or Chromium of the
   machine; Windows without any of them uses its WebView2.
 - **JavaScriptCore:** the C interface and the Objective-C one (`JSContext`, `JSValue`, `JSExport`, blocks as functions), on QuickJS-ng: ES2023, no JIT, no inspector.
@@ -142,17 +142,16 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `animatableData`, `trim(from:to:)`, `RoundedRectangle`'s corners) and an app's `Animatable` views and modifiers;
   form pieces (`GroupBox`, collapsible sections, lists with a set of selected rows, text field styles and formatters,
   `onSubmit`, `searchable`, `safeAreaInset`, `FocusState`, the two-value `onChange`, `StrokeShapeView`) and tables
-  (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
+  (`Table`, `TableColumn`, with a selection and an order that a click on a title changes), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
   JSON5, attributes by key path, notifications as messages (`NotificationCenter.MainActorMessage`), `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
   interpolated `String(localized:)`, `Locale.Language`, CryptoKit (SHA-256, SHA-384 and SHA-512, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, Curve25519; no NIST curves) and
-  Network (TCP and UDP, also with the types of macOS 26: `NetworkListener`, `NetworkConnection`; no TLS or Bonjour); `Transferable` (CoreTransferable); StoreKit, which answers that there is no store and nothing is for sale; Swift Charts (`Chart`, line, point and area marks over
-  numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar,
-  rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
-  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color);
-  `HSplitView` and `VSplitView` cannot be resized yet), `LabeledContentStyle` and `DisclosureGroupStyle` of the app's own, `TableRow` and sections in tables, `Tab`, `TimelineView`, `ContentUnavailableView`, `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
-  `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Context menus, `@FocusState`, `openWindow` and `dismiss` work;
-  accessibility focus, move and exit commands, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
+  Network (TCP and UDP, also with the types of macOS 26: `NetworkListener`, `NetworkConnection`; no TLS or Bonjour); `Transferable` (CoreTransferable); StoreKit, which answers that there is no store and nothing is for sale; Swift Charts (`Chart`, line, point, area, bar, rectangle, rule and sector marks over
+  numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains, stacks, groups, annotations and a legend; no selection or
+  scrolling); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
+  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color)), `LabeledContentStyle` and `DisclosureGroupStyle` of the app's own, `TableRow` and sections in tables, `Tab`, `TimelineView`, `ContentUnavailableView`, `GestureState`, `position`, `zIndex` and
+  `rotation3DEffect` (seen face on); blur and shadows (not of controls that are AppKit's, nor brightness). Context menus, `@FocusState`, `openWindow` and `dismiss` work;
+  accessibility focus, symbol variants, swipe actions and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Location:** CoreLocation (`CLLocationManager`: authorization, one-shot and continuous updates, the distance filter;
   `CLLocation`), with the host's location: GeoClue on Linux, Windows' location service (when Settings > Privacy > Location lets
   desktop apps use it), or `SCION_LOCATION` (see [environment.md](environment.md)). Geocoding (`CLGeocoder`) is opt-in with `SCION_GEOCODER` and finds nothing without it; heading is reported as on a Mac without a compass. Not there yet: regions and visits.
@@ -173,7 +172,7 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 - **Text and fonts:** each run is drawn by the host's text renderer (GDI on Windows, FreeType on Linux), so there are no
   glyph outlines (`CTFontCreatePathForGlyph`), font features or vertical text, and lines are laid out left to right
   (no bidirectional reordering). A glyph is its character. No input methods. Spelling needs a dictionary: a language of Windows, or on Linux `libenchant-2-2` and `hunspell-en-us`, `hunspell-es`...
-- **Graphics:** no OpenGL 4; CoreAnimation's layers are drawn where they end up, without animations or shadows; no text in PDF files.
+- **Graphics:** no OpenGL 4; CoreAnimation's layers are drawn where they end up, without animations; no text in PDF files.
 - **Media:** no AVFoundation, video or audio input.
 - **Services:** no iCloud, Keychain (its functions answer that nothing is stored), StoreKit or system XPC services (an app's own, in its `XPCServices`, do run: what crosses is what can be archived). App Intents never run.
 - **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks need

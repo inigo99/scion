@@ -250,7 +250,16 @@ class _MWNode {
     }
     func draw(_ g: CGContext) {
         guard !isHidden else { return }
-        for ch in children { ch.render(g) }
+        for ch in layered { ch.render(g) }
+    }
+    /// .zIndex: its own, or that of the one view it wraps
+    nonisolated(unsafe) static var anyZ = false
+    private var z: Double { var n = self; while true { if let v = n.traits["ZIndexTraitKey"] as? Double { return v }; guard n.children.count == 1 else { return 0 }; n = n.children[0] } }
+    /// the children from the back to the front
+    var layered: [_MWNode] {
+        guard Self.anyZ, children.count > 1 else { return children }
+        let zs = children.map(\.z); guard zs.contains(where: { $0 != zs[0] }) else { return children }
+        return children.indices.sorted { zs[$0] != zs[$1] ? zs[$0] < zs[$1] : $0 < $1 }.map { children[$0] }
     }
     /// a fill of a fully transparent color; and a contentShape, which makes what it is on solid for the mouse
     var clear = false, solid = false
@@ -259,7 +268,7 @@ class _MWNode {
     /// the node under `p` that handles mouse events, deepest first
     func hit(_ p: CGPoint) -> _MWNode? {
         guard !isHidden else { return nil }
-        for ch in children.reversed() { if let h = ch.hit(p) { return h } }
+        for ch in layered.reversed() { if let h = ch.hit(p) { return h } }
         return handlesMouse && frame.contains(p) ? self : nil
     }
     var handlesMouse: Bool { false }

@@ -375,6 +375,7 @@ static void draw_line_runs(CGContextRef c, _MWCTLine *l, CGAffineTransform place
             CGRect r = CGRectApplyAffineTransform(CGRectMake(run->x, -run->descent + run->baseline, run->width, run->ascent + run->descent), place);
             CGContextSaveGState(c); CGContextSetFillColorWithColor(c, bg); CGContextFillRect(c, r); CGContextRestoreGState(c);
         }
+        NSShadow *sh = run->attrs[NSShadowAttributeName]; if (sh) { CGContextSaveGState(c); CGContextSetShadowWithColor(c, NSSizeToCGSize(sh.shadowOffset), sh.shadowBlurRadius, (sh.shadowColor ?: [NSColor colorWithCalibratedWhite:0 alpha:1 / 3.]).CGColor); CGContextBeginTransparencyLayer(c, NULL); }
         CGPoint p = CGPointApplyAffineTransform(CGPointMake(run->x, run->baseline), place);
         if (run->text) mw_draw_text_line(c, run->text, run->font, run->color, p);
         else {   /* tabs: piece by piece */
@@ -410,6 +411,7 @@ static void draw_line_runs(CGContextRef c, _MWCTLine *l, CGAffineTransform place
             if ((style & 0xff) == kCTUnderlineStyleDouble) CGContextFillRect(c, CGRectApplyAffineTransform(CGRectMake(run->x, run->baseline + y - th / 2 - 2, run->width - trail, th), place));
             CGContextRestoreGState(c);
         }
+        if (sh) { CGContextEndTransparencyLayer(c); CGContextRestoreGState(c); }
     }
 }
 static CGAffineTransform text_place(CGContextRef c, CGFloat dx, CGFloat dy) {
