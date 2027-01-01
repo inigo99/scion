@@ -571,8 +571,10 @@ final class _MWSelectableNode: _MWAppKitNode {
             let v = NSTextView(frame: .zero); v.isEditable = false; v.isSelectable = true; v.drawsBackground = false; v.textContainerInset = .zero; v.textContainer?.lineFragmentPadding = 0; return v
         }
         if let s = v.textStorage, !s.isEqual(to: t.string) { s.setAttributedString(t.string) }
-        super.init(v); sizer = { t.size($0) }
+        super.init(v); sizer = { t.size($0) }; children = [t]   // (what it says, for screen readers; the text view draws it)
     }
+    override func place(_ r: CGRect) { super.place(r); own.place(r) }
+    override func draw(_ g: CGContext) {}
     override var text: String? { own.string.string }
     override var ownBaseline: CGFloat? { own.ownBaseline }
 }
