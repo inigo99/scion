@@ -896,29 +896,26 @@ void objc_copyCppObjectAtomic(void *dst, const void *src, void (*cp)(void *, con
 void objc_enumerationMutation(id o) { die2("collection mutated while being enumerated", 0); }
 void objc_setEnumerationMutationHandler(void (*h)(id)) {}
 
-/* @synchronized: recursive locks keyed by object */
-struct synclock { id obj; void *owner; int depth; pthread_mutex_t m; struct synclock *next; };
-static pthread_mutex_t synclist_lock; static struct synclock *synclocks;
-static struct synclock *sync_for(id o) {
-    pthread_mutex_lock(&synclist_lock);
-    struct synclock *s = synclocks;
-    while (s && s->obj != o) s = s->next;
-    if (!s) { s = calloc(1, sizeof *s); s->obj = o; s->next = synclocks; synclocks = s; }
-    pthread_mutex_unlock(&synclist_lock);
-    return s;
-}
+/* @synchronized: recursive locks keyed by object. An object has one only while a thread is in it or waits for it; then it is kept for another */
+struct synclock { id obj; void *owner; int depth, users; pthread_mutex_t m; struct synclock *next; };
+static pthread_mutex_t synclist_lock; static struct synclock *synclocks, *sync_spare;
 int objc_sync_enter(id o) {
     if (!o) return 0;
-    struct synclock *s = sync_for(o); void *me = pthread_self();
+    void *me = pthread_self(); pthread_mutex_lock(&synclist_lock);
+    struct synclock *s = synclocks; while (s && s->obj != o) s = s->next;
+    if (!s) { if ((s = sync_spare)) sync_spare = s->next; else s = calloc(1, sizeof *s); s->obj = o; s->next = synclocks; synclocks = s; }
+    s->users++; pthread_mutex_unlock(&synclist_lock);
     if (s->owner == me) { s->depth++; return 0; }
     pthread_mutex_lock(&s->m); s->owner = me; s->depth = 1; return 0;
 }
 int objc_sync_exit(id o) {
     if (!o) return 0;
-    struct synclock *s = sync_for(o);
-    if (s->owner != pthread_self()) return -1;
+    pthread_mutex_lock(&synclist_lock);
+    struct synclock **at = &synclocks, *s; while ((s = *at) && s->obj != o) at = &s->next;
+    if (!s || s->owner != pthread_self()) { pthread_mutex_unlock(&synclist_lock); return -1; }
     if (--s->depth == 0) { s->owner = 0; pthread_mutex_unlock(&s->m); }
-    return 0;
+    if (--s->users == 0) { *at = s->next; s->obj = 0; s->next = sync_spare; sync_spare = s; }
+    pthread_mutex_unlock(&synclist_lock); return 0;
 }
 
 /* ===================================================================== exceptions (Apple's modern ABI)

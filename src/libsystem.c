@@ -856,6 +856,7 @@ static void tc_flush(void) {   /* a thread ends: its cached blocks go back to ev
     gunlock((uint32_t *)&malloc_lock);
 }
 void *malloc(size_t n) {
+    if (n >> 47) return 0;   /* more than there is to address: the sums below would wrap around */
     size_t need = n + sizeof(struct mhdr);
     if (need > (16u << (NCLS - 1))) {
         struct mhdr *h = mmap(0, need, 3, D_MAP_ANON | D_MAP_PRIVATE, -1, 0);
@@ -897,9 +898,11 @@ void free(void *p) {
     *(void **)h = freelist[c]; freelist[c] = h;
     gunlock((uint32_t *)&malloc_lock);
 }
-void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
+void *calloc(size_t a, size_t b) { size_t n; if (__builtin_mul_overflow(a, b, &n)) return 0; void *p = malloc(n); if (p) memset(p, 0, n); return p; }
 int posix_memalign(void **p, size_t al, size_t n) {
     if (al & (al - 1) || al < sizeof(void *)) return D_EINVAL;
+    if (n >> 47) return D_ENOMEM;
+    if (n >> 47) return D_ENOMEM;
     if (al <= 16) { *p = malloc(n); return *p ? 0 : D_ENOMEM; }
     char *r = malloc(n + al); if (!r) return D_ENOMEM;
     char *q = (char *)(((uintptr_t)r + al) & ~(uintptr_t)(al - 1));   /* 16 bytes or more after r: a header fits before it */
