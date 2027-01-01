@@ -27,6 +27,7 @@
 - **Side panels, forms and grids of SwiftUI take the room they need**: an inspector opens at its width from its button in the toolbar, a frame with only a minimum does not grow past what is in it, long texts in a grid
   wrap, labels stand on the line of their control, and a check box's second text goes under the first, smaller. Settings of apps such as CotEditor look as they do on a Mac.
 - **An app's own services run** (XPC: `NSXPCConnection` to what is in its `XPCServices`): each in a process of its own, started again if it ends. Syntax Highlight has its settings and themes with it.
+- A program started by a relative path knows its folder and its own file (`NSBundle.mainBundle`).
 - A window without a title shows the app's name, in the bar and in the task bar.
 - **Files that an app opens with secure decoding cannot make it create objects it did not ask for** (`NSSecureCoding`): a class of the app that is not in its list, or is not ready for that, is refused before it is made.
 - **Spelling**: apps that check it underline what is wrong as you type, and the right button gives the words it could be. It uses the languages of Windows, or the dictionaries of your Linux (enchant, with hunspell's).
