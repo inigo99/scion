@@ -352,9 +352,6 @@ static int move_over(NSFileManager *m, NSString *n, NSString *o) {
 - (BOOL)getRelationship:(NSInteger *)r ofDirectoryAtURL:(NSURL *)d toItemAtURL:(NSURL *)i error:(NSError **)e { NSString *a = [[d URLByStandardizingPath] path], *b = [[i URLByStandardizingPath] path]; *r = [a isEqualToString:b] ? 1 : [b hasPrefix:[a hasSuffix:@"/"] ? a : [a stringByAppendingString:@"/"]] ? 0 : 2; return YES; }
 - (BOOL)getRelationship:(NSInteger *)r ofDirectory:(NSUInteger)d inDomain:(NSUInteger)m toItemAtURL:(NSURL *)i error:(NSError **)e { NSURL *u = [[self URLsForDirectory:d inDomains:m ? m : 1] firstObject]; if (!u) { *r = 2; return YES; } return [self getRelationship:r ofDirectoryAtURL:u toItemAtURL:i error:e]; }
 @end
-@implementation NSProgress (ScionMore)
-- (void)becomeCurrentWithPendingUnitCount:(int64_t)n {} - (void)resignCurrent {} - (void)setFileOperationKind:(NSString *)k {} - (void)setUserInfoObject:(id)o forKey:(NSString *)k {}
-@end
 @implementation NSSet (ScionAdding) - (NSSet *)setByAddingObjectsFromSet:(NSSet *)o { NSMutableSet *s = [[self mutableCopy] autorelease]; [s unionSet:o]; return s; } @end
 @implementation NSDictionary (ScionFileAttributes) - (NSString *)fileType { return self[NSFileType]; } - (unsigned long long)fileSize { return [self[NSFileSize] unsignedLongLongValue]; } - (NSUInteger)filePosixPermissions { return [self[NSFilePosixPermissions] unsignedIntegerValue]; } - (NSString *)fileOwnerAccountName { return self[NSFileOwnerAccountName]; } - (NSDate *)fileCreationDate { return self[NSFileCreationDate]; } - (NSUInteger)fileSystemFileNumber { return [self[NSFileSystemFileNumber] unsignedIntegerValue]; } - (NSDate *)fileModificationDate { return self[NSFileModificationDate]; } @end
 

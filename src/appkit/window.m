@@ -637,8 +637,8 @@ static void mw_key_views(NSView *v, NSMutableArray *out) {
     if (field || text) { [out addObject:v]; return; }
     for (NSView *s in v.subviews) mw_key_views(s, out);
 }
-- (void)_mwSelectKeyView:(int)dir {
-    NSResponder *fr = [self firstResponder];
+- (void)_mwSelectKeyView:(int)dir { [self _mwSelectKeyView:dir from:[self firstResponder]]; }
+- (void)_mwSelectKeyView:(int)dir from:(NSResponder *)fr {
     NSView *cur = [fr isKindOfClass:[NSView class]] ? (NSView *)fr : nil;
     if ([cur isKindOfClass:[NSTextView class]] && [(NSTextView *)cur isFieldEditor] && [(id)[(NSTextView *)cur delegate] isKindOfClass:[NSView class]]) cur = (NSView *)[(NSTextView *)cur delegate];
     NSMutableArray *all = [NSMutableArray array];

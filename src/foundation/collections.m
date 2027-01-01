@@ -606,36 +606,96 @@ end:
 
 /* ================================================================ NSOrderedSet, NSMutableOrderedSet
  * An array without duplicates. ponytail: membership is a linear search; a hash index when sets get large */
-@implementation NSOrderedSet { @protected NSMutableArray *_a; }
+@implementation NSOrderedSet { @protected NSMutableArray *_a; NSMutableSet *_s; }   /* in order, and to look up */
 + (instancetype)orderedSet { return [[[self alloc] init] autorelease]; }
 + (instancetype)orderedSetWithArray:(NSArray *)a { return [[[self alloc] initWithArray:a] autorelease]; }
 + (instancetype)orderedSetWithObject:(id)o { return [[[self alloc] initWithArray:@[o]] autorelease]; }
++ (instancetype)orderedSetWithSet:(NSSet *)s { return [[[self alloc] initWithSet:s] autorelease]; }
++ (instancetype)orderedSetWithOrderedSet:(NSOrderedSet *)s { return [[[self alloc] initWithArray:[s array]] autorelease]; }
++ (instancetype)orderedSetWithOrderedSet:(NSOrderedSet *)s range:(NSRange)r copyItems:(BOOL)c { return [[[self alloc] initWithArray:[[s array] subarrayWithRange:r] copyItems:c] autorelease]; }
++ (instancetype)orderedSetWithArray:(NSArray *)a range:(NSRange)r copyItems:(BOOL)c { return [[[self alloc] initWithArray:[a subarrayWithRange:r] copyItems:c] autorelease]; }
++ (instancetype)orderedSetWithObjects:(const id *)o count:(NSUInteger)n { return [[[self alloc] initWithObjects:o count:n] autorelease]; }
+#define VA_ITEMS NSMutableArray *a = [NSMutableArray array]; va_list ap; va_start(ap, o); for (id x = o; x; x = va_arg(ap, id)) [a addObject:x]; va_end(ap)
++ (instancetype)orderedSetWithObjects:(id)o, ... { VA_ITEMS; return [[[self alloc] initWithArray:a] autorelease]; }
+- (instancetype)initWithObjects:(id)o, ... { VA_ITEMS; return [self initWithArray:a]; }
+#undef VA_ITEMS
 - (instancetype)init { return [self initWithArray:@[]]; }
+- (instancetype)initWithObjects:(const id *)o count:(NSUInteger)n { return [self initWithArray:[NSArray arrayWithObjects:o count:n]]; }
+- (instancetype)initWithObject:(id)o { return [self initWithArray:@[o]]; }
+- (instancetype)initWithSet:(NSSet *)s { return [self initWithArray:[s allObjects]]; }
+- (instancetype)initWithSet:(NSSet *)s copyItems:(BOOL)c { return [self initWithArray:[s allObjects] copyItems:c]; }
+- (instancetype)initWithOrderedSet:(NSOrderedSet *)s { return [self initWithArray:[s array]]; }
+- (instancetype)initWithOrderedSet:(NSOrderedSet *)s copyItems:(BOOL)c { return [self initWithArray:[s array] copyItems:c]; }
+- (instancetype)initWithArray:(NSArray *)a copyItems:(BOOL)c { return [self initWithArray:c ? [[[NSArray alloc] initWithArray:a copyItems:YES] autorelease] : a]; }
 - (instancetype)initWithArray:(NSArray *)a {
-    if ((self = [super init])) { _a = [NSMutableArray new]; for (id o in a) if (![_a containsObject:o]) [_a addObject:o]; }
+    if ((self = [super init])) { _a = [NSMutableArray new]; _s = [NSMutableSet new]; for (id o in a) if (![_s containsObject:o]) { [_a addObject:o]; [_s addObject:o]; } }
     return self;
 }
-- (void)dealloc { [_a release]; [super dealloc]; }
+- (void)dealloc { [_a release]; [_s release]; [super dealloc]; }
 - (NSUInteger)count { return _a.count; }
 - (id)objectAtIndex:(NSUInteger)i { return [_a objectAtIndex:i]; }
 - (id)objectAtIndexedSubscript:(NSUInteger)i { return [_a objectAtIndex:i]; }
-- (NSUInteger)indexOfObject:(id)o { return [_a indexOfObject:o]; }
-- (BOOL)containsObject:(id)o { return [_a containsObject:o]; }
+- (NSUInteger)indexOfObject:(id)o { return [_s containsObject:o] ? [_a indexOfObject:o] : NSNotFound; }
+- (BOOL)containsObject:(id)o { return [_s containsObject:o]; }
 - (id)firstObject { return _a.firstObject; }
 - (id)lastObject { return _a.lastObject; }
-- (NSArray *)array { return [[_a copy] autorelease]; }
-- (NSEnumerator *)objectEnumerator { return [_a objectEnumerator]; }
+- (NSArray *)array { return [[_a copy] autorelease]; }   /* ponytail: copies, where a Mac gives views of the set that change with it */
+- (NSSet *)set { return [[_s copy] autorelease]; }
+- (NSOrderedSet *)reversedOrderedSet { return [NSOrderedSet orderedSetWithArray:[[_a reverseObjectEnumerator] allObjects]]; }
+- (NSEnumerator *)objectEnumerator { return [_a objectEnumerator]; } - (NSEnumerator *)reverseObjectEnumerator { return [_a reverseObjectEnumerator]; }
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)s objects:(id *)b count:(NSUInteger)n { return [_a countByEnumeratingWithState:s objects:b count:n]; }
 - (id)copyWithZone:(NSZone *)z { return [[NSOrderedSet alloc] initWithArray:_a]; }
 - (id)mutableCopyWithZone:(NSZone *)z { return [[NSMutableOrderedSet alloc] initWithArray:_a]; }
-- (NSString *)description { return [_a description]; }
+- (NSString *)description { return [_a description]; } - (NSString *)descriptionWithLocale:(id)l { return [_a description]; } - (NSString *)descriptionWithLocale:(id)l indent:(NSUInteger)n { return [_a description]; }
+- (BOOL)isEqual:(id)o { return o == self || ([o isKindOfClass:[NSOrderedSet class]] && [self isEqualToOrderedSet:o]); } - (NSUInteger)hash { return _a.count; }
+- (BOOL)isEqualToOrderedSet:(NSOrderedSet *)o { return o && [_a isEqualToArray:o->_a]; }
+- (BOOL)isSubsetOfSet:(NSSet *)s { return [_s isSubsetOfSet:s]; } - (BOOL)intersectsSet:(NSSet *)s { return [_s intersectsSet:s]; }
+- (BOOL)intersectsOrderedSet:(NSOrderedSet *)o { return o && [_s intersectsSet:o->_s]; }
+- (BOOL)isSubsetOfOrderedSet:(NSOrderedSet *)o {   /* the order counts */
+    NSUInteger at = 0, n = o.count; for (id x in _a) { if (![o containsObject:x]) return NO; while (at < n && ![[o objectAtIndex:at] isEqual:x]) at++; if (at++ >= n) return NO; } return YES;
+}
+/* what an array does as well */
+- (NSArray *)objectsAtIndexes:(NSIndexSet *)i { return [_a objectsAtIndexes:i]; } - (void)getObjects:(id *)b range:(NSRange)r { [_a getObjects:b range:r]; }
+- (void)enumerateObjectsUsingBlock:(void (^)(id, NSUInteger, BOOL *))b { [_a enumerateObjectsUsingBlock:b]; }
+- (void)enumerateObjectsWithOptions:(NSEnumerationOptions)o usingBlock:(void (^)(id, NSUInteger, BOOL *))b { [_a enumerateObjectsWithOptions:o usingBlock:b]; }
+- (void)enumerateObjectsAtIndexes:(NSIndexSet *)i options:(NSEnumerationOptions)o usingBlock:(void (^)(id, NSUInteger, BOOL *))b { [_a enumerateObjectsAtIndexes:i options:o usingBlock:b]; }
+- (NSUInteger)indexOfObjectPassingTest:(BOOL (^)(id, NSUInteger, BOOL *))t { return [_a indexOfObjectPassingTest:t]; }
+- (NSUInteger)indexOfObjectWithOptions:(NSEnumerationOptions)o passingTest:(BOOL (^)(id, NSUInteger, BOOL *))t { return [_a indexOfObjectWithOptions:o passingTest:t]; }
+- (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (^)(id, NSUInteger, BOOL *))t { return [_a indexesOfObjectsPassingTest:t]; }
+- (NSUInteger)indexOfObject:(id)o inSortedRange:(NSRange)r options:(NSUInteger)p usingComparator:(NSComparator)c { return [_a indexOfObject:o inSortedRange:r options:p usingComparator:c]; }
+- (NSArray *)sortedArrayUsingComparator:(NSComparator)c { return [_a sortedArrayUsingComparator:c]; } - (NSArray *)sortedArrayWithOptions:(NSUInteger)o usingComparator:(NSComparator)c { return [_a sortedArrayUsingComparator:c]; }
+- (NSArray *)sortedArrayUsingDescriptors:(NSArray *)d { return [_a sortedArrayUsingDescriptors:d]; }
+- (NSOrderedSet *)filteredOrderedSetUsingPredicate:(NSPredicate *)p { return [NSOrderedSet orderedSetWithArray:[_a filteredArrayUsingPredicate:p]]; }
+- (id)valueForKey:(NSString *)k { return [k hasPrefix:@"@"] ? [_a valueForKey:k] : [NSOrderedSet orderedSetWithArray:[_a valueForKey:k]]; } - (void)setValue:(id)v forKey:(NSString *)k { [_a setValue:v forKey:k]; }
 @end
 @implementation NSMutableOrderedSet
-+ (instancetype)orderedSetWithCapacity:(NSUInteger)n { return [self orderedSet]; }
-- (void)addObject:(id)o { if (![_a containsObject:o]) [_a addObject:o]; }
++ (instancetype)orderedSetWithCapacity:(NSUInteger)n { return [self orderedSet]; } - (instancetype)initWithCapacity:(NSUInteger)n { return [self init]; }
+/* everything goes through these three */
+- (void)insertObject:(id)o atIndex:(NSUInteger)i { if ([_s containsObject:o]) return; [_a insertObject:o atIndex:i]; [_s addObject:o]; }
+- (void)removeObjectAtIndex:(NSUInteger)i { [_s removeObject:[_a objectAtIndex:i]]; [_a removeObjectAtIndex:i]; }
+- (void)replaceObjectAtIndex:(NSUInteger)i withObject:(id)o { id was = [_a objectAtIndex:i]; if ([_s containsObject:o] && ![was isEqual:o]) return; [_s removeObject:was]; [_a replaceObjectAtIndex:i withObject:o]; [_s addObject:o]; }
+- (void)_mwTake:(NSArray *)a { a = [[a copy] autorelease]; [self removeAllObjects]; [self addObjectsFromArray:a]; }
+- (void)addObject:(id)o { [self insertObject:o atIndex:_a.count]; }
+- (void)addObjects:(const id *)o count:(NSUInteger)n { for (NSUInteger i = 0; i < n; i++) [self addObject:o[i]]; }
 - (void)addObjectsFromArray:(NSArray *)a { for (id o in a) [self addObject:o]; }
-- (void)insertObject:(id)o atIndex:(NSUInteger)i { if (![_a containsObject:o]) [_a insertObject:o atIndex:i]; }
-- (void)removeObject:(id)o { [_a removeObject:o]; }
-- (void)removeObjectAtIndex:(NSUInteger)i { [_a removeObjectAtIndex:i]; }
-- (void)removeAllObjects { [_a removeAllObjects]; }
+- (void)removeObject:(id)o { NSUInteger i = [self indexOfObject:o]; if (i != NSNotFound) [self removeObjectAtIndex:i]; }
+- (void)removeAllObjects { [_a removeAllObjects]; [_s removeAllObjects]; }
+- (void)setObject:(id)o atIndex:(NSUInteger)i { if (i == _a.count) [self addObject:o]; else [self replaceObjectAtIndex:i withObject:o]; } - (void)setObject:(id)o atIndexedSubscript:(NSUInteger)i { [self setObject:o atIndex:i]; }
+- (void)insertObjects:(NSArray *)a atIndexes:(NSIndexSet *)x { __block NSUInteger n = 0; [x enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *s) { [self insertObject:a[n++] atIndex:MIN(i, _a.count)]; }]; }
+- (void)removeObjectsAtIndexes:(NSIndexSet *)x { for (id o in [_a objectsAtIndexes:x]) [_s removeObject:o]; [_a removeObjectsAtIndexes:x]; }
+- (void)removeObjectsInRange:(NSRange)r { [self removeObjectsAtIndexes:[NSIndexSet indexSetWithIndexesInRange:r]]; }
+- (void)removeObjectsInArray:(NSArray *)a { for (id o in a) [self removeObject:o]; }
+- (void)replaceObjectsAtIndexes:(NSIndexSet *)x withObjects:(NSArray *)a { __block NSUInteger n = 0; [x enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *s) { [self replaceObjectAtIndex:i withObject:a[n++]]; }]; }
+- (void)exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j { [_a exchangeObjectAtIndex:i withObjectAtIndex:j]; }
+- (void)moveObjectsAtIndexes:(NSIndexSet *)x toIndex:(NSUInteger)i {   /* i: where the first is, once they are out */
+    NSArray *o = [_a objectsAtIndexes:x]; [_a removeObjectsAtIndexes:x]; for (id v in o) [_a insertObject:v atIndex:i++];
+}
+- (void)unionOrderedSet:(NSOrderedSet *)o { [self addObjectsFromArray:[o array]]; } - (void)unionSet:(NSSet *)o { [self addObjectsFromArray:[o allObjects]]; }
+- (void)minusOrderedSet:(NSOrderedSet *)o { [self removeObjectsInArray:[o array]]; } - (void)minusSet:(NSSet *)o { [self removeObjectsInArray:[o allObjects]]; }
+- (void)intersectOrderedSet:(NSOrderedSet *)o { [self intersectSet:[o set] ?: [NSSet set]]; }
+- (void)intersectSet:(NSSet *)o { [self removeObjectsAtIndexes:[_a indexesOfObjectsPassingTest:^BOOL(id x, NSUInteger i, BOOL *s) { return ![o containsObject:x]; }]]; }
+- (void)sortUsingComparator:(NSComparator)c { [_a setArray:[_a sortedArrayUsingComparator:c]]; } - (void)sortWithOptions:(NSUInteger)o usingComparator:(NSComparator)c { [self sortUsingComparator:c]; }
+- (void)sortRange:(NSRange)r options:(NSUInteger)o usingComparator:(NSComparator)c { [_a replaceObjectsInRange:r withObjectsFromArray:[[_a subarrayWithRange:r] sortedArrayUsingComparator:c]]; }
+- (void)sortUsingDescriptors:(NSArray *)d { [_a setArray:[_a sortedArrayUsingDescriptors:d]]; }
+- (void)filterUsingPredicate:(NSPredicate *)p { [self _mwTake:[_a filteredArrayUsingPredicate:p]]; }
 @end

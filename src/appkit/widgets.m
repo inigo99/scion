@@ -2554,6 +2554,10 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
     self.needsLayout = YES;
     return c;
 }
+- (NSGridColumn *)insertColumnAtIndex:(NSInteger)i withViews:(NSArray *)v { NSGridColumn *c = [self addColumnWithViews:v]; [self moveColumnAtIndex:(NSInteger)[_cols count] - 1 toIndex:i]; return c; }
+static void mw_move(NSMutableArray *a, NSInteger from, NSInteger to) { id o = [a[(NSUInteger)from] retain]; [a removeObjectAtIndex:(NSUInteger)from]; [a insertObject:o atIndex:MIN((NSUInteger)MAX(to, 0), [a count])]; [o release]; }
+- (void)moveRowAtIndex:(NSInteger)a toIndex:(NSInteger)b { mw_move(_rows, a, b); mw_move(_cells, a, b); self.needsLayout = YES; }
+- (void)moveColumnAtIndex:(NSInteger)a toIndex:(NSInteger)b { mw_move(_cols, a, b); for (NSMutableArray *r in _cells) mw_move(r, a, b); self.needsLayout = YES; }
 - (void)removeRowAtIndex:(NSInteger)i { for (NSGridCell *c in _cells[(NSUInteger)i]) [c.contentView removeFromSuperview]; [_cells removeObjectAtIndex:(NSUInteger)i]; [_rows removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
 - (void)removeColumnAtIndex:(NSInteger)i { for (NSMutableArray *r in _cells) { [[r[(NSUInteger)i] contentView] removeFromSuperview]; [r removeObjectAtIndex:(NSUInteger)i]; } [_cols removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
 - (void)mergeCellsInHorizontalRange:(NSRange)h verticalRange:(NSRange)v {
