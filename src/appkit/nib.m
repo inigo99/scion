@@ -627,7 +627,7 @@ static NSString *mw_nib_path(NSString *name, NSBundle *b) {
 - (instancetype)initWithContentsOfURL:(NSURL *)u { return [self initWithNibData:[NSData dataWithContentsOfURL:u] bundle:nil]; }
 - (void)dealloc { [_data release]; [_bundle release]; [super dealloc]; }
 - (BOOL)instantiateWithOwner:(id)owner topLevelObjects:(NSArray **)top {
-    NSKeyedUnarchiver *u = [[NSKeyedUnarchiver alloc] initForReadingFromData:_data error:0];
+    NSKeyedUnarchiver *u = [[NSKeyedUnarchiver alloc] initForReadingFromData:_data error:0]; [u setRequiresSecureCoding:NO];
     if (!u) return NO;
     [u _mwSetNibOwner:owner ? owner : [NSApp self]];
     NSIBObjectData *od = [u decodeObjectForKey:@"IB.objectdata"];

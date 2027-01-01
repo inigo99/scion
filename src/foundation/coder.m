@@ -68,7 +68,7 @@ static NSMutableDictionary *class_map; /* +setClass:forClassName: */
     NSUInteger *_stack; NSUInteger _depth, _cap;
     NSUInteger _top;          /* the object $top/"root" lives in (keyed archives: a pseudo object for $top) */
     NSMutableDictionary *_classes;
-    id _delegate; BOOL _secure; NSError *_error;
+    id _delegate; BOOL _secure, _refused; NSSet *_allowed; NSError *_error;   /* _allowed: the classes asked for, while what was asked for is read */
     NSMutableArray *_decoded; /* every object made, kept alive with the unarchiver */
 }
 - (BOOL)allowsKeyedCoding { return YES; }
@@ -85,7 +85,7 @@ static NSMutableDictionary *class_map; /* +setClass:forClassName: */
         for (NSUInteger j = 0; j < _o[i].nv; j++) { [_o[i].v[j].key release]; [_o[i].v[j].bytes release]; [_o[i].v[j].lit release]; }
         free(_o[i].v); [_o[i].cls release]; [_o[i].literal release];
     }
-    free(_o); free(_stack); [_classes release]; [_error release]; [_decoded release];
+    free(_o); free(_stack); [_classes release]; [_allowed release]; [_error release]; [_decoded release];
     [super dealloc];
 }
 static void add_val(mwobj *o, mwval v) { o->v = realloc(o->v, (o->nv + 1) * sizeof *o->v); o->v[o->nv++] = v; }
@@ -199,10 +199,10 @@ static BOOL varint(const uint8_t *b, NSUInteger n, NSUInteger *p, NSUInteger *ou
         if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:4864 userInfo:@{NSDebugDescriptionErrorKey: @"*** incomprehensible archive"}];
         [self release]; return nil;
     }
-    _stack[_depth++] = _top;
+    _stack[_depth++] = _top; _secure = YES;
     return self;
 }
-- (instancetype)initForReadingWithData:(NSData *)d { return [self initForReadingFromData:d error:0]; }
+- (instancetype)initForReadingWithData:(NSData *)d { self = [self initForReadingFromData:d error:0]; if (self) _secure = NO; return self; }
 - (instancetype)initForReadingFromData:(NSData *)d { return [self initForReadingFromData:d error:0]; }
 - (void)finishDecoding {}
 - (void)setClass:(Class)c forClassName:(NSString *)n { if (c) _classes[n] = c; else [_classes removeObjectForKey:n]; }
@@ -325,13 +325,19 @@ static mwval *find(mwobj *o, NSString *k) {
             [self failWithError:[NSError errorWithDomain:NSCocoaErrorDomain code:4864 userInfo:@{NSDebugDescriptionErrorKey: [NSString stringWithFormat:@"cannot decode object of class (%@)", cn]}]];
             return nil;
         }
+        if (_secure && ![self _mwMayBe:c]) {
+            if (_depth) _depth--; o->state = 2; _refused = YES;
+            [self failWithError:[NSError errorWithDomain:NSCocoaErrorDomain code:4864 userInfo:@{NSDebugDescriptionErrorKey: [NSString stringWithFormat:@"value for key was of unexpected class (%@)", cn]}]];
+            return nil;
+        }
+        NSSet *allowed = _allowed; _allowed = nil;   /* what it asks for itself is its own affair */
         id inst = [c alloc];
         o->inst = inst;
         id r = [inst respondsToSelector:@selector(initWithCoder:)] ? [inst initWithCoder:self] : [inst init];
         if (r && [r respondsToSelector:@selector(awakeAfterUsingCoder:)]) { id a = [r awakeAfterUsingCoder:self]; if (a != r) { [a retain]; [r release]; r = a; } }
         if (r && [_delegate respondsToSelector:@selector(unarchiver:didDecodeObject:)]) { id a = [_delegate unarchiver:self didDecodeObject:r]; if (a != r) { [a retain]; [r release]; r = a; } }
         if (r) { [_decoded addObject:r]; [r release]; }
-        result = r;
+        result = r; _allowed = allowed;
     }
     _depth--;
     o->state = 2;
@@ -339,8 +345,22 @@ static mwval *find(mwobj *o, NSString *k) {
     else o->inst = result;
     return result;
 }
+/* A file may name any class: a program that asked for secure decoding gets none of its own that it did not ask for, or that does not say it is ready for
+ * that, and it is not made at all. ponytail: of the system's classes only the one at the top is checked (+unarchivedObjectOfClasses:); a Mac checks each */
+- (BOOL)_mwMayBe:(Class)c {
+    extern const char *class_getImageName(Class); const char *im = class_getImageName(c); if (im && (!strncmp(im, "/System/", 8) || !strncmp(im, "/usr/lib/", 9))) return YES;
+    if (![(id)c respondsToSelector:@selector(supportsSecureCoding)] || ![(id)c supportsSecureCoding]) return NO; if (!_allowed) return YES;
+    for (Class a in _allowed) if ([(id)c isSubclassOfClass:a]) return YES;
+    return NO;
+}
+- (id)_mwDecode:(NSString *)k allowing:(NSSet *)cs { NSSet *was = _allowed; _allowed = [cs retain]; id o = [self decodeObjectForKey:k]; [_allowed release]; _allowed = was; return _refused ? nil : o; }
+- (id)decodeObjectOfClass:(Class)c forKey:(NSString *)k { return [self _mwDecode:k allowing:c ? [NSSet setWithObject:c] : nil]; } - (id)decodeObjectOfClasses:(NSSet *)c forKey:(NSString *)k { return [self _mwDecode:k allowing:c]; }
+- (id)decodeArrayOfObjectsOfClass:(Class)c forKey:(NSString *)k { return [self decodeObjectOfClass:c forKey:k]; } - (id)decodeArrayOfObjectsOfClasses:(NSSet *)c forKey:(NSString *)k { return [self _mwDecode:k allowing:c]; }
+- (id)decodeDictionaryWithKeysOfClass:(Class)a objectsOfClass:(Class)b forKey:(NSString *)k { return [self _mwDecode:k allowing:[NSSet setWithObjects:a, b, nil]]; }
+- (id)decodeTopLevelObjectOfClass:(Class)c forKey:(NSString *)k error:(NSError **)e { return [self decodeTopLevelObjectOfClasses:c ? [NSSet setWithObject:c] : nil forKey:k error:e]; }
+- (id)decodeTopLevelObjectOfClasses:(NSSet *)c forKey:(NSString *)k error:(NSError **)e { id o = [self _mwDecode:k allowing:c]; if (!o && _error && e) *e = _error; return o; }
 - (id)decodeTopLevelObjectForKey:(NSString *)k error:(NSError **)e {
-    id o = [self decodeObjectForKey:k];
+    id o = [self decodeObjectForKey:k]; if (_refused) o = nil;
     if (!o && _error && e) *e = _error;
     return o;
 }
@@ -357,12 +377,12 @@ static mwval *find(mwobj *o, NSString *k) {
 + (id)unarchivedObjectOfClass:(Class)c fromData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:[NSSet setWithObject:c] fromData:d error:e]; }
 + (id)unarchivedObjectOfClasses:(NSSet *)cs fromData:(NSData *)d error:(NSError **)e {
     NSKeyedUnarchiver *u = [[[self alloc] initForReadingFromData:d error:e] autorelease];
-    id o = [u decodeTopLevelObjectForKey:NSKeyedArchiveRootObjectKey error:e];
+    [u setRequiresSecureCoding:cs != nil]; id o = [u decodeTopLevelObjectOfClasses:cs forKey:NSKeyedArchiveRootObjectKey error:e];
     if (o && cs) { BOOL ok = NO; for (Class c in cs) ok |= [o isKindOfClass:c]; if (!ok) { if (e) *e = [NSError errorWithDomain:NSCocoaErrorDomain code:4864 userInfo:nil]; return nil; } }
     return [[o retain] autorelease];
 }
-+ (id)unarchivedArrayOfObjectsOfClass:(Class)c fromData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:nil fromData:d error:e]; }
-+ (id)unarchivedDictionaryWithKeysOfClass:(Class)k objectsOfClass:(Class)c fromData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:nil fromData:d error:e]; }
++ (id)unarchivedArrayOfObjectsOfClass:(Class)c fromData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:[NSSet setWithObjects:[NSArray class], c, nil] fromData:d error:e]; }
++ (id)unarchivedDictionaryWithKeysOfClass:(Class)k objectsOfClass:(Class)c fromData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:[NSSet setWithObjects:[NSDictionary class], k, c, nil] fromData:d error:e]; }
 + (id)unarchiveObjectWithData:(NSData *)d { return [self unarchivedObjectOfClasses:nil fromData:d error:0]; }
 + (id)unarchiveTopLevelObjectWithData:(NSData *)d error:(NSError **)e { return [self unarchivedObjectOfClasses:nil fromData:d error:e]; }
 + (id)unarchiveObjectWithFile:(NSString *)p { NSData *d = [NSData dataWithContentsOfFile:p]; return d ? [self unarchiveObjectWithData:d] : nil; }

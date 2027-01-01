@@ -3,6 +3,12 @@
 #import <AppKit/AppKit.h>
 static int bad;
 #define OK(...) do { if (!(__VA_ARGS__)) { bad++; printf("line %d: %s\n", __LINE__, #__VA_ARGS__); } } while (0)
+static int made;   /* classes in an archive: one that is ready for secure decoding, one that is not */
+@interface Ready : NSObject <NSCoding> @property (strong) id inner; @end
+@implementation Ready + (BOOL)supportsSecureCoding { return YES; } - (void)encodeWithCoder:(NSCoder *)c { [c encodeObject:self.inner forKey:@"i"]; }
+- (instancetype)initWithCoder:(NSCoder *)c { made++; if ((self = [super init])) self.inner = [c decodeObjectOfClass:[Ready class] forKey:@"i"]; return self; } @end
+@interface Unready : NSObject <NSCoding> @end
+@implementation Unready - (void)encodeWithCoder:(NSCoder *)c {} - (instancetype)initWithCoder:(NSCoder *)c { made++; return [super init]; } @end
 @interface Parser : NSMutableString { NSMutableString *_s; } @property int mark; @end
 @implementation Parser
 - (id)initWithCharactersNoCopy:(unichar *)c length:(NSUInteger)n freeWhenDone:(BOOL)f { if ((self = [super init])) { _s = [[NSMutableString alloc] initWithCharactersNoCopy:c length:n freeWhenDone:f]; _mark = 7; } return self; }
@@ -34,6 +40,11 @@ int main(void) {
         NSColor *c = [NSUnarchiver unarchiveObjectWithData:data(@"BAtzdHJlYW10eXBlZIHoA4QBQISEhAdOU0NvbG9yAISECE5TT2JqZWN0AIWEAWMBhARmZmZmg83MTD6DnXPOPQEBhg==")]; OK(fabs(c.redComponent - .2) < .001 && fabs(c.greenComponent - .1008) < .001 && c.blueComponent == 1 && c.alphaComponent == 1);
         NSFont *f = [NSUnarchiver unarchiveObjectWithData:data(@"BAtzdHJlYW10eXBlZIHoA4QBQISEhAZOU0ZvbnQehIQITlNPYmplY3QAhYQBaSSEBVszNmNdBgAAABwAAAD//k0AZQBuAGwAbwAtAFIAZQBnAHUAbABhAHIAhAFmDoQBYwCYAZgAmACG")]; OK(f.pointSize == 14 && f.fixedPitch);
         const uint8_t raw[] = "\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x07NSArray\x00\x84\x84\x08NSObject\x00\x85\x84\x01i\x03\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01+\x03uno\x86\x92\x84\x84\x84\x0cNSDictionary\x00\x94\x95\x01\x92\x84\x96\x97\x01""a\x86\x92\x84\x84\x84\x08NSNumber\x00\x84\x84\x07NSValue\x00\x94\x84\x01*\x84\x95\x95\x02\x86\x86\x92\x95\x86";
+        {   NSError *err = nil; NSSet *list = [NSSet setWithObject:[NSArray class]], *both = [NSSet setWithObjects:[NSArray class], [Ready class], nil]; Ready *r = [Ready new]; r.inner = [Ready new];
+            NSData *good = [NSKeyedArchiver archivedDataWithRootObject:@[r]], *evil = [NSKeyedArchiver archivedDataWithRootObject:@[[Unready new]]];
+            OK(![NSKeyedUnarchiver unarchivedObjectOfClasses:list fromData:evil error:&err] && made == 0 && err); err = nil; OK(![NSKeyedUnarchiver unarchivedObjectOfClasses:list fromData:good error:&err] && made == 0 && err);
+            r = [[NSKeyedUnarchiver unarchivedObjectOfClasses:both fromData:good error:&err] firstObject]; OK([r isKindOfClass:[Ready class]] && [r.inner isKindOfClass:[Ready class]] && made == 2); OK([[NSKeyedUnarchiver unarchiveObjectWithData:evil][0] isKindOfClass:[Unready class]]);
+            r.inner = [Unready new]; made = 0; OK(![NSKeyedUnarchiver unarchivedObjectOfClass:[Ready class] fromData:[NSKeyedArchiver archivedDataWithRootObject:r] error:NULL] && made == 1); }
         NSArray *a = [NSUnarchiver unarchiveObjectWithData:[NSData dataWithBytes:raw length:sizeof raw - 1]]; OK([a isEqual:(@[@"uno", @{@"a": @2}, @"uno"])]);
         for (NSUInteger n = 13; n < sizeof raw - 1; n++) OK([NSUnarchiver unarchiveObjectWithData:[NSData dataWithBytes:raw length:n]] == nil);   // cut short: nothing, and no crash
         OK([[NSUnarchiver unarchiveObjectWithData:[NSArchiver archivedDataWithRootObject:@[@1]]] isEqual:@[@1]]);
