@@ -111,7 +111,7 @@ inline const std::map<std::wstring, std::wstring> &table() {
         {L"It shows the keys pressed in any program, once you allow it, on Linux with X11; on Windows it is not tested yet. Unlike on a Mac, it sees passwords too. On Wayland no program may do that.", L"Enseña las teclas que pulsas en cualquier programa, si se lo permites, en Linux con X11; en Windows aún no está probado. A diferencia de un Mac, ve también las contraseñas. En Wayland ningún programa puede."},
         {L"It asks once for each folder it writes to, as on a Mac.", L"Pregunta una vez por cada carpeta en la que escribe, como en un Mac."},
         {L"Feeds and lists work. The articles show on Linux with WebKitGTK or Chromium, and on Windows with Edge.", L"Los canales y las listas funcionan. Los artículos salen en Linux con WebKitGTK o Chromium, y en Windows con Edge."},
-        {L"Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet.", L"Sus ajustes se abren, pero vacíos: los guarda un servicio suyo, y Scion todavía no arranca esos servicios."},
+        {L"Its settings, themes and fonts work; the Quick Look part is the Mac's.", L"Sus ajustes, temas y fuentes funcionan; la parte de Quick Look es del Mac."},
         {L"Its setup and its panel work; some details of the list are out of place.", L"Su configuración y su panel funcionan; algunos detalles de la lista están fuera de sitio."},
         {L"It opens, but there is no Reminders app to read from.", L"Se abre, pero no hay una app Recordatorios de la que leer."},
         {L"It shows no temperatures or fans.", L"No muestra temperaturas ni ventiladores."},
