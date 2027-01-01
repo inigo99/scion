@@ -364,6 +364,11 @@ static void draw_line_runs(CGContextRef c, _MWCTLine *l, CGAffineTransform place
         }
         int ul = [run->attrs[NSUnderlineStyleAttributeName] intValue], st = [run->attrs[kStrikeNS] intValue];
         CGFloat trail = 0;
+        if ([run->attrs[@"NSSpellingState"] intValue]) {   /* a word that is wrong: red dots under it */
+            CGContextSaveGState(c); CGContextSetRGBFillColor(c, 1, .23, .19, 1); CGFloat y = -fmax(2, run->descent * 0.6);
+            for (CGFloat x = 0; x + 2 <= run->width; x += 4) CGContextFillEllipseInRect(c, CGRectApplyAffineTransform(CGRectMake(run->x + x, run->baseline + y - 1, 2, 2), place));
+            CGContextRestoreGState(c);
+        }
         if (run == [l->runs lastObject]) trail = fmin(l->trailing, run->width);
         for (int k = 0; k < 2; k++) {
             int style = k ? st : ul;

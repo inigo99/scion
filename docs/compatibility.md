@@ -170,7 +170,7 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
   handlers, and processes cannot be stopped (`SIGSTOP`).
 - **Text and fonts:** each run is drawn by the host's text renderer (GDI on Windows, FreeType on Linux), so there are no
   glyph outlines (`CTFontCreatePathForGlyph`), font features or vertical text, and lines are laid out left to right
-  (no bidirectional reordering). A glyph is its character. No input methods or spell checking.
+  (no bidirectional reordering). A glyph is its character. No input methods. Spelling needs a dictionary: a language of Windows, or on Linux `libenchant-2-2` and `hunspell-en-us`, `hunspell-es`...
 - **Graphics:** no OpenGL 4, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
 - **Media:** no AVFoundation, video or audio input.
 - **Services:** no iCloud, Keychain (its functions answer that nothing is stored), StoreKit or XPC services. App Intents never run.

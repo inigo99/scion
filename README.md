@@ -113,7 +113,7 @@ Vulkan and LLVM 20, plus a Vulkan driver for Metal apps:
 
 ```sh
 sudo apt install libsdl2-2.0-0 libfreetype6 libfontconfig1 libpng16-16 libjpeg-turbo8 libcurl4 libvulkan1 libllvm20 \
-                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils libwebkit2gtk-4.1-0   # Debian/Ubuntu
+                 mesa-vulkan-drivers zenity libnotify-bin xdg-utils libwebkit2gtk-4.1-0 hunspell-en-us   # Debian/Ubuntu
 tar xf scion-<version>-linux-x86_64.tar.xz && cd scion-<version>-linux-x86_64
 ./scion path/to/tool --help                # a command-line program
 ./scion "path/to/Some App.app"             # an app bundle

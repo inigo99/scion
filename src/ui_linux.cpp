@@ -912,6 +912,7 @@ static A ui_thread_op(Req *q) {
  * GlobalShortcuts portal when that is asked for */
 #include "others.h"
 #include "listen.h"
+#include "spell.h"
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     struct Grab { KeyCode code; unsigned mods; bool down; };
     static std::mutex mu; static std::map<int, Grab> grabs; static Display *d = nullptr;
@@ -2223,6 +2224,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_SPELL: return spell((int)a, (const char *)b, (const char *)c, (char *)d, (A)e);
     case UI_LISTEN: ui_start(); return listen_all((uint32_t)a);
     case UI_OTHERS: ui_start(); return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);

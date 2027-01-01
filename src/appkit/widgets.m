@@ -2270,11 +2270,11 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 }
 - (NSMenu *)menuForEvent:(NSEvent *)e {
     if (self.menu || !self.isSelectable) return self.menu;
-    NSMenu *m = [[[NSMenu alloc] initWithTitle:@""] autorelease];
-    if (self.isEditable) [m addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@""].target = self;
-    if (self.isEditable) [m addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@""].target = self;
+    NSMenu *m = [[[NSMenu alloc] initWithTitle:@""] autorelease]; BOOL es = [[NSLocale preferredLanguages].firstObject hasPrefix:@"es"]; [self _mwSpellMenu:m at:[self characterIndexForInsertionAtPoint:[self convertPoint:e.locationInWindow fromView:nil]]];
+    if (self.isEditable) [m addItemWithTitle:es ? @"Cortar" : @"Cut" action:@selector(cut:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:es ? @"Copiar" : @"Copy" action:@selector(copy:) keyEquivalent:@""].target = self;
+    if (self.isEditable) [m addItemWithTitle:es ? @"Pegar" : @"Paste" action:@selector(paste:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:es ? @"Seleccionar todo" : @"Select All" action:@selector(selectAll:) keyEquivalent:@""].target = self;
     return m;
 }
 - (void)doCommandBySelector:(SEL)s {
@@ -2287,7 +2287,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     [self _mwUndoable:r with:s moved:0]; return YES;
 }
 - (void)didChangeText {
-    [self _mwLayout];
+    [self _mwLayout]; [self _mwSpellSoon];
     NSNotification *n = [NSNotification notificationWithName:NSTextDidChangeNotification object:self];
     if ([(id)_tvDelegate respondsToSelector:@selector(textDidChange:)]) [_tvDelegate textDidChange:n];
     [[NSNotificationCenter defaultCenter] postNotification:n];
