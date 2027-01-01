@@ -408,12 +408,10 @@ ASSOC(NSSearchFieldCell, id, searchButtonCell, setSearchButtonCell)
 + (NSColor *)systemFillColor { return [[self labelColor] colorWithAlphaComponent:0.2]; } + (NSColor *)secondarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.15]; }
 + (NSColor *)tertiarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.1]; } + (NSColor *)quaternarySystemFillColor { return [[self labelColor] colorWithAlphaComponent:0.06]; }
 @end
-@implementation NSAttributedString (MWDocuments)   /* ponytail: no RTF or HTML reader: nil, as for data that cannot be read */
-- (instancetype)initWithRTF:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
+@implementation NSAttributedString (MWDocuments)   /* (RTF and HTML are in richtext.m) */
 /* ponytail: Markdown is shown as it was written */
 - (instancetype)initWithMarkdownString:(NSString *)m options:(id)o baseURL:(NSURL *)u error:(NSError **)e { return [self initWithString:m]; }
 - (instancetype)initWithMarkdown:(NSData *)d options:(id)o baseURL:(NSURL *)u error:(NSError **)e { return [self initWithString:[[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] ?: @""]; }
-- (instancetype)initWithHTML:(NSData *)d documentAttributes:(NSDictionary **)a { [self release]; return nil; }
 @end
 @implementation NSTextView (MWTextKit2) - (instancetype)initUsingTextLayoutManager:(BOOL)f { return [self initWithFrame:NSZeroRect]; } @end
 @implementation NSApplication (MWTargets) - (id)supplementalTargetForAction:(SEL)a sender:(id)s { return nil; } @end

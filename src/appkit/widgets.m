@@ -267,7 +267,12 @@ static NSFont *font(NSString *name, CGFloat size, NSFontWeight w, BOOL fixed) {
 - (CGFloat)underlinePosition { return -_size * 0.1; }
 - (NSFontWeight)weight { return _weight; }
 - (NSString *)fontName { return _name; }
-- (NSString *)familyName { return _name; }
+/* "Helvetica-BoldOblique" is of "Helvetica", and so is the system's bold of the system's. ponytail: not the spaces a family may have ("SourceCodePro") */
+- (NSString *)familyName {
+    if ([_name isEqualToString:@".AppleSystemUIFontBold"]) return @".AppleSystemUIFont"; NSRange d = [_name rangeOfString:@"-" options:NSBackwardsSearch]; if (!d.length || !d.location) return _name;
+    for (NSString *k in @[@"Regular", @"Roman", @"Book", @"Text", @"Bold", @"Italic", @"Oblique", @"It", @"Light", @"Medium", @"Semi", @"Demi", @"Heavy", @"Black", @"Thin", @"Ultra", @"Extra", @"Condensed"]) if ([[_name substringFromIndex:NSMaxRange(d)] hasPrefix:k]) return [_name substringToIndex:d.location];
+    return _name;
+}
 - (NSString *)displayName { return _name; }
 - (NSFontDescriptor *)fontDescriptor { return [NSFontDescriptor fontDescriptorWithName:_name size:_size]; }
 - (BOOL)isFixedPitch { return _fixed; }

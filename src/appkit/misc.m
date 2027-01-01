@@ -236,10 +236,17 @@ static NSColorPanel *color_panel;
 - (NSArray *)availableFontNamesWithTraits:(NSFontTraitMask)t { return (t & NSFixedPitchFontMask) ? @[@"Menlo-Regular", @"Courier", @"Monaco"] : [self availableFonts]; }
 - (NSFont *)convertFont:(NSFont *)f { return f; }
 - (NSFont *)convertFont:(NSFont *)f toSize:(CGFloat)s { return [NSFont fontWithName:f.fontName size:s] ?: f; }
-- (NSFont *)convertFont:(NSFont *)f toHaveTrait:(NSFontTraitMask)t { return (t & NSBoldFontMask) ? ([NSFont fontWithName:[f.familyName stringByAppendingString:@"-Bold"] size:f.pointSize] ?: [NSFont boldSystemFontOfSize:f.pointSize]) : f; }
-- (NSFont *)convertFont:(NSFont *)f toNotHaveTrait:(NSFontTraitMask)t { return f; }
+/* the same family in bold, in italic or neither: "Family-BoldItalic", which the host draws with the nearest it has */
+static BOOL says(NSFont *f, NSString *w) { return [f.fontName rangeOfString:w].length > 0; }
+static NSFont *with_traits(NSFont *f, BOOL b, BOOL i) {
+    if (b == says(f, @"Bold") && i == (says(f, @"Italic") || says(f, @"Oblique"))) return f; NSString *n = f.familyName; BOOL sys = [n hasPrefix:@"."];
+    if (sys && !i) return b ? [NSFont boldSystemFontOfSize:f.pointSize] : [NSFont systemFontOfSize:f.pointSize];
+    if (b || i) n = [n stringByAppendingFormat:@"-%@%@", b ? @"Bold" : @"", i ? @"Italic" : @""]; return [NSFont fontWithName:n size:f.pointSize] ?: f;
+}
+- (NSFont *)convertFont:(NSFont *)f toHaveTrait:(NSFontTraitMask)t { NSFontTraitMask h = [self traitsOfFont:f]; return with_traits(f, ((h | t) & NSBoldFontMask) && !(t & NSUnboldFontMask), ((h | t) & NSItalicFontMask) && !(t & NSUnitalicFontMask)); }
+- (NSFont *)convertFont:(NSFont *)f toNotHaveTrait:(NSFontTraitMask)t { NSFontTraitMask h = [self traitsOfFont:f] & ~t; return with_traits(f, (h & NSBoldFontMask) != 0, (h & NSItalicFontMask) != 0); }
 - (NSFont *)convertFont:(NSFont *)f toFamily:(NSString *)fam { return [NSFont fontWithName:fam size:f.pointSize] ?: f; }
-- (NSFontTraitMask)traitsOfFont:(NSFont *)f { return (f.isFixedPitch ? NSFixedPitchFontMask : 0) | ([f.fontName rangeOfString:@"Bold"].location != NSNotFound ? NSBoldFontMask : 0); }
+- (NSFontTraitMask)traitsOfFont:(NSFont *)f { return (f.isFixedPitch ? NSFixedPitchFontMask : 0) | (says(f, @"Bold") ? NSBoldFontMask : 0) | (says(f, @"Italic") || says(f, @"Oblique") ? NSItalicFontMask : 0); }
 - (NSInteger)weightOfFont:(NSFont *)f { return [f.fontName rangeOfString:@"Bold"].location != NSNotFound ? 9 : 5; }
 - (NSFont *)fontWithFamily:(NSString *)fam traits:(NSFontTraitMask)t weight:(NSInteger)w size:(CGFloat)s { return [NSFont fontWithName:fam size:s]; }
 - (NSFont *)selectedFont { return _selected; }
