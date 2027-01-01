@@ -528,6 +528,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
         if (e.type == NSEventTypeLeftMouseDown) [v mouseDown:e];
         else if (e.type == NSEventTypeRightMouseDown) [v rightMouseDown:e];
         else [v otherMouseDown:e];
+        if (mw_drag_pending()) { [_mouseDownView release]; _mouseDownView = nil; }
         break;
     }
     case NSEventTypeLeftMouseUp: case NSEventTypeRightMouseUp: case NSEventTypeOtherMouseUp: {
@@ -544,6 +545,7 @@ static BOOL key_press(NSWindow *w, NSEvent *e) {
         if (e.type == NSEventTypeLeftMouseDragged) [v mouseDragged:e];
         else if (e.type == NSEventTypeRightMouseDragged) [v rightMouseDragged:e];
         else [v otherMouseDragged:e];
+        if (mw_drag_pending()) { [_mouseDownView release]; _mouseDownView = nil; }
         break;
     }
     case NSEventTypeMouseMoved:

@@ -118,6 +118,7 @@ enum { RADIO = 0, HIGHLIGHT = 1, LIST = 2, TRACK = 3 };   /* NSMatrixMode */
 - (NSSize)collectionViewContentSize { return _all; }
 - (id)layoutAttributesForItemAtIndexPath:(NSIndexPath *)p { NSArray *s = p.section < (NSInteger)[_at count] ? _at[(NSUInteger)p.section] : nil; if (p.item >= (NSInteger)[s count]) return nil; NSCollectionViewLayoutAttributes *a = [NSCollectionViewLayoutAttributes layoutAttributesForItemWithIndexPath:p]; a.frame = [s[(NSUInteger)p.item] rectValue]; return a; }
 @end
+@interface NSCollectionView (MWDown) - (void)_mwDown:(NSEvent *)e; @end   /* dragging.m */
 @implementation NSCollectionView
 @synthesize dataSource = _dataSource, delegate = _delegate;
 - (instancetype)initWithFrame:(NSRect)f { if ((self = [super initWithFrame:f])) { _classes = [[NSMutableDictionary alloc] init]; _shown = [[NSMutableDictionary alloc] init]; _on = [[NSMutableSet alloc] init]; _counts = [[NSMutableArray alloc] init]; _empty = YES; self.collectionViewLayout = [[[NSCollectionViewFlowLayout alloc] init] autorelease]; } return self; }
@@ -159,7 +160,7 @@ enum { RADIO = 0, HIGHLIGHT = 1, LIST = 2, TRACK = 3 };   /* NSMatrixMode */
 - (void)scrollToItemsAtIndexPaths:(NSSet *)s scrollPosition:(NSUInteger)q { [_how prepareLayout]; id p = [s anyObject]; if (p) [self scrollRectToVisible:[[_how layoutAttributesForItemAtIndexPath:p] frame]]; }
 - (void)_tell:(SEL)s with:(NSSet *)p { if ([p count] && [_delegate respondsToSelector:s]) ((void (*)(id, SEL, id, id))objc_msgSend)(_delegate, s, self, p); }
 - (void)mouseDown:(NSEvent *)e {
-    if (!_can) { [super mouseDown:e]; return; } NSIndexPath *p = [self indexPathForItemAtPoint:[self convertPoint:e.locationInWindow fromView:nil]]; NSSet *was = self.selectionIndexPaths; BOOL more = _many && e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift); NSMutableSet *now = more ? [[was mutableCopy] autorelease] : [NSMutableSet set];
+    [self _mwDown:e]; if (!_can) { [super mouseDown:e]; return; } NSIndexPath *p = [self indexPathForItemAtPoint:[self convertPoint:e.locationInWindow fromView:nil]]; NSSet *was = self.selectionIndexPaths; BOOL more = _many && e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift); NSMutableSet *now = more ? [[was mutableCopy] autorelease] : [NSMutableSet set];
     if (p) { if (more && [now containsObject:p]) [now removeObject:p]; else [now addObject:p]; } else if (!_empty) return;
     NSMutableSet *off = [[was mutableCopy] autorelease], *on = [[now mutableCopy] autorelease]; [off minusSet:now]; [on minusSet:was]; SEL ask = @selector(collectionView:shouldSelectItemsAtIndexPaths:); if ([on count] && [_delegate respondsToSelector:ask]) { NSSet *ok = ((id (*)(id, SEL, id, id))objc_msgSend)(_delegate, ask, self, on); [now minusSet:on]; [now unionSet:ok]; on = [[ok mutableCopy] autorelease]; }
     self.selectionIndexPaths = now; [self _tell:@selector(collectionView:didDeselectItemsAtIndexPaths:) with:off]; [self _tell:@selector(collectionView:didSelectItemsAtIndexPaths:) with:on];

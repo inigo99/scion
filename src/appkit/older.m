@@ -86,8 +86,6 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
 @implementation NSFileManager (ScionServices)
 - (NSURL *)URLForUbiquityContainerIdentifier:(NSString *)i { return nil; } - (const char *)fileSystemRepresentationWithPath:(NSString *)p { return [p fileSystemRepresentation]; }   /* no iCloud */
 @end
-@interface NSDraggingItem : NSObject { id _item; NSRect _frame; id _image; } @end
-@implementation NSDraggingItem - (instancetype)initWithPasteboardWriter:(id)w { _item = [w retain]; return self; } - (void)dealloc { [_item release]; [_image release]; [super dealloc]; } - (id)item { return _item; } - (NSRect)draggingFrame { return _frame; } - (void)setDraggingFrame:(NSRect)r { _frame = r; } - (void)setDraggingFrame:(NSRect)r contents:(id)c { _frame = r; [c retain]; [_image release]; _image = c; } - (void)setImageComponentsProvider:(id)b {} - (NSArray *)imageComponents { return nil; } @end
 @interface NSFilePromiseProvider : NSObject @property(copy) NSString *fileType; @property(assign) id delegate; @property(retain) id userInfo; @end
 @implementation NSFilePromiseProvider - (instancetype)initWithFileType:(NSString *)t delegate:(id)d { self.fileType = t; self.delegate = d; return self; } - (void)dealloc { [_fileType release]; [_userInfo release]; [super dealloc]; } - (NSArray *)writableTypesForPasteboard:(NSPasteboard *)p { return @[]; } - (id)pasteboardPropertyListForType:(NSString *)t { return nil; } @end   /* ponytail: other programs here do not take promises */
 @interface NSSharingService : NSObject @end

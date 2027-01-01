@@ -374,7 +374,7 @@ static BOOL is_text(NSString *t) { return [t isEqualToString:NSPasteboardTypeStr
     return s.length ? s : nil;
 }
 /* a type's other name: what is under one is offered under both, as clipboard managers expect */
-static NSString *other_name(NSString *t) {
+NSString *mw_other_type(NSString *t) {
     static NSDictionary *old; if (!old) { NSArray *a = @[NSPasteboardTypeString, @"public.rtf", @"public.html", @"public.tiff", @"public.png", @"com.adobe.pdf", @"com.apple.flat-rtfd"],
         *b = @[NSStringPboardType, @"NeXT Rich Text Format v1.0 pasteboard type", @"Apple HTML pasteboard type", @"NeXT TIFF v4.0 pasteboard type", @"Apple PNG pasteboard type", @"Apple PDF pasteboard type", @"NeXT RTFD pasteboard type"];
         NSMutableDictionary *d = [[NSMutableDictionary alloc] initWithObjects:b forKeys:a]; [d addEntriesFromDictionary:[NSDictionary dictionaryWithObjects:a forKeys:b]]; old = d; }
@@ -382,7 +382,7 @@ static NSString *other_name(NSString *t) {
 }
 - (NSArray *)types {
     NSArray *a = [self _mwMine] ? _mine : [self _mwHostText] ? @[NSPasteboardTypeString] : @[]; NSMutableArray *all = [NSMutableArray array];
-    for (NSString *t in a) { if (![all containsObject:t]) [all addObject:t]; NSString *o = other_name(t); if (o && ![all containsObject:o]) [all addObject:o]; }
+    for (NSString *t in a) { if (![all containsObject:t]) [all addObject:t]; NSString *o = mw_other_type(t); if (o && ![all containsObject:o]) [all addObject:o]; }
     return all;
 }
 - (NSInteger)changeCount { return _changes + host_changes(); }
@@ -404,37 +404,35 @@ static NSString *other_name(NSString *t) {
 - (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
 - (NSData *)dataForType:(NSPasteboardType)t {
     if (!t) return nil;
-    if ([self _mwMine]) return _store[t] ?: _store[other_name(t) ?: t] ?: is_text(t) ? _store[NSPasteboardTypeString] : nil;
+    if ([self _mwMine]) return _store[t] ?: _store[mw_other_type(t) ?: t] ?: is_text(t) ? _store[NSPasteboardTypeString] : nil;
     return is_text(t) ? [[self _mwHostText] dataUsingEncoding:NSUTF8StringEncoding] : nil;
 }
 - (NSString *)stringForType:(NSPasteboardType)t { NSData *d = [self dataForType:t]; return d ? [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease] : nil; }
 - (NSArray *)pasteboardItems {
     NSArray *types = self.types; if (!types.count) return @[];
     NSPasteboardItem *i = [[[NSPasteboardItem alloc] init] autorelease];
-    for (NSString *t in types) { NSString *o = other_name(t); if (o && ![t hasPrefix:@"public."] && ![t hasPrefix:@"com."]) continue; NSData *d = [self dataForType:t]; if (d) [i setData:d forType:t]; }
+    for (NSString *t in types) { NSString *o = mw_other_type(t); if (o && ![t hasPrefix:@"public."] && ![t hasPrefix:@"com."]) continue; NSData *d = [self dataForType:t]; if (d) [i setData:d forType:t]; }
     return @[i];
 }
-- (BOOL)writeObjects:(NSArray *)o {
+- (BOOL)writeObjects:(NSArray *)o {   /* ponytail: the clipboard of the host holds one thing: of several, each type is the last one's */
     BOOL any = NO;
-    for (id x in o) {
-        if ([x isKindOfClass:[NSString class]]) any |= [self setString:x forType:NSPasteboardTypeString];
-        else if ([x isKindOfClass:[NSAttributedString class]]) any |= [self setString:[x string] forType:NSPasteboardTypeString];
-        else if ([x isKindOfClass:[NSPasteboardItem class]]) for (NSString *t in [x types]) any |= [self setData:[x dataForType:t] forType:t];
-        else if ([x isKindOfClass:[NSURL class]]) {
-            any |= [self setString:[x absoluteString] forType:[x isFileURL] ? @"public.file-url" : NSPasteboardTypeURL];
-            any |= [self setString:[x isFileURL] ? [x path] : [x absoluteString] forType:NSPasteboardTypeString];
-        }
-    }
+    for (id x in o) { NSPasteboardItem *i = mw_pasteboard_item(x, self); for (NSString *t in i.types) { NSData *d = [i dataForType:t]; if (d) any |= [self setData:d forType:t]; } }
     return any;
 }
-- (NSArray *)readObjectsForClasses:(NSArray *)c options:(NSDictionary *)o { NSString *s = [self stringForType:NSPasteboardTypeString]; return s ? @[s] : @[]; }
+/* of each thing, the first of the classes that it can be */
+- (NSArray *)readObjectsForClasses:(NSArray *)c options:(NSDictionary *)o {
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSPasteboardItem *i in self.pasteboardItems) for (Class k in c) { id x = mw_pasteboard_read(i, k, o, self); if (x) { [a addObject:x]; break; } }
+    return a;
+}
 - (NSPasteboardType)availableTypeFromArray:(NSArray *)t { NSArray *have = self.types; for (NSString *x in t) if ([have containsObject:x] || (is_text(x) && [have containsObject:NSPasteboardTypeString])) return x; return nil; }
-- (BOOL)canReadObjectForClasses:(NSArray *)c options:(NSDictionary *)o { return [self stringForType:NSPasteboardTypeString] != nil; }
+- (BOOL)canReadObjectForClasses:(NSArray *)c options:(NSDictionary *)o { return [self readObjectsForClasses:c options:o].count > 0; }
 @end
 @implementation NSPasteboardItem { NSMutableArray *_types; NSMutableDictionary *_data; }
 - (instancetype)init { if ((self = [super init])) { _types = [[NSMutableArray alloc] init]; _data = [[NSMutableDictionary alloc] init]; } return self; }
 - (void)dealloc { [_types release]; [_data release]; [super dealloc]; }
 - (NSArray *)types { return [[_types copy] autorelease]; }
+- (void)_mwDeclare:(NSString *)t { if (![_types containsObject:t]) [_types addObject:t]; }
 - (BOOL)setData:(NSData *)d forType:(NSPasteboardType)t { if (!d || !t) return NO; if (![_types containsObject:t]) [_types addObject:t]; _data[t] = d; return YES; }
 - (BOOL)setString:(NSString *)s forType:(NSPasteboardType)t { return [self setData:[s dataUsingEncoding:NSUTF8StringEncoding] forType:t]; }
 - (BOOL)setPropertyList:(id)p forType:(NSPasteboardType)t { return [self setData:[NSPropertyListSerialization dataWithPropertyList:p format:NSPropertyListXMLFormat_v1_0 options:0 error:NULL] forType:t]; }
@@ -1261,8 +1259,8 @@ BASELINES(text_size(@"X", cfont(self)).height + (_bezeled || _bordered ? 5 : 0))
     if (![self acceptsFirstResponder]) { [self.nextResponder mouseDown:e]; return; }   /* a label: what is under it takes the click (a table's row) */
     if ([self.window makeFirstResponder:self]) [_editor mouseDown:e];
 }
-- (void)mouseDragged:(NSEvent *)e { [_editor mouseDragged:e]; }
-- (void)mouseUp:(NSEvent *)e { }
+- (void)mouseDragged:(NSEvent *)e { if ([self acceptsFirstResponder]) [_editor mouseDragged:e]; else [self.nextResponder mouseDragged:e]; }
+- (void)mouseUp:(NSEvent *)e { if (![self acceptsFirstResponder]) [self.nextResponder mouseUp:e]; }
 
 - (NSRect)_mwTextArea { return _bezeled || _bordered ? NSInsetRect(self.bounds, 4, 1) : NSInsetRect(self.bounds, 2, 0); }
 - (NSRect)_mwEditorFrame {

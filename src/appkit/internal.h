@@ -25,6 +25,16 @@ void mw_ask_trust(void);   /* others.m: may the app move other programs' windows
 CGFloat mw_height0(void);     /* primary screen height in points */
 void mw_screens_changed(void);
 
+/* dragging.m, and the pasteboards */
+@class NSDraggingSession;
+NSString *mw_other_type(NSString *t);                    /* widgets.m: the older or the newer name of a pasteboard type */
+NSPasteboardItem *mw_pasteboard_item(id writer, NSPasteboard *p); id mw_pasteboard_read(NSPasteboardItem *i, Class k, NSDictionary *options, NSPasteboard *p);
+@interface NSPasteboardItem (MWDeclare) - (void)_mwDeclare:(NSString *)t; @end
+BOOL mw_drag_rows(NSView *v, NSArray *writers, NSArray *frames, NSPasteboard *filled, NSEvent *e);   /* things of a list, with what they look like in it */
+BOOL mw_drag_pending(void);                              /* runs the drag that the event began */
+void mw_drag_draw(NSWindow *w, CGContextRef c);          /* what is dragged, over the window it is in */
+NSDragOperation mw_drag_mask(NSView *v, NSInteger context);
+
 void mw_app_activate(void);   /* starts the event pump (first window / NSApplication) */
 NSWindow *mw_window_by_id(uint32_t id);
 void mw_render_view_into(NSView *v, CGContextRef c, CAMetalLayer **metal);
