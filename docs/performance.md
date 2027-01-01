@@ -78,6 +78,17 @@ for plain CPU work, plus the cost of whatever leaves the JIT (host calls, instru
   | `componentsSeparatedByString:` | 148 | 2 |
   | numbers as keys, multiples of 1024 | 120 | 2 |
 
+- **Drawing in bytes, not in floats.** The usual case (a source over an 8-bit picture) blends whole pixels with integers, by rows; gradients, pictures and shadows give a row at a time;
+  and a shape looks only at the edges that a row crosses, not at all it has. Milliseconds, x86_64, on a noisy machine (`tests/appkit/quickdraw.m` checks the result against the slow way):
+
+  | | before | now |
+  |---|---:|---:|
+  | half-transparent fill, 1400×900 | 8.2 | 1.5 |
+  | gradient, 1400×900 | 18 | 5 |
+  | picture scaled to 1000×800 | 23 | 11 |
+  | line of 1400 points | 15.6 | 3.6 |
+  | page of text, 1000×700 | 17 | 8 |
+
 - **A text is laid out again only where it changed.** A key in a text view of 8000 lines took 420 ms, and takes 3; opening it took 430 and takes 75, because on Linux each letter is asked of
   FreeType once for each font and size.
 - **Strings that go from Objective-C to Swift** are read where they are, when they are ASCII, not by a message for each character: hashing one is 14 times as fast, and `uppercased()` 30.

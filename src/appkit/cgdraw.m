@@ -592,6 +592,7 @@ static CGAffineTransform to_pixels(_MWCGContext *x) { return CGAffineTransformMa
 typedef struct Paint Paint;
 struct Paint {
     void (*at)(const Paint *, int x, int y, float out[4]); /* premultiplied source at a pixel; NULL = solid */
+    BOOL (*row)(const Paint *, int x0, int x1, int y, uint8_t *rgba); /* the same for a run of them, in bytes; NO: it cannot */
     float solid[4];
     _MWCGImage *img; CGAffineTransform inv; BOOL nearest; float tint[4];
 };
@@ -599,6 +600,7 @@ enum { S = 4 }; /* sub-rows per pixel row */
 typedef void (*Sink)(_MWCGContext *, int y, int x0, int x1, const float *cov, void *ctx);
 static void touched(_MWCGContext *x, int x0, int y0, int x1, int y1) { x->_x0 = MIN(x->_x0, x0); x->_y0 = MIN(x->_y0, y0); x->_x1 = MAX(x->_x1, x1); x->_y1 = MAX(x->_y1, y1); }
 static void blend_sink(_MWCGContext *x, int y, int x0, int x1, const float *cov, void *ctx);
+static int edge_order(const void *a, const void *b) { float p = ((const Edge *)a)->y0, q = ((const Edge *)b)->y0; return p < q ? -1 : p > q; }
 /* coverage of the shape (edges, pixel space) row by row, inside the clip box */
 static void raster(_MWCGContext *x, Edges *E, BOOL eo, BOOL aa, Sink sink, void *ctx) {
     GState *g = x->_gs;
@@ -608,7 +610,6 @@ static void raster(_MWCGContext *x, Edges *E, BOOL eo, BOOL aa, Sink sink, void 
     if (y0 >= y1 || x0 >= x1) return;
     if (sink == blend_sink) touched(x, x0, y0, x1, y1);
     float *cov = calloc((size_t)(x1 - x0 + 2), sizeof(float));
-    size_t cap = 64; struct X { float x; int d; } *xs = malloc(cap * sizeof *xs);
     int subs = aa ? S : 1;
     Edge *a = &E->e[0], *b = &E->e[1];
     if (E->n == 2 && a->x0 == a->x1 && b->x0 == b->x1 && a->y0 == b->y0 && a->y1 == b->y1) {
@@ -623,48 +624,77 @@ static void raster(_MWCGContext *x, Edges *E, BOOL eo, BOOL aa, Sink sink, void 
             for (int i = x0; i < x1; i++) cov[i - x0] = h[i - x0] * v;
             sink(x, y, x0, x1, cov, ctx);
         }
-        free(h); free(xs); free(cov);
+        free(h); free(cov);
         return;
     }
+    /* the edges from the top down, and those that the row crosses, from left to right as the row before left them */
+    qsort(E->e, E->n, sizeof *E->e, edge_order);
+    struct X { Edge *e; float x; } *on = malloc(E->n * sizeof *on); size_t n = 0, next = 0;
+    float *run = calloc((size_t)(x1 - x0 + 2), sizeof(float)), w = 1.f / subs;   /* whole pixels: where a span of them begins (+) and ends (-) */
     for (int y = y0; y < y1; y++) {
         int lo = x1, hi = x0;
         for (int s = 0; s < subs; s++) {
-            float sy = y + (s + 0.5f) / subs;
-            size_t n = 0;
-            for (size_t i = 0; i < E->n; i++) {
-                Edge *e = &E->e[i];
-                if (sy < e->y0 || sy >= e->y1) continue;
-                if (n == cap) { cap *= 2; xs = realloc(xs, cap * sizeof *xs); }
-                xs[n].x = e->x0 + (sy - e->y0) * (e->x1 - e->x0) / (e->y1 - e->y0); xs[n].d = e->dir; n++;
-            }
-            for (size_t i = 1; i < n; i++) { struct X t = xs[i]; size_t j = i; while (j && xs[j - 1].x > t.x) { xs[j] = xs[j - 1]; j--; } xs[j] = t; }
+            float sy = y + (s + 0.5f) / subs; size_t k = 0;
+            for (size_t i = 0; i < n; i++) if (sy < on[i].e->y1) on[k++] = on[i];
+            for (n = k; next < E->n && E->e[next].y0 <= sy; next++) if (sy < E->e[next].y1) on[n++].e = &E->e[next];
+            for (size_t i = 0; i < n; i++) { Edge *e = on[i].e; on[i].x = e->x0 + (sy - e->y0) * (e->x1 - e->x0) / (e->y1 - e->y0); }
+            for (size_t i = 1; i < n; i++) { struct X t = on[i]; size_t j = i; while (j && on[j - 1].x > t.x) { on[j] = on[j - 1]; j--; } on[j] = t; }
             int wind = 0;
             for (size_t i = 0; i + 1 < n; i++) {
-                wind += xs[i].d;
+                wind += on[i].e->dir;
                 BOOL in = eo ? (wind & 1) : wind != 0;
                 if (!in) continue;
-                float a = xs[i].x, b = xs[i + 1].x;
+                float a = on[i].x, b = on[i + 1].x;
                 if (!aa) { a = roundf(a); b = roundf(b); }
                 a = fmaxf(a, x0); b = fminf(b, x1);
                 if (a >= b) continue;
                 int ia = (int)a, ib = (int)b;
-                float w = 1.f / subs;
                 if (ia == ib) cov[ia - x0] += (b - a) * w;
                 else {
                     cov[ia - x0] += (ia + 1 - a) * w;
-                    for (int k = ia + 1; k < ib; k++) cov[k - x0] += w;
+                    run[ia + 1 - x0] += w; run[ib - x0] -= w;
                     if (ib < x1) cov[ib - x0] += (b - ib) * w;
                 }
                 if (ia < lo) lo = ia;
                 if (ib + 1 > hi) hi = ib + 1 > x1 ? x1 : ib + 1;
             }
         }
-        if (lo < hi) { sink(x, y, lo, hi, cov + (lo - x0), ctx); memset(cov + (lo - x0), 0, (size_t)(hi - lo) * sizeof(float)); }
+        if (lo < hi) {
+            float all = 0; for (int i = lo - x0; i < hi - x0; i++) { all += run[i]; cov[i] += all; } size_t z = (size_t)(hi - lo) * sizeof(float); memset(run + (lo - x0), 0, z + sizeof(float));
+            sink(x, y, lo, hi, cov + (lo - x0), ctx); memset(cov + (lo - x0), 0, z);
+        }
     }
-    free(xs); free(cov);
+    free(run); free(on); free(cov);
+}
+/* the usual: a source over what there is, in bytes. NO: not for this paint or this picture */
+static BOOL blend_bytes(_MWCGContext *x, int y, int x0, int x1, const float *cov, const Paint *p) {
+    GState *g = x->_gs; const Fmt *f = &x->_f; if (g->blend != kCGBlendModeNormal || f->bpp != 4 || f->gray || f->off[0] < 0 || !f->premul || (p->at && !p->row)) return NO;
+    int o[4] = {f->off[0], f->off[1], f->off[2], f->off[3] >= 0 ? f->off[3] : 6 - f->off[0] - f->off[1] - f->off[2]};   /* (a byte that is not used goes with the alpha) */
+    uint8_t few[1024], *src = NULL, one[4]; if (p->at) { src = x1 - x0 > 256 ? malloc((size_t)(x1 - x0) * 4) : few; if (!p->row(p, x0, x1, y, src)) { if (src != few) free(src); return NO; } } else for (int k = 0; k < 4; k++) one[k] = u8(p->solid[k]);
+    uint8_t *d = x->_data + (size_t)y * x->_bpr + (size_t)x0 * 4; const uint8_t *m = g->mask ? g->mask + (size_t)y * x->_w + x0 : NULL; float by = (float)g->alpha * 256; uint32_t flat = 0; for (int k = 0; k < 4; k++) ((uint8_t *)&flat)[o[k]] = one[k];
+    for (int i = 0, n = x1 - x0; i < n; i++, d += 4) {
+        float c = cov[i]; if (c <= 0.002f) continue; if (c > 1) c = 1; uint32_t k = (uint32_t)(c * by + .5f); if (m) k = (k * m[i] + 127) / 255; if (!k) continue;
+        if (!src && !m && c > 0.999f) {   /* the inside of a shape */
+            int j = i + 1; while (j < n && cov[j] > 0.999f) j++;
+            uint32_t a = flat >> (o[3] * 8) & 255, na = 255 - ((a * k + 128) >> 8), add[4]; uint32_t *q = (uint32_t *)(void *)d; int len = j - i;
+            if (!na) for (int z = 0; z < len; z++) q[z] = flat;
+            else { for (int z = 0; z < 4; z++) add[z] = ((flat >> (z * 8) & 255) * k + 128) >> 8; uint32_t both = add[0] | add[2] << 16, rest = add[1] | add[3] << 16;
+                for (int z = 0; z < len; z++) { uint32_t t = q[z], dl = (t & 0xff00ff) * na + 0x800080, dh = (t >> 8 & 0xff00ff) * na + 0x800080; dl = (dl + (dl >> 8 & 0xff00ff)) >> 8 & 0xff00ff; dh = (dh + (dh >> 8 & 0xff00ff)) >> 8 & 0xff00ff; q[z] = (dl + both) | (dh + rest) << 8; } }
+            i = j - 1; d += (size_t)(len - 1) * 4; continue;
+        }
+        uint32_t v = flat; if (src) { const uint8_t *q = src + i * 4; v = (uint32_t)q[0] << (o[0] * 8) | (uint32_t)q[1] << (o[1] * 8) | (uint32_t)q[2] << (o[2] * 8) | (uint32_t)q[3] << (o[3] * 8); }
+        uint32_t a = v >> (o[3] * 8) & 255; if (!a && !v) continue;
+        if (k == 256 && a == 255) { memcpy(d, &v, 4); continue; }
+        uint32_t lo = (v & 0xff00ff) * k, hi = (v >> 8 & 0xff00ff) * k; lo = (lo + 0x800080) >> 8 & 0xff00ff; hi = (hi + 0x800080) >> 8 & 0xff00ff;   /* two bytes at a time */
+        uint32_t t, ia = 255 - (((a * k) + 128) >> 8); memcpy(&t, d, 4); uint32_t dl = (t & 0xff00ff) * ia + 0x800080, dh = (t >> 8 & 0xff00ff) * ia + 0x800080;
+        dl = (dl + (dl >> 8 & 0xff00ff)) >> 8 & 0xff00ff; dh = (dh + (dh >> 8 & 0xff00ff)) >> 8 & 0xff00ff; lo += dl; hi += dh;
+        uint32_t over = lo & 0x1000100; lo = (lo | (over - (over >> 8))) & 0xff00ff; over = hi & 0x1000100; hi = (hi | (over - (over >> 8))) & 0xff00ff;   /* (a picture whose colors are more than its alpha) */
+        t = lo | hi << 8; memcpy(d, &t, 4);
+    }
+    if (src && src != few) free(src); return YES;
 }
 static void blend_sink(_MWCGContext *x, int y, int x0, int x1, const float *cov, void *ctx) {
-    const Paint *p = ctx;
+    const Paint *p = ctx; if (blend_bytes(x, y, x0, x1, cov, p)) return;
     GState *g = x->_gs;
     uint8_t *row = x->_data + (size_t)y * x->_bpr;
     const uint8_t *m = g->mask ? g->mask + (size_t)y * x->_w : NULL;
@@ -823,6 +853,11 @@ static void soften(uint8_t *p, int w, int h, int ch, double sigma) {
 typedef struct { Paint p; const uint8_t *px; int x, y, w, h; } Spread;   /* a picture at whole pixels: rgba, or the coverage of a color */
 static void rgba_at(const Paint *p, int x, int y, float out[4]) { const Spread *s = (const Spread *)p; const uint8_t *q = s->px + ((size_t)(y - s->y) * (size_t)s->w + (size_t)(x - s->x)) * 4; for (int k = 0; k < 4; k++) out[k] = q[k] / 255.f; }
 static void shade_at(const Paint *p, int x, int y, float out[4]) { const Spread *s = (const Spread *)p; float a = s->px[(size_t)(y - s->y) * (size_t)s->w + (size_t)(x - s->x)] / 255.f; for (int k = 0; k < 4; k++) out[k] = p->solid[k] * a; }
+static BOOL rgba_row(const Paint *p, int x0, int x1, int y, uint8_t *out) { const Spread *s = (const Spread *)p; memcpy(out, s->px + ((size_t)(y - s->y) * (size_t)s->w + (size_t)(x0 - s->x)) * 4, (size_t)(x1 - x0) * 4); return YES; }
+static BOOL shade_row(const Paint *p, int x0, int x1, int y, uint8_t *out) {
+    const Spread *s = (const Spread *)p; const uint8_t *q = s->px + (size_t)(y - s->y) * (size_t)s->w + (size_t)(x0 - s->x); uint32_t c[4]; for (int k = 0; k < 4; k++) c[k] = u8(p->solid[k]);
+    for (int i = 0; i < x1 - x0; i++, out += 4) for (int k = 0; k < 4; k++) out[k] = (uint8_t)((c[k] * q[i] + 127) / 255); return YES;
+}
 static void lay(_MWCGContext *x, Spread *s) {
     Edges E = {0}; CGPoint q[4] = {{s->x, s->y}, {s->x + s->w, s->y}, {s->x + s->w, s->y + s->h}, {s->x, s->y + s->h}}; edges_poly(&E, q, 4, NO); raster(x, &E, NO, NO, blend_sink, s); free(E.e);
 }
@@ -849,10 +884,10 @@ static void end_layer(CGContextRef c) {
             if (m) {
                 for (int y = 0; y < h; y++) for (int i = 0; i < w; i++) m[(size_t)(y + q) * (size_t)sw + (size_t)(i + q)] = own[((size_t)y * (size_t)w + (size_t)i) * 4 + 3];
                 soften(m, sw, sh, 1, g->soft / 2);
-                Spread s = {.px = m, .x = x0 - pad - q + (int)lround(g->shift.width), .y = y0 - pad - q - (int)lround(g->shift.height), .w = sw, .h = sh}; solid(&s.p, g->shade); s.p.at = shade_at; lay(x, &s); free(m);
+                Spread s = {.px = m, .x = x0 - pad - q + (int)lround(g->shift.width), .y = y0 - pad - q - (int)lround(g->shift.height), .w = sw, .h = sh}; solid(&s.p, g->shade); s.p.at = shade_at; s.p.row = shade_row; lay(x, &s); free(m);
             }
         }
-        if (own) { Spread s = {.px = own, .x = x0 - pad, .y = y0 - pad, .w = w, .h = h}; s.p.at = rgba_at; lay(x, &s); free(own); }
+        if (own) { Spread s = {.px = own, .x = x0 - pad, .y = y0 - pad, .w = w, .h = h}; s.p.at = rgba_at; s.p.row = rgba_row; lay(x, &s); free(own); }
     }
     free(px);
 }
@@ -1039,6 +1074,29 @@ static void image_at(const Paint *p, int x, int y, float out[4]) {
     }
     if (i->_mask) { float a = out[3]; for (int k = 0; k < 4; k++) out[k] = p->tint[k] * a; } /* masks paint the fill color */
 }
+/* upright pictures: pixel by pixel, or between four of them */
+static BOOL image_row(const Paint *p, int x0, int x1, int y, uint8_t *out) {
+    const _MWCGImage *i = p->img; const Fmt *f = &i->_f; const CGAffineTransform *v = &p->inv; if (v->b != 0 || v->c != 0 || f->gray || (f->off[0] >= 0 && (f->bpp != 4 || !f->premul))) return NO;
+    int w = (int)i->_w, h = (int)i->_h; uint32_t tint[4]; for (int k = 0; k < 4; k++) tint[k] = u8(p->tint[k]); int al = f->off[3], bpp = f->bpp; BOOL mask = i->_mask; if (mask != (f->off[0] < 0)) return NO;
+    double qy = v->d * (y + .5) + v->ty, qx = v->a * (x0 + .5) + v->tx;
+    if (p->nearest) {
+        int r = (int)floor(qy); r = MAX(0, MIN(h - 1, r)); const uint8_t *s = i->_px + (size_t)r * i->_bpr;
+        for (int n = x1 - x0; n-- > 0; qx += v->a, out += 4) {
+            int u = (int)floor(qx); u = MAX(0, MIN(w - 1, u)); const uint8_t *q = s + u * bpp;
+            if (mask) { uint32_t a = q[al]; for (int k = 0; k < 4; k++) out[k] = (uint8_t)((tint[k] * a + 127) / 255); } else { out[0] = q[f->off[0]]; out[1] = q[f->off[1]]; out[2] = q[f->off[2]]; out[3] = al >= 0 ? q[al] : 255; }
+        }
+        return YES;
+    }
+    qy -= .5; qx -= .5; int r = (int)floor(qy); uint32_t ay = (uint32_t)((qy - r) * 256); const uint8_t *s0 = i->_px + (size_t)MAX(0, MIN(h - 1, r)) * i->_bpr, *s1 = i->_px + (size_t)MAX(0, MIN(h - 1, r + 1)) * i->_bpr;
+    int ch[4] = {f->off[0], f->off[1], f->off[2], al}; int64_t at = (int64_t)floor(qx * 65536), step = (int64_t)llround(v->a * 65536);
+    for (int n = x1 - x0; n-- > 0; at += step, out += 4) {
+        int u = (int)(at >> 16); uint32_t ax = (uint32_t)(at >> 8 & 255); int u0 = MAX(0, MIN(w - 1, u)) * bpp, u1 = MAX(0, MIN(w - 1, u + 1)) * bpp;
+        uint32_t k00 = (256 - ax) * (256 - ay), k01 = ax * (256 - ay), k10 = (256 - ax) * ay, k11 = ax * ay;
+        if (mask) { uint32_t a = (s0[u0 + al] * k00 + s0[u1 + al] * k01 + s1[u0 + al] * k10 + s1[u1 + al] * k11 + 32768) >> 16; for (int k = 0; k < 4; k++) out[k] = (uint8_t)((tint[k] * a + 127) / 255); }
+        else for (int k = 0; k < 4; k++) out[k] = ch[k] < 0 ? 255 : (uint8_t)((s0[u0 + ch[k]] * k00 + s0[u1 + ch[k]] * k01 + s1[u0 + ch[k]] * k10 + s1[u1 + ch[k]] * k11 + 32768) >> 16);
+    }
+    return YES;
+}
 void CGContextDrawImage(CGContextRef c, CGRect r, CGImageRef img) {
     _MWCGImage *i = (id)img;
     if (!c || !i || !i->_f.ok || r.size.width == 0 || r.size.height == 0) return;
@@ -1071,7 +1129,7 @@ void CGContextDrawImage(CGContextRef c, CGRect r, CGImageRef img) {
         if (ui(MW_PIXEL_COPY, U(&copy), 0, 0, 0, 0) == 1) return;
     }
     Paint p = {0};
-    p.at = image_at; p.img = i; p.inv = CGAffineTransformInvert(m);
+    p.at = image_at; p.row = image_row; p.img = i; p.inv = CGAffineTransformInvert(m);
     p.nearest = G->interp == kCGInterpolationNone;
     /* a 1:1 axis-aligned blit on whole pixels samples exactly */
     if (fabs(fabs(m.a) - 1) < 1e-6 && fabs(fabs(m.d) - 1) < 1e-6 && m.b == 0 && m.c == 0 && m.tx == round(m.tx) && m.ty == round(m.ty)) p.nearest = YES;
@@ -1141,8 +1199,18 @@ static void ramp_at(const Paint *p, int x, int y, float out[4]) {
     if (!ok || (t < 0 && !r->before) || (t > 1 && !r->after)) { out[0] = out[1] = out[2] = out[3] = 0; return; }
     memcpy(out, r->g->_c[(int)(fmax(0, fmin(1, t)) * 511 + 0.5)], 4 * sizeof(float));
 }
+static BOOL ramp_row(const Paint *p, int x0, int x1, int y, uint8_t *out) {
+    const struct ramp_paint *r = (const struct ramp_paint *)p; if (r->radial) return NO;
+    CGFloat dx = r->b.x - r->a.x, dy = r->b.y - r->a.y, l = dx * dx + dy * dy; CGPoint q = CGPointApplyAffineTransform(CGPointMake(x0 + 0.5, y + 0.5), r->inv);
+    CGFloat t = l > 0 ? ((q.x - r->a.x) * dx + (q.y - r->a.y) * dy) / l : 0, by = l > 0 ? (r->inv.a * dx + r->inv.b * dy) / l : 0; int was = -1;
+    for (int n = x1 - x0; n-- > 0; t += by, out += 4) {
+        if ((t < 0 && !r->before) || (t > 1 && !r->after)) { memset(out, 0, 4); was = -1; continue; }
+        int i = (int)(fmax(0, fmin(1, t)) * 511 + 0.5); if (i == was) memcpy(out, out - 4, 4); else for (int k = 0; k < 4; k++) out[k] = u8(r->g->_c[i][k]); was = i;
+    }
+    return YES;
+}
 static void draw_ramp(CGContextRef c, const ScionRamp *g, BOOL radial, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, BOOL before, BOOL after) {
-    if (!c || !g) return; SHADED(c, draw_ramp(c, g, radial, a, ra, b, rb, before, after)) _MWCGContext *x = C(c); struct ramp_paint r = {{0}, g, CGAffineTransformInvert(CGAffineTransformConcat(G->ctm, to_pixels(x))), a, b, ra, rb, before, after, radial}; r.p.at = ramp_at;
+    if (!c || !g) return; SHADED(c, draw_ramp(c, g, radial, a, ra, b, rb, before, after)) _MWCGContext *x = C(c); struct ramp_paint r = {{0}, g, CGAffineTransformInvert(CGAffineTransformConcat(G->ctm, to_pixels(x))), a, b, ra, rb, before, after, radial}; r.p.at = ramp_at; r.p.row = ramp_row;
     CGPoint box[4] = {{G->cx0, G->cy0}, {G->cx1, G->cy0}, {G->cx1, G->cy1}, {G->cx0, G->cy1}}; Edges E = {0}; edges_poly(&E, box, 4, NO); raster(x, &E, NO, NO, blend_sink, &r); free(E.e);
 }
 static void ramp_from(ScionRamp *g, const CGFloat *rgba, const CGFloat *at, size_t n) {
