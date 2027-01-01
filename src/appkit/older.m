@@ -81,8 +81,7 @@ extern NSString *NSFullUserName(void); @interface NSView (ScionInsets) - (NSEdge
     if (f) { while (i < n && in(i)) i++; while (i < n && !in(i)) i++; return i; }
     while (i > 0 && !in(i - 1)) i--; while (i > 0 && in(i - 1)) i--; return i;
 }
-- (instancetype)initWithRTFD:(NSData *)d documentAttributes:(NSDictionary **)a { return [self initWithRTF:d documentAttributes:a]; } - (instancetype)initWithRTFDFileWrapper:(id)w documentAttributes:(NSDictionary **)a { [self release]; return nil; }
-- (instancetype)initWithURL:(NSURL *)u options:(NSDictionary *)o documentAttributes:(NSDictionary **)a error:(NSError **)e { NSString *s = [NSString stringWithContentsOfURL:u usedEncoding:NULL error:e]; if (!s) { [self release]; return nil; } if (a) *a = @{}; return [self initWithString:s]; }   /* ponytail: as plain text */
+- (instancetype)initWithRTFD:(NSData *)d documentAttributes:(NSDictionary **)a { return [self initWithRTF:d documentAttributes:a]; }
 @end
 @implementation NSFileManager (ScionServices)
 - (NSURL *)URLForUbiquityContainerIdentifier:(NSString *)i { return nil; } - (const char *)fileSystemRepresentationWithPath:(NSString *)p { return [p fileSystemRepresentation]; }   /* no iCloud */

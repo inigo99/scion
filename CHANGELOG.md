@@ -26,6 +26,8 @@
   text underlined and struck through in SwiftUI, and what a display tells about itself.
 - **Side panels, forms and grids of SwiftUI take the room they need**: an inspector opens at its width from its button in the toolbar, a frame with only a minimum does not grow past what is in it, long texts in a grid
   wrap, labels stand on the line of their control, and a check box's second text goes under the first, smaller. Settings of apps such as CotEditor look as they do on a Mac.
+- **RTF and HTML are read and written as text with its looks** (`NSAttributedString`): notes, licenses, previews and credits, which stayed empty. The About panel has the app's icon and its credits.
+- Bold and italic from the font manager: italic did nothing, and bold left what it had.
 - **An app's own services run** (XPC: `NSXPCConnection` to what is in its `XPCServices`): each in a process of its own, started again if it ends. Syntax Highlight has its settings and themes with it.
 - A program started by a relative path knows its folder and its own file (`NSBundle.mainBundle`).
 - A window without a title shows the app's name, in the bar and in the task bar.
