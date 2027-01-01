@@ -369,6 +369,7 @@ APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification, NSViewB
 @property(readonly) NSPasteboard *draggingPasteboard; @property(readonly) id draggingSource; @property(readonly) NSWindow *draggingDestinationWindow;
 @property(readonly) NSImage *draggedImage; @property(readonly) NSInteger draggingSequenceNumber;
 @end
+@interface NSObject (MWDragRows) - (BOOL)_mwDrag:(NSArray *)writers frames:(NSArray<NSValue *> *)frames event:(NSEvent *)e; @end   /* Scion's own, for SwiftUI: dragging.m */
 @protocol NSDraggingDestination <NSObject> @optional
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)s; - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)s; - (void)draggingExited:(id<NSDraggingInfo>)s;
 - (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)s; - (BOOL)performDragOperation:(id<NSDraggingInfo>)s; - (void)concludeDragOperation:(id<NSDraggingInfo>)s;

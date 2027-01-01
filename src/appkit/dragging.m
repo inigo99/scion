@@ -217,6 +217,7 @@ static NSImage *picture_of(NSView *v, NSRect r) {
     NSDraggingItem *i = [[[NSDraggingItem alloc] initWithPasteboardWriter:[NSURL fileURLWithPath:f]] autorelease]; [i setDraggingFrame:r contents:[[NSWorkspace sharedWorkspace] iconForFile:f]]; return [self beginDraggingSessionWithItems:@[i] event:e source:self] != nil;
 }
 @end
+@implementation NSView (MWDragRows) - (BOOL)_mwDrag:(NSArray *)w frames:(NSArray *)f event:(NSEvent *)e { return mw_drag_rows(self, w, f, nil, e); } @end
 BOOL mw_drag_rows(NSView *v, NSArray *writers, NSArray *frames, NSPasteboard *filled, NSEvent *e) {
     NSMutableArray *a = [NSMutableArray array];
     for (NSUInteger i = 0; i < frames.count; i++) {

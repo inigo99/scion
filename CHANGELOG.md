@@ -5,6 +5,9 @@
 - **Long texts, large lists and Swift apps are much quicker.** A key in a text of 8000 lines took 420 ms and takes 3, and opening it is five times as fast on Linux. Weak tables, styled text,
   notifications, sets of indexes and searches no longer slow down with the square of what they hold, and Swift reads the strings of Objective-C where they are
   ([docs/performance.md](docs/performance.md#what-was-done)). An app at rest wakes the processor less than half as often.
+- **Things are dragged inside an app**: rows of lists, tables, outlines and collections to another place, and views to other views or windows, in AppKit (`beginDraggingSession`, tables' `pasteboardWriterForRow`) and SwiftUI
+  (`draggable`, `onDrag`, `dropDestination`, `onMove`). What is dragged follows the pointer, a line shows where it would go, lists scroll at their edges and Esc cancels. Dragging out to other programs is not there yet.
+- The clipboard and drags carry an app's own classes (`NSPasteboardWriting`, `NSPasteboardReading`) and several things at once, and `NSItemProvider` gives any data that an app registers.
 - **Windows are drawn two to five times as fast** where they fill, blend, write text or draw gradients, pictures and long lines: a page of text takes 8 ms instead of 17.
 - **Shadows and blur are drawn**, in SwiftUI, in AppKit (`NSShadow`, a view's or a layer's) and in Core Graphics, and what is half transparent is so as one picture: its parts do not show through each other.
 - **SwiftUI**: shapes that an app draws from 0, 0 are where their view is (they went to the corner of the window). `zIndex` puts views in front, a click on a column's title sorts a table, the dividers of split views

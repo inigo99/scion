@@ -9,8 +9,8 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 
 | Library (source folder) | Classes | Categories | Methods | Files |
 |---|---:|---:|---:|---:|
-| Foundation (`src/foundation`) | 240 | 89 | 2958 | 28 |
-| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 399 | 210 | 4085 | 53 |
+| Foundation (`src/foundation`) | 240 | 89 | 2966 | 28 |
+| AppKit, CoreGraphics, CoreText, CoreLocation, IOKit (`src/appkit`) | 400 | 213 | 4128 | 54 |
 | Metal, Metal 4, MetalFX (`src/metal`) | 74 | 7 | 629 | 3 |
 | GameController (`src/gamecontroller`) | 23 | 0 | 131 | 1 |
 | Objective-C runtime (`src/objc`) | 8 | 0 | 88 | 1 |
@@ -23,19 +23,19 @@ against, and Scion does not copy one. For what a given app lacks, see [compatibi
 | AppIntents (`src/swift/AppIntents`) | 46 | 59 | 1 |
 | Charts (`src/swift/Charts`) | 36 | 161 | 1 |
 | Combine (`src/swift/Combine`) | 90 | 492 | 2 |
-| CoreTransferable (`src/swift/CoreTransferable`) | 13 | 37 | 1 |
+| CoreTransferable (`src/swift/CoreTransferable`) | 13 | 39 | 1 |
 | CryptoKit (`src/swift/CryptoKit`) | 33 | 111 | 3 |
 | DeveloperToolsSupport (`src/swift/DeveloperToolsSupport`) | 2 | 8 | 1 |
 | Network (`src/swift/Network`) | 49 | 135 | 2 |
 | StoreKit (`src/swift/StoreKit`) | 14 | 18 | 1 |
 | SwiftData (`src/swift/SwiftData`) | 25 | 117 | 3 |
-| SwiftUI (`src/swift/SwiftUI`) | 446 | 2030 | 36 |
+| SwiftUI (`src/swift/SwiftUI`) | 446 | 2035 | 36 |
 | Symbols (`src/swift/Symbols`) | 14 | 46 | 1 |
 | UniformTypeIdentifiers (`src/swift/UniformTypeIdentifiers`) | 2 | 181 | 1 |
 | WidgetKit (`src/swift/WidgetKit`) | 12 | 22 | 1 |
 | _AppIntents_SwiftUI (`src/swift/_AppIntents_SwiftUI`) | 0 | 1 | 1 |
 | _StoreKit_SwiftUI (`src/swift/_StoreKit_SwiftUI`) | 8 | 9 | 1 |
-| **All Swift sources** | 936 | 4270 | 69 |
+| **All Swift sources** | 936 | 4277 | 69 |
 
 Methods are counted by declaration (`- (` and `+ (` at the start of a line). A category adds methods to a class
 defined elsewhere. A Swift "member" is a public `func`, `var`, `let`, `init` or `subscript`; "All Swift sources"
