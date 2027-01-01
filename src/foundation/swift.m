@@ -452,6 +452,8 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {   /* never with an ex
 
 /* ======================================================================= index sets (sorted, coalesced ranges) */
 @implementation NSIndexSet { @public NSRange *_r; NSUInteger _n, _cap; }
+/* the first range that ends after v (or at it, with touch), _n if none does */
+static NSUInteger is_at(NSIndexSet *s, NSUInteger v, BOOL touch) { NSUInteger a = 0, b = s->_n; while (a < b) { NSUInteger m = (a + b) / 2, e = NSMaxRange(s->_r[m]); if (e > v || (touch && e == v)) b = m; else a = m + 1; } return a; }
 - (instancetype)init { return self; }
 - (instancetype)initWithIndexesInRange:(NSRange)r { if (r.length) { _r = malloc(sizeof *_r); _r[0] = r; _n = _cap = 1; } return self; }
 - (instancetype)initWithIndexSet:(NSIndexSet *)s { if (s->_n) { _r = malloc(s->_n * sizeof *_r); memcpy(_r, s->_r, s->_n * sizeof *_r); _n = _cap = s->_n; } return self; }
@@ -467,18 +469,18 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {   /* never with an ex
 - (NSUInteger)lastIndex { return _n ? NSMaxRange(_r[_n - 1]) - 1 : NSNotFound; }
 - (NSUInteger)rangeCount { return _n; }
 - (NSRange)rangeAtIndex:(NSUInteger)i { return _r[i]; }
-- (NSUInteger)_indexOfRangeContainingIndex:(NSUInteger)v { for (NSUInteger i = 0; i < _n; i++) if (NSLocationInRange(v, _r[i])) return i; return NSNotFound; }
+- (NSUInteger)_indexOfRangeContainingIndex:(NSUInteger)v { NSUInteger i = is_at(self, v, NO); return i < _n && _r[i].location <= v ? i : NSNotFound; }
 - (BOOL)containsIndex:(NSUInteger)v { return [self _indexOfRangeContainingIndex:v] != NSNotFound; }
-- (BOOL)containsIndexesInRange:(NSRange)r { for (NSUInteger i = 0; i < _n; i++) if (r.location >= _r[i].location && NSMaxRange(r) <= NSMaxRange(_r[i])) return YES; return r.length == 0; }
+- (BOOL)containsIndexesInRange:(NSRange)r { NSUInteger i = is_at(self, r.location, NO); return !r.length || (i < _n && r.location >= _r[i].location && NSMaxRange(r) <= NSMaxRange(_r[i])); }
 - (BOOL)containsIndexes:(NSIndexSet *)s { for (NSUInteger i = 0; i < s->_n; i++) if (![self containsIndexesInRange:s->_r[i]]) return NO; return YES; }
 - (BOOL)intersectsIndexesInRange:(NSRange)r { for (NSUInteger i = 0; i < _n; i++) if (_r[i].location < NSMaxRange(r) && r.location < NSMaxRange(_r[i])) return YES; return NO; }
 - (NSUInteger)countOfIndexesInRange:(NSRange)r {
     NSUInteger c = 0; for (NSUInteger i = 0; i < _n; i++) { NSUInteger a = _r[i].location > r.location ? _r[i].location : r.location, b = NSMaxRange(_r[i]) < NSMaxRange(r) ? NSMaxRange(_r[i]) : NSMaxRange(r); if (b > a) c += b - a; }
     return c;
 }
-- (NSUInteger)indexGreaterThanOrEqualToIndex:(NSUInteger)v { for (NSUInteger i = 0; i < _n; i++) { if (NSLocationInRange(v, _r[i])) return v; if (_r[i].location > v) return _r[i].location; } return NSNotFound; }
+- (NSUInteger)indexGreaterThanOrEqualToIndex:(NSUInteger)v { NSUInteger i = is_at(self, v, NO); return i == _n ? NSNotFound : MAX(v, _r[i].location); }
 - (NSUInteger)indexGreaterThanIndex:(NSUInteger)v { return v == NSNotFound - 1 ? NSNotFound : [self indexGreaterThanOrEqualToIndex:v + 1]; }
-- (NSUInteger)indexLessThanOrEqualToIndex:(NSUInteger)v { for (NSUInteger i = _n; i-- > 0;) { if (NSLocationInRange(v, _r[i])) return v; if (NSMaxRange(_r[i]) <= v) return NSMaxRange(_r[i]) - 1; } return NSNotFound; }
+- (NSUInteger)indexLessThanOrEqualToIndex:(NSUInteger)v { NSUInteger i = is_at(self, v, NO); return i < _n && _r[i].location <= v ? v : i ? NSMaxRange(_r[i - 1]) - 1 : NSNotFound; }
 - (NSUInteger)indexLessThanIndex:(NSUInteger)v { return v == 0 ? NSNotFound : [self indexLessThanOrEqualToIndex:v - 1]; }
 - (NSUInteger)getIndexes:(NSUInteger *)buf maxCount:(NSUInteger)max inIndexRange:(NSRangePointer)rp {
     NSRange r = rp ? *rp : NSMakeRange(0, NSNotFound); NSUInteger c = 0, v = [self indexGreaterThanOrEqualToIndex:r.location];
@@ -511,28 +513,26 @@ NSString *NSDecimalString(const NSDecimal *d, id locale) {   /* never with an ex
 @end
 @implementation NSMutableIndexSet
 - (id)copyWithZone:(NSZone *)z { return [[NSIndexSet alloc] initWithIndexSet:self]; }
+/* the ranges a to b (not b) give way to these k */
+static void is_swap(NSIndexSet *s, NSUInteger a, NSUInteger b, const NSRange *by, NSUInteger k) {
+    NSUInteger n = s->_n - (b - a) + k; if (n > s->_cap) { s->_cap = n * 2; s->_r = realloc(s->_r, s->_cap * sizeof *s->_r); }
+    memmove(s->_r + a + k, s->_r + b, (s->_n - b) * sizeof *s->_r); memcpy(s->_r + a, by, k * sizeof *by); s->_n = n;
+}
 static void is_put(NSIndexSet *s, NSRange r) { /* add, keeping ranges sorted and merged */
     if (!r.length) return;
-    NSRange *out = malloc((s->_n + 1) * sizeof *out); NSUInteger k = 0; BOOL placed = NO;
-    for (NSUInteger i = 0; i < s->_n; i++) {
-        NSRange c = s->_r[i];
-        if (NSMaxRange(c) < r.location) { out[k++] = c; continue; }
-        if (NSMaxRange(r) < c.location) { if (!placed) { out[k++] = r; placed = YES; } out[k++] = c; continue; }
-        NSUInteger a = c.location < r.location ? c.location : r.location, b = NSMaxRange(c) > NSMaxRange(r) ? NSMaxRange(c) : NSMaxRange(r); r = NSMakeRange(a, b - a);
-    }
-    if (!placed) { out[k++] = r; for (NSUInteger i = 0; i + 1 < k; i++) if (out[i].location > out[i + 1].location) { NSRange t = out[i]; out[i] = out[i + 1]; out[i + 1] = t; } }
-    free(s->_r); s->_r = out; s->_n = k;
+    NSUInteger a = is_at(s, r.location, YES), b = a, end = NSMaxRange(r);
+    for (; b < s->_n && s->_r[b].location <= end; b++) { r.location = MIN(r.location, s->_r[b].location); end = MAX(end, NSMaxRange(s->_r[b])); }
+    r.length = end - r.location; is_swap(s, a, b, &r, 1);
 }
 static void is_cut(NSIndexSet *s, NSRange r) {
     if (!r.length) return;
-    NSRange *out = malloc((s->_n + 1) * sizeof *out); NSUInteger k = 0;
-    for (NSUInteger i = 0; i < s->_n; i++) {
-        NSRange c = s->_r[i];
-        if (NSMaxRange(c) <= r.location || NSMaxRange(r) <= c.location) { out[k++] = c; continue; }
-        if (c.location < r.location) out[k++] = NSMakeRange(c.location, r.location - c.location);
-        if (NSMaxRange(c) > NSMaxRange(r)) out[k++] = NSMakeRange(NSMaxRange(r), NSMaxRange(c) - NSMaxRange(r));
+    NSUInteger a = is_at(s, r.location, NO), b = a, k = 0, end = NSMaxRange(r); NSRange left[2];
+    for (; b < s->_n && s->_r[b].location < end; b++) {
+        NSRange c = s->_r[b];
+        if (c.location < r.location) left[k++] = NSMakeRange(c.location, r.location - c.location);
+        if (NSMaxRange(c) > end) left[k++] = NSMakeRange(end, NSMaxRange(c) - end);
     }
-    free(s->_r); s->_r = out; s->_n = k;
+    is_swap(s, a, b, left, k);
 }
 - (void)addIndex:(NSUInteger)v { is_put(self, NSMakeRange(v, 1)); }
 - (void)addIndexesInRange:(NSRange)r { is_put(self, r); }
@@ -549,7 +549,7 @@ static void is_cut(NSIndexSet *s, NSRange r) {
     }];
     if (delta < 0) [keep removeIndexesInRange:NSMakeRange((NSUInteger)((NSInteger)start + delta), (NSUInteger)-delta)];
     [keep addIndexes:moved];
-    free(_r); _n = keep->_n; _r = malloc((_n ? _n : 1) * sizeof *_r); memcpy(_r, keep->_r, _n * sizeof *_r);
+    free(_r); _n = keep->_n; _cap = _n ? _n : 1; _r = malloc((_n ? _n : 1) * sizeof *_r); memcpy(_r, keep->_r, _n * sizeof *_r);
 }
 @end
 
@@ -597,7 +597,7 @@ static unichar strip_accent(unichar c) {
     return c;
 }
 @implementation NSString (MWSwiftOverlay)
-/* the Swift runtime's fast paths into NSString storage: none, it falls back to getCharacters / getBytes */
+/* the Swift runtime's fast paths into NSString storage: none, it falls back to getCharacters / getBytes. Those of ASCII that do not change have the first (NSString.m) */
 - (const char *)_fastCStringContents:(BOOL)nulTerminated { return NULL; }
 - (const unichar *)_fastCharacterContents { return NULL; }
 + (const NSStringEncoding *)availableStringEncodings {

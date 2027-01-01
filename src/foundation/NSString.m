@@ -211,28 +211,35 @@ static id take(NSString *s, unichar *u, NSUInteger n) {
 - (NSComparisonResult)localizedStandardCompare:(NSString *)s { return [self compare:s options:NSCaseInsensitiveSearch | NSNumericSearch]; }
 
 /* searching */
+/* the characters are read by pieces, which grow from 64: a search costs what it goes through, not the length of the text */
 - (NSRange)rangeOfString:(NSString *)s options:(NSStringCompareOptions)o range:(NSRange)r {
     if (o & NSRegularExpressionSearch) { extern NSRange mw_regex_range(NSString *, NSString *, NSUInteger, NSRange); return mw_regex_range(self, s, o, r); }
-    NSUInteger n1, n2; unichar *a = mw_chars(self, &n1), *b = mw_chars(s, &n2);
-    NSRange res = {NSNotFound, 0};
-    if (n2 && n2 <= r.length) {
-        NSUInteger last = r.location + r.length - n2;
-        for (NSUInteger k = 0; k <= r.length - n2; k++) {
-            NSUInteger i = (o & NSBackwardsSearch) ? last - k : r.location + k;
-            BOOL m = YES;
-            for (NSUInteger j = 0; j < n2 && m; j++) m = (o & NSCaseInsensitiveSearch) ? fold(a[i + j]) == fold(b[j]) : a[i + j] == b[j];
-            if (m) { res = NSMakeRange(i, n2); break; }
-            if (o & NSAnchoredSearch) break;
-        }
+    if (NSMaxRange(r) > [self length]) mw_raise("NSRangeException", "rangeOfString: range out of bounds");
+    NSUInteger n2 = [s length]; NSRange res = {NSNotFound, 0};
+    if (!n2 || n2 > r.length) return res;
+    BOOL back = (o & NSBackwardsSearch) != 0, ci = (o & NSCaseInsensitiveSearch) != 0;
+    unichar *b = mw_chars(s, &n2), few[256], *a = few; NSUInteger places = o & NSAnchoredSearch ? 1 : r.length - n2 + 1, step = 64, room = 256;
+    if (o & NSAnchoredSearch) { if (back) r.location += r.length - n2; back = NO; }
+    if (ci) for (NSUInteger j = 0; j < n2; j++) b[j] = fold(b[j]);
+    for (NSUInteger done = 0; done < places && res.location == NSNotFound; done += step, step = step < 4096 ? step * 2 : step) {
+        NSUInteger c = MIN(step, places - done), at = back ? r.location + places - done - c : r.location + done, need = c + n2 - 1;
+        if (need > room) { if (a != few) free(a); room = need * 2; a = malloc(room * 2); }
+        [self getCharacters:a range:NSMakeRange(at, need)];
+        if (ci) for (NSUInteger j = 0; j < need; j++) a[j] = fold(a[j]);
+        for (NSUInteger k = 0; k < c; k++) { NSUInteger i = back ? c - 1 - k : k; if (a[i] == b[0] && !memcmp(a + i, b, n2 * 2)) { res = NSMakeRange(at + i, n2); break; } }
     }
-    free(a); free(b); return res;
+    if (a != few) free(a); free(b); return res;
 }
 - (NSRange)rangeOfString:(NSString *)s options:(NSStringCompareOptions)o { return [self rangeOfString:s options:o range:NSMakeRange(0, [self length])]; }
 - (NSRange)rangeOfString:(NSString *)s { return [self rangeOfString:s options:0]; }
 - (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)o range:(NSRange)r {
-    NSUInteger n; unichar *a = mw_chars(self, &n); NSRange res = {NSNotFound, 0};
-    for (NSUInteger k = 0; k < r.length; k++) { NSUInteger i = (o & NSBackwardsSearch) ? r.location + r.length - 1 - k : r.location + k; if ([set characterIsMember:a[i]]) { res = NSMakeRange(i, 1); break; } }
-    free(a); return res;
+    if (NSMaxRange(r) > [self length]) mw_raise("NSRangeException", "rangeOfCharacterFromSet: range out of bounds");
+    unichar a[256]; BOOL back = (o & NSBackwardsSearch) != 0; NSUInteger places = o & NSAnchoredSearch ? MIN(r.length, 1) : r.length;
+    for (NSUInteger done = 0; done < places; done += 256) {
+        NSUInteger c = MIN((NSUInteger)256, places - done), at = back ? NSMaxRange(r) - done - c : r.location + done; [self getCharacters:a range:NSMakeRange(at, c)];
+        for (NSUInteger k = 0; k < c; k++) { NSUInteger i = back ? c - 1 - k : k; if ([set characterIsMember:a[i]]) return NSMakeRange(at + i, 1); }
+    }
+    return NSMakeRange(NSNotFound, 0);
 }
 - (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set { return [self rangeOfCharacterFromSet:set options:0 range:NSMakeRange(0, [self length])]; }
 - (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)o { return [self rangeOfCharacterFromSet:set options:o range:NSMakeRange(0, [self length])]; }
@@ -382,6 +389,11 @@ static id take(NSString *s, unichar *u, NSUInteger n) {
 - (void)getCharacters:(unichar *)b range:(NSRange)r { memcpy(b, _u + r.location, r.length * 2); }
 - (const char *)UTF8String { if (!_utf8) _utf8 = mw_utf16_to_utf8(_u, _n, 0); return _utf8; }
 - (id)copyWithZone:(NSZone *)z { return [self retain]; }
+/* Swift reads a string that gives this as one of its own; one that does not, by a message for each character */
+- (const char *)_fastCStringContents:(BOOL)nul {
+    if (!_kind) { NSUInteger i = 0; while (i < _n && _u[i] && _u[i] < 0x80) i++; _kind = i == _n ? 1 : 2; }
+    return _kind == 1 ? [self UTF8String] : NULL;
+}
 @end
 
 /* ================================================================ mutable */
@@ -412,14 +424,18 @@ static id take(NSString *s, unichar *u, NSUInteger n) {
 - (void)setString:(NSString *)s { [self replaceCharactersInRange:NSMakeRange(0, [self length]) withString:s]; }
 - (NSUInteger)replaceOccurrencesOfString:(NSString *)a withString:(NSString *)b options:(NSStringCompareOptions)o range:(NSRange)r {
     if (o & NSRegularExpressionSearch) { extern NSUInteger mw_regex_replace(NSMutableString *, NSString *, NSString *, NSUInteger, NSRange); return mw_regex_replace(self, a, b, o, r); }
-    NSUInteger count = 0, pos = r.location, end = NSMaxRange(r), la = [a length], lb = [b length];
+    NSUInteger count = 0, pos = r.location, end = NSMaxRange(r), la = [a length]; NSUInteger from = 0;
     if (!la) return 0;
+    NSMutableString *out = [[NSMutableString alloc] init];   /* what goes from the first one to the last: they are replaced at once */
     while (pos + la <= end) {
         NSRange f = [self rangeOfString:a options:o & ~NSBackwardsSearch range:NSMakeRange(pos, end - pos)];
         if (f.location == NSNotFound) break;
-        [self replaceCharactersInRange:f withString:b];
-        pos = f.location + lb; end = end - la + lb; count++;
+        if (!count++) from = f.location; else { NSString *t = [self substringWithRange:NSMakeRange(pos, f.location - pos)]; [out appendString:t]; }
+        [out appendString:b]; pos = NSMaxRange(f);
+        if (o & NSAnchoredSearch) break;
     }
+    if (count) [self replaceCharactersInRange:NSMakeRange(from, pos - from) withString:out];
+    [out release];
     return count;
 }
 @end
@@ -435,6 +451,7 @@ uintptr_t __CFConstantStringClassReference[12];
     const unsigned char *c = (const unsigned char *)_str + r.location;
     for (NSUInteger i = 0; i < r.length; i++) b[i] = c[i];
 }
+- (const char *)_fastCStringContents:(BOOL)nul { return _info & 0x10 ? NULL : (const char *)_str; }
 - (const char *)UTF8String {
     if (!(_info & 0x10)) return (const char *)_str;
     return mw_utf16_to_utf8((const unichar *)_str, (NSUInteger)_len, 0); /* ponytail: UTF-16 literals leak one buffer per call */

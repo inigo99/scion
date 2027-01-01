@@ -172,7 +172,7 @@ static void merge_sort(id *v, NSUInteger n, NSComparisonResult (^cmp)(id, id)) {
 /* ================================================================ hash table shared by NSDictionary and NSSet */
 struct htab { id *k, *v; NSUInteger cap, n; };
 static NSUInteger hslot(struct htab *t, id k) {
-    NSUInteger h = [k hash] * 0x9E3779B97F4A7C15ull, m = t->cap - 1;
+    NSUInteger h = [k hash] * 0x9E3779B97F4A7C15ull >> 32, m = t->cap - 1;   /* (the high bits: those of a multiple of 1024 are 0 at the other end) */
     for (NSUInteger i = h & m;; i = (i + 1) & m) if (!t->k[i] || t->k[i] == k || [t->k[i] isEqual:k]) return i;
 }
 static void hgrow(struct htab *t) {

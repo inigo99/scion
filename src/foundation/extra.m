@@ -415,7 +415,9 @@ NSRect NSRectFromString(NSString *s) { double v[4] = {0}; geo_nums(s, v, 4); ret
 /* ================================================================ NSAttributedString: the characters, and runs of attributes
  * (each a length and an immutable dictionary; neighbours with equal attributes are merged, so a run is the longest range) */
 typedef struct { NSUInteger len; NSDictionary *a; } MWRun;
-@implementation NSAttributedString { @protected NSMutableString *_s; MWRun *_r; NSUInteger _nr, _cap; }
+@implementation NSAttributedString { @protected NSMutableString *_s; MWRun *_r; NSUInteger _nr, _cap; uint64_t _at; NSString *_copy; BOOL _raw; }
+/* _at: a run and where it starts (32 bits each), from which the next is looked for, as most are near the last one; in one word, for threads that read at once.
+   _copy: what -string gave, until the text changes. _raw: the program has -mutableString */
 static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[NSDictionary alloc] init]; return e; }
 - (instancetype)init { return [self initWithString:@"" attributes:nil]; }
 - (instancetype)initWithString:(NSString *)s { return [self initWithString:s attributes:nil]; }
@@ -434,22 +436,38 @@ static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[N
     }];
     return self;
 }
-- (void)dealloc { for (NSUInteger i = 0; i < _nr; i++) [_r[i].a release]; free(_r); [_s release]; [super dealloc]; }
-- (NSString *)string { return [[_s copy] autorelease]; }
+- (void)dealloc { for (NSUInteger i = 0; i < _nr; i++) [_r[i].a release]; free(_r); [_s release]; [_copy release]; [super dealloc]; }
+- (NSString *)string {
+    if (_raw) return [[_s copy] autorelease];
+    void **at = (void **)&_copy, *none = NULL; NSString *c = (id)__atomic_load_n(at, __ATOMIC_ACQUIRE);
+    if (!c) { c = [_s copy]; if (!__atomic_compare_exchange_n(at, &none, (void *)c, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { [c release]; c = (id)none; } }
+    return [[c retain] autorelease];
+}
 - (NSUInteger)length { return [_s length]; }
 /* the runs cover the characters even after edits through -mutableString: the last run takes up the difference */
 - (void)_mwSync {
+    if (!_raw) return;
+    _at = 0;
     NSUInteger total = 0, n = [_s length];
     for (NSUInteger k = 0; k < _nr; k++) total += _r[k].len;
     if (total < n) { if (_nr) _r[_nr - 1].len += n - total; else [self _mwInsertRun:nil length:n at:0]; }
     for (NSUInteger k = _nr; total > n && k-- > 0;) { NSUInteger cut = MIN(_r[k].len, total - n); _r[k].len -= cut; total -= cut; }
     if (total != n || (_nr && !_r[_nr - 1].len)) { NSUInteger w = 0; for (NSUInteger k = 0; k < _nr; k++) { if (_r[k].len) _r[w++] = _r[k]; else [_r[k].a release]; } _nr = w; }
 }
+/* the run that has character i, and where it starts; _nr and the end if none does */
+- (NSUInteger)_mwNear:(NSUInteger)i start:(NSUInteger *)start {
+    uint64_t at = __atomic_load_n(&_at, __ATOMIC_RELAXED); NSUInteger k = at >> 32, p = (uint32_t)at;
+    if (k > _nr || i < p / 2) k = p = 0;
+    while (i < p) p -= _r[--k].len;
+    while (k < _nr && i >= p + _r[k].len) p += _r[k++].len;
+    if (p <= UINT32_MAX) __atomic_store_n(&_at, (uint64_t)k << 32 | p, __ATOMIC_RELAXED);
+    *start = p; return k;
+}
 /* run k and where it starts, for character i (i < length) */
 - (NSUInteger)_mwRunAt:(NSUInteger)i start:(NSUInteger *)start {
     [self _mwSync];
-    NSUInteger p = 0;
-    for (NSUInteger k = 0; k < _nr; k++) { if (i < p + _r[k].len) { if (start) *start = p; return k; } p += _r[k].len; }
+    NSUInteger p, k = [self _mwNear:i start:&p];
+    if (k < _nr) { if (start) *start = p; return k; }
     [NSException raise:NSRangeException format:@"index %lu out of bounds (%lu)", (unsigned long)i, (unsigned long)[_s length]];
     return 0;
 }
@@ -462,28 +480,19 @@ static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[N
 }
 /* a run boundary at character i: the index of the run that starts there (_nr at the end) */
 - (NSUInteger)_mwSplitAt:(NSUInteger)i {
-    [self _mwSync];
-    NSUInteger p = 0;
-    for (NSUInteger k = 0; k < _nr; k++) {
-        if (i == p) return k;
-        if (i < p + _r[k].len) {
-            NSUInteger first = i - p;
-            [self _mwInsertRun:_r[k].a length:_r[k].len - first at:k + 1];
-            _r[k].len = first;
-            return k + 1;
-        }
-        p += _r[k].len;
-    }
-    return _nr;
+    NSUInteger p, k = [self _mwNear:i start:&p];
+    if (k == _nr || i == p) return k;
+    [self _mwInsertRun:_r[k].a length:_r[k].len - (i - p) at:k + 1]; _r[k].len = i - p;
+    return k + 1;
 }
-- (void)_mwCoalesce {
-    NSUInteger w = 0;
-    for (NSUInteger k = 0; k < _nr; k++) {
-        if (!_r[k].len) { [_r[k].a release]; continue; }
-        if (w && (_r[w - 1].a == _r[k].a || [_r[w - 1].a isEqualToDictionary:_r[k].a])) { _r[w - 1].len += _r[k].len; [_r[k].a release]; continue; }
-        _r[w++] = _r[k];
+/* after a change of the runs a to b (not b), where a starts at character i: those that are now as the one before them become one with it */
+- (void)_mwJoin:(NSUInteger)a to:(NSUInteger)b at:(NSUInteger)i {
+    NSUInteger w = a ? a - 1 : 0, p = a ? i - _r[w].len : 0, k = w + 1, end = MIN(b + 1, _nr);
+    for (; k < end; k++) {
+        if (_r[w].a == _r[k].a || [_r[w].a isEqualToDictionary:_r[k].a]) { _r[w].len += _r[k].len; [_r[k].a release]; } else _r[++w] = _r[k];
     }
-    _nr = w;
+    if (k > w + 1 && _nr) { memmove(_r + w + 1, _r + k, (_nr - k) * sizeof *_r); _nr -= k - w - 1; }
+    _at = p <= UINT32_MAX ? (uint64_t)(a ? a - 1 : 0) << 32 | p : 0;
 }
 - (NSDictionary *)attributesAtIndex:(NSUInteger)i effectiveRange:(NSRangePointer)r {
     NSUInteger start, k = [self _mwRunAt:i start:&start];
@@ -519,12 +528,11 @@ static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[N
 }
 - (void)enumerateAttributesInRange:(NSRange)r options:(NSUInteger)o usingBlock:(void (^)(NSDictionary *, NSRange, BOOL *))b {
     [self _mwSync];
-    NSUInteger n = 0, p = 0;
-    NSRange *rs = malloc((_nr ? _nr : 1) * sizeof *rs); NSDictionary **as = malloc((_nr ? _nr : 1) * sizeof *as);
-    for (NSUInteger k = 0; k < _nr; p += _r[k].len, k++) {
-        NSRange q = NSIntersectionRange(NSMakeRange(p, _r[k].len), r);
-        if (q.length) { rs[n] = q; as[n] = [[_r[k].a retain] autorelease]; n++; }
-    }
+    if (!r.length) return;
+    NSUInteger n = 0, p, k = [self _mwNear:r.location start:&p], m = 0;
+    for (NSUInteger j = k, q = p; j < _nr && q < NSMaxRange(r); q += _r[j++].len) m++;
+    NSRange *rs = malloc((m + 1) * sizeof *rs); NSDictionary **as = malloc((m + 1) * sizeof *as);
+    for (; n < m; p += _r[k].len, k++, n++) { rs[n] = NSIntersectionRange(NSMakeRange(p, _r[k].len), r); as[n] = [[_r[k].a retain] autorelease]; }
     BOOL stop = NO;
     for (NSUInteger i = 0; i < n && !stop; i++) { NSUInteger j = (o & 2 /* Reverse */) ? n - 1 - i : i; b(as[j], rs[j], &stop); }
     free(rs); free(as);
@@ -572,35 +580,37 @@ static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[N
     if (!n) return empty_attrs();
     return [self attributesAtIndex:r.length && r.location < n ? r.location : r.location > 0 ? r.location - 1 : 0 effectiveRange:NULL];
 }
-- (void)_mwDelete:(NSRange)r {
-    if (!r.length) return;
-    NSUInteger a = [self _mwSplitAt:r.location], b = [self _mwSplitAt:NSMaxRange(r)];
-    for (NSUInteger k = a; k < b; k++) _r[k].len = 0;
+/* the characters at r go; gives the run where what comes instead of them goes. The runs are changed before the text */
+- (NSUInteger)_mwDelete:(NSRange)r {
+    if (NSMaxRange(r) > [_s length]) [NSException raise:NSRangeException format:@"range out of bounds"];
+    [self _mwSync]; id c = _copy; _copy = nil; [c release];
+    if (!r.length) return [self _mwSplitAt:r.location];
+    NSUInteger b = [self _mwSplitAt:NSMaxRange(r)], was = _nr, a = [self _mwSplitAt:r.location]; b += _nr - was;   /* (the cursor is now at a or before) */
+    for (NSUInteger k = a; k < b; k++) [_r[k].a release];
+    memmove(_r + a, _r + b, (_nr - b) * sizeof *_r); _nr -= b - a; _at = 0;
+    return a;
 }
 - (void)replaceCharactersInRange:(NSRange)r withString:(NSString *)s {
     if (NSMaxRange(r) > [_s length]) [NSException raise:NSRangeException format:@"range out of bounds"];
-    NSDictionary *a = [[self _mwAttrsFor:r] retain];
-    [self _mwDelete:r];
-    if ([s length]) [self _mwInsertRun:a length:[s length] at:[self _mwSplitAt:r.location]];
-    [a release];
+    NSDictionary *a = [[self _mwAttrsFor:r] retain]; NSUInteger k = [self _mwDelete:r], n = [s length];
+    [self _mwInsertRun:a length:n at:k]; [a release];
+    [self _mwJoin:k to:k + (n > 0) at:r.location];
     [_s replaceCharactersInRange:r withString:s ? s : @""];
-    [self _mwCoalesce];
 }
 - (void)replaceCharactersInRange:(NSRange)r withAttributedString:(NSAttributedString *)s {
-    if (NSMaxRange(r) > [_s length]) [NSException raise:NSRangeException format:@"range out of bounds"];
-    [self _mwDelete:r];
-    NSUInteger k = [self _mwSplitAt:r.location];
-    __block NSUInteger at = k;
-    [s enumerateAttributesInRange:NSMakeRange(0, [s length]) options:0 usingBlock:^(NSDictionary *a, NSRange q, BOOL *stop) { [self _mwInsertRun:a length:q.length at:at++]; }];
-    [_s replaceCharactersInRange:r withString:s.string];
-    [self _mwCoalesce];
+    if (s == self) s = [[s copy] autorelease];
+    NSUInteger k = [self _mwDelete:r]; __block NSUInteger at = k;
+    [s enumerateAttributesInRange:NSMakeRange(0, [s length]) options:0 usingBlock:^(NSDictionary *a, NSRange q, BOOL *stop) { [self _mwInsertRun:a length:q.length at:at]; at += q.length > 0; }];
+    [self _mwJoin:k to:at at:r.location];
+    [_s replaceCharactersInRange:r withString:s.string ?: @""];
 }
 - (void)_mwChange:(NSRange)r with:(NSDictionary *(^)(NSDictionary *))f {
     if (NSMaxRange(r) > [_s length]) [NSException raise:NSRangeException format:@"range out of bounds"];
     if (!r.length) return;
-    NSUInteger a = [self _mwSplitAt:r.location], b = [self _mwSplitAt:NSMaxRange(r)];
+    [self _mwSync];
+    NSUInteger b = [self _mwSplitAt:NSMaxRange(r)], was = _nr, a = [self _mwSplitAt:r.location]; b += _nr - was;
     for (NSUInteger k = a; k < b; k++) { NSDictionary *n = [f(_r[k].a) copy]; [_r[k].a release]; _r[k].a = n; }
-    [self _mwCoalesce];
+    [self _mwJoin:a to:b at:r.location];
 }
 - (void)setAttributes:(NSDictionary *)a range:(NSRange)r { [self _mwChange:r with:^(NSDictionary *o) { return a ? a : empty_attrs(); }]; }
 - (void)addAttributes:(NSDictionary *)a range:(NSRange)r {
@@ -619,7 +629,7 @@ static NSDictionary *empty_attrs(void) { static NSDictionary *e; if (!e) e = [[N
 - (void)setAttributedString:(NSAttributedString *)s { [self replaceCharactersInRange:NSMakeRange(0, [_s length]) withAttributedString:s]; }
 - (void)beginEditing { } - (void)endEditing { }
 /* ponytail: edits through this string bypass the runs (see -_mwSync) */
-- (NSMutableString *)mutableString { return _s; }
+- (NSMutableString *)mutableString { _raw = YES; id c = _copy; _copy = nil; [c release]; return _s; }
 @end
 
 /* ================================================================ NSTask, on posix_spawn: a thread per task waits for it to

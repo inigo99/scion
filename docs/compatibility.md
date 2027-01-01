@@ -71,6 +71,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
 - **Open-source libraries of macOS:** ICU 78 (`libicucore`, also what Foundation's transforms and `regcomp` use), SQLite 3.50, zlib, bzip2, libxml2, QuickJS (behind JavaScriptCore) and libncurses' terminfo calls.
 - **AppKit for document apps:** Cocoa bindings (`NSArrayController`, `NSTreeController`, `NSObjectController`; KVO along a whole key path; no Core Data), tables and outlines of cells or views with
   headers that sort, toolbars (no customizing, no overflow menu), scrollers over the content, tab and split views, Auto Layout with stack views, grid views and layout guides, layers added to a view (no shadows).
+- **Web pages:** `WKWebView` and the older `WebView`, with scripts both ways and the app's own schemes, painted by WebKitGTK (Linux) or by the Edge, Chrome, Brave, Opera or Chromium of the
+  machine; Windows without any of them uses its WebView2.
 - **JavaScriptCore:** the C interface and the Objective-C one (`JSContext`, `JSValue`, `JSExport`, blocks as functions), on QuickJS-ng: ES2023, no JIT, no inspector.
 - **Core Image:** on the CPU, some thirty filters (color, blur, gradients, compositing, scaling, QR codes), affine transforms and contexts. No kernels of the app's own, no detectors
   (`CIDetector` finds nothing); colors are worked on in sRGB. A filter that is not there is said once and leaves the image as it was.
@@ -92,13 +94,13 @@ If you get another app running, please add it here (and, if it can be fetched fr
   `exec*` run the new program as a child and end with its status.
 - **Foundation:** most of the everyday API: strings (Unicode), collections, run loops and timers, notifications,
   operation queues, JSON, property lists, keyed archiving, regular expressions, dates and calendars (time
-  zones with fixed offsets), URLs and file management, user defaults, bundles and localized strings, KVO,
-  NSInvocation and forwarding, undo.
+  zones with their rules, the other calendars through ICU), URLs and file management, user defaults, bundles and localized strings, KVO,
+  NSInvocation and forwarding, undo, XPC to the services in the app itself.
 - **SwiftData:** `@Model` classes, relationships and their inverses, `#Predicate`, sorting, saving, autosave. The store is a file of
   Scion's own, rewritten on each save: right for thousands of objects; one made on a Mac is refused and left as it is. No CloudKit,
   `@Query`, custom migrations or model actors. **App Intents** load and are never run (there is no Shortcuts or Siri).
 - **AppKit:** windows, views, controls (buttons, switches, sliders, segmented controls, text fields with a field editor and an
-  `NSTextView` with styled text; caret, selection, copy and paste in both), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
+  `NSTextView` with styled text, undo, spelling and a layout manager of the app's own; caret, selection, copy and paste in both), menus and key equivalents, context menus, file dialogs, Auto Layout, stack views, view-based table views,
   status items and popovers, documents, compiled nibs, asset catalogs, images (PNG, JPEG, ICNS and more through WIC),
   CoreGraphics drawing, `MTKView`, `CVDisplayLink`; storyboards.
   The menu bar is a native one on Windows; on Linux Scion draws it at the top of each window, with its menus, submenus
@@ -120,7 +122,7 @@ If you get another app running, please add it here (and, if it can be fetched fr
   with their fonts, colors, underlines, backgrounds and paragraph styles (alignment, indents, spacing, line heights,
   wrapping and truncation). CoreText: fonts and descriptors, lines, runs, typesetters, framesetters and frames, and
   font files an app registers (`CTFontManagerRegisterFontsForURL`, `ATSApplicationFontsPath`). Fonts are the host's:
-  a family the system has is used by its name, others get a look-alike.
+  a family the system has is used by its name, others get a look-alike. RTF and HTML are read and written as attributed strings (no tables or pictures).
 - **Metal:** devices, queues, command buffers, compute and render pipelines, buffers, textures, samplers, depth/stencil,
   blits, argument buffers, function constants, indirect commands, heaps and fences, timestamps, visibility results,
   `CAMetalLayer`, parts of Metal 4 (`MTL4*`), MetalFX upscalers; shaders from `.metallib` files and from MSL source.
@@ -143,14 +145,14 @@ If you get another app running, please add it here (and, if it can be fetched fr
   (`Table`, `TableColumn`, with a selection; clicking a column title does not sort yet), with Foundation's sort
   comparators, `FloatingPointFormatStyle`, `Date.ISO8601FormatStyle`, `URL(filePath:)`, `URLRequest`, key-path KVO,
   JSON5, attributes by key path, notifications as messages (`NotificationCenter.MainActorMessage`), `os.Logger`, `UniformTypeIdentifiers` (`UTType`) and `Symbols`; `Date.FormatStyle`, percent formats,
-  interpolated `String(localized:)`, `Locale.Language`, CryptoKit (SHA-256 and SHA-512, HMAC, HKDF, ChaCha20-Poly1305, Curve25519; no AES or NIST curves) and
-  Network (TCP and UDP, also with the types of macOS 26: `NetworkListener`, `NetworkConnection`; no TLS or Bonjour); `Transferable` (CoreTransferable); StoreKit, which answers that there is no store and nothing is for sale; Swift Charts (`Chart`, line and point marks over
-  numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar, area,
+  interpolated `String(localized:)`, `Locale.Language`, CryptoKit (SHA-256, SHA-384 and SHA-512, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, Curve25519; no NIST curves) and
+  Network (TCP and UDP, also with the types of macOS 26: `NetworkListener`, `NetworkConnection`; no TLS or Bonjour); `Transferable` (CoreTransferable); StoreKit, which answers that there is no store and nothing is for sale; Swift Charts (`Chart`, line, point and area marks over
+  numbers, dates or categories, series, colors, symbols, the app's own axis marks and scale domains; no bar,
   rule or sector marks yet); desktop pieces (`HSplitView`, `DisclosureGroup`, `ViewThatFits`, `Stepper`,
-  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color), and
-  split views cannot be resized yet), `LabeledContentStyle` and `DisclosureGroupStyle` of the app's own, `TableRow` and sections in tables, `Tab`, `TimelineView`, `ContentUnavailableView`, `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
-  `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Focus, accessibility focus, move and exit commands, `openWindow`,
-  context menus, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
+  `FileDocument` with `fileExporter`, `Text(_:format:)`, `task(id:)`; linear gradients fill shapes (text and lines take their first color);
+  `HSplitView` and `VSplitView` cannot be resized yet), `LabeledContentStyle` and `DisclosureGroupStyle` of the app's own, `TableRow` and sections in tables, `Tab`, `TimelineView`, `ContentUnavailableView`, `GestureState`, `position`, `zIndex` (recorded, not yet used for drawing order) and
+  `rotation3DEffect` (seen face on); blur, brightness and shadows are accepted but not drawn. Context menus, `@FocusState`, `openWindow` and `dismiss` work;
+  accessibility focus, move and exit commands, symbol variants and matched geometry are accepted but do nothing yet. Scion answers availability checks as macOS 14.6.
 - **Location:** CoreLocation (`CLLocationManager`: authorization, one-shot and continuous updates, the distance filter;
   `CLLocation`), with the host's location: GeoClue on Linux, Windows' location service (when Settings > Privacy > Location lets
   desktop apps use it), or `SCION_LOCATION` (see [environment.md](environment.md)). Geocoding (`CLGeocoder`) is opt-in with `SCION_GEOCODER` and finds nothing without it; heading is reported as on a Mac without a compass. Not there yet: regions and visits.
@@ -162,8 +164,8 @@ If you get another app running, please add it here (and, if it can be fetched fr
 
 These are the big gaps. Each is a good project for a contributor (see [roadmap.md](roadmap.md)).
 
-- **Networking above sockets:** no `CFNetwork` or `Network.framework`; `URLSession` has no URL cache, Digest/NTLM
-  authentication or server-trust challenges, WebSocket or background sessions, and no Swift `async` methods;
+- **Networking above sockets:** `Network.framework` has no TLS or Bonjour; `URLSession` keeps nothing in its cache and has no Digest/NTLM
+  authentication or server-trust challenges, WebSocket or background sessions;
   credentials are not kept in a keychain. On Windows, GCD read and write sources fire for sockets only (a pipe or a
   file counts as always ready).
 - **Child processes:** `fork` works on Linux, for a program that calls `exec` next. On Windows there is none, nor pseudo-terminals; a child gets descriptors 0-2 only, `kill` ends it without running its
@@ -171,7 +173,7 @@ These are the big gaps. Each is a good project for a contributor (see [roadmap.m
 - **Text and fonts:** each run is drawn by the host's text renderer (GDI on Windows, FreeType on Linux), so there are no
   glyph outlines (`CTFontCreatePathForGlyph`), font features or vertical text, and lines are laid out left to right
   (no bidirectional reordering). A glyph is its character. No input methods. Spelling needs a dictionary: a language of Windows, or on Linux `libenchant-2-2` and `hunspell-en-us`, `hunspell-es`...
-- **Graphics:** no OpenGL 4, no CoreAnimation beyond what Metal presentation needs, no CoreImage.
+- **Graphics:** no OpenGL 4; CoreAnimation's layers are drawn where they end up, without animations or shadows; no text in PDF files.
 - **Media:** no AVFoundation, video or audio input.
 - **Services:** no iCloud, Keychain (its functions answer that nothing is stored), StoreKit or system XPC services (an app's own, in its `XPCServices`, do run: what crosses is what can be archived). App Intents never run.
 - **Metal:** no ray tracing, mesh shaders or tile shaders; desktop GPUs are not tile-based, so imageblocks need

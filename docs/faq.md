@@ -60,7 +60,7 @@ runs on Wine too, for the Windows build.)
 
 ## How fast is it?
 
-x86_64 programs run at native CPU speed, and the cost is in what Scion implements itself (its Objective-C runtime,
+Most apps open in well under a second, and one at rest uses next to no processor. x86_64 programs run at native CPU speed, and the cost is in what Scion implements itself (its Objective-C runtime,
 Foundation and GCD); arm64 programs are around 2 to 3 times slower than native for plain CPU work, and the first run is
 the slowest because translations are kept on disk for the next one. Numbers and how to measure them are in
 [performance.md](performance.md). Metal runs on Vulkan, so a GPU with Vulkan 1.3 is needed for Metal apps.
@@ -97,7 +97,7 @@ the clock. Opening the app again shows its window, or says that it is running. *
 
 ## Does it send anything anywhere?
 
-No telemetry, no analytics, no account. **Get apps** downloads the app you press, from its author. The other two network features are both off by default or user-triggered:
+No telemetry, no analytics, no account. Keys and windows of other programs are seen only by an app you allow. **Get apps** downloads the app you press, from its author. The other two network features are both off by default or user-triggered:
 **Updates** (`scion update`) asks GitHub for the newest release when you press it, and the authors' own addresses for new versions of your apps, and
 downloads only what you choose; CoreLocation's
 geocoding asks a server only if you set `SCION_GEOCODER` ([environment.md](environment.md)). The apps you run may of course use the network as they

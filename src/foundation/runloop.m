@@ -119,7 +119,7 @@ static BOOL mode_matches(NSSet *modes, NSString *m) {
     pthread_mutex_lock(&_m);
     NSSet *old = objc_getAssociatedObject(t, "mw_modes");
     objc_setAssociatedObject(t, "mw_modes", old ? [old setByAddingObject:mode ?: NSDefaultRunLoopMode] : [NSSet setWithObject:mode ?: NSDefaultRunLoopMode], OBJC_ASSOCIATION_RETAIN);
-    if ([_timers indexOfObjectIdenticalTo:t] == NSNotFound) [_timers addObject:t];
+    if (!old || [_timers indexOfObjectIdenticalTo:t] == NSNotFound) [_timers addObject:t];   /* (one without modes was never in a loop) */
     _woken = YES; pthread_cond_signal(&_cv); pthread_mutex_unlock(&_m);
     if (_isMain && _scion_main_wake) _scion_main_wake();
 }
@@ -375,17 +375,23 @@ static void cancel_delayed(id t, SEL s, id o, BOOL any) {   /* those of this thr
 - (NSString *)description { return [NSString stringWithFormat:@"NSConcreteNotification %p {name = %@}", self, _name]; }
 @end
 
-@interface __NSObserver : NSObject { @public id _weak; SEL _sel; NSString *_name; void *_object; void (^_block)(NSNotification *); NSOperationQueue *_queue; } @end
+@interface __NSObserver : NSObject { @public id _weak; void *_who; SEL _sel; NSString *_name; void *_object; void (^_block)(NSNotification *); NSOperationQueue *_queue; } @end
 @implementation __NSObserver
 - (void)dealloc { objc_destroyWeak(&_weak); [_name release]; [_queue release]; if (_block) _Block_release(_block); [super dealloc]; }
 @end
-@implementation NSNotificationCenter { NSMutableArray *_obs; pthread_mutex_t _m; }
+/* the observers by the name they wait for; those of any name are under NSNull */
+@implementation NSNotificationCenter { NSMutableDictionary *_obs; pthread_mutex_t _m; }
 + (NSNotificationCenter *)defaultCenter { static NSNotificationCenter *c; if (!c) c = [[NSNotificationCenter alloc] init]; return c; }
-- (instancetype)init { _obs = [[NSMutableArray alloc] init]; return self; }
-- (void)_add:(__NSObserver *)o { pthread_mutex_lock(&_m); [_obs addObject:o]; pthread_mutex_unlock(&_m); }
+- (instancetype)init { _obs = [[NSMutableDictionary alloc] init]; return self; }
+- (void)dealloc { [_obs release]; [super dealloc]; }
+- (void)_add:(__NSObserver *)o {
+    id k = o->_name ?: (id)[NSNull null]; pthread_mutex_lock(&_m);
+    NSMutableArray *a = [_obs objectForKey:k]; if (!a) { a = [[NSMutableArray alloc] init]; [_obs setObject:a forKey:k]; [a release]; } [a addObject:o];
+    pthread_mutex_unlock(&_m);
+}
 - (void)addObserver:(id)obs selector:(SEL)s name:(NSString *)n object:(id)obj {
     __NSObserver *o = [[__NSObserver alloc] init];
-    objc_storeWeak(&o->_weak, obs); o->_sel = s; o->_name = [n copy]; o->_object = obj;
+    objc_storeWeak(&o->_weak, obs); o->_who = obs; o->_sel = s; o->_name = [n copy]; o->_object = obj;
     [self _add:o]; [o release];
 }
 - (id)addObserverForName:(NSString *)n object:(id)obj queue:(NSOperationQueue *)q usingBlock:(void (^)(NSNotification *))b {
@@ -394,32 +400,34 @@ static void cancel_delayed(id t, SEL s, id o, BOOL any) {   /* those of this thr
     [self _add:o];
     return [o autorelease];   /* the token: pass it to -removeObserver: */
 }
-/* what goes away is released after the lock: removed observers (their blocks and what those hold) and the observing
-   objects it looked at, whose last reference may be the one taken here. Their deallocs may remove observers
-   themselves (a Swift deinit often does) */
+/* what goes away is released after the lock: removed observers, with their blocks and what those hold, whose deallocs may remove
+   observers themselves (a Swift deinit often does). An observer is known by its address: one that is being deallocated has no weak references any more */
 - (void)removeObserver:(id)obs name:(NSString *)n object:(id)obj {
-    NSMutableArray *gone = nil;
+    if (!obs) return;
+    NSMutableArray *gone = nil; BOOL token = object_getClass(obs) == [__NSObserver class];
+    if (token) { NSString *own = ((__NSObserver *)obs)->_name; if (n && ![n isEqual:own]) return; n = own; if (!own) n = (id)[NSNull null]; }
     pthread_mutex_lock(&_m);
-    for (NSInteger i = (NSInteger)[_obs count] - 1; i >= 0; i--) {
-        __NSObserver *o = [_obs objectAtIndex:(NSUInteger)i];
-        id w = objc_loadWeakRetained(&o->_weak);
-        BOOL match = (o == obs || w == obs) && (!n || [n isEqual:o->_name]) && (!obj || obj == o->_object);
-        if (w || match) { if (!gone) gone = [[NSMutableArray alloc] init]; }
-        if (w) { [gone addObject:w]; [w release]; }
-        if (match) { [gone addObject:o]; [_obs removeObjectAtIndex:(NSUInteger)i]; }
+    for (id k in n ? [NSArray arrayWithObject:n] : [_obs allKeys]) {
+        NSMutableArray *a = [_obs objectForKey:k];
+        for (NSInteger i = (NSInteger)[a count] - 1; i >= 0; i--) {
+            __NSObserver *o = [a objectAtIndex:(NSUInteger)i];
+            if ((o != obs && o->_who != (void *)obs) || (obj && obj != o->_object)) continue;
+            if (!gone) gone = [[NSMutableArray alloc] init]; [gone addObject:o]; [a removeObjectAtIndex:(NSUInteger)i]; if (token) break;
+        }
+        if (a && ![a count]) [_obs removeObjectForKey:k];
     }
     pthread_mutex_unlock(&_m);
     [gone release];
 }
 - (void)removeObserver:(id)obs { [self removeObserver:obs name:nil object:nil]; }
 - (void)postNotification:(NSNotification *)note {
+    NSString *n = [note name]; id obj = [note object]; NSMutableArray *list = nil;
     pthread_mutex_lock(&_m);
-    NSArray *list = [[_obs copy] autorelease];
+    for (int any = 0; any < 2; any++) { NSArray *a = [_obs objectForKey:any ? (id)[NSNull null] : n]; if ([a count]) { if (!list) list = [NSMutableArray array]; [list addObjectsFromArray:a]; } }
     pthread_mutex_unlock(&_m);
-    NSString *n = [note name]; id obj = [note object];
     BOOL hasDead = NO;
     for (__NSObserver *o in list) {
-        if ((o->_name && ![o->_name isEqual:n]) || (o->_object && o->_object != obj)) continue;
+        if (o->_object && o->_object != obj) continue;
         if (o->_block) {
             NSOperationQueue *q = o->_queue;
             if (!q || (q == [NSOperationQueue mainQueue] && [NSThread isMainThread]) || q == [NSOperationQueue currentQueue]) o->_block(note);
@@ -432,12 +440,11 @@ static void cancel_delayed(id t, SEL s, id o, BOOL any) {   /* those of this thr
     }
     if (hasDead) {
         pthread_mutex_lock(&_m);
-        for (NSInteger i = (NSInteger)[_obs count] - 1; i >= 0; i--) {
-            __NSObserver *o = [_obs objectAtIndex:(NSUInteger)i];
-            if (!o->_block) {
-                id w = objc_loadWeakRetained(&o->_weak);
-                if (!w) [_obs removeObjectAtIndex:(NSUInteger)i];
-                else [w release];
+        for (int any = 0; any < 2; any++) {
+            NSMutableArray *a = [_obs objectForKey:any ? (id)[NSNull null] : n];
+            for (NSInteger i = (NSInteger)[a count] - 1; i >= 0; i--) {
+                __NSObserver *o = [a objectAtIndex:(NSUInteger)i]; if (o->_block) continue;
+                id w = objc_loadWeakRetained(&o->_weak); if (!w) [a removeObjectAtIndex:(NSUInteger)i]; else [w autorelease];   /* (not released under the lock: it may be the last one) */
             }
         }
         pthread_mutex_unlock(&_m);
@@ -542,7 +549,20 @@ enum { PF_STRONG = 0, PF_OPAQUE = 2, PF_WEAK = 5, PF_COPYIN = 1 << 16, PF_OBJECT
 struct table_calls { NSUInteger (*hash)(id, const void *); BOOL (*same)(id, const void *, const void *); void (*retain)(id, const void *); void (*release)(id, void *); NSString *(*describe)(id, const void *); const void *not_a_key; };
 struct value_calls { void (*retain)(id, const void *); void (*release)(id, void *); NSString *(*describe)(id, const void *); };
 static BOOL is_object(NSUInteger opt) { NSUInteger m = opt & 0xFF; return m == PF_STRONG || m == PF_WEAK; }   /* the other kinds of memory are not the table's to keep */
-@implementation NSHashTable { id **_slots; NSUInteger _n, _cap; NSUInteger _opt; unsigned long _mut; const struct table_calls *_calls; }
+/* where each member is, by its hash: chains through the slots, which are in no order (the last one takes the place of one that goes) */
+struct index { uint32_t *head, *next; NSUInteger *h, buckets; };
+static uint32_t *ix_head(struct index *x, NSUInteger h) { h ^= h >> 32; h *= 0x9E3779B97F4A7C15ull; return &x->head[(h >> 32) & (x->buckets - 1)]; }
+static void ix_link(struct index *x, NSUInteger i) { uint32_t *p = ix_head(x, x->h[i]); x->next[i] = *p; *p = (uint32_t)i + 1; }
+static void ix_room(struct index *x, NSUInteger n, NSUInteger cap) {   /* for cap slots, of which n are taken */
+    x->next = realloc(x->next, cap * sizeof *x->next); x->h = realloc(x->h, cap * sizeof *x->h);
+    NSUInteger b = x->buckets ?: 8; while (b < cap) b *= 2; if (b == x->buckets) return;
+    free(x->head); x->head = calloc(b, sizeof *x->head); x->buckets = b; for (NSUInteger i = 0; i < n; i++) ix_link(x, i);
+}
+static void ix_unlink(struct index *x, NSUInteger i) { uint32_t *p = ix_head(x, x->h[i]); while (*p != i + 1) p = &x->next[*p - 1]; *p = x->next[i]; }
+static void ix_drop(struct index *x, NSUInteger i, NSUInteger last) { ix_unlink(x, i); if (i != last) { ix_unlink(x, last); x->h[i] = x->h[last]; ix_link(x, i); } }   /* the last one goes to i */
+static void ix_free(struct index *x) { free(x->head); free(x->next); free(x->h); }
+#define ix_each(x, hash, i) for (uint32_t at_ = (x)->buckets ? *ix_head(x, hash) : 0, i; at_ && (i = at_ - 1, 1); at_ = (x)->next[i]) if ((x)->h[i] == (hash))
+@implementation NSHashTable { id **_slots; NSUInteger _n, _cap; NSUInteger _opt; unsigned long _mut; const struct table_calls *_calls; struct index _ix; }
 + (NSHashTable *)weakObjectsHashTable { return [[[self alloc] initWithOptions:PF_WEAK capacity:0] autorelease]; }
 + (NSHashTable *)hashTableWithOptions:(NSUInteger)o { return [[[self alloc] initWithOptions:o capacity:0] autorelease]; }
 + (NSHashTable *)hashTableWithWeakObjects { return [self weakObjectsHashTable]; }
@@ -551,27 +571,28 @@ static BOOL is_object(NSUInteger opt) { NSUInteger m = opt & 0xFF; return m == P
 - (BOOL)_weak { return (_opt & 0xFF) == PF_WEAK; }
 - (id)_get:(NSUInteger)i { return [self _weak] ? [objc_loadWeakRetained(_slots[i]) autorelease] : *_slots[i]; }
 - (void)_compact {
-    for (NSUInteger i = 0; i < _n;) {
-        if ([self _weak] && !*_slots[i]) { objc_destroyWeak(_slots[i]); free(_slots[i]); _slots[i] = _slots[--_n]; _mut++; } else i++;
-    }
+    if ([self _weak]) for (NSUInteger i = 0; i < _n;) { if (!*_slots[i]) [self _drop:i]; else i++; }
+}
+- (void)_drop:(NSUInteger)i {
+    if ([self _weak]) objc_destroyWeak(_slots[i]); else [self _let:*_slots[i]];
+    free(_slots[i]); ix_drop(&_ix, i, --_n); _slots[i] = _slots[_n]; _mut++;
 }
 - (void)_let:(id)o { if (_calls) { if (_calls->release) _calls->release(self, o); } else if (is_object(_opt)) [o release]; }
 - (BOOL)_same:(id)a as:(id)b { if (_calls) return a == b || (_calls->same && _calls->same(self, a, b)); return a == b || (is_object(_opt) && !(_opt & PF_POINTER_PERSONALITY) && [a isEqual:b]); }
-- (NSInteger)_find:(id)o { [self _compact]; for (NSUInteger i = 0; i < _n; i++) if ([self _same:[self _get:i] as:o]) return (NSInteger)i; return -1; }
+- (NSUInteger)_hash:(id)o { return _calls ? _calls->hash ? _calls->hash(self, o) : 0 : is_object(_opt) && !(_opt & PF_POINTER_PERSONALITY) ? [o hash] : (NSUInteger)o; }
+- (NSInteger)_find:(id)o hash:(NSUInteger)h { ix_each(&_ix, h, i) if ([self _same:[self _get:i] as:o]) return (NSInteger)i; return -1; }
+- (NSInteger)_find:(id)o { return _n ? [self _find:o hash:[self _hash:o]] : -1; }
 - (void)addObject:(id)o {
-    if (!o || [self _find:o] >= 0) return;
-    if (_n == _cap) { _cap = _cap * 2 + 8; _slots = realloc(_slots, _cap * sizeof(id *)); }
+    if (!o) return;
+    NSUInteger h = [self _hash:o]; if ([self _find:o hash:h] >= 0) return;
+    if (_n == _cap) { [self _compact]; if (_n * 2 >= _cap) { _cap = _cap * 2 + 8; _slots = realloc(_slots, _cap * sizeof(id *)); ix_room(&_ix, _n, _cap); } }
     id *box = calloc(1, sizeof(id));
     if ([self _weak]) objc_storeWeak(box, o); else if (_calls) { *box = o; if (_calls->retain) _calls->retain(self, o); } else *box = !is_object(_opt) ? o : (_opt & PF_COPYIN) ? [o copy] : [o retain];
-    _slots[_n++] = box; _mut++;
+    _slots[_n] = box; _ix.h[_n] = h; ix_link(&_ix, _n++); _mut++;
 }
-- (void)removeObject:(id)o {
-    NSInteger i = [self _find:o]; if (i < 0) return;
-    if ([self _weak]) objc_destroyWeak(_slots[i]); else [self _let:*_slots[i]];
-    free(_slots[i]); _slots[i] = _slots[--_n]; _mut++;
-}
-- (void)removeAllObjects { while (_n) { if ([self _weak]) objc_destroyWeak(_slots[_n - 1]); else [self _let:*_slots[_n - 1]]; free(_slots[--_n]); } _mut++; }
-- (void)dealloc { [self removeAllObjects]; free(_slots); [super dealloc]; }
+- (void)removeObject:(id)o { NSInteger i = [self _find:o]; if (i >= 0) [self _drop:(NSUInteger)i]; }
+- (void)removeAllObjects { while (_n) [self _drop:_n - 1]; }
+- (void)dealloc { [self removeAllObjects]; free(_slots); ix_free(&_ix); [super dealloc]; }
 - (BOOL)containsObject:(id)o { return o && [self _find:o] >= 0; }
 - (id)member:(id)o { NSInteger i = o ? [self _find:o] : -1; return i >= 0 ? [self _get:(NSUInteger)i] : nil; }
 - (NSUInteger)count { [self _compact]; return _n; }
@@ -596,9 +617,8 @@ NSHashTable *NSCreateHashTable(struct table_calls c, NSUInteger n) { NSHashTable
 void NSFreeHashTable(NSHashTable *h) { [h release]; } void NSResetHashTable(NSHashTable *h) { [h removeAllObjects]; } NSUInteger NSCountHashTable(NSHashTable *h) { return [h count]; } void *NSHashGet(NSHashTable *h, const void *p) { return (void *)[h member:(id)p]; }
 void NSHashInsert(NSHashTable *h, const void *p) { [h removeObject:(id)p]; [h addObject:(id)p]; } void *NSHashInsertIfAbsent(NSHashTable *h, const void *p) { void *o = NSHashGet(h, p); if (!o) [h addObject:(id)p]; return o; } void NSHashRemove(NSHashTable *h, const void *p) { [h removeObject:(id)p]; }
 
-/* ================================================================ NSMapTable (weak or strong keys and values; keys are not copied)
- * ponytail: linear search, fine for the caches apps keep in them; a hash index if one grows large */
-@implementation NSMapTable { id **_k, **_v; NSUInteger _n, _cap, _ko, _vo; struct table_calls *_kc; struct value_calls _vc; }
+/* ================================================================ NSMapTable (weak or strong keys and values; keys are not copied) */
+@implementation NSMapTable { id **_k, **_v; NSUInteger _n, _cap, _ko, _vo; struct table_calls *_kc; struct value_calls _vc; struct index _ix; }
 + (NSMapTable *)mapTableWithKeyOptions:(NSUInteger)k valueOptions:(NSUInteger)v { return [[[self alloc] initWithKeyOptions:k valueOptions:v capacity:0] autorelease]; }
 + (NSMapTable *)strongToStrongObjectsMapTable { return [self mapTableWithKeyOptions:PF_STRONG valueOptions:PF_STRONG]; }
 + (NSMapTable *)strongToWeakObjectsMapTable { return [self mapTableWithKeyOptions:PF_STRONG valueOptions:PF_WEAK]; }
@@ -613,27 +633,30 @@ static id *mt_box(id o, NSUInteger opt) {
 }
 static void mt_free(id *b, NSUInteger opt) { if ((opt & 0xFF) == PF_WEAK) objc_destroyWeak(b); else if (is_object(opt)) [*b release]; free(b); }
 static id mt_get(id *b, NSUInteger opt) { return (opt & 0xFF) == PF_WEAK ? [objc_loadWeakRetained(b) autorelease] : *b; }
-- (void)_drop:(NSUInteger)i { if (_kc) { if (_kc->release) _kc->release(self, *_k[i]); if (_vc.release) _vc.release(self, *_v[i]); } mt_free(_k[i], _ko); mt_free(_v[i], _vo); _n--; _k[i] = _k[_n]; _v[i] = _v[_n]; }
+- (void)_drop:(NSUInteger)i { if (_kc) { if (_kc->release) _kc->release(self, *_k[i]); if (_vc.release) _vc.release(self, *_v[i]); } mt_free(_k[i], _ko); mt_free(_v[i], _vo); ix_drop(&_ix, i, --_n); _k[i] = _k[_n]; _v[i] = _v[_n]; }
 - (void)_compact { if ((_ko & 0xFF) == PF_WEAK || (_vo & 0xFF) == PF_WEAK) for (NSUInteger i = 0; i < _n;) { if (!mt_get(_k[i], _ko) || !mt_get(_v[i], _vo)) [self _drop:i]; else i++; } }
-- (NSInteger)_find:(id)key {
-    [self _compact];
-    if (_kc) { for (NSUInteger i = 0; i < _n; i++) if (*_k[i] == key || (_kc->same && _kc->same(self, *_k[i], key))) return (NSInteger)i; return -1; }
+- (NSUInteger)_hash:(id)k { return _kc ? _kc->hash ? _kc->hash(self, k) : 0 : is_object(_ko) && !(_ko & PF_POINTER_PERSONALITY) ? [k hash] : (NSUInteger)k; }
+- (NSInteger)_find:(id)key hash:(NSUInteger)h {
     BOOL ptr = (_ko & PF_POINTER_PERSONALITY) != 0 || !is_object(_ko);
-    for (NSUInteger i = 0; i < _n; i++) { id k = mt_get(_k[i], _ko); if (k == key || (!ptr && [k isEqual:key])) return (NSInteger)i; }
+    ix_each(&_ix, h, i) { id k = _kc ? *_k[i] : mt_get(_k[i], _ko); if (k == key || (_kc ? _kc->same && _kc->same(self, k, key) : !ptr && [k isEqual:key])) return (NSInteger)i; }
     return -1;
+}
+- (NSInteger)_find:(id)key { return _n ? [self _find:key hash:[self _hash:key]] : -1; }
+- (void)_put:(id)o key:(id)key hash:(NSUInteger)h {
+    if (_n == _cap) { [self _compact]; if (_n * 2 >= _cap) { _cap = _cap * 2 + 8; _k = realloc(_k, _cap * sizeof(id *)); _v = realloc(_v, _cap * sizeof(id *)); ix_room(&_ix, _n, _cap); } }
+    _k[_n] = mt_box(key, _ko); _v[_n] = mt_box(o, _vo); _ix.h[_n] = h; ix_link(&_ix, _n++);
 }
 - (id)objectForKey:(id)key { NSInteger i = key ? [self _find:key] : -1; return i >= 0 ? mt_get(_v[i], _vo) : nil; }
 - (void)setObject:(id)o forKey:(id)key {
     if (!key) return;
     if (!o) { [self removeObjectForKey:key]; return; }
-    NSInteger i = [self _find:key];
+    NSUInteger h = [self _hash:key]; NSInteger i = [self _find:key hash:h];
     if (i >= 0) { id *nb = mt_box(o, _vo); mt_free(_v[i], _vo); _v[i] = nb; return; }
-    if (_n == _cap) { _cap = _cap * 2 + 8; _k = realloc(_k, _cap * sizeof(id *)); _v = realloc(_v, _cap * sizeof(id *)); }
-    _k[_n] = mt_box(key, _ko); _v[_n] = mt_box(o, _vo); _n++;
+    [self _put:o key:key hash:h];
 }
 - (void)removeObjectForKey:(id)key { NSInteger i = key ? [self _find:key] : -1; if (i >= 0) [self _drop:(NSUInteger)i]; }
 - (void)removeAllObjects { while (_n) [self _drop:_n - 1]; }
-- (void)dealloc { [self removeAllObjects]; free(_k); free(_v); [super dealloc]; }
+- (void)dealloc { [self removeAllObjects]; free(_k); free(_v); ix_free(&_ix); [super dealloc]; }
 - (NSUInteger)count { [self _compact]; return _n; }
 - (NSArray *)_keys { NSMutableArray *a = [NSMutableArray array]; [self _compact]; for (NSUInteger i = 0; i < _n; i++) [a addObject:mt_get(_k[i], _ko)]; return a; }
 - (NSEnumerator *)keyEnumerator { return [[self _keys] objectEnumerator]; }
@@ -662,8 +685,7 @@ void NSMapRemove(NSMapTable *m, const void *k) { NSInteger i = [m _find:(id)k]; 
 void NSMapInsert(NSMapTable *m, const void *k, const void *v) {   /* (0 is a key and a value like others here, unless the keys' calls say not) */
     if (!m->_kc) { [m setObject:(id)v forKey:(id)k]; return; }
     if (m->_kc->retain) m->_kc->retain(m, k); if (m->_vc.retain) m->_vc.retain(m, v); NSMapRemove(m, k);
-    if (m->_n == m->_cap) { m->_cap = m->_cap * 2 + 8; m->_k = realloc(m->_k, m->_cap * sizeof(id *)); m->_v = realloc(m->_v, m->_cap * sizeof(id *)); }
-    m->_k[m->_n] = mt_box((id)k, m->_ko); m->_v[m->_n++] = mt_box((id)v, m->_vo);
+    [m _put:(id)v key:(id)k hash:[m _hash:(id)k]];
 }
 @end
 void *NSMapInsertIfAbsent(NSMapTable *m, const void *k, const void *v) { void *o = NSMapGet(m, k); if (!o) NSMapInsert(m, k, v); return o; } void NSMapInsertKnownAbsent(NSMapTable *m, const void *k, const void *v) { NSMapInsert(m, k, v); }

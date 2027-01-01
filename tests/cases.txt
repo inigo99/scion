@@ -40,6 +40,7 @@ CoreFoundation run loop {arch}     | CF RUN LOOP OK       | 0   | - | runloop_cf
 Foundation 2 {arch}                | FOUNDATION2 OK       | 0   | - | foundation2_{arch}
 URLSession, HTTP {arch}            | URLSESSION OK        | 0   | - | urlsession_{arch}
 NSTask {arch}                      | TASK OK              | 0   | - | task_{arch}
+Foundation: large collections {arch} | GROWS OK   | 0   | -  | grows_{arch}
 XPC: an app's own services {arch}   | SERVICES OK          | 0   | -  | services_{arch}
 CoreLocation {arch}                | LOCATION OK          | 0   | SCION_LOCATION=40.4168,-3.7038,25,650 | location_{arch}
 CoreLocation denied {arch}         | LOCATION OK          | 0   | SCION_LOCATION=off | location_{arch} off
@@ -75,6 +76,7 @@ AppKit: editing text fields x86_64 | TEXT FIELDS OK       | 0   | DISPLAY=:86 | 
 AppKit: editing text fields arm64  | TEXT FIELDS OK       | 0   | DISPLAY=:87 | text_fields_arm64
 AppKit: tabs, panes, glyphs, undo x86_64 | EDITORS OK        | 0   | DISPLAY=:84 | editors_x86_64
 AppKit: tabs, panes, glyphs, undo arm64  | EDITORS OK        | 0   | DISPLAY=:85 | editors_arm64
+AppKit: a text laid out after edits {arch} | RELAYOUT OK | 0 | - | relayout_{arch}
 AppKit: RTF and HTML {arch} | RICH TEXT OK     | 0   | - | richtext_{arch}
 AppKit: spelling {arch} | SPELLING OK      | 0   | LANG=en_US.UTF-8 | spelling_{arch}
 AppKit: progress, ordered sets, layers, paths {arch} | REACH OK         | 0   | - | reach_{arch}

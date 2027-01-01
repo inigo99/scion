@@ -63,8 +63,9 @@ void mw_draw_text_line(CGContextRef c, NSString *s, NSFont *f, CGColorRef col, C
 void mw_attr_draw(NSAttributedString *s, NSRect r, BOOL wrap);
 NSSize mw_attr_size(NSAttributedString *s, CGFloat maxWidth);
 /* a string's lines wrapped at a width (0: not wrapped); positions are from the text's top-left, y down */
-@interface _MWTextLayout : NSObject { @public NSArray *lines; CGFloat *base, *x, height; NSUInteger length; BOOL trailing_newline; } @end
-_MWTextLayout *mw_text_layout(NSAttributedString *s, CGFloat width);
+@interface _MWTextLayout : NSObject { @public NSArray *lines; CGFloat *base, *x, height, width; NSUInteger length; BOOL trailing_newline; NSAttributedString *text; } @end
+/* old: the layout before an edit, or nil: the lines of the paragraphs that are the same go to the new one, and it is not to be used any more. s is kept, and must not change */
+_MWTextLayout *mw_text_layout(NSAttributedString *s, CGFloat width, _MWTextLayout *old);
 void mw_text_layout_draw(_MWTextLayout *t, NSPoint topLeft);
 NSRect mw_text_caret(_MWTextLayout *t, NSUInteger index, NSFont *emptyFont);
 NSUInteger mw_text_index(_MWTextLayout *t, NSPoint p);

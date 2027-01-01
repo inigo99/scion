@@ -17,8 +17,8 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 
 <p align="center"><img src="docs/images/demo.gif" alt="PureMac, Hex Fiend ও ঘূর্ণায়মান একটি Metal cube Linux-এ Scion দিয়ে চলছে" width="900"><br><sub>PureMac (SwiftUI), Hex Fiend (AppKit) ও একটি Metal উইন্ডো: অপরিবর্তিত macOS বাইনারি native Linux host-এ। রেকর্ড করেছে <a href=".github/workflows/demo.yml">একটি workflow</a>।</sub></p>
 
-> **অবস্থা: পরীক্ষামূলক (experimental)।** Scion বাস্তব third-party অ্যাপ চালায় (Maccy, Hex Fiend, Itsycal, Whisky, PureMac, KeepingYouAwake, Reminders MenuBar,
-> SwiftFormat, esbuild, Biome) এবং নিজের test suite পাস করে, তবে বেশিরভাগ macOS অ্যাপের এখনো এমন কিছু দরকার যা এতে নেই। এটি অ্যাপ ধরে ধরে বড় হয়, যেমনটা Wine হয়েছিল। অবদান খুবই স্বাগত; [CONTRIBUTING.md](CONTRIBUTING.md) দেখুন। দেখুন
+> **অবস্থা: পরীক্ষামূলক (experimental)।** Scion বাস্তব third-party অ্যাপ চালায় (Maccy, Hex Fiend, Itsycal, CalendarX, FancyTool; এখন পর্যন্ত শুধু Linux-এ পরীক্ষিত MacPass, Boop, Keka, Sequel Ace, iTerm2, TextMate ও CotEditor)
+> ও প্রায় চল্লিশটি command-line প্রোগ্রাম, এবং নিজের test suite পাস করে, তবে বেশিরভাগ macOS অ্যাপের এখনো এমন কিছু দরকার যা এতে নেই। এটি অ্যাপ ধরে ধরে বড় হয়, যেমনটা Wine হয়েছিল। অবদান খুবই স্বাগত; [CONTRIBUTING.md](CONTRIBUTING.md) দেখুন। দেখুন
 > [কোন অ্যাপগুলো কাজ করে বলে জানা আছে](docs/compatibility.md#known-to-work), আর কোনো অ্যাপ চেষ্টা করেছেন? [জানান](../../issues/new?template=app_compatibility.yml)।
 
 ## এটি কী করে
@@ -29,6 +29,7 @@ Windows বা Linux প্রসেসে লোড করে: Mac লাগে
 | **নিজস্ব macOS runtime** | dyld, libSystem (POSIX, Mach, GCD, signals), Objective-C runtime, Foundation, CoreFoundation, libc++, AppKit, CoreGraphics, GameController, AudioToolbox ও আরও অনেক কিছু, একদম শুরু থেকে লেখা। |
 | **Vulkan-এর উপর Metal** | Apple-এর কম্পাইল করা shader (`.metallib`, AIR bitcode) SPIR-V-তে অনুবাদ হয়; Metal Shading Language সোর্স run time-এ Clang দিয়ে কম্পাইল হয়। Compute, render, উইন্ডো (`CAMetalLayer`, `MTKView`), Metal 4 ও MetalFX-এর কিছু অংশ। |
 | **Swift** | Swift-এর runtime ও standard library, Darwin/Dispatch/Foundation overlay, Swift Concurrency, এবং Scion-এর নিজস্ব Combine ও SwiftUI। |
+| **অ্যাপের যা যা লাগে** | ওয়েব পেজ (`WKWebView`, আপনার Edge বা Chromium দিয়ে আঁকা, Linux-এ WebKitGTK-ও), JavaScriptCore, RTF ও HTML টেক্সট, আপনার সিস্টেমের ভাষায় বানান পরীক্ষা, Core Image filter, PDF ও SVG ছবি, ICU, SQLite, এবং অ্যাপের নিজের service (XPC)। |
 | **Windows-এর মতোই লাগে** | আসল Win32 উইন্ডো, মেনু, file dialog, notification-area আইকন, কীবোর্ড, মাউস, rumble-সহ XInput gamepad, WASAPI অডিও। `scion install` একটি অ্যাপকে তার আইকন ও file type-সহ Start menu-তে যোগ করে। |
 | **আপনার ডেস্কটপের অংশ** | একটি অ্যাপ একবারই খোলে, নিজের লিংক (`myapp://`), global shortcut ও "open at login"-সহ। এটি light ও dark mode এবং আপনার কীবোর্ড layout মেনে চলে, উইন্ডোর ওপর ছেড়ে দেওয়া ফাইল নেয় এবং উইন্ডোতে কী আছে তা screen reader-কে জানায় (UI Automation, AT-SPI)। |
 | **Linux-এ native** | Wine নেই: SDL2 উইন্ডো, আপনার অ্যাপের উইন্ডো (যোগ, চালানো, সরানো), menu bar, D-Bus মেনুসহ ডেস্কটপের tray-তে status item, স্ক্রিনপ্রতি scale-সহ HiDPI, notification, `scion install` মেনু এন্ট্রি। x86_64 ও aarch64 (Raspberry Pi, ARM ল্যাপটপ), tarball বা AppImage হিসেবে। [Linux-এ](#linux-এ) দেখুন। |

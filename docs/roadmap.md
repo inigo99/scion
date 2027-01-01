@@ -22,6 +22,7 @@ furthest.
 | Linux | A native Linux host (no Wine): command-line programs, AppKit and SwiftUI apps and Metal, x86_64 and arm64. On ARM (aarch64) Linux machines, arm64 programs, Metal included. On Android, a command-line host built with the NDK. |
 | Easy to use | A Windows installer, a window with your installed apps (add by dropping, double-click to run), right-click "Open with Scion", `.dmg`, `.zip` and `.pkg` opening, a notice when an app crashes, `scion doctor` and `scion report`, plain-words errors, a Spanish interface; the same window on Linux. Scion updates itself, and the apps. CoreLocation answers heading (none, as on a Mac without a compass) and, opt-in, geocoding. |
 | At home on the desktop | Apps open once and come to the front, with their links, global shortcuts and opening at login; light and dark, keyboard layouts, files dropped on windows, screen readers. |
+| Everyday apps | Editors, database clients, terminals and password managers: web pages, JavaScriptCore, Auto Layout solved as on a Mac, Cocoa bindings, undo, spelling, RTF and HTML, XPC to an app's own services, other programs' windows and keys when you allow it, and the glass look of macOS 26. |
 | Fast arm64 | dynarmic compiles twice as fast; threads share translated code, and it is kept on disk, so an arm64 app starts about twice as fast from its second run. |
 
 ## Next
@@ -35,15 +36,14 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - Android (on hold): an APK around the command-line host (SDL2 for windows, the phone's location for CoreLocation). Apple's own services (Find My, iCloud) are out of scope: they need Apple's servers and an Apple device's identity.
 
 **Run more apps**
-- Networking: WebSockets and a URL cache in `URLSession`; `Network.framework`; GCD sources on Windows pipes. Sockets,
-  HTTP(S) `URLSession` with cookies and authentication, and GCD sources are there.
+- Networking: WebSockets and a URL cache in `URLSession`; TLS and Bonjour in `Network.framework`; GCD sources on Windows pipes. Sockets,
+  HTTP(S) `URLSession` with cookies and authentication, TCP and UDP connections, and GCD sources are there.
 - Child processes: `fork` where it can be had (Linux); signals delivered to children's handlers on Windows.
-- Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods;
-  undo and rich-text editing commands in `NSTextView`; showing what an input method is composing. CoreText layout and styled text are there.
-- CoreAnimation layers beyond Metal presentation; Core Data; other apps' windows (`AXUIElement`, `CGWindowList`).
+- Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods, and showing
+  what one is composing; rich-text editing commands in `NSTextView`. CoreText layout, styled text, undo and spelling are there.
+- Animations and shadows of CoreAnimation's layers; Core Data; events of other programs that an app changes (LinearMouse), and what is inside their windows.
 - AVFoundation playback; audio input.
-- More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; blur, shadows and the drawing order of `zIndex`; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; more async Foundation APIs; other processes' info (only this process is visible); Charts' bar, area and other marks; gradient fills, resizable split views; table sorting, more
-  focus, matched geometry, context menus...); more modifiers, toolbar customization. Navigation, grids, animations,
+- More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; blur, shadows and the drawing order of `zIndex`; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; other processes' info (only this process is visible); Charts' bar and other marks; resizable split views; table sorting, matched geometry...); more modifiers, toolbar customization. Navigation, grids, animations,
   transitions, custom layouts and toolbars are there.
 
 **Graphics**
@@ -58,7 +58,7 @@ These are the areas where work has the most effect. Each is self-contained enoug
 **Easier still**
 - A signed Windows installer, so that Windows does not warn about it, and Scion in winget's own repository.
 - Screen readers: the menus Scion draws and its library window on Linux, `NSAccessibilityElement`, text by character on Windows (TextPattern).
-- Dark menus and a dark library window on Windows; views that light up while files are dragged over them.
+- Views that light up while files are dragged over them.
 - A visual check of the library window on real desktops: it is covered by compile and CI only, so reports are welcome.
 
 **Developers**

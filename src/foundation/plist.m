@@ -669,10 +669,12 @@ static BOOL is_framework(NSBundle *b) { return [[b bundlePath] rangeOfString:@".
 - (NSURL *)sharedSupportURL { return [NSURL fileURLWithPath:[self sharedSupportPath] isDirectory:YES]; }
 - (NSURL *)appStoreReceiptURL { return [NSURL fileURLWithPath:[[self _contents] stringByAppendingPathComponent:@"_MASReceipt/receipt"]]; }
 /* localizations: the *.lproj folders; the preferred one follows the user's language, then English, then Base */
-- (NSArray *)localizations {
-    NSMutableArray *a = [NSMutableArray array];
+- (NSArray *)localizations {   /* (read once: every look for a resource that is not at the top asks) */
+    NSMutableArray *a = objc_getAssociatedObject(self, "mw_locs"); if (a) return a;
+    a = [NSMutableArray array];
     for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self resourcePath] error:0])
         if ([[f pathExtension] isEqualToString:@"lproj"]) [a addObject:[f stringByDeletingPathExtension]];
+    if ([a count]) { a = [[a copy] autorelease]; objc_setAssociatedObject(self, "mw_locs", a, OBJC_ASSOCIATION_RETAIN); }
     return a;
 }
 + (NSArray *)preferredLocalizationsFromArray:(NSArray *)have forPreferences:(NSArray *)prefs {
