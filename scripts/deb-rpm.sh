@@ -41,7 +41,7 @@ Architecture: $DARCH
 Installed-Size: $SZ
 Maintainer: Íñigo Fernández Barrill <https://github.com/inigo99>
 Depends: $DEPS
-Recommends: mesa-vulkan-drivers | vulkan-icd, zenity | kdialog, xdg-utils, libwebkit2gtk-4.1-0
+Recommends: mesa-vulkan-drivers | vulkan-icd, zenity | kdialog, xdg-utils, libwebkit2gtk-4.1-0, libenchant-2-2, hunspell-en-us | hunspell-dictionary
 Homepage: https://github.com/inigo99/scion
 Description: $SUMMARY
  Scion runs macOS apps, unmodified, on Linux: it loads their Mach-O binaries and

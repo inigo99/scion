@@ -2270,11 +2270,11 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
 }
 - (NSMenu *)menuForEvent:(NSEvent *)e {
     if (self.menu || !self.isSelectable) return self.menu;
-    NSMenu *m = [[[NSMenu alloc] initWithTitle:@""] autorelease];
-    if (self.isEditable) [m addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@""].target = self;
-    if (self.isEditable) [m addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@""].target = self;
-    [m addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@""].target = self;
+    NSMenu *m = [[[NSMenu alloc] initWithTitle:@""] autorelease]; BOOL es = [[NSLocale preferredLanguages].firstObject hasPrefix:@"es"]; [self _mwSpellMenu:m at:[self characterIndexForInsertionAtPoint:[self convertPoint:e.locationInWindow fromView:nil]]];
+    if (self.isEditable) [m addItemWithTitle:es ? @"Cortar" : @"Cut" action:@selector(cut:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:es ? @"Copiar" : @"Copy" action:@selector(copy:) keyEquivalent:@""].target = self;
+    if (self.isEditable) [m addItemWithTitle:es ? @"Pegar" : @"Paste" action:@selector(paste:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:es ? @"Seleccionar todo" : @"Select All" action:@selector(selectAll:) keyEquivalent:@""].target = self;
     return m;
 }
 - (void)doCommandBySelector:(SEL)s {
@@ -2287,7 +2287,7 @@ NSNotificationName const NSTextDidBeginEditingNotification = @"NSTextDidBeginEdi
     [self _mwUndoable:r with:s moved:0]; return YES;
 }
 - (void)didChangeText {
-    [self _mwLayout];
+    [self _mwLayout]; [self _mwSpellSoon];
     NSNotification *n = [NSNotification notificationWithName:NSTextDidChangeNotification object:self];
     if ([(id)_tvDelegate respondsToSelector:@selector(textDidChange:)]) [_tvDelegate textDidChange:n];
     [[NSNotificationCenter defaultCenter] postNotification:n];
@@ -2554,6 +2554,10 @@ MOVE(pageDown, (void)h, [self _mwPage:1])
     self.needsLayout = YES;
     return c;
 }
+- (NSGridColumn *)insertColumnAtIndex:(NSInteger)i withViews:(NSArray *)v { NSGridColumn *c = [self addColumnWithViews:v]; [self moveColumnAtIndex:(NSInteger)[_cols count] - 1 toIndex:i]; return c; }
+static void mw_move(NSMutableArray *a, NSInteger from, NSInteger to) { id o = [a[(NSUInteger)from] retain]; [a removeObjectAtIndex:(NSUInteger)from]; [a insertObject:o atIndex:MIN((NSUInteger)MAX(to, 0), [a count])]; [o release]; }
+- (void)moveRowAtIndex:(NSInteger)a toIndex:(NSInteger)b { mw_move(_rows, a, b); mw_move(_cells, a, b); self.needsLayout = YES; }
+- (void)moveColumnAtIndex:(NSInteger)a toIndex:(NSInteger)b { mw_move(_cols, a, b); for (NSMutableArray *r in _cells) mw_move(r, a, b); self.needsLayout = YES; }
 - (void)removeRowAtIndex:(NSInteger)i { for (NSGridCell *c in _cells[(NSUInteger)i]) [c.contentView removeFromSuperview]; [_cells removeObjectAtIndex:(NSUInteger)i]; [_rows removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
 - (void)removeColumnAtIndex:(NSInteger)i { for (NSMutableArray *r in _cells) { [[r[(NSUInteger)i] contentView] removeFromSuperview]; [r removeObjectAtIndex:(NSUInteger)i]; } [_cols removeObjectAtIndex:(NSUInteger)i]; self.needsLayout = YES; }
 - (void)mergeCellsInHorizontalRange:(NSRange)h verticalRange:(NSRange)v {

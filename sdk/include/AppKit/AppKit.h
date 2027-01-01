@@ -2146,7 +2146,7 @@ typedef NS_ENUM(NSUInteger, NSSelectionAffinity) { NSSelectionAffinityUpstream, 
 - (NSUInteger)characterIndexForInsertionAtPoint:(NSPoint)p;
 @property NSSize textContainerInset;
 @property BOOL usesFontPanel, usesAdaptiveColorMappingForDarkAppearance;
-@property(getter=isContinuousSpellCheckingEnabled) BOOL continuousSpellCheckingEnabled;   /* kept: there is no spelling checker */
+@property(getter=isContinuousSpellCheckingEnabled) BOOL continuousSpellCheckingEnabled;   
 @property(nullable, assign) id<NSTextViewDelegate> delegate;
 @property(nullable, readonly) NSTextStorage *textStorage;
 @property(nullable, readonly) NSLayoutManager *layoutManager;

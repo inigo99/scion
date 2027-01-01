@@ -851,6 +851,7 @@ static std::wstring wide(const char *s) {
     if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s, -1, w.data(), n);
     return w;
 }
+#include "spell.h"
 static std::wstring key_label(const MwMenuItem &it) {
     if (!it.key || !*it.key) return L"";
     std::wstring s;
@@ -1848,6 +1849,7 @@ A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_AX: { if (!a) { mw_uia_say((const char *)b); return 0; } Win *w = win_by_id((uint32_t)a); if (w && w->hwnd) mw_uia_tree((uint32_t)a, w->hwnd, (const char *)b); return 0; }
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
     case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_SPELL: return spell((int)a, (const char *)b, (const char *)c, (char *)d, (A)e);
     case UI_LISTEN: return listen_all((uint32_t)a);
     case UI_OTHERS: return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: return hotkey((int)a, (uint32_t)b, (uint32_t)c);

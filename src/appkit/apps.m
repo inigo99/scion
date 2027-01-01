@@ -295,21 +295,7 @@ extern NSString *const NSAttachmentAttributeName;
 @interface NSGlyphInfo : NSObject @end
 @implementation NSGlyphInfo + (id)glyphInfoWithGlyphName:(NSString *)n forFont:(NSFont *)f baseString:(NSString *)s { return nil; } @end
 
-/* ---------------- spelling and help: none, said in the ways that callers know ---------------- */
-@interface NSSpellChecker : NSObject { NSMutableDictionary *_ignored; NSMutableSet *_learned; } @property (copy) NSString *language; @property BOOL automaticallyIdentifiesLanguages; @end
-@implementation NSSpellChecker   /* ponytail: no dictionary, so every word is right; the host's spelling service when an app needs it */
-+ (instancetype)sharedSpellChecker { static id s; if (!s) s = [[self alloc] init]; return s; } + (BOOL)sharedSpellCheckerExists { return YES; } + (NSInteger)uniqueSpellDocumentTag { static NSInteger t; return ++t; }
-+ (BOOL)isAutomaticTextReplacementEnabled { return NO; } + (BOOL)isAutomaticSpellingCorrectionEnabled { return NO; } + (BOOL)isAutomaticQuoteSubstitutionEnabled { return NO; } + (BOOL)isAutomaticDashSubstitutionEnabled { return NO; }
-- (instancetype)init { if ((self = [super init])) { _language = @"en"; _learned = [[NSMutableSet alloc] init]; _ignored = [[NSMutableDictionary alloc] init]; } return self; }
-- (NSRange)checkSpellingOfString:(NSString *)s startingAt:(NSInteger)i { return NSMakeRange(NSNotFound, 0); } - (NSRange)checkSpellingOfString:(NSString *)s startingAt:(NSInteger)i language:(NSString *)l wrap:(BOOL)w inSpellDocumentWithTag:(NSInteger)t wordCount:(NSInteger *)n { if (n) *n = -1; return NSMakeRange(NSNotFound, 0); }
-- (NSRange)checkGrammarOfString:(NSString *)s startingAt:(NSInteger)i language:(NSString *)l wrap:(BOOL)w inSpellDocumentWithTag:(NSInteger)t details:(NSArray **)d { if (d) *d = nil; return NSMakeRange(NSNotFound, 0); }
-- (NSArray *)checkString:(NSString *)s range:(NSRange)r types:(uint64_t)t options:(NSDictionary *)o inSpellDocumentWithTag:(NSInteger)g orthography:(id *)or_ wordCount:(NSInteger *)n { return @[]; } - (NSInteger)requestCheckingOfString:(NSString *)s range:(NSRange)r types:(uint64_t)t options:(NSDictionary *)o inSpellDocumentWithTag:(NSInteger)g completionHandler:(void (^)(NSInteger, NSArray *, id, NSInteger))h { if (h) h(1, @[], nil, 0); return 1; }
-- (NSArray *)guessesForWordRange:(NSRange)r inString:(NSString *)s language:(NSString *)l inSpellDocumentWithTag:(NSInteger)t { return @[]; } - (NSArray *)completionsForPartialWordRange:(NSRange)r inString:(NSString *)s language:(NSString *)l inSpellDocumentWithTag:(NSInteger)t { return @[]; } - (NSString *)correctionForWordRange:(NSRange)r inString:(NSString *)s language:(NSString *)l inSpellDocumentWithTag:(NSInteger)t { return nil; }
-- (NSArray *)availableLanguages { return @[@"en"]; } - (NSArray *)userPreferredLanguages { return @[@"en"]; } 
-- (void)learnWord:(NSString *)w { [_learned addObject:w]; } - (void)unlearnWord:(NSString *)w { [_learned removeObject:w]; } - (BOOL)hasLearnedWord:(NSString *)w { return [_learned containsObject:w]; }
-- (void)ignoreWord:(NSString *)w inSpellDocumentWithTag:(NSInteger)t { NSNumber *k = @(t); _ignored[k] = [_ignored[k] ?: @[] arrayByAddingObject:w]; } - (NSArray *)ignoredWordsInSpellDocumentWithTag:(NSInteger)t { return _ignored[@(t)]; } - (void)setIgnoredWords:(NSArray *)a inSpellDocumentWithTag:(NSInteger)t { _ignored[@(t)] = a; } - (void)closeSpellDocumentWithTag:(NSInteger)t { [_ignored removeObjectForKey:@(t)]; }
-- (NSPanel *)spellingPanel { static NSPanel *p; if (!p) p = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 300, 100) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:YES]; return p; } - (void)updateSpellingPanelWithMisspelledWord:(NSString *)w {} - (void)dismissCorrectionIndicatorForView:(NSView *)v {}
-@end
+/* ---------------- help: none, said in the ways that callers know (spelling is in spell.m) ---------------- */
 @interface NSHelpManager : NSObject @end
 @implementation NSHelpManager
 + (instancetype)sharedHelpManager { static id s; if (!s) s = [[self alloc] init]; return s; } + (BOOL)isContextHelpModeActive { return NO; } + (void)setContextHelpModeActive:(BOOL)f {}
@@ -455,7 +441,7 @@ KEPT(NSScrollView, NSEdgeInsets, scrollerInsets, setScrollerInsets, NSEdgeInsets
 @implementation NSSearchFieldCell (ScionRecents) KEPT_ID(NSSearchFieldCell, NSString *, recentsAutosaveName, setRecentsAutosaveName) KEPT_ID(NSSearchFieldCell, NSArray *, recentSearches, setRecentSearches) KEPT_ID(NSSearchFieldCell, NSMenu *, searchMenuTemplate, setSearchMenuTemplate) @end
 @implementation NSSearchField (ScionRecents) KEPT_ID(NSSearchField, NSString *, recentsAutosaveName, setRecentsAutosaveName) @end   /* ponytail: kept; no menu of recent searches */
 @implementation NSWindow (ScionAXIdentifier) KEPT_ID(NSWindow, NSString *, accessibilityIdentifier, setAccessibilityIdentifier) @end
-/* what a text view may do by itself to the text: kept (there is no spelling checker, and nothing is replaced) */
+/* what a text view may do by itself to the text: kept (nothing is replaced) */
 KEPT(NSTextView, BOOL, isAutomaticQuoteSubstitutionEnabled, setAutomaticQuoteSubstitutionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticDashSubstitutionEnabled, setAutomaticDashSubstitutionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticTextReplacementEnabled, setAutomaticTextReplacementEnabled, NO)
 KEPT(NSTextView, BOOL, isAutomaticSpellingCorrectionEnabled, setAutomaticSpellingCorrectionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticDataDetectionEnabled, setAutomaticDataDetectionEnabled, NO) KEPT(NSTextView, BOOL, isAutomaticLinkDetectionEnabled, setAutomaticLinkDetectionEnabled, NO)
 KEPT(NSTextView, unsigned long long, enabledTextCheckingTypes, setEnabledTextCheckingTypes, 0) KEPT(NSTextView, BOOL, isGrammarCheckingEnabled, setGrammarCheckingEnabled, NO) KEPT(NSTextView, BOOL, smartInsertDeleteEnabled, setSmartInsertDeleteEnabled, NO) KEPT(NSTextView, BOOL, isIncrementalSearchingEnabled, setIncrementalSearchingEnabled, NO) KEPT(NSTextView, BOOL, usesFindBar, setUsesFindBar, NO) KEPT(NSTextView, BOOL, usesInspectorBar, setUsesInspectorBar, NO)
