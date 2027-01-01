@@ -63,6 +63,9 @@ void mw_heard(NSEvent *e) {
 CFTypeRef CFMachPortCreateRunLoopSource(CFTypeRef a, CFTypeRef p, long order) { if (!p) return NULL; long c[10] = {0} /* CFRunLoopSourceContext */; return CFRunLoopSourceCreate(NULL, order, c); }
 void CFMachPortInvalidate(CFTypeRef p) { if ([(id)p isKindOfClass:[_MWEventTap class]]) tap_gone((_MWEventTap *)p); }
 
+/* the lists of a Mac's login items and recent files: there, and empty (the rest is in stubs.c) */
+CFTypeRef LSSharedFileListCreate(CFTypeRef a, CFTypeRef type, CFTypeRef o) { return (CFTypeRef)[[NSArray alloc] init]; } CFTypeRef LSSharedFileListCopySnapshot(CFTypeRef l, uint32_t *seed) { if (seed) *seed = 0; return (CFTypeRef)[(id)l copy]; }
+
 /* ======================================================================= other windows, the login session, displays */
 CFArrayRef CGWindowListCreateDescriptionFromArray(CFArrayRef a) { return (CFArrayRef)[[NSArray alloc] init]; }
 CFStringRef SCDynamicStoreCopyConsoleUser(CFTypeRef store, uint32_t *uid, uint32_t *gid) {
