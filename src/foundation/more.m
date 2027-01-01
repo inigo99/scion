@@ -1655,17 +1655,71 @@ NSRange NSUnionRange(NSRange a, NSRange b) {
     return NSMakeRange(s, e - s);
 }
 
-@implementation NSProgress { int64_t _total, _done; }
-+ (NSSet *)keyPathsForValuesAffectingFractionCompleted { return [NSSet setWithObjects:@"totalUnitCount", @"completedUnitCount", nil]; }
-+ (NSProgress *)progressWithTotalUnitCount:(int64_t)n { NSProgress *p = [[[self alloc] init] autorelease]; p.totalUnitCount = n; return p; }
-+ (NSProgress *)discreteProgressWithTotalUnitCount:(int64_t)n { return [self progressWithTotalUnitCount:n]; }
-- (void)dealloc { [_cancellationHandler release]; [super dealloc]; }
-- (int64_t)totalUnitCount { return _total; } - (void)setTotalUnitCount:(int64_t)n { _total = n; }
-- (int64_t)completedUnitCount { return _done; } - (void)setCompletedUnitCount:(int64_t)n { _done = n; }
-- (double)fractionCompleted { return _total > 0 ? (double)_done / _total : 0; }
+/* A tree: a child counts for a portion of its parent, which adds it to what is done when the child ends. The parent keeps its children; a child only
+ * points at its parent, which lets go of them as it goes. One lock for every tree. */
+@implementation NSProgress { int64_t _total, _done, _portion, _pending; NSProgress *_parent, *_before; NSMutableArray *_children; NSMutableDictionary *_info; BOOL _taken; }
+static NSString *const CURRENT = @"ScionCurrentProgress";
+static NSRecursiveLock *g_tree; static NSRecursiveLock *progress_lock(void) { return g_tree; }
++ (void)initialize { if (self == [NSProgress class]) g_tree = [[NSRecursiveLock alloc] init]; }
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)k { return ![@[@"totalUnitCount", @"completedUnitCount"] containsObject:k] && [super automaticallyNotifiesObserversForKey:k]; }
++ (NSSet *)keyPathsForValuesAffectingFinished { return [NSSet setWithObjects:@"totalUnitCount", @"completedUnitCount", nil]; }
++ (NSProgress *)currentProgress { return [[NSThread currentThread] threadDictionary][CURRENT]; }
++ (NSProgress *)discreteProgressWithTotalUnitCount:(int64_t)n { NSProgress *p = [[[self alloc] init] autorelease]; p->_total = n; return p; }
++ (NSProgress *)progressWithTotalUnitCount:(int64_t)n { NSProgress *p = [[[self alloc] initWithParent:[self currentProgress] userInfo:nil] autorelease]; p.totalUnitCount = n; return p; }
++ (NSProgress *)progressWithTotalUnitCount:(int64_t)n parent:(NSProgress *)o pendingUnitCount:(int64_t)u { NSProgress *p = [self discreteProgressWithTotalUnitCount:n]; [o addChild:p withPendingUnitCount:u]; return p; }
+- (instancetype)init { return [self initWithParent:nil userInfo:nil]; }
+- (instancetype)initWithParent:(NSProgress *)p userInfo:(NSDictionary *)i {
+    if (!(self = [super init])) return nil;
+    _cancellable = YES; _info = [[NSMutableDictionary alloc] initWithDictionary:i ?: @{}]; _children = [[NSMutableArray alloc] init];
+    if (p && p == [NSProgress currentProgress] && !p->_taken) { p->_taken = YES; [p addChild:self withPendingUnitCount:p->_pending]; }
+    return self;
+}
+- (void)dealloc {
+    for (NSProgress *c in _children) c->_parent = nil; [_children release]; [_info release]; [_before release];
+    [_cancellationHandler release]; [_pausingHandler release]; [_resumingHandler release]; [_localizedDescription release]; [_localizedAdditionalDescription release]; [_kind release]; [super dealloc];
+}
+/* one of the counts, and with it the fraction of all above. Whoever watches is told with the lock let go */
+- (void)_mwSet:(NSString *)key to:(int64_t)n adding:(BOOL)add without:(NSProgress *)child {
+    NSRecursiveLock *l = progress_lock(); NSMutableArray *up = [NSMutableArray array]; [l lock]; for (NSProgress *p = _parent; p; p = p->_parent) [up addObject:p]; [l unlock];
+    for (NSProgress *p in up) [p willChangeValueForKey:@"fractionCompleted"]; [self willChangeValueForKey:key];
+    [l lock]; int64_t *v = [key isEqualToString:@"totalUnitCount"] ? &_total : &_done; *v = add ? *v + n : n; if (child) { child->_parent = nil; [_children removeObjectIdenticalTo:child]; }
+    NSProgress *p = [self isFinished] ? [[_parent retain] autorelease] : nil; int64_t u = _portion; [l unlock];
+    [self didChangeValueForKey:key]; for (NSProgress *q in up) [q didChangeValueForKey:@"fractionCompleted"];
+    if (p) { [[self retain] autorelease]; [p _mwSet:@"completedUnitCount" to:u adding:YES without:self]; }
+}
+- (int64_t)totalUnitCount { return _total; } - (void)setTotalUnitCount:(int64_t)n { [self _mwSet:@"totalUnitCount" to:n adding:NO without:nil]; }
+- (int64_t)completedUnitCount { return _done; } - (void)setCompletedUnitCount:(int64_t)n { [self _mwSet:@"completedUnitCount" to:n adding:NO without:nil]; }
+- (double)fractionCompleted {
+    if (_total <= 0) return 0; [progress_lock() lock]; double d = (double)_done; for (NSProgress *c in _children) d += c.fractionCompleted * (double)c->_portion; [progress_lock() unlock]; return d / (double)_total;
+}
 - (BOOL)isFinished { return _total > 0 && _done >= _total; }
 - (BOOL)isIndeterminate { return _total < 0 || (!_total && !_done); }
-- (void)cancel { if (_cancelled) return; _cancelled = YES; if (_cancellationHandler) _cancellationHandler(); }
+- (void)addChild:(NSProgress *)c withPendingUnitCount:(int64_t)u {
+    if (!c || c == self || c->_parent) return; c->_portion = u; if ([c isFinished]) { [self _mwSet:@"completedUnitCount" to:u adding:YES without:nil]; return; }
+    [self willChangeValueForKey:@"fractionCompleted"]; [progress_lock() lock]; c->_parent = self; [_children addObject:c]; [progress_lock() unlock]; [self didChangeValueForKey:@"fractionCompleted"]; if (_cancelled) [c cancel];
+}
+- (void)becomeCurrentWithPendingUnitCount:(int64_t)n { NSMutableDictionary *t = [[NSThread currentThread] threadDictionary]; [_before release]; _before = [t[CURRENT] retain]; _pending = n; _taken = NO; t[CURRENT] = self; }
+- (void)resignCurrent {   /* nobody took the units: they are done */
+    NSMutableDictionary *t = [[NSThread currentThread] threadDictionary]; if (t[CURRENT] != self) return; [[self retain] autorelease];
+    if (_before) t[CURRENT] = _before; else [t removeObjectForKey:CURRENT]; [_before release]; _before = nil; if (!_taken) [self _mwSet:@"completedUnitCount" to:_pending adding:YES without:nil];
+}
+- (void)performAsCurrentWithPendingUnitCount:(int64_t)n usingBlock:(void (^)(void))b { [self becomeCurrentWithPendingUnitCount:n]; b(); [self resignCurrent]; }
+- (NSArray *)_mwChildren { [progress_lock() lock]; NSArray *a = [[_children copy] autorelease]; [progress_lock() unlock]; return a; }
+- (void)cancel {
+    if (_cancelled) return; [self willChangeValueForKey:@"cancelled"]; _cancelled = YES; [self didChangeValueForKey:@"cancelled"];
+    if (_cancellationHandler) _cancellationHandler(); for (NSProgress *c in [self _mwChildren]) [c cancel];
+}
+- (void)pause { if (_paused) return; [self willChangeValueForKey:@"paused"]; _paused = YES; [self didChangeValueForKey:@"paused"]; if (_pausingHandler) _pausingHandler(); for (NSProgress *c in [self _mwChildren]) [c pause]; }
+- (void)resume { if (!_paused) return; [self willChangeValueForKey:@"paused"]; _paused = NO; [self didChangeValueForKey:@"paused"]; if (_resumingHandler) _resumingHandler(); for (NSProgress *c in [self _mwChildren]) [c resume]; }
+- (NSDictionary *)userInfo { [progress_lock() lock]; NSDictionary *d = [[_info copy] autorelease]; [progress_lock() unlock]; return d; }
+- (void)setUserInfoObject:(id)o forKey:(NSString *)k { [progress_lock() lock]; if (o) _info[k] = o; else [_info removeObjectForKey:k]; [progress_lock() unlock]; }
+#define INFO(T, name, Set, key) - (T)name { return [self userInfo][key]; } - (void)Set:(T)v { [self setUserInfoObject:v forKey:key]; }
+INFO(NSNumber *, estimatedTimeRemaining, setEstimatedTimeRemaining, @"NSProgressEstimatedTimeRemainingKey") INFO(NSNumber *, throughput, setThroughput, @"NSProgressThroughputKey")
+INFO(NSString *, fileOperationKind, setFileOperationKind, @"NSProgressFileOperationKindKey") INFO(NSURL *, fileURL, setFileURL, @"NSProgressFileURLKey")
+INFO(NSNumber *, fileTotalCount, setFileTotalCount, @"NSProgressFileTotalCountKey") INFO(NSNumber *, fileCompletedCount, setFileCompletedCount, @"NSProgressFileCompletedCountKey")
+- (NSString *)localizedDescription { return _localizedDescription ?: [self isIndeterminate] ? _localizedDescription : [NSString stringWithFormat:@"%d%%", (int)(self.fractionCompleted * 100)]; }
+- (NSString *)localizedAdditionalDescription { return _localizedAdditionalDescription ?: [self isIndeterminate] ? _localizedAdditionalDescription : [NSString stringWithFormat:@"%lld / %lld", _done, _total]; }
+- (void)publish {} - (void)unpublish {}   /* (no Finder to show it) */
 @end
 /* ======================================================================= NSItemProvider (drag and drop data) */
 @implementation NSItemProvider { id _object; NSString *_name; }

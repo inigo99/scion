@@ -189,7 +189,6 @@ static NSError *no_script(void) { return [NSError errorWithDomain:NSCocoaErrorDo
 - (id)reverseTransformedValue:(id)v { return v ? [NSKeyedArchiver archivedDataWithRootObject:v requiringSecureCoding:YES error:NULL] : nil; }
 @end
 @implementation NSTask (ScionPieces) - (NSInteger)qualityOfService { return -1; } - (void)setQualityOfService:(NSInteger)q {} @end
-@implementation NSProgress (ScionPieces) - (instancetype)initWithParent:(NSProgress *)p userInfo:(NSDictionary *)i { self = [self init]; for (NSString *k in i) [self setUserInfoObject:i[k] forKey:k]; return self; } @end
 @implementation NSBundle (ScionPieces)
 - (NSString *)pathForSoundResource:(NSString *)n { for (NSString *t in @[@"", @"aiff", @"aif", @"wav", @"caf", @"mp3", @"m4a"]) { NSString *p = [self pathForResource:n ofType:t]; if (p) return p; } return nil; }
 - (NSURL *)URLForSoundResource:(NSString *)n { NSString *p = [self pathForSoundResource:n]; return p ? [NSURL fileURLWithPath:p] : nil; }

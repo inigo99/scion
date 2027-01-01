@@ -1023,6 +1023,8 @@ id<MTLDevice> MTLCreateSystemDefaultDevice(void) {
     return [g_dev retain];
 }
 NSArray *MTLCopyAllDevices(void) { id<MTLDevice> d = MTLCreateSystemDefaultDevice(); NSArray *a = d ? [[NSArray alloc] initWithObjects:d, nil] : [[NSArray alloc] init]; [d release]; return a; }
+NSArray *MTLCopyAllDevicesWithObserver(id *o, void (^h)(id<MTLDevice>, NSString *)) { if (o) *o = [[NSObject alloc] init]; return MTLCopyAllDevices(); }   /* (none comes or goes) */
+void MTLRemoveDeviceObserver(id o) { }
 NSString *const MTLDeviceWasAddedNotification = @"MTLDeviceWasAddedNotification";
 NSString *const MTLDeviceRemovalRequestedNotification = @"MTLDeviceRemovalRequestedNotification";
 NSString *const MTLDeviceWasRemovedNotification = @"MTLDeviceWasRemovedNotification";

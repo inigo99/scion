@@ -149,6 +149,7 @@ void mw_open_launch_documents(void);
 @interface NSPopUpButton (MWOpen) - (void)_mwOpen; @end
 @interface NSWindow (MWNoMenu) - (void)_mwSetNoMenu:(BOOL)f; - (void)_mwBringOnScreen; @end
 @interface NSObject (MWKeyPress) - (BOOL)_mwKeyPress:(NSEvent *)e; @end   /* SwiftUI hosts (Engine.swift) */
+@interface NSWindow (MWKeyViews) - (void)_mwSelectKeyView:(int)dir from:(NSResponder *)fr; @end
 void mw_heard(NSEvent *e);   /* session.m: a key or a click given to any program */
 void mw_hotkey_event(uint32_t id, BOOL down);   /* session.m */
 BOOL mw_dark(void);                              /* widgets.m: what is being drawn is dark */

@@ -338,9 +338,18 @@ NS_SWIFT_BRIDGE(Swift.Set)
 - (void)unionSet:(NSSet *)s; - (void)minusSet:(NSSet *)s; - (void)intersectSet:(NSSet *)s;
 @end
 /* NSOrderedSet: an array without duplicates (ponytail: linear membership tests) */
+@class NSIndexSet, NSSortDescriptor, NSPredicate;
 @interface NSOrderedSet<__covariant ObjectType> : NSObject <NSCopying, NSMutableCopying, NSFastEnumeration>
-+ (instancetype)orderedSet; + (instancetype)orderedSetWithArray:(NSArray<ObjectType> *)a; + (instancetype)orderedSetWithObject:(ObjectType)o;
-- (instancetype)initWithArray:(NSArray<ObjectType> *)a;
++ (instancetype)orderedSet; + (instancetype)orderedSetWithArray:(NSArray<ObjectType> *)a; + (instancetype)orderedSetWithObject:(ObjectType)o; + (instancetype)orderedSetWithObjects:(ObjectType)o, ...;
++ (instancetype)orderedSetWithSet:(NSSet<ObjectType> *)s; + (instancetype)orderedSetWithOrderedSet:(NSOrderedSet<ObjectType> *)s;
+- (instancetype)initWithArray:(NSArray<ObjectType> *)a; - (instancetype)initWithArray:(NSArray<ObjectType> *)a copyItems:(BOOL)c; - (instancetype)initWithObjects:(const ObjectType _Nonnull [_Nullable])o count:(NSUInteger)n;
+- (instancetype)initWithSet:(NSSet<ObjectType> *)s; - (instancetype)initWithOrderedSet:(NSOrderedSet<ObjectType> *)s;
+@property (readonly, copy) NSSet<ObjectType> *set; @property (readonly, copy) NSOrderedSet<ObjectType> *reversedOrderedSet; - (NSEnumerator *)reverseObjectEnumerator;
+- (BOOL)isEqualToOrderedSet:(NSOrderedSet<ObjectType> *)o; - (BOOL)isSubsetOfOrderedSet:(NSOrderedSet<ObjectType> *)o; - (BOOL)isSubsetOfSet:(NSSet<ObjectType> *)s;
+- (BOOL)intersectsOrderedSet:(NSOrderedSet<ObjectType> *)o; - (BOOL)intersectsSet:(NSSet<ObjectType> *)s; - (NSArray<ObjectType> *)objectsAtIndexes:(NSIndexSet *)i;
+- (void)enumerateObjectsUsingBlock:(void (NS_NOESCAPE ^)(ObjectType o, NSUInteger i, BOOL *stop))b;
+- (NSUInteger)indexOfObjectPassingTest:(BOOL (NS_NOESCAPE ^)(ObjectType o, NSUInteger i, BOOL *stop))t; - (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (NS_NOESCAPE ^)(ObjectType o, NSUInteger i, BOOL *stop))t;
+- (NSArray<ObjectType> *)sortedArrayUsingComparator:(NSComparator NS_NOESCAPE)c; - (NSArray<ObjectType> *)sortedArrayUsingDescriptors:(NSArray<NSSortDescriptor *> *)d; - (NSOrderedSet<ObjectType> *)filteredOrderedSetUsingPredicate:(NSPredicate *)p;
 @property (readonly) NSUInteger count;
 - (ObjectType)objectAtIndex:(NSUInteger)i; - (ObjectType)objectAtIndexedSubscript:(NSUInteger)i;
 - (NSUInteger)indexOfObject:(ObjectType)o; - (BOOL)containsObject:(ObjectType)o;
@@ -351,7 +360,11 @@ NS_SWIFT_BRIDGE(Swift.Set)
 @interface NSMutableOrderedSet<ObjectType> : NSOrderedSet<ObjectType>
 + (instancetype)orderedSetWithCapacity:(NSUInteger)n;
 - (void)addObject:(ObjectType)o; - (void)addObjectsFromArray:(NSArray<ObjectType> *)a; - (void)insertObject:(ObjectType)o atIndex:(NSUInteger)i;
-- (void)removeObject:(ObjectType)o; - (void)removeObjectAtIndex:(NSUInteger)i; - (void)removeAllObjects;
+- (void)removeObject:(ObjectType)o; - (void)removeObjectAtIndex:(NSUInteger)i; - (void)removeAllObjects; - (instancetype)initWithCapacity:(NSUInteger)n;
+- (void)replaceObjectAtIndex:(NSUInteger)i withObject:(ObjectType)o; - (void)setObject:(ObjectType)o atIndexedSubscript:(NSUInteger)i; - (void)exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j;
+- (void)moveObjectsAtIndexes:(NSIndexSet *)x toIndex:(NSUInteger)i; - (void)insertObjects:(NSArray<ObjectType> *)a atIndexes:(NSIndexSet *)x; - (void)removeObjectsAtIndexes:(NSIndexSet *)x; - (void)removeObjectsInRange:(NSRange)r; - (void)removeObjectsInArray:(NSArray<ObjectType> *)a;
+- (void)unionOrderedSet:(NSOrderedSet<ObjectType> *)o; - (void)unionSet:(NSSet<ObjectType> *)o; - (void)minusOrderedSet:(NSOrderedSet<ObjectType> *)o; - (void)minusSet:(NSSet<ObjectType> *)o; - (void)intersectOrderedSet:(NSOrderedSet<ObjectType> *)o; - (void)intersectSet:(NSSet<ObjectType> *)o;
+- (void)sortUsingComparator:(NSComparator NS_NOESCAPE)c; - (void)sortUsingDescriptors:(NSArray<NSSortDescriptor *> *)d; - (void)filterUsingPredicate:(NSPredicate *)p;
 @end
 
 @interface NSNull : NSObject <NSCopying> + (NSNull *)null; @end
@@ -1096,6 +1109,7 @@ NS_SWIFT_BRIDGE(TimeZone)
 
 /* ---- index sets */
 typedef NS_OPTIONS(NSUInteger, NSEnumerationOptions) { NSEnumerationConcurrent = 1UL << 0, NSEnumerationReverse = 1UL << 1 };
+@interface NSOrderedSet<__covariant ObjectType> (MWOptions) - (void)enumerateObjectsWithOptions:(NSEnumerationOptions)p usingBlock:(void (NS_NOESCAPE ^)(ObjectType o, NSUInteger i, BOOL *stop))b; @end
 typedef NS_OPTIONS(NSUInteger, NSSortOptions) { NSSortConcurrent = 1UL << 0, NSSortStable = 1UL << 4 };
 NS_SWIFT_BRIDGE(IndexSet)
 @interface NSIndexSet : NSObject <NSCopying, NSMutableCopying>
@@ -2243,11 +2257,20 @@ NS_SWIFT_NAME(_UTTypeReference)
 - (BOOL)conformsToType:(UTType *)type NS_SWIFT_NAME(conforms(to:));
 @end
 NS_SWIFT_NAME(Progress)
-@interface NSProgress : NSObject   /* ponytail: a count; no tree of children, no current progress */
+@interface NSProgress : NSObject
++ (nullable NSProgress *)currentProgress;
 + (NSProgress *)progressWithTotalUnitCount:(int64_t)n; + (NSProgress *)discreteProgressWithTotalUnitCount:(int64_t)n;
++ (NSProgress *)progressWithTotalUnitCount:(int64_t)n parent:(NSProgress *)p pendingUnitCount:(int64_t)u;
+- (instancetype)initWithParent:(nullable NSProgress *)p userInfo:(nullable NSDictionary *)i;
+- (void)addChild:(NSProgress *)c withPendingUnitCount:(int64_t)u;
+- (void)becomeCurrentWithPendingUnitCount:(int64_t)n; - (void)resignCurrent; - (void)performAsCurrentWithPendingUnitCount:(int64_t)n usingBlock:(void (NS_NOESCAPE ^)(void))b;
 @property int64_t totalUnitCount, completedUnitCount; @property (readonly) double fractionCompleted;
-@property (readonly, getter=isFinished) BOOL finished; @property (readonly, getter=isCancelled) BOOL cancelled; @property (readonly, getter=isIndeterminate) BOOL indeterminate;
-@property (nullable, copy) void (^cancellationHandler)(void); - (void)cancel;
+@property (readonly, getter=isFinished) BOOL finished; @property (readonly, getter=isCancelled) BOOL cancelled; @property (readonly, getter=isPaused) BOOL paused; @property (readonly, getter=isIndeterminate) BOOL indeterminate;
+@property (getter=isCancellable) BOOL cancellable; @property (getter=isPausable) BOOL pausable; - (void)cancel; - (void)pause; - (void)resume;
+@property (nullable, copy) void (^cancellationHandler)(void); @property (nullable, copy) void (^pausingHandler)(void); @property (nullable, copy) void (^resumingHandler)(void);
+@property (nullable, copy) NSString *localizedDescription, *localizedAdditionalDescription, *kind, *fileOperationKind; @property (nullable, copy) NSURL *fileURL;
+@property (nullable, copy) NSNumber *estimatedTimeRemaining, *throughput, *fileTotalCount, *fileCompletedCount;
+@property (readonly, copy) NSDictionary *userInfo; - (void)setUserInfoObject:(nullable id)o forKey:(NSString *)k; - (void)publish; - (void)unpublish;
 @end
 /* drag and drop data: an object, or a file's URL */
 @protocol NSItemProviderReading <NSObject> @end   /* ponytail: only URLs and strings are given */
