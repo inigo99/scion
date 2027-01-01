@@ -75,8 +75,10 @@ enum {
     UI_OTHERS,           /* other programs' windows (others.h): op (UI_O_*), window, MwOther* or int32_t[4], count -> -1: not on this system */
     UI_LISTEN,           /* the keys and clicks given to any program (listen.h), as events of window UI_EVERYWHERE without a place: a mask of
                             1 << UI_EV_*, 0 no more -> 1, 0 when this system gives none (Wayland) */
+    UI_SPELL,            /* the system's dictionaries (spell.h): op (UI_SPELL_*), language ("es_ES"), word, out, its size -> -1: no dictionary of that */
     UI_OP_COUNT
 };
+enum { UI_SPELL_LANGUAGES, UI_SPELL_CHECK /* 1 right, 0 wrong */, UI_SPELL_GUESSES };   /* lists: one to a line, and the bytes it takes */
 #define UI_EVERYWHERE 0xFFFFFFFFu
 /* LIST: into MwOther[count], the one in front first -> how many; FRAME: to int32_t x, y, w, h; MINIMIZE: count 1, or 0 to bring it back */
 enum { UI_O_LIST, UI_O_FRAME, UI_O_FRONT, UI_O_MINIMIZE, UI_O_CLOSE };
