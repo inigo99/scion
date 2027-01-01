@@ -411,7 +411,58 @@ static void dropped(Win *w, const std::string &paths, int x, int y) {
     { std::lock_guard<std::mutex> l(g_dropmu); g_drops.push_back(paths); }
     MwEvent m = ev(w, UI_EV_DROP); m.x = x; m.y = y; push(m);
 }
+static std::string g_over;   /* what another program's drag has, for UI_DROPPED 3 */
+static void drag_over(Win *w, const std::string *what, int x, int y, bool left) {
+    if (what) { std::lock_guard<std::mutex> l(g_dropmu); g_over = *what; }
+    MwEvent m = ev(w, UI_EV_DRAG); m.a = left; m.x = x; m.y = y; push(m);
+}
 namespace atspi { static void window_active(uint32_t win, bool on); static void changed(uint32_t win, const std::string &text); static void start(); }
+/* what is over a window: SDL only tells of a drop. Its X events pass here, on the UI thread; what the drag has is asked for apart. */
+static struct { Win *w = nullptr; int x = 0, y = 0; bool known = false; unsigned turn = 0; } g_hover; static std::mutex g_hovermu;
+static std::string uris_to_paths(const std::string &s) {
+    std::string all;
+    for (size_t a = 0; a < s.size();) {
+        size_t b = s.find_first_of("\r\n", a); if (b == std::string::npos) b = s.size();
+        std::string u = s.substr(a, b - a), p; a = b + 1; if (u.compare(0, 7, "file://")) continue;
+        size_t i = u.find('/', 7); if (i == std::string::npos) continue;
+        for (; i < u.size(); i++) { if (u[i] == '%' && i + 2 < u.size()) { p += (char)strtol(u.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else p += u[i]; }
+        all += (all.empty() ? "" : "\n") + p;
+    }
+    return all;
+}
+static void ask_drag(unsigned turn, std::string type) {
+    Display *d = XOpenDisplay(nullptr); if (!d) return;
+    Window me = XCreateSimpleWindow(d, DefaultRootWindow(d), -10, -10, 1, 1, 0, 0, 0); Atom prop = XInternAtom(d, "SCION_DRAG", False); std::string got;
+    XConvertSelection(d, XInternAtom(d, "XdndSelection", False), XInternAtom(d, type.c_str(), False), prop, me, CurrentTime); XFlush(d);
+    for (int i = 0; i < 200; i++) {
+        XEvent e; if (!XCheckTypedWindowEvent(d, me, SelectionNotify, &e)) { SDL_Delay(5); continue; }
+        Atom t; int f; unsigned long n = 0, rest; unsigned char *s = nullptr;
+        if (e.xselection.property && XGetWindowProperty(d, me, prop, 0, 1 << 18, False, AnyPropertyType, &t, &f, &n, &rest, &s) == Success && s && f == 8) got.assign((char *)s, n);
+        if (s) XFree(s);
+        break;
+    }
+    XDestroyWindow(d, me); XCloseDisplay(d); got = type == "text/uri-list" ? uris_to_paths(got) : got.empty() ? got : "\1" + got;
+    std::lock_guard<std::mutex> l(g_hovermu); if (got.empty() || turn != g_hover.turn || !g_hover.w) return;
+    g_hover.known = true; drag_over(g_hover.w, &got, g_hover.x, g_hover.y, false);
+}
+static int drags_over(void *, SDL_Event *e) {
+    if (e->type != SDL_SYSWMEVENT) return 1;
+    const XEvent &x = e->syswm.msg->msg.x11.event; if (x.type != ClientMessage) return 0;
+    Display *d = x.xclient.display; static const Atom enter = XInternAtom(d, "XdndEnter", False), position = XInternAtom(d, "XdndPosition", False), leave = XInternAtom(d, "XdndLeave", False), drop = XInternAtom(d, "XdndDrop", False); Atom m = x.xclient.message_type;
+    if (m != enter && m != position && m != leave && m != drop) return 0;
+    std::lock_guard<std::mutex> l(g_hovermu);
+    if (m == enter) {
+        g_hover = {nullptr, 0, 0, false, g_hover.turn + 1}; std::vector<Atom> types; for (int i = 2; i < 5; i++) if (x.xclient.data.l[i]) types.push_back((Atom)x.xclient.data.l[i]);
+        if (x.xclient.data.l[1] & 1) { Atom t; int f; unsigned long n = 0, rest; unsigned char *s = nullptr; if (XGetWindowProperty(d, (Window)x.xclient.data.l[0], XInternAtom(d, "XdndTypeList", False), 0, 256, False, XA_ATOM, &t, &f, &n, &rest, &s) == Success && s && f == 32) types.assign((Atom *)s, (Atom *)s + n); if (s) XFree(s); }
+        for (const char *want : {"text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain"}) { Atom a = XInternAtom(d, want, False); if (std::find(types.begin(), types.end(), a) != types.end()) { std::thread(ask_drag, g_hover.turn, std::string(want)).detach(); break; } }
+    } else if (m == position) {
+        Win *w = nullptr; { std::lock_guard<std::mutex> k(g_wmu); for (Win *q : g_wins) { SDL_SysWMinfo i; SDL_VERSION(&i.version); if (q && q->sw && SDL_GetWindowWMInfo(q->sw, &i) && i.info.x11.window == x.xclient.window) w = q; } }
+        if (!w) return 0;
+        int wx, wy; SDL_GetWindowPosition(w->sw, &wx, &wy); g_hover.w = w; g_hover.x = (int)(x.xclient.data.l[2] >> 16 & 0xffff) - wx; g_hover.y = (int)(x.xclient.data.l[2] & 0xffff) - wy - w->mb;
+        if (g_hover.known) drag_over(w, nullptr, g_hover.x, g_hover.y, false);
+    } else { if (m == leave && g_hover.known && g_hover.w) drag_over(g_hover.w, nullptr, g_hover.x, g_hover.y, true); g_hover.known = false; g_hover.w = nullptr; g_hover.turn++; }
+    return 0;
+}
 static void handle(const SDL_Event &e) {
     if (g_req_event != (Uint32)-1 && e.type == g_req_event) {
         drain_reqs();
@@ -467,7 +518,7 @@ static void handle(const SDL_Event &e) {
     }
     case SDL_DROPBEGIN: g_drop.clear(); break;
     case SDL_DROPFILE: if (e.drop.file) { g_drop += (g_drop.empty() ? "" : "\n") + std::string(e.drop.file); SDL_free(e.drop.file); } break;
-    case SDL_DROPTEXT: SDL_free(e.drop.file); break;
+    case SDL_DROPTEXT: if (e.drop.file) { g_drop += (g_drop.empty() ? "\1" : "\n") + std::string(e.drop.file); SDL_free(e.drop.file); } break;   /* (a line at a time) */
     case SDL_DROPCOMPLETE: if (Win *w = win_by_sdl(e.drop.windowID); w && !g_drop.empty()) {
         int x, y, wx, wy; SDL_GetGlobalMouseState(&x, &y); SDL_GetWindowPosition(w->sw, &wx, &wy);   /* (SDL's own idea of where the pointer is dates from before the drag) */
         dropped(w, g_drop, x - wx, y - wy - w->mb);
@@ -562,6 +613,7 @@ static void ui_start() {
                 return 0;
             });
             if (Display *d = XOpenDisplay(nullptr)) { dpi_init(d); XCloseDisplay(d); } else dpi_init(nullptr);
+            SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE); SDL_SetEventFilter(drags_over, nullptr);
             g_req_event = SDL_RegisterEvents(1);
             g_ui_thread = std::this_thread::get_id();
             { std::lock_guard<std::mutex> l(m); ready = true; cv.notify_all(); }
@@ -913,6 +965,7 @@ static A ui_thread_op(Req *q) {
 #include "others.h"
 #include "listen.h"
 #include "spell.h"
+#include "dragout.h"
 static A hotkey(int id, uint32_t key, uint32_t mods) {
     struct Grab { KeyCode code; unsigned mods; bool down; };
     static std::mutex mu; static std::map<int, Grab> grabs; static Display *d = nullptr;
@@ -1562,7 +1615,8 @@ static A fake_pointer(int x, int y, int button) {
     if (!motion || !press || !key || !d) return 0;
     if (button < 0) { key(d, (unsigned)-button, True, 0); key(d, (unsigned)-button, False, 0); XSync(d, False); return 1; }
     motion(d, -1, x, y, 0); XSync(d, False);
-    if (button > 0) { press(d, (unsigned)button, True, 0); XSync(d, False); press(d, (unsigned)button, False, 0); XSync(d, False); }
+    if (button > 0 && !(button & 512)) { press(d, (unsigned)button & 255, True, 0); XSync(d, False); }
+    if (button > 0 && !(button & 256)) { press(d, (unsigned)button & 255, False, 0); XSync(d, False); }
     return 1;
 }
 
@@ -2232,9 +2286,10 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
     case UI_WEB: return web_op((int)a, b, c);
     case UI_AX: if (a) atspi::changed((uint32_t)a, (const char *)b); else atspi::say((const char *)b); return 0;
     case UI_LOGIN_ITEM: return mw_login_item((int)a);
-    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
+    case UI_DROPPED: { std::lock_guard<std::mutex> l(g_dropmu); if (a == 3) return (A)strdup(g_over.c_str()); auto &q = a == 2 ? g_ax_texts : a ? g_opens : g_drops; if (q.empty()) return 0; std::string s = q.front(); q.pop_front(); return (A)strdup(s.c_str()); }
     case UI_SPELL: return spell((int)a, (const char *)b, (const char *)c, (char *)d, (A)e);
     case UI_LISTEN: ui_start(); return listen_all((uint32_t)a);
+    case UI_DRAG_OUT: return mw_drag_out((int)a, (const char *)b, (const char *)c, (int)d);
     case UI_OTHERS: ui_start(); return others((int)a, (uint64_t)b, (void *)c, (A)d);
     case UI_HOTKEY: ui_start(); return hotkey((int)a, (uint32_t)b, (uint32_t)c);
     case UI_STATUS_MENU: return tray_menu((int)a, (const MwMenuItem *)b, b ? c : 0);
@@ -2325,6 +2380,7 @@ HCABI A hc_ui(A op, A a, A b, A c, A d, A e) {
                       int32_t *r = (int32_t *)c; r[0] = it->second.x; r[1] = it->second.y; r[2] = it->second.w; r[3] = it->second.h; return 1; }
         if (a == 13) { system_dark(); appearance_set((int)b); return 1; }
         if (a == 12) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; dropped(w, (const char *)c, (int)d, (int)e); return 1; }
+        if (a == 14) { Win *w = win_by_id((uint32_t)b); if (!w) return 0; std::string s = c ? (const char *)c : ""; drag_over(w, c ? &s : nullptr, (int)d, (int)e, !c); return 1; }
         if (a == 9) return fake_pointer((int)b, (int)c, (int)d);
         if (a == 10) return tray_test((int)b, (int)c, (char *)d, e);
         std::lock_guard<std::mutex> l(g_test_mu);

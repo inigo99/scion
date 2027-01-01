@@ -6,7 +6,9 @@
   notifications, sets of indexes and searches no longer slow down with the square of what they hold, and Swift reads the strings of Objective-C where they are
   ([docs/performance.md](docs/performance.md#what-was-done)). An app at rest wakes the processor less than half as often.
 - **Things are dragged inside an app**: rows of lists, tables, outlines and collections to another place, and views to other views or windows, in AppKit (`beginDraggingSession`, tables' `pasteboardWriterForRow`) and SwiftUI
-  (`draggable`, `onDrag`, `dropDestination`, `onMove`). What is dragged follows the pointer, a line shows where it would go, lists scroll at their edges and Esc cancels. Dragging out to other programs is not there yet.
+  (`draggable`, `onDrag`, `dropDestination`, `onMove`). What is dragged follows the pointer, a line shows where it would go, lists scroll at their edges and Esc cancels.
+- **Files and texts are dragged from a Mac app to other programs** (the file manager, a browser, an editor), and back: on Windows through OLE, on Linux through XDND. Views light up while files from
+  other programs are over them, and they take texts too.
 - The clipboard and drags carry an app's own classes (`NSPasteboardWriting`, `NSPasteboardReading`) and several things at once, and `NSItemProvider` gives any data that an app registers.
 - **Windows are drawn two to five times as fast** where they fill, blend, write text or draw gradients, pictures and long lines: a page of text takes 8 ms instead of 17.
 - **Shadows and blur are drawn**, in SwiftUI, in AppKit (`NSShadow`, a view's or a layer's) and in Core Graphics, and what is half transparent is so as one picture: its parts do not show through each other.

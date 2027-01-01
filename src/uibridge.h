@@ -35,12 +35,12 @@ enum {
     UI_POPUP_MENU,       /* window id, x, y (client pixels), const MwMenuItem *items, count -> chosen item id, 0 = none */
     UI_TEST,             /* tests: what (1 next file dialog answer: paths or "" = cancel, 2 next popup answer: item id,
                             3 read back window b's pixels into MwImage *c -> 1, 4 click status item b with button c -> 1 if it
-                            exists, 5 status item b's icon into MwImage *c -> 1, 13 the system goes b = 1 dark, 0 light, 12 drop the files c (paths, \n between them) on window b at d, e, 6 the last UI_NOTIFY as "title\nbody" into
+                            exists, 5 status item b's icon into MwImage *c -> 1, 13 the system goes b = 1 dark, 0 light, 12 drop the files c (paths, \n between them) on window b at d, e, 14 they are over it there (c NULL: no longer), 6 the last UI_NOTIFY as "title\nbody" into
                             char *b, capacity c -> 1 if there was one, 7 the last UI_OPEN as "how target" into char *b, capacity c -> 1 if
                             there was one; with b NULL, later UI_OPENs only record (tests); Linux, whose menus Scion draws: 8 where
                             menu item b shows, int32_t c[4] = x, y, w, h screen pixels -> 1 (bar titles always; items while their
                             menu is open; a context menu's items as 1 << 20 + id), 9 real pointer input through XTest: move to
-                            b, c and click button d (1 left, 3 right; 0: move only) -> 1, 0 without XTest; 10 status item b through D-Bus, op c:
+                            b, c and click button d (1 left, 3 right; 0: move only; + 256 only press it, + 512 only let it go) -> 1, 0 without XTest; 10 status item b through D-Bus, op c:
                             0 icon size (w | h << 16), 1 Activate, 2 ContextMenu, 3 its menu's layout as text into char *d,
                             capacity e, 4 click its menu's item d -> -1 when not on the bus, 0 on hosts without D-Bus; 11 screen b's
                             scale becomes c dpi (0: its own again): its windows change scale as if moved to such a screen), value */
@@ -66,7 +66,8 @@ enum {
                             whatever program is in front. Command is the Windows (Super) key here (Ctrl+Alt on
                             Windows when another program has that, and the user is told) -> 1, 0 when it is taken */
     UI_DROPPED,          /* the files of the oldest UI_EV_DROP not asked for yet: paths with \n between them (UI_FREE), 0 none; a = 1: what
-                            an UI_EV_OPEN brought (paths and URLs; "" the app was only opened again) */
+                            an UI_EV_OPEN brought (paths and URLs; "" the app was only opened again); a = 3: what is over a window now (UI_EV_DRAG).
+                            A text, not files: \1 before it */
     UI_APPEARANCE,       /* -> 1 when the system is in its dark mode, 0 in the light one (SCION_APPEARANCE=dark|light says it instead) */
     UI_LOGIN_ITEM,       /* the app opens when the user logs in: 0 ask, 1 yes, 2 no -> 1 it does, 0 it does not, -1 it cannot (not an App.app) */
     UI_AX,               /* what a screen reader is told of window a: UTF-8 text b, a line for each thing it shows (UI_AX_*, below), sent when
@@ -76,6 +77,8 @@ enum {
     UI_LISTEN,           /* the keys and clicks given to any program (listen.h), as events of window UI_EVERYWHERE without a place: a mask of
                             1 << UI_EV_*, 0 no more -> 1, 0 when this system gives none (Wayland) */
     UI_SPELL,            /* the system's dictionaries (spell.h): op (UI_SPELL_*), language ("es_ES"), word, out, its size -> -1: no dictionary of that */
+    UI_DRAG_OUT,         /* a drag for other programs (dragout.h): 0 -> 1 when the pointer is over a window of ours; 1 begin: files (paths with \n
+                            between them) or 0, text, NSDragOperation mask -> 1, and UI_EV_DRAG_END when it is over; 2 forget it */
     UI_OP_COUNT
 };
 enum { UI_SPELL_LANGUAGES, UI_SPELL_CHECK /* 1 right, 0 wrong */, UI_SPELL_GUESSES };   /* lists: one to a line, and the bytes it takes */
@@ -160,11 +163,13 @@ enum {
     UI_EV_HOTKEY,           /* a = UI_HOTKEY id, b = 1 pressed, 0 released */
     UI_EV_STATUS,           /* a = status item id, button (0 left, 1 right; its UI_STATUS_MENU: 2 about to open (answer
                                with UI_STATUS_MENU), 3 item b chosen, 4 closed); x, y, dx, dy = the icon's rect, screen pixels */
-    UI_EV_DROP,             /* files from another program were dropped at x, y: ask with UI_DROPPED */
+    UI_EV_DROP,             /* files or a text from another program were dropped at x, y: ask with UI_DROPPED */
     UI_EV_AX,               /* a screen reader: a = UI_AX_WANT: is here, send UI_AX from now on; UI_AX_PRESS, UI_AX_FOCUS, UI_AX_SET (with the
                                text of UI_DROPPED 2) the thing whose id is x | y << 32 */
     UI_EV_OPEN,             /* the app was opened again (scion.h, mw_open_running): ask with UI_DROPPED 1 */
     UI_EV_APPEARANCE,       /* the system went a = 1 dark, 0 light */
+    UI_EV_DRAG,             /* a = 0: something from another program is over the window at x, y: what, UI_DROPPED 3; 1: it has left */
+    UI_EV_DRAG_END,         /* a = what the other program did (NSDragOperation), or ~0: the pointer is back over a window of ours */
 };
 
 /* NSEventModifierFlags */
