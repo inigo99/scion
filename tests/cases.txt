@@ -40,6 +40,7 @@ CoreFoundation run loop {arch}     | CF RUN LOOP OK       | 0   | - | runloop_cf
 Foundation 2 {arch}                | FOUNDATION2 OK       | 0   | - | foundation2_{arch}
 URLSession, HTTP {arch}            | URLSESSION OK        | 0   | - | urlsession_{arch}
 NSTask {arch}                      | TASK OK              | 0   | - | task_{arch}
+XPC: an app's own services {arch}   | SERVICES OK          | 0   | -  | services_{arch}
 CoreLocation {arch}                | LOCATION OK          | 0   | SCION_LOCATION=40.4168,-3.7038,25,650 | location_{arch}
 CoreLocation denied {arch}         | LOCATION OK          | 0   | SCION_LOCATION=off | location_{arch} off
 CoreLocation host service {arch}   | LOCATION OK          | 0   | -  | location_{arch} host

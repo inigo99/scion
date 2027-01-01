@@ -131,6 +131,7 @@ K(kLSQuarantineAgentBundleIdentifierKey, "LSQuarantineAgentBundleIdentifier") K(
 K(kLSQuarantineDataURLKey, "LSQuarantineDataURL") K(kLSQuarantineOriginURLKey, "LSQuarantineOriginURL")
 K(kLSQuarantineTimeStampKey, "LSQuarantineTimeStamp") K(kLSQuarantineTypeKey, "LSQuarantineType")
 K(kLSQuarantineTypeOtherDownload, "LSQuarantineTypeOtherDownload")
+K(kLSSharedFileListSessionLoginItems, "com.apple.LSSharedFileList.SessionLoginItems") K(kLSSharedFileListGlobalLoginItems, "com.apple.LSSharedFileList.GlobalLoginItems") K(kLSSharedFileListItemLast, "kLSSharedFileListItemLast") K(kLSSharedFileListItemBeforeFirst, "kLSSharedFileListItemBeforeFirst")
 K(kLSSharedFileListRecentDocumentItems, "com.apple.LSSharedFileList.RecentDocuments")
 K(kLSSharedFileListRecentItemsMaxAmount, "com.apple.LSSharedFileList.MaxAmount") K(kMDItemFSName, "kMDItemFSName") K(kMDItemPath, "kMDItemPath")
 K(kMDQueryDidFinishNotification, "kMDQueryDidFinishNotification") K(kMDQueryDidUpdateNotification, "kMDQueryDidUpdateNotification")

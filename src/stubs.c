@@ -290,12 +290,6 @@ uint64_t NanosecondsToAbsolute(uint64_t ns) { return ns; }
 uint64_t AbsoluteToNanoseconds(uint64_t t) { return t; }
 
 /* ---------------- Launch Services: no login items, no default handlers ---------------- */
-const void *kLSSharedFileListSessionLoginItems = "com.apple.LSSharedFileList.SessionLoginItems";
-const void *kLSSharedFileListGlobalLoginItems = "com.apple.LSSharedFileList.GlobalLoginItems";
-const void *kLSSharedFileListItemLast = "kLSSharedFileListItemLast";
-const void *kLSSharedFileListItemBeforeFirst = "kLSSharedFileListItemBeforeFirst";
-void *LSSharedFileListCreate(const void *alloc, const void *type, const void *opts) { return 0; }
-const void *LSSharedFileListCopySnapshot(void *list, uint32_t *seed) { if (seed) *seed = 0; return 0; }
 void *LSSharedFileListInsertItemURL(void *list, void *after, const void *name, void *icon, const void *url, const void *props, const void *clear) { return 0; }
 const void *LSSharedFileListItemCopyResolvedURL(void *item, uint32_t flags, void **err) { if (err) *err = 0; return 0; }
 int LSSharedFileListItemRemove(void *list, void *item) { return -50; }

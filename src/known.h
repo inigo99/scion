@@ -29,7 +29,7 @@ inline const App *find(const std::string &id) {
         {"com.aone.keka", WORKS, "It asks once for each folder it writes to, as on a Mac."},
         {"com.sequel-ace.sequel-ace", WORKS, ""},
         {"com.ranchero.NetNewsWire-Evergreen", PROBLEMS, "Feeds and lists work. The articles show on Linux with WebKitGTK or Chromium, and on Windows with Edge."},
-        {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet."},
+        {"org.sbarex.SourceCodeSyntaxHighlight", PROBLEMS, "Its settings, themes and fonts work; the Quick Look part is the Mac's."},
         {"org.sveinbjorn.Sloth", PROBLEMS, "It opens, but it needs a Mac's lsof."},
         {"com.alienator88.Pearcleaner", PROBLEMS, "It opens, but there are no apps in a Mac's folders for it to clean."}, {"com.amethyst.Amethyst", NO, not_yet}, {"com.clipy-app.Clipy", PROBLEMS, "It keeps the text that is copied and shows it in its menu. Pictures from other programs do not reach it yet."},
         {"com.objective-see.lulu.app", NO, not_yet},

@@ -84,7 +84,7 @@ static void mw_later(NSInteger wid, SEL what) { dispatch_async(dispatch_get_main
                          (int32_t)lround(r.size.width * s0), (int32_t)lround(r.size.height * s0), (uint32_t)(s & 0xF) | ([self isKindOfClass:[NSPanel class]] ? UI_STYLE_NOMENU : 0) | ([self isKindOfClass:objc_getClass("MWPopoverWindow")] ? UI_STYLE_POPOVER : 0), 0, ""};
     _wid = (uint32_t)ui(UI_WINDOW_CREATE, U(&desc), 0, 0, 0, 0);
     _hwnd = (uint64_t)ui(UI_WINDOW_HWND, _wid, 0, 0, 0, 0);
-    _scale = s0;
+    _scale = s0; [self _mwTellTitle];
     [self _mwRefresh];
     if (_scale != s0) /* created on a screen with another scale: keep the size in points */
         ui(UI_WINDOW_SET, _wid, UI_W_FRAME, (uint64_t)_info.x, (uint64_t)_info.y,
@@ -201,7 +201,12 @@ NSWindow *mw_main_window(void) { return g_main; }
 - (void)setTitle:(NSString *)t {
     t = [[t copy] autorelease];
     [_title release]; _title = [t ? t : @"" retain];
-    ui(UI_WINDOW_SET, _wid, UI_W_TITLE, U([_title UTF8String]), 0, 0);
+    [self _mwTellTitle];
+}
+/* with none, the app's name: a Mac leaves the bar empty, here it also names the window in the task bar */
+- (void)_mwTellTitle {
+    NSString *t = _title.length || !(_styleMask & NSWindowStyleMaskTitled) ? _title : [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] ?: [NSProcessInfo processInfo].processName;
+    ui(UI_WINDOW_SET, _wid, UI_W_TITLE, U([t UTF8String]), 0, 0);
 }
 - (void)setContentView:(NSView *)v {
     if (v == _contentView) return;

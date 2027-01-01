@@ -96,6 +96,7 @@ prog runloop_cf appkit/runloop_cf.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/l
 for t in foundation foundation2 defaults_kept stret_missing exceptions regex invocations urlsession task timezone; do prog $t objc/$t.m "$OBJC -fobjc-arc" "$L/Foundation.dylib $L/libobjc.A.dylib"; done
 prog jsc jsc/jsc.m "$OBJC -fobjc-arc" "$L/JavaScriptCore.dylib $L/AppKit.dylib $L/Foundation.dylib $L/libobjc.A.dylib"
 for t in autolayout asset_catalog; do prog ${t}2 objc/$t.m "$OBJC -fobjc-arc" "$FW"; done
+prog services objc/services.m "$OBJC" "$FW"
 prog location objc/location.m "$OBJC -fobjc-arc" "$FW"
 prog filemanager objc/filemanager.m "$OBJC -fobjc-arc" "$FW"
 prog geocode objc/geocode.m "$OBJC -fobjc-arc" "$FW"

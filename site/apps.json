@@ -60,7 +60,7 @@
   {"name": "NetNewsWire", "state": "problems", "note": "Feeds and lists work. The articles show on Linux with WebKitGTK or Chromium, and on Windows with Edge.", "id": "com.ranchero.NetNewsWire-Evergreen"},
   {"name": "MacPass", "state": "works", "note": "KeePass password manager. It does not type into other apps.", "id": "com.hicknhacksoftware.MacPass"},
   {"name": "TomatoBar", "state": "works", "note": "Pomodoro timer.", "id": "com.github.ivoronin.TomatoBar"},
-  {"name": "Syntax Highlight", "state": "problems", "note": "Its settings open but stay empty: a service of its own keeps them, and Scion does not start those yet.", "id": "org.sbarex.SourceCodeSyntaxHighlight"},
+  {"name": "Syntax Highlight", "state": "problems", "note": "Its settings, themes and fonts work; the Quick Look part is the Mac's.", "id": "org.sbarex.SourceCodeSyntaxHighlight"},
   {"name": "Stats", "state": "problems", "note": "Its icons and panels show. It reads no temperatures, fans or processes.", "id": "eu.exelban.Stats"},
   {"name": "MonitorControl", "state": "problems", "note": "It opens, but it does not reach the brightness of a display yet.", "id": "app.monitorcontrol.MonitorControl"},
   {"name": "KeyCastr", "state": "problems", "note": "It shows the keys pressed in any program, once you allow it, on Linux with X11; on Windows it is not tested yet. Unlike on a Mac, it sees passwords too. On Wayland no program may do that.", "id": "io.github.keycastr"},
