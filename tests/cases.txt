@@ -77,6 +77,7 @@ AppKit: editing text fields arm64  | TEXT FIELDS OK       | 0   | DISPLAY=:87 | 
 AppKit: tabs, panes, glyphs, undo x86_64 | EDITORS OK        | 0   | DISPLAY=:84 | editors_x86_64
 AppKit: tabs, panes, glyphs, undo arm64  | EDITORS OK        | 0   | DISPLAY=:85 | editors_arm64
 AppKit: a text laid out after edits {arch} | RELAYOUT OK | 0 | - | relayout_{arch}
+AppKit: shadows {arch} | SHADOWS OK | 0 | - | shadows_{arch}
 AppKit: RTF and HTML {arch} | RICH TEXT OK     | 0   | - | richtext_{arch}
 AppKit: spelling {arch} | SPELLING OK      | 0   | LANG=en_US.UTF-8 | spelling_{arch}
 AppKit: progress, ordered sets, layers, paths {arch} | REACH OK         | 0   | - | reach_{arch}

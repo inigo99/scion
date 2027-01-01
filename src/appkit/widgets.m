@@ -305,7 +305,7 @@ static NSAppearance *g_current;
 @end
 @implementation NSShadow
 - (void)dealloc { [_shadowColor release]; [super dealloc]; }
-- (void)set { }
+- (void)set { CGContextSetShadowWithColor(mw_cg(), NSSizeToCGSize(self.shadowOffset), self.shadowBlurRadius, (_shadowColor ?: [NSColor colorWithCalibratedWhite:0 alpha:1 / 3.]).CGColor); }
 @end
 @interface NSParagraphStyle (MW) - (void)_mwCopyFrom:(NSParagraphStyle *)p; @end
 @implementation NSTextTab { NSTextAlignment _a; CGFloat _l; NSDictionary *_o; }

@@ -1,6 +1,6 @@
 /* layers.m — the layers an app adds to a view's own (CALayer and its shape, gradient and text kinds), drawn by the window
  * compositor after what the view draws and before its subviews.
- * ponytail: painted again at every redraw, no shadows, no animation between two states (a layer is where it ends up);
+ * ponytail: painted again at every redraw, shadowPath is not looked at (the shadow is that of what the layer draws), no animation between two states (a layer is where it ends up);
  * a CAMetalLayer inside another layer is left to Metal. */
 #import "internal.h"
 #include <stdlib.h>
@@ -150,6 +150,12 @@ void mw_clip_to_layer(CALayer *l, CGContextRef c) {
         CGContextTranslateCTM(c, b.origin.x - f.origin.x, b.origin.y - f.origin.y);
     }
 }
+@interface CALayer (MWShadow) @property float shadowOpacity; @property CGFloat shadowRadius; @property CGSize shadowOffset; @property CGColorRef shadowColor; @end
+BOOL mw_layer_shadow(CALayer *l, CGContextRef c, BOOL flipped) {
+    if (!l || l.shadowOpacity <= 0 || l.masksToBounds) return NO;
+    CGColorRef k = l.shadowColor, t = k ? CGColorCreateCopyWithAlpha(k, CGColorGetAlpha(k) * fmin(l.shadowOpacity, 1)) : CGColorCreateGenericRGB(0, 0, 0, fmin(l.shadowOpacity, 1)); CGSize o = l.shadowOffset;
+    CGContextSetShadowWithColor(c, CGSizeMake(o.width, flipped ? -o.height : o.height), l.shadowRadius * 2, t); CGColorRelease(t); return YES;
+}
 static void draw_layer(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped);
 void mw_draw_sublayers(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped) {
     NSArray *subs = l.sublayers;
@@ -161,6 +167,7 @@ void mw_draw_sublayers(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped) 
 }
 static void draw_layer(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped) {
     if (l.isHidden || l.opacity <= 0 || [l isKindOfClass:[CAMetalLayer class]] || [l.delegate isKindOfClass:[NSView class]]) return;
+    CGContextSaveGState(c); CGContextSetAlpha(c, alpha); BOOL shaded = mw_layer_shadow(l, c, flipped); if (shaded) { CGContextBeginTransparencyLayer(c, NULL); alpha = 1; }
     CGRect b = l.bounds; CGPoint a = l.anchorPoint, p = l.position; CGAffineTransform t = l.affineTransform;
     CGContextSaveGState(c);
     CGContextTranslateCTM(c, p.x, p.y);
@@ -178,4 +185,5 @@ static void draw_layer(CALayer *l, CGContextRef c, CGFloat alpha, BOOL flipped) 
     mw_draw_sublayers(l, c, alpha, flipped);
     if (l.borderWidth > 0 && l.borderColor) mw_stroke_round(b, r, l.borderWidth, [NSColor colorWithCGColor:l.borderColor]);
     CGContextRestoreGState(c);
+    if (shaded) CGContextEndTransparencyLayer(c); CGContextRestoreGState(c);
 }

@@ -14,12 +14,11 @@ public struct HSplitView<Content>: View where Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("HSplitView") }
 }
-/// ponytail: the panes are laid side by side with a divider; dragging the divider does not resize them
 extension HSplitView: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
         var nodes: [_MWNode] = []
         for (i, n) in _mwResolve(content, c).enumerated() { if i > 0 { nodes.append(_MWDividerNode()) }; nodes.append(n) }
-        return [_MWStackNode(.horizontal, spacing: 0, cross: .center, nodes)]
+        return [_MWSplitNode(c, .horizontal, nodes)]
     }
 }
 
@@ -291,14 +290,22 @@ extension TextSelectability where Self == EnabledTextSelectability {
     @_alwaysEmitIntoClient public static var enabled: EnabledTextSelectability { .init() }
 }
 
-// MARK: - commands, dragging, accessibility (ponytail: accepted, none of them has an effect yet)
+// MARK: - commands, dragging, accessibility (ponytail: dragging, table styles and the accessibility focus have no effect yet)
 
 public enum MoveCommandDirection: Hashable, Sendable { case up, down, left, right }
 extension View {
     public func tableStyle<S>(_ style: S) -> some View where S: TableStyle { self }
     public func textSelection<S>(_ selectability: S) -> some View where S: TextSelectability { self }
-    public func onMoveCommand(perform action: ((MoveCommandDirection) -> Void)?) -> some View { self }
-    public func onExitCommand(perform action: (() -> Void)?) -> some View { self }
+    public func onMoveCommand(perform action: ((MoveCommandDirection) -> Void)?) -> some View {
+        modifier(_MWWrap { n, _ in
+            let way: [KeyEquivalent: MoveCommandDirection] = [.upArrow: .up, .downArrow: .down, .leftArrow: .left, .rightArrow: .right]
+            if let f = action { n.keyPress.append(([.down, .repeat], { guard let d = way[$0.key] else { return .ignored }; f(d); return .handled })) }
+            return n
+        })
+    }
+    public func onExitCommand(perform action: (() -> Void)?) -> some View {
+        modifier(_MWWrap { n, _ in if let f = action { n.keyPress.append((.down, { guard $0.key == .escape else { return .ignored }; f(); return .handled })) }; return n })
+    }
     public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { self }
     public func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> some View { self }
 }

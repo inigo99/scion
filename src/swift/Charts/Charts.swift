@@ -1,7 +1,7 @@
-// Charts (macOS 13): Swift Charts with Apple's names. A Chart draws line, area and point marks over x and y axes (numbers,
-// dates or categories), with series, colors, symbols, line styles, the app's own axis marks (grid lines, ticks,
+// Charts (macOS 13): Swift Charts with Apple's names. A Chart draws line, area, point, bar, rectangle, rule and sector marks over x and y axes (numbers,
+// dates or categories), with series, colors, a legend, stacks and groups of bars, annotations, symbols, line styles, the app's own axis marks (grid lines, ticks,
 // value labels) and scale domains.
-// ponytail: no bar, rule, rectangle or sector marks yet, no legends, no chart selection or scrolling, and no
+// ponytail: no chart selection or scrolling, and no
 // log or other scale types (the scale type is accepted). Axes take at most 6 automatic values.
 import Foundation
 import SwiftUI
@@ -78,12 +78,20 @@ extension ChartContent {
 /// what a mark looks like: its modifiers, from the outermost
 struct _MWMarkStyle {
     var curved = false, color: Color? = nil, symbol: BasicChartSymbolShape? = nil, symbolSize: CGFloat? = nil, line: StrokeStyle? = nil
+    var by: String? = nil, group: String? = nil, corner: CGFloat = 0, opacity = 1.0, notes: [_MWNote] = []
 }
+/// a view next to a mark
+struct _MWNote { let view: AnyView, position: AnnotationPosition, spacing: CGFloat }
 /// a mark, as the chart draws it
 struct _MWMark {
-    enum Kind { case line, point, area }
+    enum Kind { case line, point, area, bar, rect, rule, sector }
     let kind: Kind, x: _MWPlot, y: _MWPlot, series: String?, style: _MWMarkStyle
     var from = _MWPlot.number(0)
+    /// bars, rectangles and rules: where they end, when the program says it, and their sizes. A rule along an axis has only the other one
+    var xEnd: _MWPlot? = nil, yEnd: _MWPlot? = nil, width = MarkDimension.automatic, height = MarkDimension.automatic
+    var stacking = MarkStackingMethod.standard, across: Bool? = nil, inset: CGFloat = 0
+    /// its kind in the legend, or its series
+    var name: String? { style.by ?? series }
 }
 protocol _MWChartContent { func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) }
 func _mwCollect(_ c: Any, _ into: inout [_MWMark], _ style: _MWMarkStyle) {
@@ -112,13 +120,21 @@ public struct AreaMark: ChartContent {
     public typealias Body = Never
     public var body: Never { fatalError() }
     let x: _MWPlot, y: _MWPlot, from: _MWPlot, series: String?
+    var stacking = MarkStackingMethod.standard
     public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>) { self.x = _MWPlot(x.value); self.y = _MWPlot(y.value); from = .number(0); series = nil }
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>, stacking: MarkStackingMethod) { self.init(x: x, y: y); self.stacking = stacking }
+    public init<X: Plottable, Y: Plottable, S: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>, series: PlottableValue<S>, stacking: MarkStackingMethod = .standard) {
+        self.x = _MWPlot(x.value); self.y = _MWPlot(y.value); from = .number(0); self.series = "\(series.value)"; self.stacking = stacking
+    }
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>) {
+        self.x = _MWPlot(x.value); y = _MWPlot(yEnd.value); from = _MWPlot(yStart.value); series = nil; stacking = .unstacked
+    }
     public init<X: Plottable, Y: Plottable, S: Plottable>(x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>, series: PlottableValue<S>) {
-        self.x = _MWPlot(x.value); y = _MWPlot(yEnd.value); from = _MWPlot(yStart.value); self.series = "\(series.value)"
+        self.x = _MWPlot(x.value); y = _MWPlot(yEnd.value); from = _MWPlot(yStart.value); self.series = "\(series.value)"; stacking = .unstacked
     }
 }
 extension AreaMark: _MWChartContent {
-    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(_MWMark(kind: .area, x: x, y: y, series: series, style: style, from: from)) }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(_MWMark(kind: .area, x: x, y: y, series: series, style: style, from: from, stacking: stacking)) }
 }
 public struct PointMark: ChartContent {
     public typealias Body = Never
@@ -128,6 +144,115 @@ public struct PointMark: ChartContent {
 }
 extension PointMark: _MWChartContent {
     func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(_MWMark(kind: .point, x: x, y: y, series: nil, style: style)) }
+}
+
+// MARK: - bars, rectangles, rules and sectors
+
+public struct MarkDimension: ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral {
+    enum Kind { case automatic, fixed, ratio, inset }
+    let kind: Kind, value: CGFloat
+    init(_ k: Kind, _ v: CGFloat = 0) { kind = k; value = v }
+    public init(integerLiteral v: Int) { self.init(.fixed, CGFloat(v)) }
+    public init(floatLiteral v: Double) { self.init(.fixed, CGFloat(v)) }
+    public static var automatic: MarkDimension { .init(.automatic) }
+    public static func fixed(_ v: CGFloat) -> MarkDimension { .init(.fixed, v) }
+    public static func ratio(_ v: CGFloat) -> MarkDimension { .init(.ratio, v) }
+    public static func inset(_ v: CGFloat) -> MarkDimension { .init(.inset, v) }
+    func of(_ all: CGFloat, automatic: CGFloat) -> CGFloat {
+        switch kind { case .automatic: return all * automatic; case .fixed: return value; case .ratio: return all * value; case .inset: return max(0, all - 2 * value) }
+    }
+}
+public struct MarkStackingMethod: Equatable {
+    let kind: Int
+    public static var standard: MarkStackingMethod { .init(kind: 0) }
+    public static var normalized: MarkStackingMethod { .init(kind: 1) }
+    public static var center: MarkStackingMethod { .init(kind: 2) }
+    public static var unstacked: MarkStackingMethod { .init(kind: 3) }
+}
+public struct BarMark: ChartContent, _MWChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    var mark: _MWMark
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>, width: MarkDimension = .automatic, height: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard) {
+        mark = _MWMark(kind: .bar, x: _MWPlot(x.value), y: _MWPlot(y.value), series: nil, style: .init(), width: width, height: height, stacking: stacking)
+    }
+    public init<X: Plottable, Y: Plottable>(xStart: PlottableValue<X>, xEnd: PlottableValue<X>, y: PlottableValue<Y>, height: MarkDimension = .automatic) {
+        mark = _MWMark(kind: .bar, x: _MWPlot(xStart.value), y: _MWPlot(y.value), series: nil, style: .init(), xEnd: _MWPlot(xEnd.value), height: height, stacking: .unstacked, across: true)
+    }
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>, width: MarkDimension = .automatic) {
+        mark = _MWMark(kind: .bar, x: _MWPlot(x.value), y: _MWPlot(yStart.value), series: nil, style: .init(), yEnd: _MWPlot(yEnd.value), width: width, stacking: .unstacked, across: false)
+    }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(mark.styled(style)) }
+}
+public struct RectangleMark: ChartContent, _MWChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    var mark: _MWMark
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, y: PlottableValue<Y>, width: MarkDimension = .automatic, height: MarkDimension = .automatic) {
+        mark = _MWMark(kind: .rect, x: _MWPlot(x.value), y: _MWPlot(y.value), series: nil, style: .init(), width: width, height: height)
+    }
+    public init<X: Plottable, Y: Plottable>(xStart: PlottableValue<X>, xEnd: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>) {
+        mark = _MWMark(kind: .rect, x: _MWPlot(xStart.value), y: _MWPlot(yStart.value), series: nil, style: .init(), xEnd: _MWPlot(xEnd.value), yEnd: _MWPlot(yEnd.value))
+    }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(mark.styled(style)) }
+}
+/// a line across the chart (ponytail: the ends in points, yStart and the like, are not looked at)
+public struct RuleMark: ChartContent, _MWChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    var mark: _MWMark
+    public init<X: Plottable>(x: PlottableValue<X>, yStart: CGFloat? = nil, yEnd: CGFloat? = nil) {
+        mark = _MWMark(kind: .rule, x: _MWPlot(x.value), y: .number(0), series: nil, style: .init(), across: false)
+    }
+    public init<Y: Plottable>(xStart: CGFloat? = nil, xEnd: CGFloat? = nil, y: PlottableValue<Y>) {
+        mark = _MWMark(kind: .rule, x: .number(0), y: _MWPlot(y.value), series: nil, style: .init(), across: true)
+    }
+    public init<X: Plottable, Y: Plottable>(x: PlottableValue<X>, yStart: PlottableValue<Y>, yEnd: PlottableValue<Y>) {
+        mark = _MWMark(kind: .rule, x: _MWPlot(x.value), y: _MWPlot(yStart.value), series: nil, style: .init(), yEnd: _MWPlot(yEnd.value), across: false)
+    }
+    public init<X: Plottable, Y: Plottable>(xStart: PlottableValue<X>, xEnd: PlottableValue<X>, y: PlottableValue<Y>) {
+        mark = _MWMark(kind: .rule, x: _MWPlot(xStart.value), y: _MWPlot(y.value), series: nil, style: .init(), xEnd: _MWPlot(xEnd.value), across: true)
+    }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(mark.styled(style)) }
+}
+public struct SectorMark: ChartContent, _MWChartContent {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    var mark: _MWMark
+    public init<A: Plottable>(angle: PlottableValue<A>, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic, angularInset: CGFloat? = nil) {
+        mark = _MWMark(kind: .sector, x: .number(0), y: _MWPlot(angle.value), series: nil, style: .init(), width: innerRadius, height: outerRadius, inset: angularInset ?? 0)
+    }
+    func _mwMarks(_ into: inout [_MWMark], _ style: _MWMarkStyle) { into.append(mark.styled(style)) }
+}
+extension _MWMark {
+    func styled(_ s: _MWMarkStyle) -> _MWMark {
+        _MWMark(kind: kind, x: x, y: y, series: series, style: s, from: from, xEnd: xEnd, yEnd: yEnd, width: width, height: height, stacking: stacking, across: across, inset: inset)
+    }
+}
+public struct AnnotationPosition {
+    let x: CGFloat, y: CGFloat   // -1, 0, 1: before the mark, in its middle, after it
+    public static var automatic: AnnotationPosition { .top }
+    public static var overlay: AnnotationPosition { .init(x: 0, y: 0) }
+    public static var top: AnnotationPosition { .init(x: 0, y: -1) }
+    public static var topLeading: AnnotationPosition { .init(x: -1, y: -1) }
+    public static var topTrailing: AnnotationPosition { .init(x: 1, y: -1) }
+    public static var leading: AnnotationPosition { .init(x: -1, y: 0) }
+    public static var trailing: AnnotationPosition { .init(x: 1, y: 0) }
+    public static var bottom: AnnotationPosition { .init(x: 0, y: 1) }
+    public static var bottomLeading: AnnotationPosition { .init(x: -1, y: 1) }
+    public static var bottomTrailing: AnnotationPosition { .init(x: 1, y: 1) }
+}
+extension ChartContent {
+    public func foregroundStyle<D: Plottable>(by value: PlottableValue<D>) -> some ChartContent { let v = "\(value.value)"; return _mwModified { if $0.by == nil { $0.by = v } } }
+    public func symbol<D: Plottable>(by value: PlottableValue<D>) -> some ChartContent {   // ponytail: a circle for each, in its color
+        let v = "\(value.value)"; return _mwModified { if $0.symbol == nil { $0.symbol = .circle }; if $0.by == nil { $0.by = v } }
+    }
+    public func position<D: Plottable>(by value: PlottableValue<D>, axis: Axis? = nil, span: MarkDimension = .automatic) -> some ChartContent { let v = "\(value.value)"; return _mwModified { if $0.group == nil { $0.group = v } } }
+    public func cornerRadius(_ radius: CGFloat, style: RoundedCornerStyle = .continuous) -> some ChartContent { _mwModified { if $0.corner == 0 { $0.corner = radius } } }
+    public func opacity(_ value: Double) -> some ChartContent { _mwModified { $0.opacity *= value } }
+    public func annotation<C: View>(position: AnnotationPosition = .automatic, alignment: Alignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) -> some ChartContent {
+        let n = _MWNote(view: AnyView(content()), position: position, spacing: spacing ?? 4); return _mwModified { $0.notes.append(n) }
+    }
 }
 
 /// chart content with a modifier (ponytail: one type for all of them; Apple has one per modifier)
@@ -163,6 +288,8 @@ extension ChartContent {
     init(kind: UInt8) { parameter = 0; self.kind = kind }
     public static var linear: InterpolationMethod { .init(kind: 0xff) }
     public static var monotone: InterpolationMethod { .init(kind: 3) }
+    public static var catmullRom: InterpolationMethod { .init(kind: 1) }
+    public static var cardinal: InterpolationMethod { .init(kind: 2) }
 }
 extension ChartContent {
     public func interpolationMethod(_ method: InterpolationMethod) -> some ChartContent { let c = method.kind != 0xff; return _mwModified { $0.curved = c } }
@@ -487,6 +614,7 @@ public struct ScaleType: Hashable {
 struct _MWChartConfig {
     var xAxis: [_MWAxis]? = nil, yAxis: [_MWAxis]? = nil
     var xDomain: ClosedRange<Double>? = nil, yDomain: ClosedRange<Double>? = nil
+    var colors: [String: Color] = [:], legend = true
 }
 private struct _MWChartConfigKey: EnvironmentKey { static var defaultValue: _MWChartConfig { _MWChartConfig() } }
 extension EnvironmentValues {
@@ -508,7 +636,15 @@ extension View {
         (content() as? _MWAxisContent)?._mwAxes(&axes)
         return transformEnvironment(\._mwChart) { $0.yAxis = axes }
     }
-    public func chartLegend(_ visibility: Visibility) -> some View { self }   // (no legends are drawn)
+    public func chartLegend(_ visibility: Visibility) -> some View { transformEnvironment(\._mwChart) { if visibility == .hidden { $0.legend = false } } }
+    public func chartForegroundStyleScale<V: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<V, S>) -> some View {
+        var m: [String: Color] = [:]; for (k, v) in mapping { if let c = v as? Color { m["\(k)"] = c } }
+        return transformEnvironment(\._mwChart) { $0.colors.merge(m) { _, new in new } }
+    }
+    public func chartForegroundStyleScale<V: Plottable, S: ShapeStyle>(domain: [V], range: [S]) -> some View {
+        var m: [String: Color] = [:]; for (k, v) in zip(domain, range) { if let c = v as? Color { m["\(k)"] = c } }
+        return transformEnvironment(\._mwChart) { $0.colors.merge(m) { _, new in new } }
+    }
     public func chartXAxis(_ visibility: Visibility) -> some View { transformEnvironment(\._mwChart) { if visibility == .hidden { $0.xAxis = [] } } }
     public func chartYAxis(_ visibility: Visibility) -> some View { transformEnvironment(\._mwChart) { if visibility == .hidden { $0.yAxis = [] } } }
     public func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> some View {
@@ -537,30 +673,101 @@ public struct Chart<Content: ChartContent>: View {
         var marks: [_MWMark] = []
         _mwCollect(content, &marks, _MWMarkStyle())
         let config = config
-        return GeometryReader { g in _MWChartPlot(marks: marks, config: config, size: g.size).view }
+        let names = marks.compactMap { $0.style.by }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { g in _MWChartPlot(marks: marks, config: config, names: names, size: g.size).view }
+            if config.legend && !names.isEmpty {
+                HStack(spacing: 12) {
+                    ForEach(names.indices, id: \.self) { i in
+                        HStack(spacing: 4) { Circle().fill(config.colors[names[i]] ?? _MWChartPlot.palette[i % _MWChartPlot.palette.count]).frame(width: 7, height: 7); Text(names[i]).font(.caption).foregroundColor(.secondary) }
+                    }
+                }
+            }
+        }
     }
 }
 
 /// a chart laid out in a size: where each mark, line and label goes
 struct _MWChartPlot {
     static let palette: [Color] = [.blue, .green, .orange, .purple, .red, .teal, .pink, .yellow]
-    let marks: [_MWMark], config: _MWChartConfig, size: CGSize
+    let marks: [_MWMark], config: _MWChartConfig, names: [String], size: CGSize
+    /// a bar as it stands: where on its axis, between which values, and its place in a group
+    struct Bar { let mark: _MWMark, at: Double, lo: Double, hi: Double, across: Bool, slot: Int }
+    func color(_ m: _MWMark, _ i: Int = 0) -> Color {
+        let c = m.style.color ?? m.style.by.flatMap { config.colors[$0] } ?? m.style.by.flatMap { names.firstIndex(of: $0) }.map { Self.palette[$0 % Self.palette.count] } ?? Self.palette[i % Self.palette.count]
+        return m.style.opacity < 1 ? c.opacity(m.style.opacity) : c
+    }
     var view: some View {
-        let categories = marks.compactMap { if case .category(let c) = $0.x { return c }; return nil }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if marks.contains(where: { $0.kind == .sector }) { return AnyView(pie) }
+        return AnyView(plane)
+    }
+    var pie: some View {
+        let ms = marks.filter { $0.kind == .sector }, all = max(ms.reduce(0) { $0 + ($1.y.number ?? 0) }, 1e-9), c = CGPoint(x: size.width / 2, y: size.height / 2), whole = min(size.width, size.height) / 2
+        var at = -90.0
+        let parts: [(Path, Color)] = ms.enumerated().map { i, m in
+            let end = at + (m.y.number ?? 0) / all * 360, outer = m.height.of(whole, automatic: 1), inner = m.width.kind == .automatic ? 0 : m.width.of(whole, automatic: 0)
+            let gap = outer > 0 ? Double(m.inset / outer) * 180 / .pi : 0, a = Angle(degrees: at + gap), b = Angle(degrees: max(end - gap, at + gap)); at = end
+            var p = Path(); p.addArc(center: c, radius: outer, startAngle: a, endAngle: b, clockwise: false)
+            if inner > 0 { p.addArc(center: c, radius: inner, startAngle: b, endAngle: a, clockwise: true) } else { p.addLine(to: c) }
+            p.closeSubpath(); return (p, color(m, i))
+        }
+        return ZStack { ForEach(parts.indices, id: \.self) { i in parts[i].0.fill(parts[i].1) } }.frame(width: size.width, height: size.height)
+    }
+    var plane: some View {
+        func cats(_ of: (_MWMark) -> _MWPlot) -> [String] { marks.compactMap { if case .category(let c) = of($0) { return c }; return nil }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } }
+        let categories = cats { $0.x }, rows = cats { $0.y }
         func xNumber(_ p: _MWPlot) -> Double { if case .category(let c) = p { return Double(categories.firstIndex(of: c) ?? 0) }; return p.number ?? 0 }
-        let xs = marks.map { xNumber($0.x) }, ys = marks.compactMap { $0.y.number } + marks.compactMap { $0.kind == .area ? $0.from.number : nil }
-        let xr = config.xDomain ?? _mwPad(xs.min() ?? 0, xs.max() ?? 1, zero: false)
-        let yr = config.yDomain ?? _mwPad(min(0, ys.min() ?? 0), ys.max() ?? 1, zero: true)
-        let left: CGFloat = 44, bottom: CGFloat = 22, top: CGFloat = 6, right: CGFloat = 10
+        func yNumber(_ p: _MWPlot) -> Double { if case .category(let c) = p { return Double(rows.count - 1 - (rows.firstIndex(of: c) ?? 0)) }; return p.number ?? 0 }   // (the first one at the top)
+        // bars that share a place are put one on the other, or side by side when they are in groups
+        let groups = marks.compactMap { $0.style.group }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        var bars: [Bar] = [], totals: [String: Double] = [:], up: [String: Double] = [:], down: [String: Double] = [:]
+        func lies(_ m: _MWMark) -> Bool { if let a = m.across { return a }; if case .category = m.y { return true }; if case .category = m.x { return false }; if case .date = m.y { return true }; return false }
+        func place(_ m: _MWMark) -> String { "\(lies(m)) \(lies(m) ? yNumber(m.y) : xNumber(m.x)) \(m.style.group ?? "")" }
+        for m in marks where m.kind == .bar { totals[place(m), default: 0] += abs(lies(m) ? xNumber(m.x) : yNumber(m.y)) }
+        for m in marks where m.kind == .bar {
+            let a = lies(m), k = place(m), at = a ? yNumber(m.y) : xNumber(m.x), slot = m.style.group.flatMap { groups.firstIndex(of: $0) } ?? 0
+            var lo = 0.0, hi = a ? xNumber(m.x) : yNumber(m.y)
+            if let e = a ? m.xEnd : m.yEnd { lo = hi; hi = a ? xNumber(e) : yNumber(e) }
+            else if m.stacking != .unstacked {
+                if m.stacking == .normalized { hi /= max(totals[k] ?? 1, 1e-9) }
+                if hi >= 0 { lo = up[k] ?? (m.stacking == .center ? -(totals[k] ?? 0) / 2 : 0); hi += lo; up[k] = hi } else { lo = down[k] ?? 0; hi += lo; down[k] = hi }
+            }
+            bars.append(Bar(mark: m, at: at, lo: lo, hi: hi, across: a, slot: slot))
+        }
+        // areas of several series are put one on the other too
+        var floors: [String: Double] = [:], area: [(mark: _MWMark, lo: Double, hi: Double)] = []
+        for m in marks where m.kind == .area {
+            let k = "\(xNumber(m.x))", lo = m.stacking == .unstacked ? m.from.number ?? 0 : floors[k] ?? 0, v = m.y.number ?? 0
+            area.append((m, lo, m.stacking == .unstacked ? v : lo + v)); if m.stacking != .unstacked { floors[k] = lo + v }
+        }
+        var xs: [Double] = [], ys: [Double] = []
+        for m in marks {
+            switch m.kind {
+            case .rule: if m.across == true { ys.append(yNumber(m.y)); if let e = m.xEnd { xs += [xNumber(m.x), xNumber(e)] } } else { xs.append(xNumber(m.x)); if let e = m.yEnd { ys += [yNumber(m.y), yNumber(e)] } }
+            case .rect: xs.append(xNumber(m.x)); ys.append(yNumber(m.y)); if let e = m.xEnd { xs.append(xNumber(e)) }; if let e = m.yEnd { ys.append(yNumber(e)) }
+            case .bar, .area: break
+            default: xs.append(xNumber(m.x)); ys.append(yNumber(m.y))
+            }
+        }
+        for b in bars { if b.across { xs += [b.lo, b.hi]; ys.append(b.at) } else { ys += [b.lo, b.hi]; xs.append(b.at) } }
+        for a in area { xs.append(xNumber(a.mark.x)); ys += [a.lo, a.hi] }
+        /// the room of a bar on its axis, in the axis' units: a category, or the least distance between two
+        func step(_ v: [Double], _ cats: [String]) -> Double { if !cats.isEmpty { return 1 }; let u = Set(v).sorted(); let d = zip(u.dropFirst(), u).map { $0 - $1 }.filter { $0 > 1e-9 }.min(); return d ?? 1 }
+        let onX = bars.filter { !$0.across }.map(\.at) + marks.filter { $0.kind == .rect && $0.xEnd == nil }.map { xNumber($0.x) }, onY = bars.filter { $0.across }.map(\.at) + marks.filter { $0.kind == .rect && $0.yEnd == nil }.map { yNumber($0.y) }
+        let xStep = step(onX, categories), yStep = step(onY, rows)
+        let xr: ClosedRange<Double> = config.xDomain ?? (!onX.isEmpty ? ((xs.min() ?? 0) - xStep / 2)...((xs.max() ?? 0) + xStep / 2) : bars.contains { $0.across } ? _mwPad(min(0, xs.min() ?? 0), xs.max() ?? 1, zero: true) : _mwPad(xs.min() ?? 0, xs.max() ?? 1, zero: false))
+        let yr: ClosedRange<Double> = config.yDomain ?? (!onY.isEmpty || !rows.isEmpty ? ((ys.min() ?? 0) - yStep / 2)...((ys.max() ?? 0) + yStep / 2) : _mwPad(min(0, ys.min() ?? 0), ys.max() ?? 1, zero: true))
+        let left: CGFloat = rows.isEmpty ? 44 : min(size.width / 3, max(44, CGFloat(rows.map(\.count).max() ?? 0) * 6.5 + 10)), bottom: CGFloat = 22, top: CGFloat = 6, right: CGFloat = 10
         let w = max(1, size.width - left - right), h = max(1, size.height - top - bottom)
         func px(_ v: Double) -> CGFloat { left + CGFloat((v - xr.lowerBound) / max(xr.upperBound - xr.lowerBound, 1e-9)) * w }
         func py(_ v: Double) -> CGFloat { top + h - CGFloat((v - yr.lowerBound) / max(yr.upperBound - yr.lowerBound, 1e-9)) * h }
         let isDate = marks.contains { if case .date = $0.x { return true }; return false }
         // the axes: the app's marks at its values, or a grid, ticks and labels at automatic ones
-        func ticks(_ axis: _MWAxis?, _ r: ClosedRange<Double>, cats: [String]) -> [(Double, AxisValue)] {
-            if let vs = axis?.values { return vs.enumerated().map { (xNumberOrNumber($0.element, cats), AxisValue(value: $0.element, index: $0.offset, count: vs.count)) } }
-            if !cats.isEmpty { return cats.enumerated().map { (Double($0.offset), AxisValue(value: $0.element, index: $0.offset, count: cats.count)) } }
-            let vs = _mwNiceTicks(r), dates = r == xr && isDate
+        func ticks(_ axis: _MWAxis?, _ r: ClosedRange<Double>, cats: [String], up: Bool = false) -> [(Double, AxisValue)] {
+            func turned(_ i: Double) -> Double { up && !cats.isEmpty ? Double(cats.count - 1) - i : i }
+            if let vs = axis?.values { return vs.enumerated().map { (turned(xNumberOrNumber($0.element, cats)), AxisValue(value: $0.element, index: $0.offset, count: vs.count)) } }
+            if !cats.isEmpty { return cats.enumerated().map { (turned(Double($0.offset)), AxisValue(value: $0.element, index: $0.offset, count: cats.count)) } }
+            let vs = _mwNiceTicks(r), dates = !up && isDate
             return vs.enumerated().map { ($0.element, AxisValue(value: dates ? Date(timeIntervalSinceReferenceDate: $0.element) as Any : $0.element, index: $0.offset, count: vs.count)) }
         }
         func xNumberOrNumber(_ v: Any, _ cats: [String]) -> Double { let p = _MWPlot(v); if case .category(let c) = p { return Double(cats.firstIndex(of: c) ?? 0) }; return p.number ?? 0 }
@@ -591,7 +798,7 @@ struct _MWChartPlot {
             }
         }
         for axis in yAxes {
-            for (v, av) in ticks(axis, yr, cats: []) where v >= yr.lowerBound - 1e-9 && v <= yr.upperBound + 1e-9 {
+            for (v, av) in ticks(axis, yr, cats: rows, up: true) where v >= yr.lowerBound - 1e-9 && v <= yr.upperBound + 1e-9 {
                 let y = py(v)
                 for m in marksAt(axis, av) {
                     switch m {
@@ -604,42 +811,77 @@ struct _MWChartPlot {
         }
         // the lines, one per series, and the points
         var seriesOrder: [String] = []
-        for m in marks where m.kind == .line { let s = m.series ?? ""; if !seriesOrder.contains(s) { seriesOrder.append(s) } }
+        for m in marks where m.kind == .line { let s = m.name ?? ""; if !seriesOrder.contains(s) { seriesOrder.append(s) } }
         let lines: [(Path, Color, StrokeStyle)] = seriesOrder.enumerated().map { i, s in
-            let ms = marks.filter { $0.kind == .line && ($0.series ?? "") == s }.sorted { xNumber($0.x) < xNumber($1.x) }
+            let ms = marks.filter { $0.kind == .line && ($0.name ?? "") == s }.sorted { xNumber($0.x) < xNumber($1.x) }
             var p = Path()
             p._mwLine(ms.compactMap { m in m.y.number.map { CGPoint(x: px(xNumber(m.x)), y: py($0)) } }, curved: ms.first?.style.curved ?? false)
-            return (p, ms.first?.style.color ?? Self.palette[i % Self.palette.count], ms.first?.style.line ?? StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            return (p, ms.first.map { color($0, i) } ?? Self.palette[0], ms.first?.style.line ?? StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         var areaOrder: [String] = []
-        for m in marks where m.kind == .area { let s = m.series ?? ""; if !areaOrder.contains(s) { areaOrder.append(s) } }
+        for a in area { let s = a.mark.name ?? ""; if !areaOrder.contains(s) { areaOrder.append(s) } }
         let areas: [(Path, Color)] = areaOrder.enumerated().map { i, s in
-            let ms = marks.filter { $0.kind == .area && ($0.series ?? "") == s }.sorted { xNumber($0.x) < xNumber($1.x) }, curved = ms.first?.style.curved ?? false
+            let ms = area.filter { ($0.mark.name ?? "") == s }.sorted { xNumber($0.mark.x) < xNumber($1.mark.x) }, curved = ms.first?.mark.style.curved ?? false
             var p = Path()
-            p._mwLine(ms.map { CGPoint(x: px(xNumber($0.x)), y: py($0.y.number ?? 0)) }, curved: curved)
-            p._mwLine(ms.reversed().map { CGPoint(x: px(xNumber($0.x)), y: py($0.from.number ?? 0)) }, curved: curved)
+            p._mwLine(ms.map { CGPoint(x: px(xNumber($0.mark.x)), y: py($0.hi)) }, curved: curved)
+            p._mwLine(ms.reversed().map { CGPoint(x: px(xNumber($0.mark.x)), y: py($0.lo)) }, curved: curved)
             if !p.isEmpty { p.closeSubpath() }
-            return (p, ms.first?.style.color ?? Self.palette[i % Self.palette.count])
+            return (p, ms.first.map { color($0.mark, i) } ?? Self.palette[0])
         }
-        let points: [(CGPoint, Color, CGFloat, BasicChartSymbolShape)] = marks.filter { $0.kind == .point || $0.style.symbol != nil }.compactMap { m in
-            guard let y = m.y.number else { return nil }
+        var boxes: [(rect: CGRect, mark: _MWMark)] = []
+        let xBand = CGFloat(xStep / max(xr.upperBound - xr.lowerBound, 1e-9)) * w, yBand = CGFloat(yStep / max(yr.upperBound - yr.lowerBound, 1e-9)) * h
+        for b in bars {
+            let band = b.across ? yBand : xBand, n = CGFloat(max(1, groups.count)), dim = b.across ? b.mark.height : b.mark.width
+            let share = groups.isEmpty ? band : band * 0.8 / n, thick = max(1, dim.of(share, automatic: groups.isEmpty ? 0.7 : 0.95)), mid = (b.across ? py(b.at) : px(b.at)) + (groups.isEmpty ? 0 : (CGFloat(b.slot) - (n - 1) / 2) * share)
+            let a = b.across ? px(b.lo) : py(b.hi), z = b.across ? px(b.hi) : py(b.lo), from = min(a, z), long = abs(z - a)
+            boxes.append((b.across ? CGRect(x: from, y: mid - thick / 2, width: long, height: thick) : CGRect(x: mid - thick / 2, y: from, width: thick, height: long), b.mark))
+        }
+        for m in marks where m.kind == .rect {
+            let x0 = px(xNumber(m.x)), y0 = py(yNumber(m.y))
+            func span(_ c: CGFloat, _ e: CGFloat?, _ band: CGFloat, _ d: MarkDimension) -> (CGFloat, CGFloat) { if let e = e { return (min(c, e), abs(e - c)) }; let t = d.of(band, automatic: 1); return (c - t / 2, t) }
+            let (x, rw) = span(x0, m.xEnd.map { px(xNumber($0)) }, xBand, m.width), (y, rh) = span(y0, m.yEnd.map { py(yNumber($0)) }, yBand, m.height)
+            boxes.append((CGRect(x: x, y: y, width: rw, height: rh), m))
+        }
+        let rules: [(Path, _MWMark)] = marks.filter { $0.kind == .rule }.map { m in
+            var p = Path()
+            if m.across == true { let y = py(yNumber(m.y)); p.move(to: CGPoint(x: m.xEnd == nil ? left : px(xNumber(m.x)), y: y)); p.addLine(to: CGPoint(x: m.xEnd.map { px(xNumber($0)) } ?? left + w, y: y)) }
+            else { let x = px(xNumber(m.x)); p.move(to: CGPoint(x: x, y: m.yEnd == nil ? top : py(yNumber(m.y)))); p.addLine(to: CGPoint(x: x, y: m.yEnd.map { py(yNumber($0)) } ?? top + h)) }
+            return (p, m)
+        }
+        var notes: [(note: _MWNote, at: CGPoint)] = []
+        func note(_ m: _MWMark, _ r: CGRect) { for n in m.style.notes { notes.append((n, CGPoint(x: r.midX + n.position.x * (r.width / 2 + n.spacing), y: r.midY + n.position.y * (r.height / 2 + n.spacing)))) } }
+        for b in boxes { note(b.mark, b.rect) }
+        for r in rules { note(r.1, r.0.boundingRect) }
+        for m in marks where m.kind == .line || m.kind == .point { note(m, CGRect(x: px(xNumber(m.x)), y: py(yNumber(m.y)), width: 0, height: 0)) }
+        let points: [(CGPoint, Color, CGFloat, BasicChartSymbolShape)] = marks.filter { $0.kind == .point || ($0.kind == .line && $0.style.symbol != nil) }.map { m in
+            let y = yNumber(m.y)
             let d = sqrt(m.style.symbolSize ?? 30)
-            return (CGPoint(x: px(xNumber(m.x)), y: py(y)), m.style.color ?? Self.palette[0], d, m.style.symbol ?? .circle)
+            return (CGPoint(x: px(xNumber(m.x)), y: py(y)), color(m), d, m.style.symbol ?? .circle)
         }
         return ZStack(alignment: .topLeading) {
             grid.stroke(Color.gray.opacity(0.3), lineWidth: 0.5)
             tickPath.stroke(Color.gray.opacity(0.6), lineWidth: 0.5)
             ForEach(areas.indices, id: \.self) { i in areas[i].0.fill(areas[i].1) }
+            ForEach(boxes.indices, id: \.self) { i in
+                RoundedRectangle(cornerRadius: min(boxes[i].mark.style.corner, min(boxes[i].rect.width, boxes[i].rect.height) / 2)).fill(color(boxes[i].mark))
+                    .frame(width: boxes[i].rect.width, height: boxes[i].rect.height).offset(x: boxes[i].rect.minX, y: boxes[i].rect.minY)
+            }
             ForEach(lines.indices, id: \.self) { i in lines[i].0.stroke(lines[i].1, style: lines[i].2) }
             ForEach(points.indices, id: \.self) { i in
                 points[i].3.fill(points[i].1).frame(width: points[i].2, height: points[i].2)
                     .offset(x: points[i].0.x - points[i].2 / 2, y: points[i].0.y - points[i].2 / 2)
             }
+            ForEach(rules.indices, id: \.self) { i in rules[i].0.stroke(color(rules[i].1), style: rules[i].1.style.line ?? StrokeStyle(lineWidth: 1)) }
+            ForEach(notes.indices, id: \.self) { i in
+                let p = notes[i].note.position
+                notes[i].note.view.fixedSize().frame(width: 200, height: 60, alignment: Alignment(horizontal: p.x < 0 ? .trailing : p.x > 0 ? .leading : .center, vertical: p.y < 0 ? .bottom : p.y > 0 ? .top : .center))
+                    .offset(x: notes[i].at.x - (p.x < 0 ? 200 : p.x > 0 ? 0 : 100), y: notes[i].at.y - (p.y < 0 ? 60 : p.y > 0 ? 0 : 30))
+            }
             ForEach(labels.indices, id: \.self) { i in
                 let (v, p, onX) = labels[i]
                 v.font(.caption).foregroundColor(.secondary).fixedSize()
-                    .frame(width: onX ? 80 : 40, alignment: onX ? .center : .trailing)
-                    .offset(x: onX ? p.x - 40 : p.x - 40, y: onX ? p.y : p.y - 7)
+                    .frame(width: onX ? 80 : left - 4, alignment: onX ? .center : .trailing)
+                    .offset(x: onX ? p.x - 40 : p.x - left + 4, y: onX ? p.y : p.y - 7)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

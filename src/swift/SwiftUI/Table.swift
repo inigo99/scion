@@ -1,6 +1,7 @@
 // Tables (macOS 12): Table, TableColumn, the column and row builders, and Table's data initializers (with a selection
 // and a sort order). A table shows a header of column titles above a list of rows, one cell per column.
-// ponytail: clicking a column title does not change the sort order (the app's data is shown in its order), column
+// A click on the title of a column that sorts changes the order, which the app applies to its data.
+// ponytail: column
 // widths are not dragged, and there is no column customization or outline (children) table.
 import Foundation
 
@@ -48,6 +49,7 @@ extension Never: TableRowContent {   // (TableRowValue: above)
 /// a column, as the table draws it
 struct _MWColumn {
     let label: AnyView, width: CGFloat?, cell: (Any) -> AnyView
+    var comparator: Any? = nil
     var alignment = Alignment.leading
 }
 protocol _MWTableColumns { func _mwColumns(_ into: inout [_MWColumn]) }
@@ -74,6 +76,7 @@ extension TableColumn: _MWTableColumns {
     func _mwColumns(_ into: inout [_MWColumn]) {
         let content = content
         into.append(_MWColumn(label: AnyView(label), width: fixedWidth) { AnyView(content($0 as! RowValue)) })
+        into[into.count - 1].comparator = comparator
     }
 }
 extension TableColumn where RowValue == Sort.Compared, Label == Text {
@@ -251,11 +254,27 @@ extension TableForEachContent: _MWTableRows {
     func _mwValues() -> [Any] { data.map { $0 as Any } }
 }
 
+/// a table's order, without the type of its comparators
+struct _MWTableSort {
+    let order: (Any) -> SortOrder?   // the way a column's comparator sorts now, when it is the first
+    let click: (Any) -> Void
+    init<S: SortComparator>(_ b: Binding<[S]>) {
+        func same(_ a: S, _ b: S) -> Bool { var a = a; a.order = b.order; return a == b }
+        order = { guard let c = $0 as? S, let f = b.wrappedValue.first, same(f, c) else { return nil }; return f.order }
+        click = {
+            guard var c = $0 as? S else { return }
+            var l = b.wrappedValue
+            if let f = l.first, same(f, c) { c.order = f.order == .forward ? .reverse : .forward }
+            l.removeAll { same($0, c) }; l.insert(c, at: 0); b.wrappedValue = l
+        }
+    }
+}
+
 public struct Table<Value, Rows, Columns>: View where Value == Rows.TableRowValue, Rows: TableRowContent, Columns: TableColumnContent, Rows.TableRowValue == Columns.TableRowValue {
     public typealias Body = Never
     public var body: Never { _primitive("Table") }
     let rows: Rows, columns: Columns
-    var selection: Binding<Value.ID?>? = nil, multi: Binding<Set<Value.ID>>? = nil
+    var selection: Binding<Value.ID?>? = nil, multi: Binding<Set<Value.ID>>? = nil, sort: _MWTableSort? = nil
     init(rows: Rows, columns: Columns, selection: Binding<Value.ID?>?, multi: Binding<Set<Value.ID>>?) {
         self.rows = rows; self.columns = columns; self.selection = selection; self.multi = multi
     }
@@ -272,12 +291,15 @@ extension Table {
     }
     public init<Data, Sort>(_ data: Data, sortOrder: Binding<[Sort]>, @TableColumnBuilder<Value, Sort> columns: () -> Columns) where Rows == TableForEachContent<Data>, Data: RandomAccessCollection, Sort: SortComparator, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
         self.init(rows: TableForEachContent(data: data), columns: columns(), selection: nil, multi: nil)
+        sort = _MWTableSort(sortOrder)
     }
     public init<Data, Sort>(_ data: Data, selection: Binding<Value.ID?>, sortOrder: Binding<[Sort]>, @TableColumnBuilder<Value, Sort> columns: () -> Columns) where Rows == TableForEachContent<Data>, Data: RandomAccessCollection, Sort: SortComparator, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
         self.init(rows: TableForEachContent(data: data), columns: columns(), selection: selection, multi: nil)
+        sort = _MWTableSort(sortOrder)
     }
     public init<Data, Sort>(_ data: Data, selection: Binding<Set<Value.ID>>, sortOrder: Binding<[Sort]>, @TableColumnBuilder<Value, Sort> columns: () -> Columns) where Rows == TableForEachContent<Data>, Data: RandomAccessCollection, Sort: SortComparator, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
         self.init(rows: TableForEachContent(data: data), columns: columns(), selection: nil, multi: selection)
+        sort = _MWTableSort(sortOrder)
     }
 }
 extension Table: _MWResolvable {
@@ -288,7 +310,16 @@ extension Table: _MWResolvable {
         func cell(_ v: AnyView, _ col: _MWColumn) -> some View {
             v.frame(minWidth: col.width, maxWidth: col.width ?? .infinity, alignment: col.alignment)
         }
-        let header = HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(cols[i].label, cols[i]) } }
+        let sort = self.sort
+        func title(_ col: _MWColumn) -> AnyView {
+            guard let s = sort, let k = col.comparator else { return col.label }
+            return AnyView(HStack(spacing: 4) {
+                col.label
+                if let o = s.order(k) { Image(systemName: o == .forward ? "chevron.up" : "chevron.down").resizable().frame(width: 7, height: 5).foregroundColor(.secondary) }
+                Spacer(minLength: 0)
+            }.contentShape(Rectangle()).onTapGesture { s.click(k) })
+        }
+        let header = HStack(spacing: 8) { ForEach(cols.indices, id: \.self) { i in cell(title(cols[i]), cols[i]) } }
             .font(.headline).padding(.horizontal, 8).padding(.vertical, 4)
         func row(_ r: _MWRow) -> some View {
             let v = r.value as! Value

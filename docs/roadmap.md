@@ -41,9 +41,9 @@ These are the areas where work has the most effect. Each is self-contained enoug
 - Child processes: `fork` where it can be had (Linux); signals delivered to children's handlers on Windows.
 - Text: real glyphs and shaping (DirectWrite, HarfBuzz) for outlines, features and right-to-left text; input methods, and showing
   what one is composing; rich-text editing commands in `NSTextView`. CoreText layout, styled text, undo and spelling are there.
-- Animations and shadows of CoreAnimation's layers; Core Data; events of other programs that an app changes (LinearMouse), and what is inside their windows.
+- Animations of CoreAnimation's layers; Core Data; events of other programs that an app changes (LinearMouse), and what is inside their windows.
 - AVFoundation playback; audio input.
-- More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; blur, shadows and the drawing order of `zIndex`; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; other processes' info (only this process is visible); Charts' bar and other marks; resizable split views; table sorting, matched geometry...); more modifiers, toolbar customization. Navigation, grids, animations,
+- More of SwiftUI: what real window apps need (Whisky and PureMac open their windows, eul shows its menu bar icon; notification actions and replies; an SMC for eul's sensors; `top -l` and other macOS-only command-line tools apps run; other processes' info (only this process is visible); selection and scrolling in Charts; matched geometry...); more modifiers, toolbar customization. Navigation, grids, animations,
   transitions, custom layouts and toolbars are there.
 
 **Graphics**

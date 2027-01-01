@@ -442,7 +442,7 @@ func _mwSplit(_ c: _MWContext, visibility: NavigationSplitViewVisibility, sideba
     let main = _MWFrameNode(_mwOne(detailNodes, axis: .vertical), alignment: .center)
     main.maxW = .infinity; main.maxH = .infinity
     row.append(main)
-    return [_MWStackNode(.horizontal, spacing: 0, cross: .center, row)]
+    return [_mwGlassOn() ? _MWStackNode(.horizontal, spacing: 0, cross: .center, row) : _MWSplitNode(c, .horizontal, row)]
 }
 func _mwColumnWidth(_ nodes: [_MWNode]) -> CGFloat? {
     var w: CGFloat?

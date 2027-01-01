@@ -419,9 +419,9 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     public typealias Body = Never
     public var body: Never { _primitive("Menu") }
 }
-extension Menu where Label == Text {
-    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) { self.init(content: content) { Text(titleKey) } }
-    public init<S>(_ title: S, @ViewBuilder content: () -> Content) where S: StringProtocol { self.init(content: content) { Text(title) } }
+extension Menu {
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text { self.init(content: content) { Text(titleKey) } }
+    @_disfavoredOverload public init<S>(_ title: S, @ViewBuilder content: () -> Content) where Label == Text, S: StringProtocol { self.init(content: content) { Text(title) } }
 }
 extension Menu: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
@@ -794,23 +794,6 @@ extension ProgressView: _MWResolvable {
 
 // MARK: - labels and links
 
-public protocol LabelStyle {}
-public struct TitleOnlyLabelStyle: LabelStyle { public init() {} }
-public struct IconOnlyLabelStyle: LabelStyle { public init() {} }
-public struct TitleAndIconLabelStyle: LabelStyle { public init() {} }
-public struct DefaultLabelStyle: LabelStyle { public init() {} }
-extension LabelStyle where Self == TitleOnlyLabelStyle { public static var titleOnly: TitleOnlyLabelStyle { TitleOnlyLabelStyle() } }
-extension LabelStyle where Self == IconOnlyLabelStyle { public static var iconOnly: IconOnlyLabelStyle { IconOnlyLabelStyle() } }
-extension LabelStyle where Self == TitleAndIconLabelStyle { public static var titleAndIcon: TitleAndIconLabelStyle { TitleAndIconLabelStyle() } }
-private struct _LabelStyleKey: EnvironmentKey { static var defaultValue: Int { 0 } }
-extension EnvironmentValues {
-    var _mwLabelStyle: Int { get { self[_LabelStyleKey.self] } set { self[_LabelStyleKey.self] = newValue } }
-}
-extension View {
-    public func labelStyle<S>(_ style: S) -> some View where S: LabelStyle {
-        environment(\._mwLabelStyle, style is TitleOnlyLabelStyle ? 1 : style is IconOnlyLabelStyle ? 2 : 0)
-    }
-}
 public struct Label<Title, Icon>: View where Title: View, Icon: View {
     let title: Title, icon: Icon
     public init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) { self.title = title(); self.icon = icon() }
@@ -825,6 +808,7 @@ extension Label where Title == Text, Icon == Image {
 }
 extension Label: _MWResolvable {
     func _mwNodes(_ c: _MWContext) -> [_MWNode] {
+        if let f = c.env._mwOwnLabelStyle { return f(.init(t: _MWPart(title, "t"), i: _MWPart(icon, "i")), c) }
         let t = _mwResolve(title, c.child("t")), i = _mwResolve(icon, c.child("i"))
         switch c.env._mwLabelStyle {
         case 1: return t

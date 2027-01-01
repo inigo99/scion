@@ -154,7 +154,7 @@ struct _MWGlassView<S: Shape>: View, _MWResolvable {
         let look = glass.look, tint = glass.dye.map { _mwColor($0, c.env) }
         return [_MWShapeNode(shape) { g, r, s in
             guard look >= 0 else { return }
-            let path = s.path(in: r), box = path.boundingRect, half = min(box.width, box.height) / 2
+            let path = _mwPlaced(s, r), box = path.boundingRect, half = min(box.width, box.height) / 2
             if let q = s as? RoundedRectangle { return _mwGlass(box, min(q.cornerSize.width, half), tint: tint, look: look) }
             if s is DefaultGlassEffectShape || s is Capsule || s is Circle { return _mwGlass(box, half, tint: tint, look: look) }
             CGContextSaveGState(g); CGContextAddPath(g, path.cgPath); CGContextClip(g)   // ponytail: the rim follows the box of any other shape, not its outline

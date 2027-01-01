@@ -3,7 +3,7 @@
  * Device space is y-up in pixels; memory row 0 is the top, as in CG. Paths are stored in device space (transformed by the
  * CTM when they are built, like CG). Filling: scanlines with 4 sub-rows and exact horizontal coverage (antialiased),
  * nonzero or even-odd. Strokes become consistently oriented polygons (segments, joins, caps) filled nonzero.
- * ponytail: no shadows or separable blend modes (Porter-Duff ones only, and only under the shape drawn); every edge is visited per sub-row
+ * ponytail: no separable blend modes (Porter-Duff ones only, and only under the shape drawn); every edge is visited per sub-row
  * (fine for UI paths; an active-edge list if huge paths show up). */
 #import "internal.h"
 #include "../pixelcopy.h"
@@ -399,6 +399,8 @@ CGColorSpaceRef CGImageGetColorSpace(CGImageRef i) { return i ? I(i)->_cs : NULL
 bool CGImageIsMask(CGImageRef i) { return i && I(i)->_mask; }
 
 /* ======================================================================= CGContext */
+/* what a transparency layer stands in for, until it ends */
+typedef struct Under { uint8_t *data; size_t bpr, bits; uint32_t info; Fmt f; CGFloat blur; int x0, y0, x1, y1; } Under;
 typedef struct GState {
     CGAffineTransform ctm;
     float fill[4], stroke[4];          /* straight rgba */
@@ -411,14 +413,17 @@ typedef struct GState {
     int textmode;
     void *font;                        /* NSFont (not retained: fonts are cached) */
     CGFloat dash[16], phase; int ndash; /* user space */
+    CGSize shift; CGFloat soft; float shade[4]; /* the shadow: pixels (y up), its blur (two sigmas), straight rgba */
+    Under *under;                      /* not NULL in the state that a transparency layer began */
     struct GState *prev;
 } GState;
 @interface _MWCGContext : NSObject {
-@public uint8_t *_data; size_t _w, _h, _bpr, _bpc, _bitsPP; uint32_t _info; Fmt _f; BOOL _owns; GState *_gs; _MWCGPath *_path;
+@public uint8_t *_data; size_t _w, _h, _bpr, _bpc, _bitsPP; uint32_t _info; Fmt _f; BOOL _owns; GState *_gs; _MWCGPath *_path; CGFloat _unit;   /* _unit: pixels in a point */
+@public int _x0, _y0, _x1, _y1;   /* what a layer has drawn on */
 } @end
 @implementation _MWCGContext
 - (void)dealloc {
-    while (_gs) { GState *p = _gs->prev; free(_gs->mask); free(_gs); _gs = p; }
+    while (_gs) { GState *p = _gs->prev; if (_gs->under) { free(_data); _data = _gs->under->data; free(_gs->under); } free(_gs->mask); free(_gs); _gs = p; }
     [_path release];
     if (_owns) free(_data);
     [super dealloc];
@@ -443,7 +448,7 @@ CGContextRef CGBitmapContextCreate(void *data, size_t w, size_t h, size_t bpc, s
     GState *g = calloc(1, sizeof *g);
     g->ctm = CGAffineTransformIdentity; g->fill[3] = g->stroke[3] = 1; g->alpha = 1; g->lw = 1; g->miter = 10; g->aa = YES;
     g->cx1 = (int)w; g->cy1 = (int)h; g->textm = CGAffineTransformIdentity;
-    c->_gs = g;
+    c->_gs = g; c->_unit = 1;
     c->_path = [[_MWCGPath alloc] init];
     return (CGContextRef)c;
 }
@@ -483,10 +488,10 @@ void CGContextSaveGState(CGContextRef c) {
     GState *g = malloc(sizeof *g);
     *g = *C(c)->_gs;
     if (g->mask) { size_t n = C(c)->_w * C(c)->_h; g->mask = malloc(n); memcpy(g->mask, C(c)->_gs->mask, n); }
-    g->prev = C(c)->_gs; C(c)->_gs = g;
+    g->under = NULL; g->prev = C(c)->_gs; C(c)->_gs = g;
 }
 void CGContextRestoreGState(CGContextRef c) {
-    if (!c || !C(c)->_gs->prev) return;
+    if (!c || !C(c)->_gs->prev || C(c)->_gs->under) return;
     GState *g = C(c)->_gs; C(c)->_gs = g->prev;
     free(g->mask); free(g);
 }
@@ -502,9 +507,6 @@ void CGContextSetCharacterSpacing(CGContextRef c, CGFloat s) { }
 void *_mwCGContextFont(CGContextRef c) { return c ? G->font : NULL; }
 void _mwCGContextSetFont(CGContextRef c, void *f) { if (c) G->font = f; }
 /* ponytail: transparency layers draw straight into the context (no group compositing) */
-void CGContextBeginTransparencyLayer(CGContextRef c, CFDictionaryRef aux) { CGContextSaveGState(c); }
-void CGContextBeginTransparencyLayerWithRect(CGContextRef c, CGRect r, CFDictionaryRef aux) { CGContextSaveGState(c); }
-void CGContextEndTransparencyLayer(CGContextRef c) { CGContextRestoreGState(c); }
 void CGContextConcatCTM(CGContextRef c, CGAffineTransform t) { if (c) G->ctm = CGAffineTransformConcat(t, G->ctm); }
 void CGContextTranslateCTM(CGContextRef c, CGFloat x, CGFloat y) { CGContextConcatCTM(c, CGAffineTransformMakeTranslation(x, y)); }
 void CGContextScaleCTM(CGContextRef c, CGFloat x, CGFloat y) { CGContextConcatCTM(c, CGAffineTransformMakeScale(x, y)); }
@@ -552,8 +554,12 @@ void CGContextSetAllowsFontSmoothing(CGContextRef c, bool f) { }
 void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q) { if (c) G->interp = q; }
 CGInterpolationQuality CGContextGetInterpolationQuality(CGContextRef c) { return c ? G->interp : 0; }
 void CGContextSetBlendMode(CGContextRef c, CGBlendMode m) { if (c) G->blend = m; }
-void CGContextSetShadow(CGContextRef c, CGSize o, CGFloat b) { }
-void CGContextSetShadowWithColor(CGContextRef c, CGSize o, CGFloat b, CGColorRef k) { }
+/* (neither the offset nor the blur turn or grow with the drawing's own coordinates) */
+void CGContextSetShadowWithColor(CGContextRef c, CGSize o, CGFloat b, CGColorRef k) {
+    if (!c) return; CGFloat u = C(c)->_unit; G->shift = CGSizeMake(o.width * u, o.height * u); G->soft = fmax(0, b * u); if (k) setcg(G->shade, k); else G->shade[3] = 0;
+}
+void CGContextSetShadow(CGContextRef c, CGSize o, CGFloat b) { CGContextSetShadowWithColor(c, o, b, NULL); if (c) setc(G->shade, 0, 0, 0, 1 / 3.); }
+void _mwCGContextSetUnit(CGContextRef c, CGFloat u) { if (c) C(c)->_unit = u; }
 void CGContextSetFlatness(CGContextRef c, CGFloat f) { }
 
 /* ---------------------------------------------------------------- the current path (device space) */
@@ -591,6 +597,8 @@ struct Paint {
 };
 enum { S = 4 }; /* sub-rows per pixel row */
 typedef void (*Sink)(_MWCGContext *, int y, int x0, int x1, const float *cov, void *ctx);
+static void touched(_MWCGContext *x, int x0, int y0, int x1, int y1) { x->_x0 = MIN(x->_x0, x0); x->_y0 = MIN(x->_y0, y0); x->_x1 = MAX(x->_x1, x1); x->_y1 = MAX(x->_y1, y1); }
+static void blend_sink(_MWCGContext *x, int y, int x0, int x1, const float *cov, void *ctx);
 /* coverage of the shape (edges, pixel space) row by row, inside the clip box */
 static void raster(_MWCGContext *x, Edges *E, BOOL eo, BOOL aa, Sink sink, void *ctx) {
     GState *g = x->_gs;
@@ -598,6 +606,7 @@ static void raster(_MWCGContext *x, Edges *E, BOOL eo, BOOL aa, Sink sink, void 
     int y0 = (int)fmaxf(floorf(E->miny), g->cy0), y1 = (int)fminf(ceilf(E->maxy), g->cy1);
     int x0 = (int)fmaxf(floorf(E->minx), g->cx0), x1 = (int)fminf(ceilf(E->maxx) + 1, g->cx1);
     if (y0 >= y1 || x0 >= x1) return;
+    if (sink == blend_sink) touched(x, x0, y0, x1, y1);
     float *cov = calloc((size_t)(x1 - x0 + 2), sizeof(float));
     size_t cap = 64; struct X { float x; int d; } *xs = malloc(cap * sizeof *xs);
     int subs = aa ? S : 1;
@@ -790,6 +799,71 @@ static void stroke_edges(_MWCGContext *x, _MWCGPath *path, CGFloat hw, Edges *E)
     }
     polys_free(&ps);
 }
+
+/* ---------------------------------------------------------------- transparency layers and shadows
+ * What is drawn in a layer goes to a picture of its own, and that one goes to the context as a whole when the layer ends: with the alpha, the
+ * blending, the clip and the shadow there were when it began. With a shadow set, each thing drawn is a layer. */
+/* three averages in a row, across and down: nearly a gaussian. ch bytes per pixel */
+static void soften(uint8_t *p, int w, int h, int ch, double sigma) {
+    int r = (int)lround((sqrt(4 * sigma * sigma + 1) - 1) / 2); if (r < 1 || w < 1 || h < 1) return;
+    uint8_t *line = malloc((size_t)MAX(w, h)); uint32_t k = (1u << 24) / (uint32_t)(2 * r + 1);
+    for (int down = 0; down < 2; down++) {
+        int n = down ? h : w, lines = down ? w : h; size_t step = (size_t)(down ? w * ch : ch), next = (size_t)(down ? ch : w * ch);
+        for (int l = 0; l < lines; l++) for (int b = 0; b < ch; b++) {
+            uint8_t *q = p + (size_t)l * next + b;
+            for (int pass = 0; pass < 3; pass++) {
+                uint32_t sum = 0; for (int i = 0; i < n; i++) line[i] = q[(size_t)i * step];
+                for (int i = 0; i < r && i < n; i++) sum += line[i];
+                for (int i = 0; i < n; i++) { if (i + r < n) sum += line[i + r]; if (i - r > 0) sum -= line[i - r - 1]; q[(size_t)i * step] = (uint8_t)((sum * k + (1u << 23)) >> 24); }
+            }
+        }
+    }
+    free(line);
+}
+typedef struct { Paint p; const uint8_t *px; int x, y, w, h; } Spread;   /* a picture at whole pixels: rgba, or the coverage of a color */
+static void rgba_at(const Paint *p, int x, int y, float out[4]) { const Spread *s = (const Spread *)p; const uint8_t *q = s->px + ((size_t)(y - s->y) * (size_t)s->w + (size_t)(x - s->x)) * 4; for (int k = 0; k < 4; k++) out[k] = q[k] / 255.f; }
+static void shade_at(const Paint *p, int x, int y, float out[4]) { const Spread *s = (const Spread *)p; float a = s->px[(size_t)(y - s->y) * (size_t)s->w + (size_t)(x - s->x)] / 255.f; for (int k = 0; k < 4; k++) out[k] = p->solid[k] * a; }
+static void lay(_MWCGContext *x, Spread *s) {
+    Edges E = {0}; CGPoint q[4] = {{s->x, s->y}, {s->x + s->w, s->y}, {s->x + s->w, s->y + s->h}, {s->x, s->y + s->h}}; edges_poly(&E, q, 4, NO); raster(x, &E, NO, NO, blend_sink, s); free(E.e);
+}
+static void begin_layer(CGContextRef c, CGFloat blur) {
+    _MWCGContext *x = C(c); GState *g = x->_gs; size_t n = x->_w * 4; uint8_t *px = calloc(n, x->_h);
+    CGFloat all = blur * 3 + (g->shade[3] > 0 ? g->soft * 1.5 + fmax(fabs(g->shift.width), fabs(g->shift.height)) : 0); int pad = (int)ceil(fmin(all, 4096));
+    CGContextSaveGState(c); g = x->_gs; if (!px) return;   /* no memory for it: what is in it is drawn as it comes */
+    Under *u = malloc(sizeof *u); *u = (Under){x->_data, x->_bpr, x->_bitsPP, x->_info, x->_f, blur, x->_x0, x->_y0, x->_x1, x->_y1}; g->under = u;
+    x->_data = px; x->_bpr = n; x->_f = (Fmt){4, {0, 1, 2, 3}, NO, YES, YES}; x->_bitsPP = 32; x->_info = kCGImageAlphaPremultipliedLast; x->_x0 = (int)x->_w; x->_y0 = (int)x->_h; x->_x1 = x->_y1 = 0;
+    g->alpha = 1; g->blend = kCGBlendModeNormal; g->shade[3] = 0; free(g->mask); g->mask = NULL;   /* (the clip is for the whole; what is a little out of it may show, softened) */
+    g->cx0 = MAX(0, g->cx0 - pad); g->cy0 = MAX(0, g->cy0 - pad); g->cx1 = MIN((int)x->_w, g->cx1 + pad); g->cy1 = MIN((int)x->_h, g->cy1 + pad);
+}
+static void end_layer(CGContextRef c) {
+    _MWCGContext *x = C(c); GState *g = x->_gs; while (!g->under && g->prev) { CGContextRestoreGState(c); g = x->_gs; if (!g->under && !g->prev) return; }
+    Under *u = g->under; if (!u) return;
+    uint8_t *px = x->_data; size_t bpr = x->_bpr; int x0 = x->_x0, y0 = x->_y0, x1 = x->_x1, y1 = x->_y1; CGFloat blur = u->blur;
+    x->_data = u->data; x->_bpr = u->bpr; x->_f = u->f; x->_bitsPP = u->bits; x->_info = u->info; x->_x0 = u->x0; x->_y0 = u->y0; x->_x1 = u->x1; x->_y1 = u->y1; free(u); g->under = NULL; CGContextRestoreGState(c); g = x->_gs;
+    if (x0 < x1 && y0 < y1) {
+        int pad = (int)ceil(blur * 3), w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad; uint8_t *own = calloc((size_t)w * 4, (size_t)h);
+        for (int y = y0; own && y < y1; y++) memcpy(own + ((size_t)(y - y0 + pad) * (size_t)w + (size_t)pad) * 4, px + (size_t)y * bpr + (size_t)x0 * 4, (size_t)(x1 - x0) * 4);
+        if (own && blur > 0) soften(own, w, h, 4, blur);
+        if (own && g->shade[3] > 0) {
+            int q = (int)ceil(g->soft * 1.5), sw = w + 2 * q, sh = h + 2 * q; uint8_t *m = calloc((size_t)sw, (size_t)sh);
+            if (m) {
+                for (int y = 0; y < h; y++) for (int i = 0; i < w; i++) m[(size_t)(y + q) * (size_t)sw + (size_t)(i + q)] = own[((size_t)y * (size_t)w + (size_t)i) * 4 + 3];
+                soften(m, sw, sh, 1, g->soft / 2);
+                Spread s = {.px = m, .x = x0 - pad - q + (int)lround(g->shift.width), .y = y0 - pad - q - (int)lround(g->shift.height), .w = sw, .h = sh}; solid(&s.p, g->shade); s.p.at = shade_at; lay(x, &s); free(m);
+            }
+        }
+        if (own) { Spread s = {.px = own, .x = x0 - pad, .y = y0 - pad, .w = w, .h = h}; s.p.at = rgba_at; lay(x, &s); free(own); }
+    }
+    free(px);
+}
+void CGContextBeginTransparencyLayer(CGContextRef c, CFDictionaryRef aux) { if (c) begin_layer(c, 0); }
+void CGContextBeginTransparencyLayerWithRect(CGContextRef c, CGRect r, CFDictionaryRef aux) { if (c) { begin_layer(c, 0); CGContextClipToRect(c, r); } }
+void CGContextEndTransparencyLayer(CGContextRef c) { if (c) end_layer(c); }
+/* SwiftUI's: what is drawn until the layer ends comes out of focus */
+void _mwCGContextBeginBlur(CGContextRef c, CGFloat radius) { if (c) begin_layer(c, radius * line_scale(G)); }
+/* with a shadow set: begins the layer of one thing that is drawn, and says so */
+BOOL _mwCGContextShaded(CGContextRef c) { if (!c || G->shade[3] <= 0) return NO; begin_layer(c, 0); return YES; }
+#define SHADED(c, ...) if (_mwCGContextShaded(c)) { __VA_ARGS__; end_layer(c); return; }
 static void do_fill(_MWCGContext *x, _MWCGPath *path, BOOL eo, const float *col) {
     Edges E = {0};
     edges_of_path(x, path, &E);
@@ -826,6 +900,7 @@ static void do_stroke(_MWCGContext *x, _MWCGPath *path) {
 }
 void CGContextDrawPath(CGContextRef c, CGPathDrawingMode m) {
     if (!c) return;
+    SHADED(c, CGContextDrawPath(c, m))
     _MWCGContext *x = C(c);
     if (m == kCGPathFill || m == kCGPathFillStroke) do_fill(x, x->_path, NO, G->fill);
     if (m == kCGPathEOFill || m == kCGPathEOFillStroke) do_fill(x, x->_path, YES, G->fill);
@@ -847,6 +922,7 @@ static void with_path(CGContextRef c, void (^build)(_MWCGPath *), CGPathDrawingM
 }
 void CGContextFillRect(CGContextRef c, CGRect r) {
     if (!c) return;
+    SHADED(c, CGContextFillRect(c, r))
     _MWCGContext *x = C(c);
     if (x->_f.bpp == 4 && !G->mask && G->alpha == 1 && G->fill[3] == 1 &&
         G->blend == kCGBlendModeNormal && G->ctm.b == 0 && G->ctm.c == 0) {
@@ -858,6 +934,7 @@ void CGContextFillRect(CGContextRef c, CGRect r) {
             int x0 = (int)fmax(round(l), G->cx0), x1 = (int)fmin(round(rr), G->cx1);
             int y0 = (int)fmax(round(t), G->cy0), y1 = (int)fmin(round(bb), G->cy1);
             if (x0 < x1 && y0 < y1) {
+                touched(x, x0, y0, x1, y1);
                 uint8_t bytes[4] = {0, 0, 0, 255}; uint32_t pixel;
                 px_store(&x->_f, bytes, G->fill);
                 memcpy(&pixel, bytes, 4);
@@ -965,6 +1042,7 @@ static void image_at(const Paint *p, int x, int y, float out[4]) {
 void CGContextDrawImage(CGContextRef c, CGRect r, CGImageRef img) {
     _MWCGImage *i = (id)img;
     if (!c || !i || !i->_f.ok || r.size.width == 0 || r.size.height == 0) return;
+    SHADED(c, CGContextDrawImage(c, r, img))
     _MWCGContext *x = C(c);
     /* image pixel (u, v from the top) -> user space -> device -> pixel rows */
     CGAffineTransform m = CGAffineTransformMake(r.size.width / i->_w, 0, 0, -r.size.height / i->_h, r.origin.x, r.origin.y + r.size.height);
@@ -981,6 +1059,7 @@ void CGContextDrawImage(CGContextRef c, CGRect r, CGImageRef img) {
         int x0 = (int)fmax(ox, G->cx0), x1 = (int)fmin(ox + (double)i->_w, G->cx1);
         int y0 = (int)fmax(oy, G->cy0), y1 = (int)fmin(oy + (double)i->_h, G->cy1);
         if (x0 >= x1 || y0 >= y1) return;
+        touched(x, x0, y0, x1, y1);
         size_t row = flip ? i->_h - 1 - (y0 - oy) : (size_t)(y0 - oy);
         struct mw_pixel_copy copy = {
             (uintptr_t)(i->_px + row * i->_bpr + (size_t)(x0 - ox) * 4),
@@ -1063,7 +1142,7 @@ static void ramp_at(const Paint *p, int x, int y, float out[4]) {
     memcpy(out, r->g->_c[(int)(fmax(0, fmin(1, t)) * 511 + 0.5)], 4 * sizeof(float));
 }
 static void draw_ramp(CGContextRef c, const ScionRamp *g, BOOL radial, CGPoint a, CGFloat ra, CGPoint b, CGFloat rb, BOOL before, BOOL after) {
-    if (!c || !g) return; _MWCGContext *x = C(c); struct ramp_paint r = {{0}, g, CGAffineTransformInvert(CGAffineTransformConcat(G->ctm, to_pixels(x))), a, b, ra, rb, before, after, radial}; r.p.at = ramp_at;
+    if (!c || !g) return; SHADED(c, draw_ramp(c, g, radial, a, ra, b, rb, before, after)) _MWCGContext *x = C(c); struct ramp_paint r = {{0}, g, CGAffineTransformInvert(CGAffineTransformConcat(G->ctm, to_pixels(x))), a, b, ra, rb, before, after, radial}; r.p.at = ramp_at;
     CGPoint box[4] = {{G->cx0, G->cy0}, {G->cx1, G->cy0}, {G->cx1, G->cy1}, {G->cx0, G->cy1}}; Edges E = {0}; edges_poly(&E, box, 4, NO); raster(x, &E, NO, NO, blend_sink, &r); free(E.e);
 }
 static void ramp_from(ScionRamp *g, const CGFloat *rgba, const CGFloat *at, size_t n) {

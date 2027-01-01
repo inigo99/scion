@@ -352,7 +352,7 @@ static void draw_glyphs(CGContextRef c, NSFont *f, const CGGlyph *gl, const CGPo
     CGFloat sc = sqrt(fabs(m.a * m.d - m.b * m.c));
     if (sc <= 0) return;
     CGContextSaveGState(c);
-    CGAffineTransform ctm = CGContextGetCTM(c);
+    CGAffineTransform ctm = CGContextGetCTM(c); BOOL one = _mwCGContextShaded(c);   /* (one shadow for them all) */
     _mwCGContextSetCTM(c, CGAffineTransformIdentity);
     for (size_t i = 0; i < n; i++) {
         _MWGlyph *g = glyph_mask(f, gl[i], sc);
@@ -360,6 +360,7 @@ static void draw_glyphs(CGContextRef c, NSFont *f, const CGGlyph *gl, const CGPo
         CGPoint d = CGPointApplyAffineTransform(CGPointApplyAffineTransform(pos[i], tm), ctm);
         CGContextDrawImage(c, CGRectMake(round(d.x) - g->pad, round(d.y) - g->descent, g->w, g->h), g->img);
     }
+    if (one) CGContextEndTransparencyLayer(c);
     CGContextRestoreGState(c);
 }
 static CGFloat glyph_advance(NSFont *f, CGGlyph g) { return width_of([NSString stringWithCharacters:&g length:1], font_or_default(f)); }
@@ -484,14 +485,15 @@ static NSRect bounding(NSString *s, NSSize size, NSStringDrawingOptions o, NSDic
     NSSize z = (o & NSStringDrawingUsesLineFragmentOrigin) ? mw_text_size_wrapped(s, t.font, size.width) : mw_text_size(s, t.font);
     return NSMakeRect(0, 0, z.width, z.height);
 }
+#define SHADED(...) NSShadow *sh = a[NSShadowAttributeName]; if (sh) { [NSGraphicsContext saveGraphicsState]; [sh set]; CGContextBeginTransparencyLayer(mw_cg(), NULL); } __VA_ARGS__; if (sh) { CGContextEndTransparencyLayer(mw_cg()); [NSGraphicsContext restoreGraphicsState]; }
 @implementation NSString (AppKitDrawing)
 - (NSSize)sizeWithAttributes:(NSDictionary *)a { return mw_text_size(self, attrs(a).font); }
-- (void)drawAtPoint:(NSPoint)p withAttributes:(NSDictionary *)a { draw_at(self, p, a); }
-- (void)drawInRect:(NSRect)r withAttributes:(NSDictionary *)a { draw_in(self, r, a); }
+- (void)drawAtPoint:(NSPoint)p withAttributes:(NSDictionary *)a { SHADED(draw_at(self, p, a)) }
+- (void)drawInRect:(NSRect)r withAttributes:(NSDictionary *)a { SHADED(draw_in(self, r, a)) }
 - (NSRect)boundingRectWithSize:(NSSize)s options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a { return bounding(self, s, o, a); }
 - (NSRect)boundingRectWithSize:(NSSize)s options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a context:(id)c { return bounding(self, s, o, a); }
-- (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a { draw_in(self, r, a); }
-- (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a context:(id)c { draw_in(self, r, a); }
+- (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a { SHADED(draw_in(self, r, a)) }
+- (void)drawWithRect:(NSRect)r options:(NSStringDrawingOptions)o attributes:(NSDictionary *)a context:(id)c { SHADED(draw_in(self, r, a)) }
 @end
 @implementation NSMutableAttributedString (AppKitAdditions)
 /* each run keeps the rest of its paragraph style */
@@ -1137,6 +1139,7 @@ static BOOL mw_cell_is_custom(NSCell *cell, NSView *v) {
     return class_getMethodImplementation(vc, @selector(drawRect:)) == class_getMethodImplementation([NSControl class], @selector(drawRect:))
         || !strcmp(class_getImageName(vc) ?: "", appkit);
 }
+@interface NSView (MWOwnShadow) @property (copy) NSShadow *shadow; @end
 static void render_view(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer **metal) {
     if (v.isHidden || v.alphaValue <= 0) return;
     CALayer *L = v.layer;
@@ -1149,8 +1152,11 @@ static void render_view(NSView *v, CGContextRef c, CGFloat alpha, CAMetalLayer *
     if (b.size.width > 0 && b.size.height > 0 && (b.size.width != f.size.width || b.size.height != f.size.height))
         CGContextScaleCTM(c, f.size.width / b.size.width, f.size.height / b.size.height);
     CGContextTranslateCTM(c, -b.origin.x, -b.origin.y);
-    if (v.appearance) [v.appearance performAsCurrentDrawingAppearance:^{ render_body(v, c, alpha, metal); }];
-    else render_body(v, c, alpha, metal);
+    NSShadow *own = L ? v.shadow : nil; BOOL shaded = own ? own.shadowColor.alphaComponent > 0 : mw_layer_shadow(L, c, v.isFlipped); CGFloat in = alpha;
+    if (own && shaded) CGContextSetShadowWithColor(c, NSSizeToCGSize(own.shadowOffset), own.shadowBlurRadius, own.shadowColor.CGColor); if (shaded) { CGContextSetAlpha(c, alpha); CGContextBeginTransparencyLayer(c, NULL); in = 1; }
+    if (v.appearance) [v.appearance performAsCurrentDrawingAppearance:^{ render_body(v, c, in, metal); }];
+    else render_body(v, c, in, metal);
+    if (shaded) CGContextEndTransparencyLayer(c);
     CGContextRestoreGState(c);
 }
 /* c's CTM: the view's own (bounds) coordinates */
@@ -1276,7 +1282,7 @@ static void render_window(NSWindow *w) {
     CGContextRef c = CGBitmapContextCreate(NULL, pw, ph, 8, pw * 4, cs, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     CGColorSpaceRelease(cs);
     if (!c) return;
-    CGContextScaleCTM(c, s, s);
+    CGContextScaleCTM(c, s, s); _mwCGContextSetUnit(c, s);
     /* the content view sits at the origin of the window's content */
     CGContextTranslateCTM(c, -root.frame.origin.x, -root.frame.origin.y);
     mw_metal_modes(root);
